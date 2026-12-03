@@ -12,13 +12,17 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..kit import build_world
-from . import candy, foundry, jade, neon
+from . import balloons, candy, clockwork, foundry, jade, moonbase, neon, pinball
 
 AREAS = [
     ("foundry", foundry, "The Foundry"),
     ("candy", candy, "Candy Clouds"),
     ("neon", neon, "Neon Grid"),
     ("jade", jade, "Jade Temple"),
+    ("pinball", pinball, "Pinball Palace"),
+    ("clockwork", clockwork, "Clockwork Tower"),
+    ("balloons", balloons, "Balloon Fiesta"),
+    ("moonbase", moonbase, "Luna-7"),
 ]
 
 

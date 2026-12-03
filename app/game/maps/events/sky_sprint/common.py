@@ -14,6 +14,16 @@ hammer, a laser, a conveyor's belt and a gust of wind are numbers in
 the same motion from the same clock.  Platforms that come and go -- blinking
 tiles, crumbling biscuits, the start gates -- are switchable solids.
 
+The newer machinery is described the same way: a **turntable** turning in
+its square deck carries you round with it; an **updraft** (a burner, a
+vent) lifts whoever walks into it up its column; a **bumper** throws you
+off it like a pinball; **rollers** -- balls, barrels, boulders, snowballs
+-- roll across the line on a rhythm and knock you flying; a **crusher**
+slams down on a beat and squashes whoever is under it back to their
+checkpoint; **flame jets** burst up out of their grates and do the same; a
+**low-gravity** bubble makes every jump in it a float; and a **log** rolls
+in its gap, carrying whoever is on it sideways (a belt, to the rules).
+
 The numbers to design to (app/game/instance.py): a run is 22 a second, a
 jump leaves the ground at 34 and gravity is 62, so a jump rises 9.3 and a
 flat one carries about 24 at a run.  Gaps here are kept to 12 and rises to
@@ -40,7 +50,10 @@ class Course:
         self.cps = 0
         self.extra: Dict[str, List[Any]] = {"belts": [], "sweepers": [], "hammers": [],
                                             "lasers": [], "blink": [], "crumble": [],
-                                            "jelly": [], "taffy": [], "wind": []}
+                                            "jelly": [], "taffy": [], "wind": [],
+                                            "turntables": [], "updrafts": [], "bumpers": [],
+                                            "rollers": [], "crushers": [], "flames": [],
+                                            "lowg": []}
         self.hazards = 0
         self.dyn = 0
 
@@ -231,7 +244,7 @@ class Course:
 
     def hammer(self, px: float, py: float, pz: float, length: float, axis: str,
                amp: float = 1.0, period: float = 2.6, phase: float = 0.0,
-               head: Sequence[float] = (4.0, 4.0, 4.0)) -> int:
+               head: Sequence[float] = (4.0, 4.0, 4.0), look: str = "") -> int:
         """A pendulum hung from a beam at (px, py, pz), swinging in the
         plane of ``axis`` ('x' or 'z') across the line."""
         b = self.b
@@ -239,7 +252,7 @@ class Course:
         b.box([px, py - 0.6, pz], [3.0, 1.2, 3.0], self.t["hub"], collide=False, material="metal")
         self.extra["hammers"].append({"pivot": b.at(px, py, pz), "len": length, "axis": axis,
                                       "amp": amp, "period": period, "ph": round(phase, 3),
-                                      "head": list(head), "id": self.hazards})
+                                      "head": list(head), "id": self.hazards, "look": look})
         self.hazards += 1
         return self.hazards - 1
 
@@ -285,6 +298,152 @@ class Course:
         entry = {"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(y, 2)}
         entry.update(extra)
         self.extra[kind].append(entry)
+
+    # ------------------------------------------------------- the new machinery
+    def turntable(self, x: float, y: float, z: float, r: float, w: float = 0.6,
+                  phase: float = 0.0, look: str = "", frame: float = 1.6,
+                  colour: Optional[str] = None, skip: Sequence[str] = ()) -> int:
+        """A turntable: a disc of ``r`` set into a square deck, turning at
+        ``w`` (radians a second, on the hammer clock) and carrying whoever
+        stands on it round with it -- the further out, the faster.  The deck
+        is the solid; the disc is drawn turning on it by the client."""
+        b = self.b
+        half = r + frame
+        self.deck(x - half, x + half, z - half, z + half, y, colour=colour, skip=skip)
+        b.cyl([x, y + 0.035, z], [r * 2.0 + 0.8, 0.07, r * 2.0 + 0.8], self.t.get("ring", self.t["trim"]),
+              collide=False, material="metal")
+        self.extra["turntables"].append({"c": b.at(x, y, z), "r": r, "w": w, "ph": round(phase, 3),
+                                         "id": self.hazards, "look": look or self.t.get("look", "")})
+        self.hazards += 1
+        return self.hazards - 1
+
+    def updraft(self, x0: float, x1: float, z0: float, z1: float, y: float, top: float,
+                lift: float = 24.0, look: str = "") -> int:
+        """A column of rising air over a grate at ``y``: whoever walks into it
+        is lifted at ``lift`` until they come out of its top at ``top`` (and
+        steers off onto whatever is there)."""
+        b = self.b
+        cx, cz = (x0 + x1) / 2.0, (z0 + z1) / 2.0
+        w, d = x1 - x0, z1 - z0
+        b.box([cx, y + 0.04, cz], [w - 0.6, 0.08, d - 0.6], "#1a1a20", collide=False)
+        bars = max(3, int(w / 1.4))
+        for k in range(bars):
+            bx = x0 + 0.6 + (k + 0.5) * (w - 1.2) / bars
+            b.box([bx, y + 0.13, cz], [0.3, 0.1, d - 0.8], self.t.get("grate", "#8a8e96"), collide=False,
+                  material="metal")
+        lo, hi = b.at(x0, y, z0), b.at(x1, y, z1)
+        self.extra["updrafts"].append({"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(y, 2),
+                                       "top": round(top, 2), "lift": lift, "id": self.hazards,
+                                       "look": look or self.t.get("look", "")})
+        self.hazards += 1
+        return self.hazards - 1
+
+    def bumper(self, x: float, y: float, z: float, r: float = 2.2, h: float = 3.2,
+               force: float = 40.0, colour: Optional[str] = None) -> int:
+        """A pinball bumper standing on the deck at ``y``: solid, and whoever
+        touches it is thrown off it (its cap lights as it fires)."""
+        b = self.b
+        c = colour or self.t.get("bumper", self.t["pad"])
+        b.cyl([x, y + h / 2.0, z], [r * 2.0, h, r * 2.0], c)
+        b.cyl([x, y + 0.2, z], [r * 2.0 + 0.8, 0.4, r * 2.0 + 0.8], "#f4f4f8", collide=False, material="metal")
+        b.cyl([x, y + h + 0.25, z], [r * 2.0 + 0.3, 0.5, r * 2.0 + 0.3], "#f4f4f8", collide=False)
+        self.extra["bumpers"].append({"c": b.at(x, y, z), "r": r, "h": h, "f": force, "id": self.hazards})
+        self.hazards += 1
+        return self.hazards - 1
+
+    def roller(self, ax: float, ay: float, az: float, bx: float, by: float, bz: float,
+               r: float = 1.6, period: float = 4.0, travel: float = 2.4, phase: float = 0.0,
+               look: str = "") -> int:
+        """Something round -- a ball, a barrel, a boulder, a snowball -- let
+        go at (ax, ay, az) every ``period`` seconds (the laser clock) to roll
+        to (bx, by, bz) in ``travel``: jump it, or be knocked flying."""
+        b = self.b
+        self.extra["rollers"].append({"a": b.at(ax, ay, az), "b": b.at(bx, by, bz), "r": r,
+                                      "period": period, "travel": travel, "ph": round(phase, 3),
+                                      "id": self.hazards, "look": look or self.t.get("look", "")})
+        self.hazards += 1
+        return self.hazards - 1
+
+    def crusher(self, x0: float, x1: float, z0: float, z1: float, y: float, up: float = 9.0,
+                period: float = 3.4, phase: float = 0.0, thick: float = 4.0, look: str = "",
+                frame: Optional[str] = None) -> int:
+        """A block that waits overhead and slams down on the deck on a beat
+        (the hammer clock): whoever is under it is squashed back to their
+        checkpoint.  Its guide posts stand at its corners."""
+        b = self.b
+        post = frame or self.t["post"]
+        top = y + up + thick + 1.0
+        for px, pz in ((x0 - 0.7, z0 - 0.7), (x1 + 0.7, z0 - 0.7), (x0 - 0.7, z1 + 0.7), (x1 + 0.7, z1 + 0.7)):
+            b.box([px, (y + top) / 2.0, pz], [1.0, top - y, 1.0], post)
+        b.box([(x0 + x1) / 2.0, top + 0.5, z0 - 0.7], [x1 - x0 + 2.4, 1.0, 1.0], post, collide=False)
+        b.box([(x0 + x1) / 2.0, top + 0.5, z1 + 0.7], [x1 - x0 + 2.4, 1.0, 1.0], post, collide=False)
+        b.box([(x0 + x1) / 2.0, y + 0.03, (z0 + z1) / 2.0], [x1 - x0, 0.06, z1 - z0], "#1a1a1a",
+              collide=False, decal="hazard")
+        lo, hi = b.at(x0, y, z0), b.at(x1, y, z1)
+        self.extra["crushers"].append({"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(y, 2), "up": up,
+                                       "period": period, "ph": round(phase, 3), "t": thick,
+                                       "id": self.hazards, "look": look or self.t.get("look", "")})
+        self.hazards += 1
+        return self.hazards - 1
+
+    def flames(self, x0: float, x1: float, z0: float, z1: float, y: float, period: float = 3.0,
+               on: float = 0.4, phase: float = 0.0, h: float = 7.0, look: str = "") -> int:
+        """Flame jets in a grate on the deck: on a beat (the beat clock) they
+        burst up ``h`` high, and whoever is in them is back at their
+        checkpoint.  Embers flicker in the grate just before."""
+        b = self.b
+        cx, cz = (x0 + x1) / 2.0, (z0 + z1) / 2.0
+        b.box([cx, y + 0.04, cz], [x1 - x0, 0.08, z1 - z0], "#2a1a14", collide=False)
+        n = max(2, int((x1 - x0) / 2.0))
+        for k in range(n):
+            gx = x0 + (k + 0.5) * (x1 - x0) / n
+            b.box([gx, y + 0.13, cz], [0.32, 0.1, z1 - z0 - 0.4], "#4a4a52", collide=False, material="metal")
+        lo, hi = b.at(x0, y, z0), b.at(x1, y, z1)
+        self.extra["flames"].append({"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(y, 2), "h": h,
+                                     "period": period, "on": on, "ph": round(phase, 3), "id": self.hazards,
+                                     "look": look or self.t.get("look", "")})
+        self.hazards += 1
+        return self.hazards - 1
+
+    def lowg(self, x0: float, x1: float, z0: float, z1: float, y0: float, y1: float,
+             g: float = 0.5) -> None:
+        """A bubble of low gravity: every jump in it (between ``y0`` and
+        ``y1``) floats -- ``g`` of the usual pull, going up and coming down."""
+        lo, hi = self.b.at(x0, y0, z0), self.b.at(x1, y1, z1)
+        self.extra["lowg"].append({"rect": [lo[0], hi[0], lo[2], hi[2]], "y0": round(y0, 2),
+                                   "y1": round(y1, 2), "g": g})
+
+    def log(self, x0: float, x1: float, z0: float, z1: float, y: float, v: float,
+            colour: str = "#8a5a32", end: str = "#c8a070") -> None:
+        """A log lying in a gap, rolling: its long way is the rect's longer
+        side, and it carries whoever is on it across itself at ``v`` (a belt,
+        to the rules -- the client draws it turning).  ``y`` is the top of
+        the log, the height you stand at."""
+        b = self.b
+        along_x = (x1 - x0) >= (z1 - z0)
+        radius = ((z1 - z0) if along_x else (x1 - x0)) / 2.0
+        cx, cz = (x0 + x1) / 2.0, (z0 + z1) / 2.0
+        length = (x1 - x0) if along_x else (z1 - z0)
+        cy = y - radius
+        # the solid: a box inside the log, its top a hair under the bark
+        core = radius * 0.72
+        top = cy + radius * 0.95
+        if along_x:
+            b.box([cx, (top + cy - radius * 0.5) / 2.0, cz], [length, top - (cy - radius * 0.5), core], colour)
+        else:
+            b.box([cx, (top + cy - radius * 0.5) / 2.0, cz], [core, top - (cy - radius * 0.5), length], colour)
+        # the log itself, and its cut ends
+        rot = [0.0, 0.0, math.pi / 2.0] if along_x else [math.pi / 2.0, 0.0, 0.0]
+        b.cyl([cx, cy, cz], [radius * 2.0, length, radius * 2.0], colour, collide=False, r=rot)
+        for e in (-1.0, 1.0):
+            ex = cx + (e * (length / 2.0 + 0.05) if along_x else 0.0)
+            ez = cz + (0.0 if along_x else e * (length / 2.0 + 0.05))
+            b.cyl([ex, cy, ez], [radius * 1.8, 0.12, radius * 1.8], end, collide=False, r=rot)
+        vx, vz = (0.0, v) if along_x else (v, 0.0)
+        lo, hi = b.at(x0, top, z0), b.at(x1, top, z1)
+        self.extra["belts"].append({"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(top, 2),
+                                    "v": [round(vx, 2), round(vz, 2)], "look": "log",
+                                    "r": round(radius, 2), "cy": round(cy, 2)})
 
     def power(self, x: float, y: float, z: float) -> None:
         """Where a power-up turns up."""

@@ -38,6 +38,10 @@ WORLD: Dict[str, Any] = {
     "round_label": "One race",
     "colors": ["#e8503a", "#3a8ae8", "#f2c230"],
     "thumb": "sky_sprint",
+    # the courses' moving scenery: Sky Sprint's own rigs and the ones it
+    # borrows from Plunder Bay and Rail Rivals (rigs.js draws them all)
+    "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
+                     "/static/js/worlds/sky_sprint_rigs.js", "/static/js/worlds/sky_sprint.js"],
     "features": ["16 players", "Obstacle course", "Team race", "Bonk glove", "Power-ups",
                  "Checkpoints", "4 twists", "4 rotating courses"],
     "areas": [

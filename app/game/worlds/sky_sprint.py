@@ -34,6 +34,19 @@ bots are moved here, by the same rules.
 run backwards, Candy Clouds' sugar rush speeds everybody up, Neon Grid's
 drop doubles the beat, and the Jade Temple's typhoon blows hard across
 every bridge.
+
+**The newer machinery** (the courses since): turntables that carry you
+round (the hammer clock turns them), updrafts that lift you up their
+column, pinball bumpers that throw you off them, rollers -- balls,
+barrels, boulders, snowballs -- let go across the line on the laser clock,
+crushers that slam down on the hammer clock and flame jets that burst on
+the beat (either sends you back to your checkpoint), bubbles of low gravity
+and rolling logs (belts, to these rules).  Their twists: MULTIBALL (the
+rollers twice as often, the bumpers harder), MIDNIGHT (the clockwork
+races), FULL BURN (the burners roar), GRAVITY FAILURE (everybody floats),
+ECLIPSE (the temple's traps quicken), THE DRAGON WAKES (the flames twice as
+often), FLASH FLOOD (the logs spin faster) and AVALANCHE (the snowballs
+come twice as often).
 """
 from __future__ import annotations
 
@@ -84,7 +97,17 @@ CRUMBLE_BACK = 2.6
 HURRY_SECONDS = 25.0
 PROGRESS_EVERY = 0.25
 TWIST_RATES = {"reverse": {"hammer": 1.45}, "drop": {"beat": 2.0, "laser": 1.7},
-               "sugar_rush": {}, "typhoon": {"wind": 1.4}}
+               "sugar_rush": {}, "typhoon": {"wind": 1.4},
+               "multiball": {"laser": 2.0}, "midnight": {"hammer": 1.8}, "full_burn": {"beat": 2.0},
+               "gravity_off": {}, "eclipse": {"hammer": 1.7, "laser": 1.5}, "dragon_wakes": {"beat": 2.0},
+               "flash_flood": {}, "avalanche": {"laser": 2.0}}
+BUMP_UP = 12.0
+ROLL_KNOCK = 36.0
+ROLL_UP = 14.0
+MULTIBALL_BUMP = 1.4      # the bumpers' kick while MULTIBALL is on
+FULL_BURN_LIFT = 1.35     # the updrafts' lift while the burners roar
+GRAVITY_OFF = 0.55        # everybody's gravity while it has failed
+FLOOD_BELTS = 1.8         # how much faster the logs (and belts) turn in the flood
 DEFAULTS: Dict[str, Any] = {}
 
 
@@ -241,6 +264,98 @@ def _in_rect(rect: Sequence[float], pos: Sequence[float], pad: float = 0.0) -> b
     return rect[0] - pad <= pos[0] <= rect[1] + pad and rect[2] - pad <= pos[2] <= rect[3] + pad
 
 
+# ---------------------------------------------------------- the newer kit
+# The same formulas are in static/js/worlds/sky_sprint.js (and the updraft,
+# the low gravity and the turntables in tools/mapcheck.py's route runner).
+def turntable_push(tt: Dict[str, Any], rate: float, pos: Sequence[float]
+                   ) -> Optional[Tuple[float, float]]:
+    """The way a turntable carries a body standing on it, or None."""
+    dx, dz = pos[0] - tt["c"][0], pos[2] - tt["c"][2]
+    if math.hypot(dx, dz) > tt["r"] or abs(pos[1] - tt["c"][1]) > 0.5:
+        return None
+    w = tt["w"] * rate
+    return (-w * dz, w * dx)
+
+
+def in_updraft(ud: Dict[str, Any], pos: Sequence[float]) -> bool:
+    return _in_rect(ud["rect"], pos) and ud["y"] - 1.0 < pos[1] < ud["top"]
+
+
+def bumper_hit(bm: Dict[str, Any], pos: Sequence[float]) -> Optional[Tuple[float, float]]:
+    """Is a body touching a bumper?  The way it throws them, or None."""
+    cx, cy, cz = bm["c"]
+    if pos[1] > cy + bm["h"] or pos[1] + 5.4 < cy:
+        return None
+    dx, dz = pos[0] - cx, pos[2] - cz
+    d = math.hypot(dx, dz)
+    if d > bm["r"] + 1.25:
+        return None
+    return (1.0, 0.0) if d < 1e-3 else (dx / d, dz / d)
+
+
+def roller_ball(rl: Dict[str, Any], t: float) -> Optional[List[float]]:
+    """Where a roller's ball is at laser time ``t`` (its middle), or None
+    while it is waiting to be let go."""
+    u = ((t + rl["ph"]) % rl["period"]) / rl["travel"]
+    if u > 1.0:
+        return None
+    a, b = rl["a"], rl["b"]
+    return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + rl["r"], a[2] + (b[2] - a[2]) * u]
+
+
+def roller_hit(rl: Dict[str, Any], t: float, pos: Sequence[float]) -> Optional[Tuple[float, float]]:
+    c = roller_ball(rl, t)
+    if c is None:
+        return None
+    r = rl["r"]
+    if pos[1] > c[1] + r or pos[1] + 5.4 < c[1] - r:
+        return None
+    if math.hypot(pos[0] - c[0], pos[2] - c[2]) > r + 1.1:
+        return None
+    dx, dz = rl["b"][0] - rl["a"][0], rl["b"][2] - rl["a"][2]
+    d = math.hypot(dx, dz) or 1.0
+    return (dx / d, dz / d)
+
+
+def crusher_drop(cr: Dict[str, Any], t: float) -> float:
+    """How high a crusher's underside is over its deck at hammer time ``t``:
+    up, then slammed down, a moment on the deck, and hauled up again."""
+    u = ((t + cr["ph"]) % cr["period"]) / cr["period"]
+    up = cr["up"]
+    if u < 0.55:
+        return up
+    if u < 0.62:
+        f = (u - 0.55) / 0.07
+        return up * (1.0 - f * f)
+    if u < 0.74:
+        return 0.0
+    f = (u - 0.74) / 0.26
+    return up * f * f * (3.0 - 2.0 * f)
+
+
+def crusher_hit(cr: Dict[str, Any], t: float, pos: Sequence[float]) -> bool:
+    if not _in_rect(cr["rect"], pos, 0.6):
+        return False
+    bottom = cr["y"] + crusher_drop(cr, t)
+    return pos[1] + 5.0 > bottom and pos[1] < bottom + cr["t"]
+
+
+def flames_on(fl: Dict[str, Any], beat: float) -> bool:
+    return ((beat + fl["ph"]) % fl["period"]) / fl["period"] < fl["on"]
+
+
+def flames_hit(fl: Dict[str, Any], beat: float, pos: Sequence[float]) -> bool:
+    return flames_on(fl, beat) and _in_rect(fl["rect"], pos, 0.3) and \
+        fl["y"] - 0.6 < pos[1] < fl["y"] + fl["h"] - 1.0
+
+
+def lowg_scale(zones: Sequence[Dict[str, Any]], pos: Sequence[float]) -> float:
+    for z in zones:
+        if _in_rect(z["rect"], pos) and z["y0"] <= pos[1] <= z["y1"]:
+            return float(z["g"])
+    return 1.0
+
+
 class SkySprintWorld(ArenaWorld):
     MAP = ss_map
     TEAMS = ("red", "blue")
@@ -296,15 +411,19 @@ class SkySprintWorld(ArenaWorld):
         self.counts: Dict[str, int] = {"checkpoints": 0, "finishes": 0, "falls": 0, "bonks": 0,
                                        "home_bonks": 0, "ring_outs": 0, "powers": 0, "rockets": 0,
                                        "hits": 0,
-                                       "pads": 0, "twists": 0, "crumbles": 0, "zaps": 0}
+                                       "pads": 0, "twists": 0, "crumbles": 0, "zaps": 0,
+                                       "bumps": 0, "rolls": 0, "squashes": 0, "burns": 0,
+                                       "lifts": 0, "spins": 0}
         self.events_said: Dict[str, float] = {}
         self.landmarks: List[Tuple[List[float], str]] = []
         self.next_progress = 0.0
+        self.areas_played: set = set()
 
     def round_setup(self) -> None:
         area = self.area
         extra = area.get("extra") or {}
         self.extra = extra
+        self.areas_played.add(self.area_id)
         self.ROUND_SECONDS = float(extra.get("round_seconds") or SkySprintWorld.ROUND_SECONDS)
         points = area.get("points") or {}
         self.route = sorted([dict(m) for m in points.get("route") or []], key=lambda m: m["i"])
@@ -348,7 +467,8 @@ class SkySprintWorld(ArenaWorld):
     def reset_player(self, player: Player) -> None:
         for key in ("ss_cp", "ss_spot", "ss_done", "ss_place", "ss_pw", "ss_rocket",
                     "ss_bonked_by", "ss_hit_at", "ss_boost", "ss_push", "ss_mind", "ss_prog",
-                    "ss_node", "ss_slow", "ss_seen_boost", "ss_on_pad", "ss_drift", "ss_belt"):
+                    "ss_node", "ss_slow", "ss_seen_boost", "ss_on_pad", "ss_drift", "ss_belt",
+                    "ss_on_tt"):
             player.extra.pop(key, None)
 
     # ============================================================ spawning
@@ -623,6 +743,31 @@ class SkySprintWorld(ArenaWorld):
                 if math.dist(h["pivot"], pos) < h["len"] + 8.0:
                     near = True
                     break
+        if not near:
+            for key in ("updrafts", "lowg", "crushers", "flames"):
+                for zone in self.extra.get(key) or []:
+                    if _in_rect(zone["rect"], pos, 6.0):
+                        near = True
+                        break
+                if near:
+                    break
+        if not near:
+            for tt in self.extra.get("turntables") or []:
+                if math.dist(tt["c"], pos) < tt["r"] + 6.0:
+                    near = True
+                    break
+        if not near:
+            for bm in self.extra.get("bumpers") or []:
+                if math.dist(bm["c"], pos) < bm["r"] + 8.0:
+                    near = True
+                    break
+        if not near:
+            for rl in self.extra.get("rollers") or []:
+                if _off_leg(pos, rl["a"], rl["b"]) < rl["r"] + 8.0:
+                    near = True
+                    break
+        if self._gravity(player) < 0.99:
+            near = True
         if near or self._power(player, "feather") or self._power(player, "spring"):
             player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0), moment + 1.6)
 
@@ -828,6 +973,24 @@ class SkySprintWorld(ArenaWorld):
                 self.broadcast({"t": "ssx", "k": "zap", "id": player.pid})
                 self._send_back(player, moment)
             return
+        if kind in ("squash", "burn"):
+            # a person's browser saw them under a crusher, or in the flames
+            if self.phase == "active" and self.in_play(player) and not self._power(player, "shield"):
+                self.counts["squashes" if kind == "squash" else "burns"] += 1
+                self._stat(player, "zaps")
+                self.broadcast({"t": "ssx", "k": kind, "id": player.pid})
+                self._send_back(player, moment)
+            return
+        if kind in ("bump", "roll", "lift", "spin"):
+            # thrown by a bumper or a roller, lifted by an updraft, turned
+            # on a turntable -- on their own screen
+            if self.in_play(player):
+                self.counts[{"bump": "bumps", "roll": "rolls", "lift": "lifts", "spin": "spins"}[kind]] += 1
+                if kind in ("bump", "roll"):
+                    self.counts["hits"] += 1
+                    self._stat(player, "hits")
+                player.extra["launch_until"] = moment + (2.6 if kind == "lift" else 1.6)
+            return
         if kind == "hit":
             # knocked by a hammer or a sweeper on their own screen
             if self.in_play(player):
@@ -890,11 +1053,23 @@ class SkySprintWorld(ArenaWorld):
                                                for m in range(k + 1, min(len(self.route), k + 4))]
                             break
                     break
-            sign = -1.0 if (self.twist["on"] and self.twist["kind"] == "reverse") else 1.0
+            sign = self._belt_scale()
             for belt in extra.get("belts") or []:
                 if _in_rect(belt["rect"], pos) and abs(pos[1] - belt["y"]) < 0.5:
                     push[0] += belt["v"][0] * sign
                     push[1] += belt["v"][1] * sign
+            turn = self._rate("hammer")
+            for tt in extra.get("turntables") or []:
+                carry = turntable_push(tt, turn, pos)
+                if carry:
+                    push[0] += carry[0]
+                    push[1] += carry[1]
+                    if not player.extra.get("ss_on_tt"):
+                        player.extra["ss_on_tt"] = True
+                        self.counts["spins"] += 1
+                    break
+            else:
+                player.extra.pop("ss_on_tt", None)
             for boost in self.boosts:
                 if math.dist(boost["p"], pos) < boost["l"] / 2.0 + 0.5:
                     player.extra["ss_boost"] = moment + 0.9
@@ -902,6 +1077,15 @@ class SkySprintWorld(ArenaWorld):
                 if _in_rect(zone["rect"], pos) and abs(pos[1] - zone["y"]) < 0.6:
                     brain.airborne = True
                     brain.vy = float(zone.get("v", 46.0))
+        lift = FULL_BURN_LIFT if (self.twist["on"] and self.twist["kind"] == "full_burn") else 1.0
+        for ud in extra.get("updrafts") or []:
+            if in_updraft(ud, pos):
+                if not brain.airborne or brain.vy < ud["lift"] * lift * 0.5:
+                    self.counts["lifts"] += 1
+                brain.airborne = True
+                brain.vy = max(brain.vy, ud["lift"] * lift)
+                player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0), moment + 2.6)
+                break
         rate = self._rate("wind")
         wind = [0.0, 0.0]
         for zone in extra.get("wind") or []:
@@ -939,6 +1123,38 @@ class SkySprintWorld(ArenaWorld):
                     self.broadcast({"t": "ssx", "k": "zap", "id": player.pid})
                     self._send_back(player, moment)
                     return
+            kick = MULTIBALL_BUMP if (self.twist["on"] and self.twist["kind"] == "multiball") else 1.0
+            for bm in extra.get("bumpers") or []:
+                hit = bumper_hit(bm, pos)
+                if hit:
+                    player.extra["ss_hit_at"] = moment
+                    self.counts["bumps"] += 1
+                    self.counts["hits"] += 1
+                    f = float(bm["f"]) * kick
+                    self._knock(player, hit[0] * f, BUMP_UP, hit[1] * f, moment)
+                    self.broadcast({"t": "ssx", "k": "bump", "id": player.pid, "b": bm["id"]})
+                    break
+            for rl in extra.get("rollers") or []:
+                hit = roller_hit(rl, self.lc, pos)
+                if hit:
+                    player.extra["ss_hit_at"] = moment
+                    self.counts["rolls"] += 1
+                    self.counts["hits"] += 1
+                    self._knock(player, hit[0] * ROLL_KNOCK, ROLL_UP, hit[1] * ROLL_KNOCK, moment)
+                    self.broadcast({"t": "ssx", "k": "roll", "id": player.pid})
+                    break
+            for cr in extra.get("crushers") or []:
+                if crusher_hit(cr, self.hc, pos):
+                    self.counts["squashes"] += 1
+                    self.broadcast({"t": "ssx", "k": "squash", "id": player.pid})
+                    self._send_back(player, moment)
+                    return
+            for fl in extra.get("flames") or []:
+                if flames_hit(fl, self.bt, pos):
+                    self.counts["burns"] += 1
+                    self.broadcast({"t": "ssx", "k": "burn", "id": player.pid})
+                    self._send_back(player, moment)
+                    return
         if self.phase == "active" and player.extra.get("ss_done") is None:
             self._bot_legs(player, moment)
 
@@ -964,9 +1180,26 @@ class SkySprintWorld(ArenaWorld):
         return (vx, vz) if (vx or vz) else None
 
     def bot_gravity(self, player: Player) -> float:
-        # a feather: you fall slowly (going up is as usual)
+        # a feather: you fall slowly (going up is as usual); a bubble of low
+        # gravity, or the failure, makes every jump a float
         falling = player.brain is not None and player.brain.vy < 0.0
-        return FEATHER_GRAVITY if falling and self._power(player, "feather") else 1.0
+        feather = FEATHER_GRAVITY if falling and self._power(player, "feather") else 1.0
+        return feather * self._gravity(player)
+
+    def _gravity(self, player: Player) -> float:
+        g = lowg_scale(self.extra.get("lowg") or [], player.pos)
+        if self.twist["on"] and self.twist["kind"] == "gravity_off":
+            g *= GRAVITY_OFF
+        return g
+
+    def _belt_scale(self) -> float:
+        """How the belts (and the logs) run: backwards in REVERSE, faster in
+        the flood."""
+        if self.twist["on"] and self.twist["kind"] == "reverse":
+            return -1.0
+        if self.twist["on"] and self.twist["kind"] == "flash_flood":
+            return FLOOD_BELTS
+        return 1.0
 
     def _bot_legs(self, player: Player, moment: float) -> None:
         """Along the line: when at a mark, wait out what is in the way, then
@@ -996,6 +1229,28 @@ class SkySprintWorld(ArenaWorld):
             mind["i"] = i
             node = route[i]
             np_ = node["p"]
+        # an updraft: a bot lifted off its foot rides it up, held over the
+        # column's middle, until it is high enough to step off onto the ledge
+        # at its top; one that comes out short goes back to the foot
+        if node.get("lift") and brain.airborne and i + 1 < len(route) and \
+                any(in_updraft(ud, pos) for ud in self.extra.get("updrafts") or []):
+            i += 1
+            mind["i"] = i
+            node = route[i]
+            np_ = node["p"]
+        if i > 0 and route[i - 1].get("lift"):
+            base = route[i - 1]["p"]
+            if pos[1] < np_[1] + 1.0 and any(in_updraft(ud, pos) or (_in_rect(ud["rect"], pos, 0.5) and
+                                                                     pos[1] < ud["top"])
+                                              for ud in self.extra.get("updrafts") or []):
+                brain.waypoints = [[base[0], pos[1], base[2]]]
+                self.doing(brain, "riding the updraft")
+                return
+            if not brain.airborne and pos[1] < np_[1] - 4.0:
+                i -= 1
+                mind["i"] = i
+                node = route[i]
+                np_ = node["p"]
         # right under the mark (dropped on to the ram under a tile, say):
         # the way on is straight up
         rise = np_[1] - pos[1]
@@ -1043,6 +1298,12 @@ class SkySprintWorld(ArenaWorld):
                 ahead = self.lc + 0.2 * self._rate("laser")
                 for lz in self.extra.get("lasers") or []:
                     if laser_hit(lz, ahead, pos):
+                        hop = True
+                        break
+            if not hop:
+                ahead = self.lc + 0.24 * self._rate("laser")
+                for rl in self.extra.get("rollers") or []:
+                    if roller_hit(rl, ahead, pos):
                         hop = True
                         break
             if hop and brain.rng.random() < 0.55 + 0.45 * self.pct("skill"):
@@ -1103,6 +1364,15 @@ class SkySprintWorld(ArenaWorld):
                 for lz in self.extra.get("lasers") or []:
                     if lz.get("id") == haz and laser_hit(lz, self.lc + tau * self._rate("laser"),
                                                          p):
+                        return False
+                for rl in self.extra.get("rollers") or []:
+                    if rl.get("id") == haz and roller_hit(rl, self.lc + tau * self._rate("laser"), p):
+                        return False
+                for cr in self.extra.get("crushers") or []:
+                    if cr.get("id") == haz and crusher_hit(cr, self.hc + tau * self._rate("hammer"), p):
+                        return False
+                for fl in self.extra.get("flames") or []:
+                    if fl.get("id") == haz and flames_hit(fl, self.bt + tau * self._rate("beat"), p):
                         return False
         return True
 
@@ -1602,7 +1872,29 @@ class SkySprintWorld(ArenaWorld):
             ("the glove bonks", c["bonks"] >= 1, c["bonks"]),
             ("power-ups are taken", c["powers"] >= 1, c["powers"]),
             ("the course knocks people about", c["hits"] + c["falls"] >= 1, c["hits"]),
-        ]
+        ] + self._machinery_checks()
+
+    def _machinery_checks(self) -> List[Tuple[str, bool, Any]]:
+        """The newer machinery, wherever the courses played have it."""
+        c, out, seen = self.counts, [], set()
+        kinds = set()
+        for area_id in self.areas_played:
+            extra = (self.areas.get(area_id) or {}).get("extra") or {}
+            kinds.update(k for k in ("turntables", "updrafts", "bumpers", "rollers", "crushers",
+                                     "flames") if extra.get(k))
+        tests = {"turntables": ("the turntables carry racers round", "spins"),
+                 "updrafts": ("the updrafts lift racers", "lifts"),
+                 "bumpers": ("the bumpers throw racers off", "bumps"),
+                 "rollers": ("the rollers knock racers flying", "rolls"),
+                 "crushers": ("the crushers come down", "squashes"),
+                 "flames": ("the flame jets fire", "burns")}
+        for kind in sorted(kinds):
+            name, key = tests[kind]
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append((name, c[key] >= 1, c[key]))
+        return out
 
 
 WORLD_CLASS = SkySprintWorld

@@ -22,7 +22,17 @@
    swing faster), Candy Clouds' sugar rush, Neon Grid's drop (the beat
    doubles) and the Jade Temple's typhoon.
 
-   Four arrival scenes are registered at the bottom. */
+   The newer machinery, the same way: turntables carry you round (the
+   hammer clock turns them), updrafts lift you up their column, bumpers
+   throw you off them, rollers -- balls, barrels, boulders, snowballs --
+   come rolling across the line on the laser clock and knock you flying,
+   crushers slam down on the hammer clock and flame jets burst on the beat
+   (either: the server sends you back to your checkpoint, told by a
+   message), bubbles of low gravity float every jump, and logs roll in
+   their gaps (belts).  And each course's moving scenery (extra.rigs: the
+   rigs of sky_sprint_rigs.js, plunder_bay_rigs.js and rail_rivals_rigs.js).
+
+   The arrival scenes are registered at the bottom. */
 (function (global) {
   'use strict';
   var Arena = global.Arena || { register: function () {} };
@@ -47,7 +57,31 @@
             off: 'The beat settles down', colour: '#3ad8ff', chip: 'THE DROP' },
     typhoon: { warn: 'THE WIND IS RISING', warnSub: 'Hold on to something...',
                on: 'TYPHOON!', onSub: 'A gale blows across every bridge without a break',
-               off: 'The typhoon passes', colour: '#9ae8c8', chip: 'TYPHOON' }
+               off: 'The typhoon passes', colour: '#9ae8c8', chip: 'TYPHOON' },
+    multiball: { warn: 'BALL SAVE LIT', warnSub: 'The table is loading up...',
+                 on: 'MULTIBALL!', onSub: 'The balls come twice as often and the bumpers kick harder',
+                 off: 'Back to one ball', colour: '#ff4ad8', chip: 'MULTIBALL' },
+    midnight: { warn: 'THE CLOCK IS STRIKING', warnSub: 'Eleven... twelve...',
+                on: 'MIDNIGHT!', onSub: 'The gears and the pendulums race',
+                off: 'The clockwork slows', colour: '#e8c060', chip: 'MIDNIGHT' },
+    full_burn: { warn: 'THE BURNERS ARE ROARING', warnSub: 'Mind your eyebrows...',
+                 on: 'FULL BURN!', onSub: 'The updrafts lift harder and the flames fire twice as often',
+                 off: 'The burners settle', colour: '#ff9a3a', chip: 'FULL BURN' },
+    gravity_off: { warn: 'GRAVITY GENERATOR FAILING', warnSub: 'Hold on to the floor...',
+                   on: 'GRAVITY FAILURE!', onSub: 'Everybody floats -- every jump goes twice as far',
+                   off: 'Gravity is back on', colour: '#8ad8ff', chip: 'NO GRAVITY' },
+    eclipse: { warn: 'THE SUN IS DARKENING', warnSub: 'The temple wakes...',
+               on: 'ECLIPSE!', onSub: 'The crushers and the boulders quicken in the dark',
+               off: 'The sun comes back', colour: '#ffb84a', chip: 'ECLIPSE' },
+    dragon_wakes: { warn: 'THE DRAGON STIRS', warnSub: 'Something big is waking up...',
+                    on: 'THE DRAGON WAKES!', onSub: 'The flames fire twice as often',
+                    off: 'The dragon dozes off', colour: '#ff5a3a', chip: 'DRAGON AWAKE' },
+    flash_flood: { warn: 'THE RIVER IS RISING', warnSub: 'Hear that roar upstream?',
+                   on: 'FLASH FLOOD!', onSub: 'The logs roll nearly twice as fast',
+                   off: 'The river runs calm', colour: '#5ab8e8', chip: 'FLOOD' },
+    avalanche: { warn: 'THE MOUNTAIN RUMBLES', warnSub: 'Look up the slope...',
+                 on: 'AVALANCHE!', onSub: 'The snowballs come twice as often',
+                 off: 'The snow settles', colour: '#d8f0ff', chip: 'AVALANCHE' }
   };
   // keep these in step with app/game/worlds/sky_sprint.py
   var SPRING_SCALE = 1.3, SUGAR_JUMP = 1.15, SUGAR_SPEED = 1.3, BOOST_SCALE = 2.2;
@@ -58,6 +92,9 @@
   var HEIGHT = 5.4;
   // the lollipop on the end of a Candy sweeper's arm (LOLLY_* in sky_sprint.py)
   var LOLLY = { at: -0.9, up: 0.4, r: 1.7, t: 0.5 };
+  // the newer machinery (keep in step with sky_sprint.py)
+  var BUMP_UP = 12, ROLL_KNOCK = 36, ROLL_UP = 14, MULTIBALL_BUMP = 1.4, FULL_BURN_LIFT = 1.35;
+  var GRAVITY_OFF = 0.55, FLOOD_BELTS = 1.8;
 
   function rgb(hex) {
     var n = parseInt(String(hex).slice(1), 16);
@@ -146,6 +183,63 @@
     return Math.max(0, (k - 0.25) / 0.75);
   }
 
+  function turntablePush(tt, rate, pos) {
+    var dx = pos[0] - tt.c[0], dz = pos[2] - tt.c[2];
+    if (Math.hypot(dx, dz) > tt.r || Math.abs(pos[1] - tt.c[1]) > 0.5) return null;
+    var w = tt.w * rate;
+    return [-w * dz, w * dx];
+  }
+  function inUpdraft(ud, pos) {
+    return inRect(ud.rect, pos) && pos[1] > ud.y - 1 && pos[1] < ud.top;
+  }
+  function bumperHit(bm, pos) {
+    if (pos[1] > bm.c[1] + bm.h || pos[1] + HEIGHT < bm.c[1]) return null;
+    var dx = pos[0] - bm.c[0], dz = pos[2] - bm.c[2], d = Math.hypot(dx, dz);
+    if (d > bm.r + 1.25) return null;
+    return d < 1e-3 ? [1, 0] : [dx / d, dz / d];
+  }
+  function rollerBall(rl, t) {
+    var u = (((t + rl.ph) % rl.period) + rl.period) % rl.period / rl.travel;
+    if (u > 1) return null;
+    var a = rl.a, b = rl.b;
+    return { p: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + rl.r, a[2] + (b[2] - a[2]) * u], u: u };
+  }
+  function rollerHit(rl, t, pos) {
+    var ball = rollerBall(rl, t);
+    if (!ball) return null;
+    var c = ball.p, r = rl.r;
+    if (pos[1] > c[1] + r || pos[1] + HEIGHT < c[1] - r) return null;
+    if (Math.hypot(pos[0] - c[0], pos[2] - c[2]) > r + 1.1) return null;
+    var dx = rl.b[0] - rl.a[0], dz = rl.b[2] - rl.a[2], d = Math.hypot(dx, dz) || 1;
+    return [dx / d, dz / d];
+  }
+  function crusherDrop(cr, t) {
+    var u = (((t + cr.ph) % cr.period) + cr.period) % cr.period / cr.period, up = cr.up, f;
+    if (u < 0.55) return up;
+    if (u < 0.62) { f = (u - 0.55) / 0.07; return up * (1 - f * f); }
+    if (u < 0.74) return 0;
+    f = (u - 0.74) / 0.26;
+    return up * f * f * (3 - 2 * f);
+  }
+  function crusherHit(cr, t, pos) {
+    if (!inRect(cr.rect, pos, 0.6)) return false;
+    var bottom = cr.y + crusherDrop(cr, t);
+    return pos[1] + 5.0 > bottom && pos[1] < bottom + cr.t;
+  }
+  function flamesPhase(fl, beat) {
+    return ((((beat + fl.ph) % fl.period) + fl.period) % fl.period) / fl.period;
+  }
+  function flamesHit(fl, beat, pos) {
+    return flamesPhase(fl, beat) < fl.on && inRect(fl.rect, pos, 0.3) && pos[1] > fl.y - 0.6 && pos[1] < fl.y + fl.h - 1;
+  }
+  function lowgScale(zones, pos) {
+    for (var i = 0; i < zones.length; i++) {
+      var z = zones[i];
+      if (inRect(z.rect, pos) && pos[1] >= z.y0 && pos[1] <= z.y1) return z.g;
+    }
+    return 1;
+  }
+
   Arena.register('sky_sprint', function (arena) {
     var client = arena.client;
     var ss = {};                  // the race's state (pts, cps, done, racers, hurry, twist...)
@@ -165,6 +259,52 @@
     var flames = {};              // player id -> rockets burning until
     var lastRole = '', lastSide = '', sideAt = 0;
     var veil = null;
+    var bumpAt = {};              // bumper id -> when it last fired
+    var landed = {};              // crusher id -> the cycle it last hit the deck in
+    var liftAt = -9, spinOn = false, burnAt = -9;
+    // the course's moving scenery (sky_sprint_rigs.js, plunder_bay_rigs.js, rail_rivals_rigs.js)
+    var rigs = [];
+    var rigCtx = {
+      players: function () {
+        var out = [];
+        if (client.myId && client.local && client.local.alive !== false) {
+          out.push({ id: client.myId, pos: client.local.pos, team: client.myTeam, me: true });
+        }
+        Object.keys(client.players || {}).forEach(function (id) {
+          var pl = client.players[id];
+          if (pl && pl.pos && pl.alive !== false && String(id) !== String(client.myId)) out.push({ id: id, pos: pl.pos, team: pl.team });
+        });
+        return out;
+      },
+      viewer: function () {
+        var cam = client.cameraPosition ? client.cameraPosition() : null;
+        var at = cam && cam.eye ? cam.eye : client.local.pos;
+        var yaw = client.local.yaw || 0, pitch = client.local.pitch || 0, cp = Math.cos(pitch);
+        return { eye: at, dir: [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp] };
+      },
+      sound: function (name, at, volume) {
+        if (!client.audio || !at) return;
+        var v = client.volumeAt ? client.volumeAt(at) : 1;
+        client.audio.play(name, { volume: (volume || 1) * v });
+      },
+      sound2d: function (name, volume) {
+        if (client.audio) client.audio.play(name, { volume: volume === undefined ? 1 : volume });
+      },
+      physics: function () { return client.physics || null; },
+      twist: function () { return twist; },
+      clocks: function () { return loc; }
+    };
+    function eye() {
+      var cam = client.cameraPosition ? client.cameraPosition() : null;
+      return cam && cam.eye ? cam.eye : client.local.pos;
+    }
+    /* A twist's words: the course's own (extra.twist_text) over the stock ones. */
+    function twistInfo(kind) {
+      var base = TWISTS[kind] || {}, own = (ex.twist === kind && ex.twist_text) || {}, out = {};
+      Object.keys(base).forEach(function (k) { out[k] = base[k]; });
+      Object.keys(own).forEach(function (k) { out[k] = own[k]; });
+      return out;
+    }
 
     function myPos() { return client.local.pos; }
     function inPlay() { return arena.phase === 'active' && !arena.me.out && client.local.alive; }
@@ -199,6 +339,7 @@
       spots = pts.power || [];
       beltOff = (ex.belts || []).map(function () { return 0; });
       reset();
+      rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
     }
 
     function reset() {
@@ -206,6 +347,7 @@
       clk.have = false;
       boostUntil = 0; carry = null; hitAt = -9; zapAt = -9; padAt = -9; shakeUntil = 0;
       pw = {}; hurryUntil = 0; wobbles = {}; creaks = {}; fellAt = {}; flames = {};
+      bumpAt = {}; landed = {}; liftAt = -9; spinOn = false; burnAt = -9;
       twist = { kind: ex.twist || '', on: false };
       lastRole = ''; lastSide = '';
       arena.side('');
@@ -264,15 +406,21 @@
       return (has('spring') ? SPRING_SCALE : 1) * (twistOn('sugar_rush') ? SUGAR_JUMP : 1);
     }
     function gravityScale() {
-      return has('feather') && client.local.vel[1] < 0 ? FEATHER_GRAVITY : 1;
+      var g = has('feather') && client.local.vel[1] < 0 ? FEATHER_GRAVITY : 1;
+      g *= lowgScale(ex.lowg || [], myPos());
+      if (twistOn('gravity_off')) g *= GRAVITY_OFF;
+      return g;
+    }
+    function beltScale() {
+      return twistOn('reverse') ? -1 : (twistOn('flash_flood') ? FLOOD_BELTS : 1);
     }
 
-    function knock(local, vx, vy, vz, t) {
+    function knock(local, vx, vy, vz, t, kind) {
       local.vel[1] = Math.max(local.vel[1], vy);
       carry = { v: [vx, vz], until: t + KNOCK_FOR };
       hitAt = t;
       shakeUntil = t + 0.35;
-      arena.send('hit');
+      arena.send(kind || 'hit');
     }
 
     /* After the client's own step: the course's part in moving you. */
@@ -303,19 +451,41 @@
             boostUntil = t + 0.9;
           }
         }
-        var sign = twistOn('reverse') ? -1 : 1;
+        var sign = beltScale();
         (ex.belts || []).forEach(function (belt) {
           if (inRect(belt.rect, pos) && Math.abs(pos[1] - belt.y) < 0.5) {
             mx += belt.v[0] * sign;
             mz += belt.v[1] * sign;
           }
         });
+        var tts = ex.turntables || [], spinning = false;
+        for (var q = 0; q < tts.length; q++) {
+          var turn = turntablePush(tts[q], (clk.rate && clk.rate[0]) || 1, pos);
+          if (turn) { mx += turn[0]; mz += turn[1]; spinning = true; break; }
+        }
+        if (spinning && !spinOn) arena.send('spin');
+        spinOn = spinning;
         (ex.jelly || []).forEach(function (zone) {
           if (inRect(zone.rect, pos) && Math.abs(pos[1] - zone.y) < 0.6) {
             local.vel[1] = zone.v || 46;
             result.grounded = false;
           }
         });
+      }
+      // an updraft lifts you up its column
+      var uds = ex.updrafts || [];
+      for (var u = 0; u < uds.length; u++) {
+        if (inUpdraft(uds[u], pos)) {
+          var lift = uds[u].lift * (twistOn('full_burn') ? FULL_BURN_LIFT : 1);
+          if (local.vel[1] < lift * 0.5 && t - liftAt > 1.0) {
+            liftAt = t;
+            arena.send('lift');
+            client.audio.play('ss_lift', { volume: 0.6 });
+          }
+          local.vel[1] = Math.max(local.vel[1], lift);
+          result.grounded = false;
+          break;
+        }
       }
       // the wind on the bridges
       var w = windAt(pos);
@@ -358,6 +528,38 @@
           zapAt = t;
           arena.send('zap');
           return;
+        }
+      }
+      var bumpers = ex.bumpers || [], kick = twistOn('multiball') ? MULTIBALL_BUMP : 1;
+      for (var m = 0; m < bumpers.length; m++) {
+        var bh = bumperHit(bumpers[m], pos);
+        if (bh) {
+          var f = bumpers[m].f * kick;
+          knock(local, bh[0] * f, BUMP_UP, bh[1] * f, t, 'bump');
+          result.grounded = false;
+          bumpAt[bumpers[m].id] = t;
+          client.audio.play('ss_bumper', { volume: 0.9 });
+          return;
+        }
+      }
+      var rollers = ex.rollers || [];
+      for (var n = 0; n < rollers.length; n++) {
+        var rh = rollerHit(rollers[n], loc.lc, pos);
+        if (rh) {
+          knock(local, rh[0] * ROLL_KNOCK, ROLL_UP, rh[1] * ROLL_KNOCK, t, 'roll');
+          result.grounded = false;
+          client.audio.play('ss_thwack', { volume: 0.9 });
+          return;
+        }
+      }
+      if (t - burnAt > 1.2) {
+        var crushers = ex.crushers || [];
+        for (var c2 = 0; c2 < crushers.length; c2++) {
+          if (crusherHit(crushers[c2], loc.hc, pos)) { burnAt = t; arena.send('squash'); return; }
+        }
+        var jets = ex.flames || [];
+        for (var j = 0; j < jets.length; j++) {
+          if (flamesHit(jets[j], loc.bt, pos)) { burnAt = t; arena.send('burn'); return; }
         }
       }
     }
@@ -434,6 +636,53 @@
         put(r, 'cyl', lx, y + th / 2 + 0.1, lz, 0, 0, 0, 0.9, 0.2, 0.9, '#2a1a10');
         put(r, 'sph', lx, y + th / 2 + 0.85 + bob, lz, 0, 0, 0, 1.0, 1.3, 1.0, '#ff5a3a', 0.92, 2, 0.6);
         put(r, 'cyl', lx, y + th / 2 + 1.55 + bob, lz, 0, 0, 0, 0.6, 0.16, 0.6, '#2a1a10');
+      } else if (look === 'flipper') {
+        // a pinball flipper: a fat white bat tapering to its tip, a red rubber band round it
+        n = 6; seg = len / n;
+        for (k = 0; k < n; k++) {
+          mid = seg * (k + 0.5);
+          var fat = th * (1.7 - 0.9 * k / n);
+          put(r, 'box', c[0] + ux * mid, y, c[2] + uz * mid, 0, yaw, 0, fat, th * 1.2, seg + 0.05, '#f4f4f8');
+          put(r, 'box', c[0] + ux * mid, y, c[2] + uz * mid, 0, yaw, 0, fat + 0.12, th * 0.4, seg + 0.05, '#e8304a');
+        }
+      } else if (look === 'hand') {
+        // a clock's hand: black iron, a scroll near the hub and a spade at the tip
+        put(r, 'box', c[0] + ux * len / 2, y, c[2] + uz * len / 2, 0, yaw, 0, th * 0.8, th * 0.5, len, '#1a1a1e', 1, 1);
+        put(r, 'torus', c[0] + ux * len * 0.3, y, c[2] + uz * len * 0.3, Math.PI / 2, yaw + Math.PI / 2, 0, th * 2.4, 0.4, th * 2.4, '#1a1a1e', 1, 1);
+        put(r, 'box', c[0] + ux * (len - 0.8), y, c[2] + uz * (len - 0.8), 0, yaw + Math.PI / 4, 0, th * 2.2, th * 0.5, th * 2.2, '#1a1a1e', 1, 1);
+        put(r, 'sph', c[0] + ux * (len - 0.8), y + th * 0.3, c[2] + uz * (len - 0.8), 0, 0, 0, th * 0.8, th * 0.4, th * 0.8, '#c8a040', 1, 1);
+      } else if (look === 'saw') {
+        // a steel arm with saw blades spinning along it, teeth and all
+        put(r, 'box', c[0] + ux * len / 2, y + 0.5, c[2] + uz * len / 2, 0, yaw, 0, 0.5, 0.5, len, '#5a5e66', 1, 1);
+        for (k = 0; k < 3; k++) {
+          var bx = c[0] + ux * len * (0.4 + k * 0.28), bz = c[2] + uz * len * (0.4 + k * 0.28);
+          var spin = time * 14 + k;
+          put(r, 'cyl', bx, y, bz, 0, spin, 0, th * 2.6, 0.18, th * 2.6, '#d8dce4', 1, 1);
+          for (var tooth = 0; tooth < 10; tooth++) {
+            var ta = spin + tooth * Math.PI / 5;
+            put(r, 'box', bx + Math.cos(ta) * th * 1.35, y, bz + Math.sin(ta) * th * 1.35, 0, -ta, 0, 0.5, 0.16, 0.3, '#a8acb4', 1, 1);
+          }
+          put(r, 'cyl', bx, y + 0.1, bz, 0, 0, 0, 0.6, 0.3, 0.6, '#c83a2a');
+        }
+      } else if (look === 'tail') {
+        // a dragon's tail: scaled segments tapering out to a barbed tip
+        n = 9; seg = len / n;
+        for (k = 0; k < n; k++) {
+          mid = seg * (k + 0.5);
+          var tk = th * (1.9 - 1.3 * k / n);
+          put(r, 'sph', c[0] + ux * mid, y + Math.sin(time * 6 + k) * 0.15, c[2] + uz * mid, 0, yaw, 0, tk, tk, seg * 1.25,
+              k % 2 ? '#7a2a5a' : '#9a3a6a');
+          put(r, 'cone', c[0] + ux * mid, y + tk * 0.5, c[2] + uz * mid, 0, yaw, 0, tk * 0.4, tk * 0.6, tk * 0.4, '#e8b830', 1, 1);
+        }
+        put(r, 'cone', c[0] + ux * (len + 0.4), y, c[2] + uz * (len + 0.4), Math.PI / 2, yaw, 0, th * 1.4, th * 2.0, th * 0.6, '#e8b830', 1, 1);
+      } else if (look === 'radar') {
+        // a radar boom: a white lattice out to the dish at its end
+        put(r, 'box', c[0] + ux * len / 2, y, c[2] + uz * len / 2, 0, yaw, 0, th * 0.6, th * 0.6, len, '#e8ecf0', 1, 1);
+        for (k = 1; k < 6; k++) {
+          put(r, 'box', c[0] + ux * len * k / 6, y, c[2] + uz * len * k / 6, 0, yaw + Math.PI / 4, 0, th * 0.25, th * 1.2, th * 0.25, '#a8b0b8', 1, 1);
+        }
+        put(r, 'bowl', c[0] + ux * (len - 0.6), y + 0.4, c[2] + uz * (len - 0.6), -Math.PI / 2 + 0.4, yaw, 0, th * 2.6, th * 1.2, th * 2.6, '#f4f6f8', 1, 1);
+        put(r, 'sph', c[0] + ux * (len - 0.6), y + 0.4, c[2] + uz * (len - 0.6), 0, 0, 0, 0.5, 0.5, 0.5, '#ff3a3a', 1, 2, 1);
       } else {
         // the Foundry's: a steel girder in hazard stripes, weighted at the tip
         n = 7; seg = len / n;
@@ -466,6 +715,17 @@
         var rx = alongX ? 0 : -th, rz = alongX ? th : 0;
         // the hammer's own up (back along the arm to the pivot), in the world
         var ux = alongX ? -Math.sin(th) : 0, uy = Math.cos(th), uz = alongX ? 0 : -Math.sin(th);
+        if (h.look === 'pendulum') {
+          // a clock's pendulum: a brass rod and a great brass bob, its face to the line
+          put(r, 'box', p[0] - ux * L / 2, p[1] - uy * L / 2, p[2] - uz * L / 2, rx, 0, rz, 0.5, L, 0.5, '#c8a040', 1, 1);
+          // (the bob turns about its own axis as it swings: drawn square to the line)
+          var face = alongX ? s[2] : s[0], disc = Math.min(s[1], alongX ? s[0] : s[2]);
+          put(r, 'cyl', hp[0], hp[1], hp[2], alongX ? Math.PI / 2 : 0, 0, alongX ? 0 : Math.PI / 2,
+              disc, face * 0.8, disc, '#d8b048', 1, 1);
+          put(r, 'cyl', hp[0], hp[1], hp[2], alongX ? Math.PI / 2 : 0, 0, alongX ? 0 : Math.PI / 2,
+              disc * 0.55, face * 0.9, disc * 0.55, '#f0d070', 1, 1);
+          return;
+        }
         // the arm, from the pivot down into the head, and the axle it turns on
         put(r, 'box', p[0] - ux * L / 2, p[1] - uy * L / 2, p[2] - uz * L / 2, rx, 0, rz, 0.7, L, 0.7, '#5a5e66', 1, 1);
         put(r, 'cyl', p[0], p[1] - 0.6, p[2], alongX ? Math.PI / 2 : 0, 0, alongX ? 0 : Math.PI / 2,
@@ -496,10 +756,26 @@
     }
 
     function drawBelts(r, dt) {
-      var sign = twistOn('reverse') ? -1 : 1;
+      var sign = beltScale();
       (ex.belts || []).forEach(function (belt, i) {
         var speed = Math.hypot(belt.v[0], belt.v[1]);
         if (!speed) return;
+        if (belt.look === 'log') {
+          // a log turning in its gap: bark ridges running round it
+          var alongX = belt.rect[1] - belt.rect[0] >= belt.rect[3] - belt.rect[2];
+          var R = belt.r || 2, cy = belt.cy === undefined ? belt.y - R : belt.cy;
+          var len = alongX ? belt.rect[1] - belt.rect[0] : belt.rect[3] - belt.rect[2];
+          var cxm = (belt.rect[0] + belt.rect[1]) / 2, czm = (belt.rect[2] + belt.rect[3]) / 2;
+          var across = alongX ? belt.v[1] : belt.v[0];
+          beltOff[i] = (beltOff[i] || 0) + dt * across * sign / R;
+          for (var k = 0; k < 6; k++) {
+            var th = beltOff[i] + k * Math.PI / 3;
+            var ac = Math.sin(th) * (R + 0.04), up = Math.cos(th) * (R + 0.04);
+            put(r, 'box', alongX ? cxm : cxm + ac, cy + up, alongX ? czm + ac : czm, alongX ? th : 0, 0, alongX ? 0 : -th,
+                alongX ? len - 0.8 : 0.32, 0.22, alongX ? 0.32 : len - 0.8, k % 2 ? '#4a2e16' : '#6a4222', 1, 0);
+          }
+          return;
+        }
         beltOff[i] = ((beltOff[i] || 0) + dt * speed * sign) % 3;
         var alongX = Math.abs(belt.v[0]) >= Math.abs(belt.v[1]);
         var dir = alongX ? (belt.v[0] > 0 ? 1 : -1) : (belt.v[1] > 0 ? 1 : -1);
@@ -511,6 +787,212 @@
           var px = alongX ? x : mid, pz = alongX ? mid : x;
           put(r, 'box', px, belt.y + 0.08, pz, 0, 0, 0, alongX ? 0.5 : width, 0.06, alongX ? width : 0.5,
               sign < 0 ? '#ff7a3a' : '#e8b830', 1, 0);
+        }
+      });
+    }
+
+    var TT_LOOK = {
+      gear: ['#c8a040', '#7a5a22', '#f0d070'], clock: ['#f4ecd8', '#2a2a2e', '#c8a040'],
+      pinball: ['#2a1a4a', '#ff4ad8', '#3ad8ff'], moon: ['#9aa4ae', '#4a5664', '#e8f0ff'],
+      sun: ['#d8a83a', '#8a3a1a', '#3ac8a8'], snow: ['#f4faff', '#7ab8e8', '#ffffff']
+    };
+    function drawTurntables(r, time) {
+      (ex.turntables || []).forEach(function (tt) {
+        var a = tt.ph + tt.w * loc.hc, c = tt.c, R = tt.r;
+        var look = TT_LOOK[tt.look] || ['#e8e0d0', '#d8302a', '#ffd84a'];
+        put(r, 'cyl', c[0], c[1] + 0.05, c[2], 0, -a, 0, R * 2, 0.1, R * 2, look[0], 1, tt.look === 'gear' ? 1 : 0);
+        for (var k = 0; k < 8; k++) {
+          var ang = a + k * Math.PI / 4, ux = Math.cos(ang), uz = Math.sin(ang);
+          put(r, 'box', c[0] + ux * R * 0.52, c[1] + 0.12, c[2] + uz * R * 0.52, 0, Math.atan2(ux, uz), 0,
+              k % 2 ? 0.35 : 0.6, 0.04, R * 0.86, look[1], 1, 0);
+          // an arrow near the rim showing the way it turns
+          var tx = -uz * (tt.w >= 0 ? 1 : -1), tz = ux * (tt.w >= 0 ? 1 : -1);
+          if (k % 2 === 0) {
+            put(r, 'chevron', c[0] + ux * R * 0.8, c[1] + 0.14, c[2] + uz * R * 0.8, -Math.PI / 2, Math.atan2(tx, tz), 0,
+                1.6, 1.6, 0.4, look[2], 0.9, 2, 1);
+          }
+        }
+        if (tt.look === 'gear' || tt.look === 'clock') {
+          for (var g = 0; g < 28; g++) {
+            var ga = a + g * Math.PI * 2 / 28;
+            put(r, 'box', c[0] + Math.cos(ga) * (R + 0.45), c[1] + 0.12, c[2] + Math.sin(ga) * (R + 0.45), 0,
+                Math.atan2(Math.cos(ga), Math.sin(ga)), 0, 0.9, 0.24, 1.0, look[0], 1, 1);
+          }
+        }
+        put(r, 'cyl', c[0], c[1] + 0.2, c[2], 0, -a, 0, 2.6, 0.3, 2.6, look[1], 1, 1);
+        put(r, 'cyl', c[0], c[1] + 0.4, c[2], 0, 0, 0, 1.2, 0.2, 1.2, look[2], 1, 2, 0.6);
+      });
+    }
+
+    var UD_LOOK = { burner: '#ffb84a', vent: '#e8f4ff', moon: '#8ad8ff', dragon: '#ff7a3a', '': '#bfe8ff' };
+    function drawUpdrafts(r, time) {
+      var burn = twistOn('full_burn') ? FULL_BURN_LIFT : 1;
+      (ex.updrafts || []).forEach(function (ud, ui) {
+        var x0 = ud.rect[0], x1 = ud.rect[1], z0 = ud.rect[2], z1 = ud.rect[3];
+        var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, H = ud.top - ud.y;
+        var col = UD_LOOK[ud.look || ''] || UD_LOOK[''];
+        for (var i = 0; i < 22; i++) {
+          var seed = hash(i * 3.7 + ui * 11);
+          var u = (time * (0.3 + seed * 0.25) * burn + seed) % 1;
+          var px = x0 + 0.6 + hash(i * 5.1 + ui) * (w - 1.2), pz = z0 + 0.6 + hash(i * 7.3 + ui) * (d - 1.2);
+          put(r, 'box', px + Math.sin(time * 2 + i) * 0.3, ud.y + u * H, pz, 0, 0, 0, 0.12, 2.0 + seed * 2.4, 0.12,
+              col, 0.55 * Math.sin(u * Math.PI), 2, 1);
+        }
+        for (var k = 0; k < 4; k++) {
+          var uu = (time * 0.22 * burn + k / 4) % 1, ring = Math.min(w, d) * (0.7 + 0.25 * uu);
+          put(r, 'torus', cx, ud.y + 0.5 + uu * H, cz, 0, time * 0.8 + k, 0, ring, 0.5, ring, col, 0.32 * (1 - uu), 2, 1);
+        }
+        if (ud.look === 'burner' || ud.look === 'dragon') {
+          for (var f = 0; f < 5; f++) {
+            var fl = 1 + 0.3 * Math.sin(time * 18 + f * 2.1);
+            put(r, 'flame', cx + (f - 2) * w * 0.14, ud.y + 1.1 * fl * burn, cz, 0, f, 0, 1.2, 2.2 * fl * burn, 1.2,
+                f % 2 ? '#ffd86a' : '#ff8a2a', 0.9, 2, 1);
+          }
+        }
+      });
+    }
+
+    function drawBumpers(r, time) {
+      var t = now();
+      (ex.bumpers || []).forEach(function (bm) {
+        var age = t - (bumpAt[bm.id] || -9), lit = age < 0.35, c = bm.c, top = c[1] + bm.h;
+        var pulse = lit ? 1 : 0.5 + 0.5 * Math.sin(time * 3 + bm.id);
+        var D = bm.r * 2;
+        put(r, 'cyl', c[0], top + 0.62, c[2], 0, 0, 0, D * (lit ? 1.12 : 1), 0.26, D * (lit ? 1.12 : 1),
+            lit ? '#ffffff' : '#ffe84a', 1, 2, lit ? 1 : 0.6);
+        put(r, 'star', c[0], top + 0.9, c[2], -Math.PI / 2, time * 0.5, 0, D * 0.55, D * 0.55, 0.4, lit ? '#ff4ad8' : '#ffffff', 1, 2, 1);
+        var ring = D + 0.6 + (lit ? 2.4 * (1 - age / 0.35) : 0);
+        put(r, 'torus', c[0], c[1] + bm.h * 0.5, c[2], 0, 0, 0, ring, 0.6, ring, '#ff4ad8', 0.35 + 0.45 * pulse, 2, 1);
+      });
+    }
+
+    function drawRollers(r, time) {
+      (ex.rollers || []).forEach(function (rl) {
+        var ball = rollerBall(rl, loc.lc);
+        if (!ball) return;
+        var p = ball.p, R = rl.r;
+        var dx = rl.b[0] - rl.a[0], dz = rl.b[2] - rl.a[2], len = Math.hypot(dx, dz) || 1;
+        var fx = dx / len, fz = dz / len, yaw = Math.atan2(dx, dz), roll = ball.u * len / R;
+        var look = rl.look || '';
+        function onRim(theta, out) {
+          return [p[0] + fx * Math.sin(theta) * (R + out), p[1] + Math.cos(theta) * (R + out), p[2] + fz * Math.sin(theta) * (R + out)];
+        }
+        if (look === 'barrel' || look === 'tank' || look === 'log') {
+          var tank = look === 'tank', logl = look === 'log';
+          put(r, 'cyl', p[0], p[1], p[2], 0, yaw, Math.PI / 2, R * 2, R * (logl ? 3.4 : 2.2), R * 2,
+              tank ? '#f4f4f8' : (logl ? '#8a5a32' : '#8a5a2a'), 1, tank ? 1 : 0);
+          for (var hb = -1; hb <= 1; hb += 2) {
+            put(r, 'cyl', p[0] + Math.cos(yaw) * hb * R * (logl ? 1.7 : 0.7), p[1], p[2] - Math.sin(yaw) * hb * R * (logl ? 1.7 : 0.7),
+                0, yaw, Math.PI / 2, R * (logl ? 1.8 : 2.06), logl ? 0.1 : 0.25, R * (logl ? 1.8 : 2.06),
+                tank ? '#ff7a2a' : (logl ? '#c8a070' : '#3a3a42'), 1, logl ? 0 : 1);
+          }
+          for (var st = 0; st < 4; st++) {
+            var q = onRim(roll + st * Math.PI / 2, 0.02);
+            put(r, 'box', q[0], q[1], q[2], 0, yaw + Math.PI / 2, 0, R * (logl ? 3.3 : 2.1), 0.12, 0.25,
+                tank ? '#2a2a32' : (logl ? '#4a2e16' : '#5a3a1a'));
+          }
+          return;
+        }
+        var body = { pinball: '#e8ecf4', boulder: '#9a8a70', snowball: '#f8fcff', bowling: '#2a1a3a', orb: '#ffd84a' }[look] || '#c8c8d0';
+        put(r, 'sph', p[0], p[1], p[2], roll, yaw, 0, R * 2, R * 2, R * 2, body, 1, look === 'pinball' || look === 'orb' ? 1 : 0,
+            look === 'orb' ? 0.4 : 0);
+        var marks = look === 'bowling' ? 3 : (look === 'pinball' ? 0 : 5);
+        for (var m = 0; m < marks; m++) {
+          var qm = onRim(roll + m * 1.3, look === 'bowling' ? -0.12 : -0.2);
+          var side = (m % 3 - 1) * 0.35 * R;
+          qm[0] += Math.cos(yaw) * side; qm[2] -= Math.sin(yaw) * side;
+          put(r, 'sph', qm[0], qm[1], qm[2], 0, 0, 0, R * (look === 'bowling' ? 0.28 : 0.7), R * (look === 'bowling' ? 0.28 : 0.6),
+              R * (look === 'bowling' ? 0.28 : 0.7), look === 'bowling' ? '#0a0a10' : (look === 'snowball' ? '#e8f4ff' : '#7a6a52'));
+        }
+        if (look === 'snowball' && client.particles && Math.random() < 0.3) {
+          client.particles.spawn({ p: [p[0], p[1] - R + 0.3, p[2]], v: [(Math.random() - 0.5) * 4, 3, (Math.random() - 0.5) * 4],
+            life: 0.6, size: 0.6, grow: 0.5, gravity: -10, spin: 2, blend: 'normal', shape: 'smoke', colors: ['#ffffff', '#e8f4ff'] });
+        }
+      });
+    }
+
+    var CR_LOOK = { stone: ['#c8a868', '#8a6a3a', '#3ad8a8'], toy: ['#ff5a8a', '#ffd84a', '#3ad8ff'],
+                    iron: ['#5a5e66', '#2a2a2e', '#ff6a2a'], ice: ['#bfe4f4', '#7ab8e8', '#ffffff'] };
+    function drawCrushers(r, time) {
+      (ex.crushers || []).forEach(function (cr) {
+        var h = crusherDrop(cr, loc.hc);
+        var x0 = cr.rect[0], x1 = cr.rect[1], z0 = cr.rect[2], z1 = cr.rect[3];
+        var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, by = cr.y + h + cr.t / 2;
+        var look = CR_LOOK[cr.look] || CR_LOOK.stone;
+        var u = ((((loc.hc + cr.ph) % cr.period) + cr.period) % cr.period) / cr.period;
+        var angry = u > 0.42 && u < 0.62;
+        put(r, 'box', cx, by, cz, 0, 0, 0, w - 0.1, cr.t, d - 0.1, look[0], 1, cr.look === 'iron' ? 1 : 0);
+        put(r, 'box', cx, by - cr.t / 2 + 0.2, cz, 0, 0, 0, w, 0.4, d, look[1], 1, 0);
+        // a face on its two broad sides: brows, eyes that glow before it drops, a grim mouth
+        [[0, -1], [0, 1]].forEach(function (s) {
+          var fz = cz + s[1] * (d / 2 - 0.02);
+          for (var e = -1; e <= 1; e += 2) {
+            put(r, 'box', cx + e * w * 0.22, by + cr.t * 0.14, fz, 0, 0, 0, w * 0.18, cr.t * 0.18, 0.12,
+                angry ? look[2] : '#1a1410', 1, angry ? 2 : 0, angry ? 1 : 0);
+            put(r, 'box', cx + e * w * 0.22, by + cr.t * 0.32, fz, 0, 0, e * 0.3, w * 0.26, cr.t * 0.08, 0.14, look[1]);
+          }
+          put(r, 'box', cx, by - cr.t * 0.22, fz, 0, 0, 0, w * 0.5, cr.t * 0.1, 0.12, '#1a1410');
+        });
+        // its chains up to the beam
+        var top = cr.y + cr.up + cr.t + 1.0;
+        for (var c2 = -1; c2 <= 1; c2 += 2) {
+          var cy = (by + cr.t / 2 + top) / 2;
+          put(r, 'box', cx + c2 * w * 0.3, cy, cz, 0, 0, 0, 0.25, Math.max(0.1, top - by - cr.t / 2), 0.25, '#3a3a42', 1, 1);
+        }
+        var cyc = Math.floor((loc.hc + cr.ph) / cr.period);
+        if (h <= 0.02 && landed[cr.id] !== cyc) {
+          landed[cr.id] = cyc;
+          playAt('ss_squash', [cx, cr.y, cz], 0.55);
+          if (client.particles) client.particles.burst('dust', [cx, cr.y + 0.4, cz], { radius: Math.max(w, d) / 2 });
+        }
+      });
+    }
+
+    function drawFlames(r, time) {
+      var rate = (clk.rate && clk.rate[1]) || 1;
+      (ex.flames || []).forEach(function (fl, fi) {
+        var ph = flamesPhase(fl, loc.bt);
+        var x0 = fl.rect[0], x1 = fl.rect[1], z0 = fl.rect[2], z1 = fl.rect[3];
+        var w = x1 - x0, d = z1 - z0;
+        var nx = Math.max(1, Math.round(w / 2.4)), nz = Math.max(1, Math.round(d / 2.4));
+        var blue = fl.look === 'blue';
+        if (ph < fl.on) {
+          var k = Math.min(1, ph / 0.04) * Math.min(1, (fl.on - ph) / 0.04);
+          for (var i = 0; i < nx; i++) {
+            for (var j = 0; j < nz; j++) {
+              var px = x0 + (i + 0.5) * w / nx, pz = z0 + (j + 0.5) * d / nz;
+              var fk = 0.8 + 0.25 * Math.sin(time * 22 + i * 1.7 + j * 2.3);
+              var H = fl.h * k * fk;
+              put(r, 'flame', px, fl.y + H * 0.5, pz, 0, time * 3 + i, 0, 2.2, H, 2.2, blue ? '#5ab8ff' : '#ff6a1a', 0.85, 2, 1);
+              put(r, 'flame', px, fl.y + H * 0.35, pz, 0, -time * 2 + j, 0, 1.2, H * 0.7, 1.2, blue ? '#e8f4ff' : '#ffe08a', 0.95, 2, 1);
+            }
+          }
+          put(r, 'box', (x0 + x1) / 2, fl.y + fl.h * 0.5 * k, (z0 + z1) / 2, 0, 0, 0, w + 1.5, fl.h * k, d + 1.5,
+              blue ? '#5ab8ff' : '#ff7a2a', 0.12, 2, 1);
+        } else {
+          var left = (1 - ph) * fl.period / rate;
+          if (left < 0.7) {
+            for (var e = 0; e < nx * nz * 3; e++) {
+              var ex2 = x0 + hash(e * 3.1 + fi) * w, ez = z0 + hash(e * 5.7 + fi) * d;
+              put(r, 'sph', ex2, fl.y + 0.3 + hash(e + time * 6) * 0.8, ez, 0, 0, 0, 0.25, 0.25, 0.25,
+                  blue ? '#8ad8ff' : '#ffb84a', 0.5 + 0.5 * Math.sin(time * 30 + e), 2, 1);
+            }
+          }
+        }
+      });
+    }
+
+    function drawLowG(r, time) {
+      (ex.lowg || []).forEach(function (z, zi) {
+        var w = z.rect[1] - z.rect[0], d = z.rect[3] - z.rect[2], H = z.y1 - z.y0;
+        var n = Math.min(40, Math.round(w * d / 60) + 8);
+        for (var i = 0; i < n; i++) {
+          var seed = hash(i * 9.1 + zi * 4.3);
+          var u = (time * (0.03 + seed * 0.04) + seed) % 1;
+          var x = z.rect[0] + hash(i * 2.3 + zi) * w + Math.sin(time * 0.5 + i) * 0.8;
+          var zz = z.rect[2] + hash(i * 6.7 + zi) * d + Math.cos(time * 0.4 + i) * 0.8;
+          put(r, 'sph', x, z.y0 + 0.5 + u * H, zz, 0, 0, 0, 0.35, 0.35, 0.35, i % 3 ? '#bfe8ff' : '#e0c8ff',
+              0.6 * Math.sin(u * Math.PI), 2, 1);
         }
       });
     }
@@ -722,10 +1204,14 @@
         if (veil && veil.style.opacity !== '0') setVeil(0);
         return;
       }
-      var info = TWISTS[twist.kind] || {};
+      var info = twistInfo(twist.kind);
       var alpha = 0.55;
       if (twist.kind === 'drop') alpha = 0.25 + 0.5 * Math.pow(1 - blinkPhase({ ph: 0, period: 0.5 }, loc.bt), 3);
       if (twist.kind === 'sugar_rush') alpha = 0.45 + 0.12 * Math.sin(time * 8);
+      if (twist.kind === 'multiball') alpha = 0.35 + 0.2 * Math.max(0, Math.sin(time * 10));
+      if (twist.kind === 'eclipse') { alpha = 0.85; info = { colour: '#0a0610' }; }
+      if (twist.kind === 'gravity_off') alpha = 0.4 + 0.1 * Math.sin(time * 1.5);
+      if (twist.kind === 'dragon_wakes' || twist.kind === 'full_burn') alpha = 0.45 + 0.15 * Math.sin(time * 6);
       var ease = twist.kind === 'drop' ? 'none' : 'opacity .3s';
       if (veil && veil.style.transition !== ease) veil.style.transition = ease;
       setVeil(alpha.toFixed(2), (info.colour || '#ffffff') + '88');
@@ -753,7 +1239,7 @@
       });
       var rockets = arena.me.rocket || 0;
       if (rockets) bits.push('<b style="color:' + POWERS.rocket.colour + '">ROCKET x' + rockets + ' (E)</b>');
-      if (twist.on && TWISTS[twist.kind]) bits.push('<b style="color:' + TWISTS[twist.kind].colour + '">' + TWISTS[twist.kind].chip + '</b>');
+      if (twist.on && TWISTS[twist.kind]) bits.push('<b style="color:' + twistInfo(twist.kind).colour + '">' + twistInfo(twist.kind).chip + '</b>');
       var html = '<b style="color:' + TEAM_LIGHT[team] + '">' + esc(arena.teamName(team).toUpperCase()) + '</b>' +
         (bits.length ? ' &bull; ' + bits.join(' &bull; ') : '');
       if (html !== lastRole) { arena.setRole(html, team); lastRole = html; }
@@ -823,7 +1309,7 @@
                                        text: Math.ceil(left) + 's' });
       });
       if (twist.on && TWISTS[twist.kind] && ss.left) {
-        out.bars.push({ label: TWISTS[twist.kind].chip, value: 1, colour: TWISTS[twist.kind].colour, text: 'on' });
+        out.bars.push({ label: twistInfo(twist.kind).chip, value: 1, colour: twistInfo(twist.kind).colour, text: 'on' });
       }
       return out;
     }
@@ -870,11 +1356,11 @@
           arena.banner('HURRY UP!', 'Half the field is home &bull; ' + Math.round(msg['in'] || 25) + 's left', 'bad', 3000);
           client.audio.play('ss_hurry', { volume: 0.8 });
         } else if (k === 'twist_warn') {
-          info = TWISTS[msg.twist] || {};
+          info = twistInfo(msg.twist);
           arena.banner(info.warn || 'SOMETHING IS COMING', info.warnSub || '', 'bad', 2600);
           client.audio.play('ss_warn', { volume: 0.7 });
         } else if (k === 'twist') {
-          info = TWISTS[msg.twist] || {};
+          info = twistInfo(msg.twist);
           twist.kind = msg.twist || twist.kind;
           twist.on = !!msg.on;
           if (msg.on) {
@@ -945,6 +1431,24 @@
           if (msg.id === me) {
             arena.flashScreen('rgba(255,40,70,0.45)', 350);
             client.hud.toast('Zapped! Back to your checkpoint', 'bad');
+            carry = null;
+          }
+        } else if (k === 'bump') {
+          var bmp = playerPos(msg.id);
+          if (msg.b !== undefined) bumpAt[msg.b] = t;
+          if (msg.id !== me) playAt('ss_bumper', bmp, 0.8);
+          if (bmp && client.particles) client.particles.burst('impact', [bmp[0], bmp[1] + 3, bmp[2]]);
+        } else if (k === 'roll') {
+          var rp = playerPos(msg.id);
+          if (msg.id !== me) playAt('ss_thwack', rp, 0.8);
+          if (rp && client.particles) client.particles.burst('impact', [rp[0], rp[1] + 2, rp[2]]);
+        } else if (k === 'squash' || k === 'burn') {
+          var sp = playerPos(msg.id);
+          playAt(k === 'squash' ? 'ss_squash' : 'ss_burn', sp, 0.95);
+          if (sp && client.particles) client.particles.burst(k === 'squash' ? 'dust' : 'impact', [sp[0], sp[1] + 1, sp[2]]);
+          if (msg.id === me) {
+            arena.flashScreen(k === 'squash' ? 'rgba(40,30,20,0.55)' : 'rgba(255,120,30,0.5)', 380);
+            client.hud.toast(k === 'squash' ? 'Squashed! Back to your checkpoint' : 'Scorched! Back to your checkpoint', 'bad');
             carry = null;
           }
         } else if (k === 'creak') {
@@ -1050,8 +1554,18 @@
         drawTiles(renderer);
         drawPowers(renderer, time);
         drawWind(renderer, time);
+        drawTurntables(renderer, time);
+        drawUpdrafts(renderer, time);
+        drawBumpers(renderer, time);
+        drawRollers(renderer, time);
+        drawCrushers(renderer, time);
+        drawFlames(renderer, time);
+        drawLowG(renderer, time);
         drawBeacon(renderer, time);
         drawRacers(renderer, time);
+        if (rigs.length && global.Rigs) {
+          global.Rigs.draw(rigs, renderer, dt, eye(), rigCtx, (client.map && client.map.fog) || 900);
+        }
       },
       nameTag: function (player) {
         if (arena.phase !== 'active') return null;
@@ -1193,6 +1707,58 @@
         this.tone({ type: 'sine', freq: 150, freqEnd: 40, dur: 0.4, gain: 0.5 * vol });
         this.tone({ type: 'sawtooth', freq: 55, dur: 0.6, gain: 0.08 * vol });
       });
+    });
+    GA.register('ss_bumper', function (vol) {
+      this.tone({ type: 'square', freq: 880, freqEnd: 1320, dur: 0.08, gain: 0.08 * vol });
+      this.later(60, function () { this.tone({ type: 'triangle', freq: 1760, freqEnd: 990, dur: 0.18, gain: 0.07 * vol }); });
+    });
+    GA.register('ss_squash', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 300, freqEnd: 80, dur: 0.4, gain: 0.5 * vol });
+      this.tone({ type: 'sine', freq: 70, freqEnd: 40, dur: 0.35, gain: 0.25 * vol });
+    });
+    GA.register('ss_burn', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 900, freqEnd: 300, dur: 0.6, gain: 0.3 * vol });
+      this.noise({ filter: 'highpass', freq: 3000, freqEnd: 1500, dur: 0.4, gain: 0.08 * vol });
+    });
+    GA.register('ss_lift', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 400, freqEnd: 1600, dur: 0.9, gain: 0.12 * vol });
+    });
+    GA.register('ss_twist_multiball', function (vol) {
+      [523, 784, 1046, 1568].forEach(function (f, i) {
+        this.later(i * 80, function () { this.tone({ type: 'square', freq: f, dur: 0.12, gain: 0.06 * vol }); });
+      }, this);
+    });
+    GA.register('ss_twist_midnight', function (vol) {
+      for (var i = 0; i < 4; i++) {
+        this.later(i * 380, function () {
+          this.tone({ type: 'sine', freq: 392, dur: 1.2, gain: 0.08 * vol });
+          this.tone({ type: 'sine', freq: 784, dur: 0.8, gain: 0.03 * vol });
+        });
+      }
+    });
+    GA.register('ss_twist_full_burn', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 400, freqEnd: 900, dur: 1.4, gain: 0.35 * vol });
+    });
+    GA.register('ss_twist_gravity_off', function (vol) {
+      this.tone({ type: 'sine', freq: 660, freqEnd: 110, dur: 1.4, gain: 0.08 * vol });
+      this.tone({ type: 'triangle', freq: 990, freqEnd: 165, dur: 1.4, gain: 0.04 * vol });
+    });
+    GA.register('ss_twist_eclipse', function (vol) {
+      this.tone({ type: 'sine', freq: 110, dur: 2.2, gain: 0.12 * vol });
+      this.tone({ type: 'sine', freq: 116, dur: 2.2, gain: 0.08 * vol });
+      this.noise({ filter: 'lowpass', freq: 200, dur: 1.6, gain: 0.15 * vol });
+    });
+    GA.register('ss_twist_dragon_wakes', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 90, freqEnd: 60, dur: 1.2, gain: 0.12 * vol });
+      this.noise({ filter: 'bandpass', freq: 500, freqEnd: 200, dur: 1.2, gain: 0.3 * vol });
+    });
+    GA.register('ss_twist_flash_flood', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 600, freqEnd: 1200, dur: 1.6, gain: 0.3 * vol });
+      this.noise({ filter: 'highpass', freq: 2500, dur: 1.6, gain: 0.05 * vol });
+    });
+    GA.register('ss_twist_avalanche', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 160, freqEnd: 90, dur: 2.0, gain: 0.5 * vol });
+      this.tone({ type: 'sine', freq: 45, dur: 1.8, gain: 0.2 * vol });
     });
     GA.register('ss_twist_typhoon', function (vol) {
       this.noise({ filter: 'bandpass', freq: 300, freqEnd: 1100, dur: 1.2, gain: 0.3 * vol });
