@@ -1630,6 +1630,17 @@ slots and five **usable** hotbar slots. One rig drives the profile preview, the
 editor, the market thumbnails and the game itself, so anything added to the
 catalogue shows up everywhere at once.
 
+**Held items.** A ranged weapon is aimed where its holder looks: the gun
+arm points along the look and the weapon points exactly along it, level when
+they look level, up or down with their look, so a player looking straight at
+you is pointing the barrel at you. Two-handed, the trigger hand comes in to
+just right of the chest's centre and the other hand reaches across to the
+fore-end; when the look goes steeply up or down the arms ease out to run
+parallel from the shoulders, so the hands never sink into the face or chest.
+A melee weapon or a prop (a stick, a sword, a lantern) is carried lower in
+front of the body instead, and empty hands hang at the sides and swing with
+the walk.
+
 **Colours come from the palette and nowhere else.** The Avatar Editor offers
 the palette's swatches and no free colour picker, each part's pill names the
 colour chosen ("Teal", "Hot pink") rather than a hex code, and the server
