@@ -1239,7 +1239,11 @@
       if (!v) return;
       if (colour && colour !== veilColour) {
         veilColour = colour;
-        v.style.background = 'radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, ' + colour + ' 100%)';
+        // the eclipse darkens the whole sky, deepest at the rim; the rest
+        // only tint the edges of the view
+        v.style.background = colour === 'eclipse'
+          ? 'radial-gradient(ellipse at center, rgba(16,8,30,0.5) 20%, rgba(8,4,14,0.94) 100%)'
+          : 'radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, ' + colour + ' 100%)';
       }
       if (v.style.opacity !== String(alpha)) v.style.opacity = String(alpha);
     }
@@ -1256,9 +1260,9 @@
       if (twist.kind === 'eclipse') { alpha = 0.85; info = { colour: '#0a0610' }; }
       if (twist.kind === 'gravity_off') alpha = 0.4 + 0.1 * Math.sin(time * 1.5);
       if (twist.kind === 'dragon_wakes' || twist.kind === 'full_burn') alpha = 0.45 + 0.15 * Math.sin(time * 6);
-      var ease = twist.kind === 'drop' ? 'none' : 'opacity .3s';
+      var ease = twist.kind === 'drop' ? 'none' : (twist.kind === 'eclipse' ? 'opacity 1.6s' : 'opacity .3s');
       if (veil && veil.style.transition !== ease) veil.style.transition = ease;
-      setVeil(alpha.toFixed(2), (info.colour || '#ffffff') + '88');
+      setVeil(alpha.toFixed(2), twist.kind === 'eclipse' ? 'eclipse' : (info.colour || '#ffffff') + '88');
     }
 
     // ------------------------------------------------------------ HUD

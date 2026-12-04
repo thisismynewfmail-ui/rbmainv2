@@ -317,6 +317,17 @@ def roller_hit(rl: Dict[str, Any], t: float, pos: Sequence[float]) -> Optional[T
     return (dx / d, dz / d)
 
 
+def _on_roll_line(rl: Dict[str, Any], pos: Sequence[float]) -> bool:
+    """Is a body standing in a roller's lane (anywhere along it), at its height?"""
+    a, b = rl["a"], rl["b"]
+    dx, dz = b[0] - a[0], b[2] - a[2]
+    span2 = dx * dx + dz * dz
+    u = 0.0 if span2 < 1e-6 else max(0.0, min(1.0, ((pos[0] - a[0]) * dx + (pos[2] - a[2]) * dz) / span2))
+    cx, cz = a[0] + dx * u, a[2] + dz * u
+    ground = a[1] + (b[1] - a[1]) * u
+    return math.hypot(pos[0] - cx, pos[2] - cz) < rl["r"] + 1.1 and abs(pos[1] - ground) < 2.5
+
+
 def crusher_drop(cr: Dict[str, Any], t: float) -> float:
     """How high a crusher's underside is over its deck at hammer time ``t``:
     up, then slammed down, a moment on the deck, and hauled up again."""
@@ -413,7 +424,11 @@ class SkySprintWorld(ArenaWorld):
                                        "hits": 0,
                                        "pads": 0, "twists": 0, "crumbles": 0, "zaps": 0,
                                        "bumps": 0, "rolls": 0, "squashes": 0, "burns": 0,
-                                       "lifts": 0, "spins": 0}
+                                       "lifts": 0, "spins": 0,
+                                       # racers through cleanly: ticks spent ducking under a
+                                       # raised crusher or over a grate between bursts, and
+                                       # rollers hopped
+                                       "ducks": 0, "dodges": 0, "hops": 0, "crossings": 0}
         self.events_said: Dict[str, float] = {}
         self.landmarks: List[Tuple[List[float], str]] = []
         self.next_progress = 0.0
@@ -1143,18 +1158,24 @@ class SkySprintWorld(ArenaWorld):
                     self._knock(player, hit[0] * ROLL_KNOCK, ROLL_UP, hit[1] * ROLL_KNOCK, moment)
                     self.broadcast({"t": "ssx", "k": "roll", "id": player.pid})
                     break
+                if _on_roll_line(rl, pos):
+                    self.counts["crossings"] += 1
             for cr in extra.get("crushers") or []:
                 if crusher_hit(cr, self.hc, pos):
                     self.counts["squashes"] += 1
                     self.broadcast({"t": "ssx", "k": "squash", "id": player.pid})
                     self._send_back(player, moment)
                     return
+                if _in_rect(cr["rect"], pos) and abs(pos[1] - cr["y"]) < 1.0:
+                    self.counts["ducks"] += 1
             for fl in extra.get("flames") or []:
                 if flames_hit(fl, self.bt, pos):
                     self.counts["burns"] += 1
                     self.broadcast({"t": "ssx", "k": "burn", "id": player.pid})
                     self._send_back(player, moment)
                     return
+                if _in_rect(fl["rect"], pos) and abs(pos[1] - fl["y"]) < 1.0:
+                    self.counts["dodges"] += 1
         if self.phase == "active" and player.extra.get("ss_done") is None:
             self._bot_legs(player, moment)
 
@@ -1300,15 +1321,18 @@ class SkySprintWorld(ArenaWorld):
                     if laser_hit(lz, ahead, pos):
                         hop = True
                         break
+            rolling = False
             if not hop:
                 ahead = self.lc + 0.24 * self._rate("laser")
                 for rl in self.extra.get("rollers") or []:
                     if roller_hit(rl, ahead, pos):
-                        hop = True
+                        hop = rolling = True
                         break
             if hop and brain.rng.random() < 0.55 + 0.45 * self.pct("skill"):
                 brain.airborne = True
                 brain.vy = JUMP_SPEED
+                if rolling:
+                    self.counts["hops"] += 1
         # a short way off the line for a power-up, then back on it
         detour = mind.get("detour")
         if detour is not None:
@@ -1336,7 +1360,13 @@ class SkySprintWorld(ArenaWorld):
                 state = self.crumbled.get(key)
                 if state is not None and (state["back"] or state["at"]):
                     return False
-        a, b = node["p"], nxt["p"]
+        # the run as it will really go: from where the body stands (a step
+        # either side of the mark), at full pace from the first instant,
+        # and -- in case it is held up on the way -- at a little less
+        pos = player.pos
+        a = pos if math.hypot(pos[0] - node["p"][0], pos[2] - node["p"][2]) < 3.0 else node["p"]
+        a = [a[0], node["p"][1], a[2]]
+        b = nxt["p"]
         span = math.hypot(b[0] - a[0], b[2] - a[2])
         cross = span / 22.0 + (0.45 if node.get("how") == 1 else 0.1)
         if group is not None:
@@ -1348,31 +1378,36 @@ class SkySprintWorld(ArenaWorld):
                     return False
         if haz is not None:
             t = self.ht
-            for step in range(9):
-                tau = cross * step / 8.0 + 0.1
-                f = min(1.0, tau / max(0.05, cross))
+            steps = max(8, int(math.ceil((cross + 0.15) / 0.04)))
+            samples = []
+            for step in range(steps + 1):
+                tau = (cross + 0.15) * step / steps
+                for pace in (22.0, 17.0):
+                    f = min(1.0, pace * tau / span) if span > 1e-3 else 1.0
+                    samples.append((tau, f))
+            guarded = [(kind, obj) for kind in ("hammers", "sweepers", "lasers", "rollers", "crushers", "flames")
+                       for obj in self.extra.get(kind) or [] if obj.get("id") == haz]
+            r_ham, r_las, r_beat = self._rate("hammer"), self._rate("laser"), self._rate("beat")
+            for tau, f in samples:
                 p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
-                for h in self.extra.get("hammers") or []:
-                    if h.get("id") == haz and hammer_hit(h, self.hc + tau * self._rate("hammer"),
-                                                         p):
-                        return False
-                for sw in self.extra.get("sweepers") or []:
-                    # inside an arm's reach already: keep going and hop it
-                    if sw.get("id") == haz and math.dist(sw["c"], player.pos) > sw["r"] + 1.5 \
-                            and sweeper_hit(sw, t + tau, p):
-                        return False
-                for lz in self.extra.get("lasers") or []:
-                    if lz.get("id") == haz and laser_hit(lz, self.lc + tau * self._rate("laser"),
-                                                         p):
-                        return False
-                for rl in self.extra.get("rollers") or []:
-                    if rl.get("id") == haz and roller_hit(rl, self.lc + tau * self._rate("laser"), p):
-                        return False
-                for cr in self.extra.get("crushers") or []:
-                    if cr.get("id") == haz and crusher_hit(cr, self.hc + tau * self._rate("hammer"), p):
-                        return False
-                for fl in self.extra.get("flames") or []:
-                    if fl.get("id") == haz and flames_hit(fl, self.bt + tau * self._rate("beat"), p):
+                for kind, obj in guarded:
+                    if kind == "hammers":
+                        if hammer_hit(obj, self.hc + tau * r_ham, p):
+                            return False
+                    elif kind == "sweepers":
+                        # inside an arm's reach already: keep going and hop it
+                        if math.dist(obj["c"], player.pos) > obj["r"] + 1.5 and sweeper_hit(obj, t + tau, p):
+                            return False
+                    elif kind == "lasers":
+                        if laser_hit(obj, self.lc + tau * r_las, p):
+                            return False
+                    elif kind == "rollers":
+                        if roller_hit(obj, self.lc + tau * r_las, p):
+                            return False
+                    elif kind == "crushers":
+                        if crusher_hit(obj, self.hc + tau * r_ham, p):
+                            return False
+                    elif flames_hit(obj, self.bt + tau * r_beat, p):
                         return False
         return True
 
@@ -1882,18 +1917,22 @@ class SkySprintWorld(ArenaWorld):
             extra = (self.areas.get(area_id) or {}).get("extra") or {}
             kinds.update(k for k in ("turntables", "updrafts", "bumpers", "rollers", "crushers",
                                      "flames") if extra.get(k))
-        tests = {"turntables": ("the turntables carry racers round", "spins"),
-                 "updrafts": ("the updrafts lift racers", "lifts"),
-                 "bumpers": ("the bumpers throw racers off", "bumps"),
-                 "rollers": ("the rollers knock racers flying", "rolls"),
-                 "crushers": ("the crushers come down", "squashes"),
-                 "flames": ("the flame jets fire", "burns")}
+        # each kind has to be in play: racers caught by it, or getting past it
+        # (ducking under a raised crusher, over a grate between bursts,
+        # hopping a roller or across its lane between balls) -- a bot that
+        # times it right is no failure
+        tests = {"turntables": ("the turntables carry racers round", ("spins",)),
+                 "updrafts": ("the updrafts lift racers", ("lifts",)),
+                 "bumpers": ("the bumpers throw racers off", ("bumps",)),
+                 "rollers": ("the rollers knock racers flying, or get dodged", ("rolls", "hops", "crossings")),
+                 "crushers": ("the crushers come down on racers, or over them", ("squashes", "ducks")),
+                 "flames": ("the flame jets fire at racers, or behind them", ("burns", "dodges"))}
         for kind in sorted(kinds):
-            name, key = tests[kind]
-            if key in seen:
+            name, keys = tests[kind]
+            if keys in seen:
                 continue
-            seen.add(key)
-            out.append((name, c[key] >= 1, c[key]))
+            seen.add(keys)
+            out.append((name, sum(c[k] for k in keys) >= 1, {k: c[k] for k in keys}))
         return out
 
 
