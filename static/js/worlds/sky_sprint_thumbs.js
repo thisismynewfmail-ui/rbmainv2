@@ -1,4 +1,4 @@
-/* Sky Sprint's world-page pictures: the card, and each of the four
+/* Sky Sprint's world-page pictures: the card, and each of the twelve
    courses, built from the same blocks the game draws with
    (Thumbs.registerWorld; loaded by thumbs.js the first time one is asked
    for).  Every racer wears the classic default -- yellow skin, red torso,
@@ -361,6 +361,361 @@
       });
       floatingCloud(k, 30, 18, -50, 16, '#ffffff');
       floatingCloud(k, -44, 12, -24, 12, '#fff6ee');
+    }
+  });
+
+  // ------------------------------------------------- Pinball Palace
+  /* The playfield in the stars: bumpers lit, a Rocket bounced off one, the
+     flipper swinging, the chrome ball rolling, the backglass at the top. */
+  Thumbs.registerWorld('ss_pinball', {
+    sky: { top: '#0a0620', horizon: '#3a0a5a', sun: [0.3, 0.6, 0.5], clouds: 0.1, tint: '#d8b0ff' },
+    camera: [[36, 26, 40], [0, 4, -10], 48],
+    build: function (parts, k) {
+      for (var s = 0; s < 40; s++) {
+        var a = Math.sin(s * 12.9898) * 43758.5453, f = a - Math.floor(a);
+        k.shape('sph', [(f - 0.5) * 200, 20 + (s % 7) * 9, -80 - (s % 5) * 12], [0.8, 0.8, 0.8], '#ffffff', { m: 'neon' });
+      }
+      deck(k, 0, 0, -6, 34, 40, '#2a1050', '#ff4ad8');
+      for (var l = 0; l < 5; l++) k.box([-12 + l * 6, 0.05, -6], [0.5, 0.1, 36], '#3ad8ff', { m: 'neon', a: 0.4 });
+      [[-6, -14, '#ff3a5a'], [6, -12, '#3ad8ff'], [0, -2, '#ffd84a'], [-9, 2, '#3aff8a']].forEach(function (bm) {
+        k.shape('cyl', [bm[0], 1.6, bm[1]], [4.4, 3.2, 4.4], bm[2]);
+        k.shape('cyl', [bm[0], 3.45, bm[1]], [4.8, 0.5, 4.8], '#f4f4f8');
+        k.shape('cyl', [bm[0], 0.2, bm[1]], [5.6, 0.4, 5.6], '#f4f4f8', { m: 'metal' });
+        k.shape('sph', [bm[0], 3.9, bm[1]], [1.6, 0.8, 1.6], '#ffffff', { m: 'neon' });
+      });
+      k.shape('sparkle', [3, 6.2, -12], [2.4, 2.4, 2.4], '#ffffff', { m: 'neon' });
+      racer(k, 3.4, -10, -2.3, 'red', { y: 6, anim: 'jump', time: 0.45, face: 'face_grin' });
+      // the flipper by the drain, a Comet riding it
+      k.box([-3, 1.0, 11], [12, 1.6, 2.4], '#f4f4f8', { r: [0, 0.35, 0] });
+      k.box([-3, 1.9, 11], [11, 0.3, 1.6], '#ff4ad8', { r: [0, 0.35, 0], m: 'neon' });
+      k.shape('cyl', [-8.6, 2.4, 13], [2.4, 4.8, 2.4], '#5a5e66', { m: 'metal' });
+      racer(k, 0, 9, -2.0, 'blue', { y: 0, anim: 'run', time: 0.6 });
+      k.shape('sph', [7, 1.6, 6], [3.2, 3.2, 3.2], '#e8ecf4', { m: 'metal' });
+      k.box([7, 0.06, 9], [1.2, 0.06, 5], '#bfe8ff', { m: 'neon', a: 0.35 });
+      // the backglass at the top end
+      k.box([0, 9, -27.5], [30, 16, 1.2], '#0a0418');
+      k.box([0, 10, -26.8], [26, 9, 0.2], '#ff4ad8', { m: 'neon', dec: 't~PINBALL~#0a0418~#ff4ad8~2.9' });
+      for (var b = 0; b < 14; b++) {
+        k.shape('sph', [-14 + b * 2.15, 16.6, -26.9], [0.8, 0.8, 0.8], b % 2 ? '#ffe04a' : '#3ad8ff', { m: 'neon' });
+        k.shape('sph', [-14 + b * 2.15, 1.6, -26.9], [0.8, 0.8, 0.8], b % 2 ? '#3ad8ff' : '#ffe04a', { m: 'neon' });
+      }
+      // arcade cabinets glowing off to the side
+      [[-26, -10], [-26, -2], [26, -14]].forEach(function (cb, i) {
+        k.box([cb[0], 4, cb[1]], [4, 8, 4], ['#3a1a6a', '#1a3a6a', '#6a1a3a'][i]);
+        k.box([cb[0] + (cb[0] < 0 ? 2.05 : -2.05), 5.2, cb[1]], [0.1, 2.6, 3], ['#3aff8a', '#ff3ad8', '#ffd84a'][i], { m: 'neon' });
+      });
+    }
+  });
+
+  // ------------------------------------------------- Clockwork Tower
+  /* A gear turning under a Rocket's feet, the pendulum swinging past, the
+     great clock face behind, its hands at five to midnight. */
+  Thumbs.registerWorld('ss_clockwork', {
+    sky: { top: '#2a1a30', horizon: '#c8804a', sun: [0.4, 0.4, -0.6], clouds: 0.4, tint: '#ffd8a0' },
+    camera: [[34, 18, 38], [0, 10, -10], 48],
+    build: function (parts, k) {
+      cloudSea(k, -16, ['#e8b880', '#d8a070', '#f0c890'], 9, 180);
+      // the clock face
+      k.shape('cyl', [0, 22, -34], [36, 1.2, 36], '#f4ecd8', { r: [Math.PI / 2, 0, 0] });
+      k.shape('torus', [0, 22, -33.3], [37, 2.4, 37], '#c8a040', { r: [Math.PI / 2, 0, 0], m: 'metal' });
+      for (var h = 0; h < 12; h++) {
+        var a = h / 12 * Math.PI * 2;
+        k.box([Math.sin(a) * 15.5, 22 + Math.cos(a) * 15.5, -33.2], [1.2, 2.6, 0.3], '#2a2a2e', { r: [0, 0, -a] });
+      }
+      k.box([-1.2, 28.5, -33], [0.8, 13, 0.3], '#1a1a1e', { r: [0, 0, 0.21] });
+      k.box([0, 26, -32.9], [1.2, 8, 0.3], '#1a1a1e');
+      k.shape('cyl', [0, 22, -32.8], [2, 0.6, 2], '#c8a040', { r: [Math.PI / 2, 0, 0], m: 'metal' });
+      // the gear underfoot: a toothed disc on its deck
+      deck(k, 0, 2, 2, 26, 26, '#c8a878', '#7a5a22');
+      k.shape('cyl', [0, 2.1, 2], [21, 0.2, 21], '#c8a040', { m: 'metal' });
+      for (var t = 0; t < 20; t++) {
+        var ta = t / 20 * Math.PI * 2;
+        k.box([Math.cos(ta) * 11, 2.3, 2 + Math.sin(ta) * 11], [1.6, 0.4, 1.2], '#a8823a', { r: [0, -ta, 0], m: 'metal' });
+      }
+      for (var sp = 0; sp < 5; sp++) {
+        var sa = sp / 5 * Math.PI * 2;
+        k.box([Math.cos(sa) * 5, 2.3, 2 + Math.sin(sa) * 5], [10, 0.4, 1.4], '#7a5a22', { r: [0, -sa, 0] });
+      }
+      k.shape('cyl', [0, 2.6, 2], [3, 1, 3], '#c8a040', { m: 'metal' });
+      racer(k, 4, 6, -2.5, 'red', { y: 2, anim: 'run', time: 0.3 });
+      racer(k, -6, 0, 1.2, 'blue', { y: 2, anim: 'run', time: 0.7 });
+      // the pendulum swinging through
+      var sw = 0.45;
+      k.box([18, 30, -6], [3, 2, 3], '#5a4020', { m: 'metal' });
+      k.box([18 + Math.sin(sw) * 11, 30 - Math.cos(sw) * 11, -6], [0.6, 22, 0.6], '#c8a040', { r: [0, 0, sw], m: 'metal' });
+      k.shape('cyl', [18 + Math.sin(sw) * 22, 30 - Math.cos(sw) * 22, -6], [7, 1.8, 7], '#c8a040', { r: [0, 0, Math.PI / 2 + sw], m: 'metal' });
+      // a second gear rising behind, a Comet leaping onto it
+      k.shape('cyl', [-20, 8, -14], [16, 1.6, 16], '#a8823a', { m: 'metal' });
+      for (var u = 0; u < 14; u++) {
+        var ua = u / 14 * Math.PI * 2;
+        k.box([-20 + Math.cos(ua) * 8.6, 8, -14 + Math.sin(ua) * 8.6], [1.6, 1.6, 1.2], '#a8823a', { r: [0, -ua, 0], m: 'metal' });
+      }
+      racer(k, -14, -8, 2.4, 'blue', { y: 12, anim: 'jump', time: 0.5 });
+    }
+  });
+
+  // ------------------------------------------------- Balloon Fiesta
+  function balloon3(k, x, y, z, s, c1, c2, burn) {
+    k.shape('sph', [x, y, z], [10 * s, 11 * s, 10 * s], c1);
+    [-0.25, 0, 0.25].forEach(function (f, i) {
+      k.shape('cyl', [x, y + f * 10 * s, z], [10 * s * (0.98 - Math.abs(f) * 0.4), 1.4 * s, 10 * s * (0.98 - Math.abs(f) * 0.4)],
+              i === 1 ? c2 : c1 === c2 ? '#ffffff' : c2);
+    });
+    k.shape('cone', [x, y - 6.6 * s, z], [4 * s, 3 * s, 4 * s], c2, { r: [Math.PI, 0, 0] });
+    k.box([x, y - 10.4 * s, z], [3.6 * s, 2.2 * s, 3.6 * s], '#8a5a2a');
+    if (burn) k.shape('cone', [x, y - 8.2 * s, z], [1.4 * s, 2.6 * s, 1.4 * s], '#ffb84a', { m: 'neon', a: 0.9 });
+  }
+  /* Baskets hanging over the canyon at sunrise, a Rocket leaping from one
+     to the next, burners flaring, the mesas below. */
+  Thumbs.registerWorld('ss_balloons', {
+    sky: { top: '#5a6ad0', horizon: '#ffb07a', sun: [-0.5, 0.25, -0.6], clouds: 0.3, tint: '#ffd0a0' },
+    camera: [[32, 16, 42], [0, 10, -8], 50],
+    build: function (parts, k) {
+      k.box([0, -20, -20], [260, 2, 220], '#c8844a');
+      [[-40, -30, 26, 18], [30, -50, 34, 24], [-10, -70, 30, 30], [50, 10, 20, 14]].forEach(function (m) {
+        k.box([m[0], -20 + m[3] / 2, m[1]], [m[2], m[3], m[2] * 0.7], '#a8503a');
+        k.box([m[0], -19.6 + m[3], m[1]], [m[2] + 0.6, 0.8, m[2] * 0.7 + 0.6], '#c8704a');
+      });
+      balloon3(k, -8, 16, 4, 1.3, '#e8302a', '#ffd84a', true);
+      balloon3(k, 14, 13, -6, 1.2, '#2a8ae8', '#f4f0e8', false);
+      balloon3(k, -24, 22, -22, 1.0, '#3ac85a', '#ffd84a', true);
+      balloon3(k, 26, 26, -30, 1.1, '#ff5ab8', '#ffffff', false);
+      balloon3(k, 0, 34, -48, 1.4, '#8a3ae8', '#ffb84a', true);
+      racer(k, -8, 4, 1.4, 'red', { y: 2.7, anim: 'idle', time: 0.2 });
+      racer(k, 4, 0, 1.6, 'blue', { y: 6, anim: 'jump', time: 0.5 });
+      racer(k, 14, -6, 1.4, 'red', { y: 0.7, anim: 'run', time: 0.4, empty: true });
+      // the rope bridge between two baskets, the flags on it
+      for (var p = 0; p < 10; p++) k.box([-20 + p * 2.2, -1, 18], [1.8, 0.25, 3.6], '#a87a4a');
+      [-1.8, 1.8].forEach(function (dz) { k.box([-10, 0.8, 18 + dz], [22, 0.2, 0.2], '#d8b878'); });
+      racer(k, -12, 18, Math.PI / 2, 'blue', { y: -0.8, anim: 'run', time: 0.7 });
+    }
+  });
+
+  // ------------------------------------------------- Luna-7
+  /* Grey decks on the Moon, a Rocket floating a long low-gravity leap, the
+     radar sweeping, the rocket on its pad, the Earth in the black sky. */
+  Thumbs.registerWorld('ss_moonbase', {
+    sky: { top: '#000004', horizon: '#0a1020', sun: [0.6, 0.4, -0.4], clouds: 0, tint: '#d8e4ff' },
+    camera: [[36, 18, 40], [0, 8, -10], 48],
+    build: function (parts, k) {
+      for (var s = 0; s < 70; s++) {
+        var a = Math.sin(s * 12.9898) * 43758.5453, f = a - Math.floor(a);
+        var b = Math.sin(s * 78.233) * 12345.678, g = b - Math.floor(b);
+        k.shape('sph', [(f - 0.5) * 260, 10 + g * 80, -90 - (s % 6) * 10], [0.6, 0.6, 0.6], '#ffffff', { m: 'neon' });
+      }
+      k.shape('sph', [-30, 40, -90], [34, 34, 34], '#1a5ab8');
+      k.shape('sph', [-34, 44, -76], [12, 9, 6], '#3a9a4a');
+      k.shape('sph', [-22, 34, -74], [16, 4, 6], '#ffffff', { a: 0.85 });
+      k.box([0, -6, -20], [240, 2, 200], '#8a8e96');
+      [[-20, 10, 10], [24, -24, 14], [-40, -40, 12], [10, 30, 8]].forEach(function (c) {
+        k.shape('torus', [c[0], -5, c[1]], [c[2], 1.6, c[2]], '#6a6e76');
+      });
+      deck(k, 0, 2, 4, 22, 16, '#9aa0aa', '#3ad8ff');
+      deck(k, -6, 6, -20, 18, 12, '#9aa0aa', '#3ad8ff');
+      racer(k, 2, 4, -2.6, 'blue', { y: 2, anim: 'run', time: 0.3 });
+      racer(k, -3, -8, -2.4, 'red', { y: 13, anim: 'jump', time: 0.5 });
+      // the radar on its mast
+      k.shape('cyl', [8, 5, 6], [1, 6, 1], '#d8dce4', { m: 'metal' });
+      k.shape('cone', [8, 8.6, 6], [6, 2, 6], '#f4f4f8', { r: [0.6, 0, 0.3] });
+      // the habitat dome, its light
+      k.shape('sph', [-22, 2, 4], [14, 10, 14], '#d8dce4');
+      k.shape('sph', [-22, 7, 4], [2, 2, 2], '#8ad8ff', { m: 'neon' });
+      // the rocket on its pad
+      k.shape('cyl', [16, 6, -28], [8, 2, 8], '#4a4e56', { m: 'metal' });
+      k.shape('cyl', [16, 15, -28], [3.6, 16, 3.6], '#f4f4f8');
+      k.shape('cone', [16, 25.5, -28], [3.6, 5, 3.6], '#e8302a');
+      [0, 2.1, 4.2].forEach(function (a2) {
+        k.box([16 + Math.cos(a2) * 2.2, 8.6, -28 + Math.sin(a2) * 2.2], [0.3, 3.4, 2.2], '#e8302a', { r: [0, -a2, 0] });
+      });
+      k.shape('sph', [16, 18, -26.2], [1.2, 1.2, 0.4], '#3ad8ff', { m: 'neon' });
+      // a laser across the gap
+      k.box([-3, 3.2, -6], [14, 0.2, 0.2], '#ff2a4a', { m: 'neon' });
+      k.box([-3, 3.2, -6], [14, 0.6, 0.6], '#ff4a6a', { m: 'neon', a: 0.25 });
+    }
+  });
+
+  // ------------------------------------------------- Sun Temple
+  /* The step pyramid, the sun disc blazing behind it, a crusher head over
+     the causeway, a boulder bounding down the great stair at a racer. */
+  Thumbs.registerWorld('ss_suntemple', {
+    sky: { top: '#2a7ae8', horizon: '#d8f0ff', sun: [0.1, 0.6, -0.8], clouds: 0.4, tint: '#fff8e0' },
+    camera: [[36, 20, 42], [0, 12, -12], 50],
+    build: function (parts, k) {
+      for (var c = 0; c < 26; c++) {
+        var a = Math.sin(c * 12.9898) * 43758.5453, f = a - Math.floor(a);
+        var b = Math.sin(c * 78.233) * 12345.678, g = b - Math.floor(b);
+        k.shape('sph', [(f - 0.5) * 220, -14, (g - 0.5) * 160 - 20], [24, 10, 24], ['#2e7a32', '#3a8a3a', '#4a9a3a'][c % 3]);
+      }
+      // the sun disc and its rays behind the summit
+      k.shape('cyl', [0, 40, -60], [30, 1, 30], '#ffd86a', { r: [Math.PI / 2, 0, 0], m: 'neon' });
+      for (var r = 0; r < 12; r++) {
+        var ra = r / 12 * Math.PI * 2;
+        k.box([Math.cos(ra) * 21, 40 + Math.sin(ra) * 21, -60.4], [3, 10, 0.4], '#ffb84a', { r: [0, 0, ra - Math.PI / 2], m: 'neon' });
+      }
+      // the pyramid, tier on tier, the stair up its face, the shrine on top
+      for (var t = 0; t < 5; t++) {
+        var w = 40 - t * 7, y = -4 + t * 5;
+        k.box([0, y + 2.5, -30], [w, 5, w], t % 2 ? '#c8a868' : '#b89858');
+        k.box([0, y + 3.6, -30 + w / 2 + 0.06], [w - 4, 1.4, 0.12], '#c8321e');
+      }
+      for (var s = 0; s < 12; s++) k.box([0, -3.5 + s * 2.1, -9.5 - s * 1.5], [8, 2.1, 1.6], '#e0c890');
+      k.box([0, 23, -32], [10, 6, 8], '#8a6a3a');
+      k.box([0, 26.6, -32], [11, 1.2, 9], '#c8321e');
+      k.shape('sph', [0, 19, -16], [5, 5, 5], '#9a8a70');
+      racer(k, 3, -8, 0.4, 'red', { y: 2, anim: 'jump', time: 0.5 });
+      // the causeway, the crusher head over it, a Comet stopping short
+      deck(k, 14, 2, 10, 30, 10, '#c8a868', '#e8b830');
+      [[6, 4.4], [6, 15.6], [16, 4.4], [16, 15.6]].forEach(function (pp) { k.box([pp[0], 9, pp[1]], [1, 14, 1], '#8a6a3a'); });
+      k.box([11, 11, 10], [9, 4, 10], '#c8a868');
+      k.box([11, 11.4, 15.06], [2, 1, 0.12], '#3ad8a8', { m: 'neon' });
+      k.box([11, 11.4, 4.94], [2, 1, 0.12], '#3ad8a8', { m: 'neon' });
+      k.box([6.44, 11.4, 8], [0.12, 1, 2], '#3ad8a8', { m: 'neon' });
+      k.box([6.44, 11.4, 12], [0.12, 1, 2], '#3ad8a8', { m: 'neon' });
+      racer(k, 20, 10, -Math.PI / 2, 'blue', { y: 2, anim: 'idle', time: 0.2, face: 'face_shock' });
+      // serpent heads at the stair's foot
+      [-6, 6].forEach(function (sx) {
+        k.box([sx, 1.4, -6], [2.4, 2.8, 3.2], '#3ac8a8');
+        k.box([sx, 0.8, -3.8], [2.0, 1.0, 1.4], '#1e8a74');
+        k.shape('sph', [sx + (sx < 0 ? -1.2 : 1.2), 2.2, -5], [0.5, 0.5, 0.5], '#ff3a2a', { m: 'neon' });
+      });
+    }
+  });
+
+  // ------------------------------------------------- Dragon's Roost
+  /* The purple spire at dusk, the dragon coiled on its summit, a vent
+     bursting on the breath ledge, gold heaped below, the moon behind. */
+  Thumbs.registerWorld('ss_dragonroost', {
+    sky: { top: '#24124a', horizon: '#ff8a5a', sun: [-0.7, 0.2, -0.6], clouds: 0.5, tint: '#ffd0e0' },
+    camera: [[36, 18, 42], [0, 12, -10], 50],
+    build: function (parts, k) {
+      cloudSea(k, -16, ['#ffd0e0', '#d8a8c8', '#b890b8'], 17, 200);
+      k.shape('sph', [40, 48, -90], [22, 22, 22], '#f4ecff', { m: 'neon' });
+      [[-50, -60, 30, 60], [60, -40, 26, 50]].forEach(function (pk) {
+        k.shape('cone', [pk[0], pk[3] / 2 - 16, pk[1]], [pk[2], pk[3], pk[2]], '#2e2238');
+        k.shape('sph', [pk[0], pk[3] - 17, pk[1]], [4, 3, 4], '#ff5a1a', { m: 'neon' });
+      });
+      // the spire, its tiers, the dragon coiled round the top
+      k.box([0, 0, -26], [26, 28, 26], '#2e2238');
+      k.box([0, 18, -26], [20, 12, 20], '#4a3a5a');
+      k.box([0, 27, -26], [16, 6, 16], '#4a3a5a');
+      deck(k, 0, 30, -26, 16, 16, '#6a5a7a', '#ffc83a');
+      for (var s = 0; s < 12; s++) {
+        var a = -2.9 + s * 0.28;
+        k.shape('sph', [Math.cos(a) * 6.4, 31.6, -26 + Math.sin(a) * 6.4], [3.4 - s * 0.1, 3, 3.4 - s * 0.1], s % 2 ? '#8a2a5a' : '#5a1a3a');
+      }
+      k.box([-6.4, 34.2, -25], [2.6, 2.2, 3.4], '#8a2a5a');
+      k.box([-6.4, 33.8, -22.6], [2, 1.4, 2], '#8a2a5a');
+      k.shape('sph', [-7.7, 34.8, -24], [0.5, 0.3, 0.6], '#ffb84a', { m: 'neon' });
+      k.box([-5.6, 36, -26.4], [0.5, 2.6, 0.5], '#e8b830', { r: [-0.6, 0, 0] });
+      k.box([-7.2, 36, -26.4], [0.5, 2.6, 0.5], '#e8b830', { r: [-0.6, 0, 0] });
+      [[-8, 16, -12], [8, 4, -12], [10, 22, -14]].forEach(function (cr) {
+        k.box([cr[0], cr[1], cr[2]], [1, 3, 1], '#b05aff', { m: 'neon', a: 0.85, r: [0.3, 0.6, 0.2] });
+      });
+      // the breath ledge in front, a blue vent bursting, a Rocket running it
+      deck(k, 0, 6, 6, 34, 10, '#6a5a7a', '#ffc83a');
+      [[-6, '#5ab8ff', '#e8f4ff'], [8, '#ff6a1a', '#ffe08a']].forEach(function (vt) {
+        k.box([vt[0], 6.05, 6], [3, 0.1, 9], '#2a1a14');
+        k.shape('cone', [vt[0], 9.5, 6], [3, 7, 3], vt[1], { m: 'neon', a: 0.85 });
+        k.shape('cone', [vt[0], 8.5, 6], [1.6, 5, 1.6], vt[2], { m: 'neon', a: 0.95 });
+      });
+      racer(k, 2, 6, Math.PI / 2, 'red', { y: 6, anim: 'run', time: 0.4 });
+      racer(k, -14, 6, Math.PI / 2, 'blue', { y: 6, anim: 'jump', time: 0.5 });
+      // the hoard heaped at the ledge's end
+      [[14, 0], [15, 3]].forEach(function (hp, i) {
+        k.box([hp[0], 6.6 + i * 0.6, hp[1] + 6], [5 - i * 1.6, 1.2, 4 - i * 1.2], i ? '#e8a028' : '#ffc83a', { m: 'metal', st: 1 });
+      });
+      k.shape('doubloon', [12, 7.4, 9], [1.2, 1.2, 0.2], '#ffd84a', { m: 'metal' });
+    }
+  });
+
+  // ------------------------------------------------- Timber Falls
+  /* The trestle over the gorge, a log spinning on it under a Rocket, the
+     great falls pouring behind, autumn trees ablaze on the walls. */
+  Thumbs.registerWorld('ss_timberfalls', {
+    sky: { top: '#3a7ad8', horizon: '#ffe2b8', sun: [0.4, 0.55, -0.6], clouds: 0.35, tint: '#fff0d8' },
+    camera: [[22, 20, 46], [-2, 8, -24], 56],
+    build: function (parts, k) {
+      k.box([0, -24, -20], [240, 2, 200], '#3a9ad8', { m: 'glass', a: 0.9 });
+      // the gorge walls, their trees
+      k.box([-58, 10, -20], [24, 70, 160], '#9a6a52');
+      k.box([58, 10, -20], [24, 70, 160], '#8a5a44');
+      [[-45.6, 1], [45.6, -1]].forEach(function (w) {
+        for (var bd = 0; bd < 5; bd++) k.box([w[0] + w[1] * 0.3, -14 + bd * 13, -20], [0.6, 1.4, 160], '#b8927a');
+      });
+      var leaves = ['#e8502a', '#ff8a2a', '#ffc83a', '#c8321e'];
+      for (var t = 0; t < 14; t++) {
+        var side = t % 2 ? 1 : -1, z = -70 + t * 9;
+        k.shape('cyl', [side * 52, 47, z], [1, 4, 1], '#5a3a1e');
+        k.shape('sph', [side * 52, 50.5, z], [6, 5, 6], leaves[t % 4]);
+      }
+      // the great falls at the head of the gorge
+      k.box([0, 24, -86], [52, 100, 12], '#9a6a52');
+      k.box([0, 10, -79.6], [30, 70, 1], '#bfe8ff', { m: 'glass', a: 0.9 });
+      for (var st = 0; st < 10; st++) k.box([-13 + st * 3, 12 + (st % 3) * 8, -79], [0.5, 14, 0.2], '#ffffff', { a: 0.8 });
+      k.shape('sph', [0, -22, -76], [36, 8, 12], '#ffffff', { a: 0.7 });
+      // the trestle, the spinning log, a Rocket running it, a Comet jumping between logs
+      for (var b = 0; b < 4; b++) {
+        var bx = -16 + b * 11;
+        [-1.5, 1.5].forEach(function (dz) { k.box([bx, -10, 4 + dz], [0.9, 28, 0.9], '#6a4426'); });
+        k.box([bx, 3.7, 4], [1.1, 0.6, 4], '#8a5a2a');
+      }
+      [[-13, 1], [1, -1]].forEach(function (lg) {
+        k.shape('cyl', [lg[0], 6, 4], [4, 11, 4], '#5a3a1e', { r: [0, 0, Math.PI / 2] });
+        [-1, 1].forEach(function (e) { k.shape('cyl', [lg[0] + e * 5.55, 6, 4], [3.6, 0.1, 3.6], '#d8b080', { r: [0, 0, Math.PI / 2] }); });
+      });
+      racer(k, -11, 4, Math.PI / 2, 'red', { y: 7.9, anim: 'run', time: 0.3 });
+      racer(k, -5, 4, Math.PI / 2, 'blue', { y: 11, anim: 'jump', time: 0.5 });
+      // the flume beyond, water racing down it, a log riding it
+      deck(k, 14, 9, -10, 6, 28, '#3a9ad8', '#8a5a2a');
+      for (var fm = 0; fm < 8; fm++) k.box([14, 9.08, -22 + fm * 3.3], [3, 0.06, 0.3], '#f4fcff', { a: 0.8 });
+      k.shape('cyl', [14, 10.4, -16], [2.8, 4.6, 2.8], '#5a3a1e', { r: [0, 0, Math.PI / 2] });
+      // the saw blade by the mill
+      k.shape('cyl', [24, 13, 0], [7, 0.3, 7], '#d8dce4', { m: 'metal' });
+      k.shape('cyl', [24, 13.3, 0], [1.2, 0.4, 1.2], '#c83a2a');
+    }
+  });
+
+  // ------------------------------------------------- Snowball Summit
+  /* A giant snowball bounding down the slope at a Rocket in mid-leap,
+     snowmen, pines in snow, the chairlift going up, the peaks behind. */
+  Thumbs.registerWorld('ss_snowball', {
+    sky: { top: '#3a7ae8', horizon: '#e8f4ff', sun: [0.3, 0.5, 0.6], clouds: 0.3, tint: '#f0f8ff' },
+    camera: [[36, 18, 42], [0, 10, -10], 50],
+    build: function (parts, k) {
+      cloudSea(k, -16, ['#ffffff', '#f2f6ff', '#e4ecf4'], 29, 200);
+      [[-50, -70, 40, 70], [40, -80, 46, 80], [70, -30, 30, 50], [-70, -20, 28, 44]].forEach(function (pk) {
+        k.shape('cone', [pk[0], pk[3] / 2 - 16, pk[1]], [pk[2], pk[3], pk[2]], '#6a7280');
+        k.shape('cone', [pk[0], pk[3] * 0.78 - 16, pk[1]], [pk[2] * 0.46, pk[3] * 0.44, pk[2] * 0.46], '#f4f8fc');
+      });
+      // the snowball slope: steps of snow, the ball rolling down them
+      for (var s = 0; s < 6; s++) k.box([0, s * 2 + 1, -6 - s * 4], [16, 2 + s * 4, 4], s % 2 ? '#c8dcf0' : '#dce8f4', { st: 1 });
+      k.shape('sph', [0, 15, -19], [9, 9, 9], '#ffffff');
+      k.shape('sph', [2.2, 16.8, -15.4], [2.4, 1.8, 2.4], '#e4eef8');
+      k.shape('sph', [-2.6, 13.4, -15.6], [1.8, 1.4, 1.8], '#e4eef8');
+      for (var sp = 0; sp < 6; sp++) k.shape('sph', [-3 + sp * 1.2, 10.6, -13.8 + (sp % 2)], [1.2, 0.8, 1.2], '#ffffff', { a: 0.8 });
+      racer(k, -1, -11, 0.2, 'red', { y: 14, anim: 'jump', time: 0.5 });
+      racer(k, 3, 0, 0.3, 'blue', { y: 1, anim: 'run', time: 0.5 });
+      deck(k, 0, 0, 6, 26, 12, '#f4f8fc', '#7ab8e8');
+      // a snowman and pines on the deck
+      k.shape('sph', [-9, 1.1, 8], [2.4, 2.2, 2.4], '#ffffff');
+      k.shape('sph', [-9, 2.7, 8], [1.8, 1.7, 1.8], '#ffffff');
+      k.shape('sph', [-9, 3.9, 8], [1.3, 1.25, 1.3], '#ffffff');
+      k.shape('cone', [-9, 3.9, 8.8], [0.24, 0.8, 0.24], '#ff7a1a', { r: [Math.PI / 2, 0, 0] });
+      k.shape('cyl', [-9, 4.95, 8], [0.85, 0.85, 0.85], '#1a1a1e');
+      k.shape('cyl', [-9, 3.35, 8], [1.45, 0.3, 1.45], '#d8302a');
+      [[10, 9], [-11, 2]].forEach(function (pn) {
+        k.shape('cyl', [pn[0], 1, pn[1]], [0.7, 2, 0.7], '#5a3a1e');
+        [[4.4, 3.4, 1.6], [3.4, 3.0, 3.4], [2.3, 2.6, 5.0]].forEach(function (tr, i) {
+          k.shape('cone', [pn[0], tr[2] + tr[1] / 2, pn[1]], [tr[0], tr[1], tr[0]], i % 2 ? '#2a5a3a' : '#1e4a2e');
+          k.shape('cone', [pn[0], tr[2] + tr[1] * 0.72, pn[1]], [tr[0] * 0.62, tr[1] * 0.5, tr[0] * 0.62], '#f4f8fc');
+        });
+      });
+      // the chairlift's cable and a chair on it
+      k.box([16, 22, -14], [0.2, 0.2, 60], '#2a2a32', { r: [0.32, 0.4, 0] });
+      k.box([18, 18.6, -10], [0.12, 2.8, 0.12], '#4a4a52');
+      k.box([18, 17.1, -10], [2.6, 0.25, 1.2], '#e8302a');
+      k.box([17.4, 17.8, -10], [0.8, 1.0, 0.6], '#2a8ae8');
+      k.box([17.4, 18.6, -10], [0.55, 0.55, 0.55], '#f5cd30');
     }
   });
 })(window);

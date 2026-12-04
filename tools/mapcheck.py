@@ -829,7 +829,7 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
         # a pad is stepped onto from the mark before it, and fires at its rim
         # -- run that approach too, not a launch from the pad's middle
         before = route[k - 1] if int(a.get("how", 0)) == 2 and k > 0 else None
-        ok, why = _run_leg(solid, a, b, pads, belts, fall_y, body_module, before)
+        ok, why = _run_leg(solid, a, b, pads, belts, fall_y, body_module, before, extra)
         if not ok:
             how = ("walk", "jump", "pad")[int(a.get("how", 0)) % 3]
             problems.append("%s: route %d -> %d (%s from %s): %s"
@@ -838,12 +838,33 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
     return problems
 
 
-def _run_leg(solid: Solid, a, b, pads, belts, fall_y: float, body_module, before=None
-             ) -> Tuple[bool, str]:
+def _run_leg(solid: Solid, a, b, pads, belts, fall_y: float, body_module, before=None,
+             extra=None) -> Tuple[bool, str]:
     """One leg of a course, run the way a bot runs it: straight at the next
     mark at a run (slowing so as not to overshoot it, steering in the air),
     jumping off a jump mark, hopping up a ledge it walks into, riding a belt
-    underfoot and a pad it steps on."""
+    or a turntable underfoot and a pad it steps on, floating in a bubble of
+    low gravity, and riding an updraft up -- held over the column's middle
+    until it is high enough to step off onto the mark at its top."""
+    extra = extra or {}
+    updrafts = extra.get("updrafts") or []
+    lowg = extra.get("lowg") or []
+    turntables = extra.get("turntables") or []
+
+    def in_rect(rect, p, pad=0.0):
+        return rect[0] - pad <= p[0] <= rect[1] + pad and rect[2] - pad <= p[2] <= rect[3] + pad
+
+    def draft(p):
+        for ud in updrafts:
+            if in_rect(ud["rect"], p) and ud["y"] - 1.0 < p[1] < ud["top"]:
+                return ud
+        return None
+
+    def gravity(p):
+        for z in lowg:
+            if in_rect(z["rect"], p) and z["y0"] <= p[1] <= z["y1"]:
+                return float(z["g"])
+        return 1.0
     dt = 0.05
     pos = [float(v) for v in (before or a)["p"]]
     goal = a["p"] if before is not None else b["p"]
@@ -852,7 +873,7 @@ def _run_leg(solid: Solid, a, b, pads, belts, fall_y: float, body_module, before
     push = [0.0, 0.0]
     used_pad = False
     span = math.hypot(goal[0] - pos[0], goal[2] - pos[2])
-    limit = span / 22.0 * 2.5 + 3.0
+    limit = span / 22.0 * 2.5 + 3.0 + max(0.0, (b["p"][1] - pos[1]) / 12.0)
     t = 0.0
     while t < limit:
         if not airborne:
@@ -867,9 +888,20 @@ def _run_leg(solid: Solid, a, b, pads, belts, fall_y: float, body_module, before
                     vy = float(pad["v"])
                     push = [math.sin(pad["yaw"]) * pad["f"], math.cos(pad["yaw"]) * pad["f"]]
                     goal = b["p"]
-        dx, dz = goal[0] - pos[0], goal[2] - pos[2]
+        ud = draft(pos)
+        if ud is not None:
+            if b.get("lift") and goal is b["p"]:
+                return True, ""                   # walked into the column at its foot
+            airborne = True
+            vy = max(vy, float(ud["lift"]))
+        target = goal
+        if a.get("lift") and goal is b["p"] and pos[1] < goal[1] + 1.0 and \
+                any(in_rect(u["rect"], pos, 0.5) and pos[1] < u["top"] for u in updrafts):
+            target = a["p"]                       # riding up: held over the column's middle
+        dx, dz = target[0] - pos[0], target[2] - pos[2]
         dist = math.hypot(dx, dz)
-        if dist < 1.0 and abs(pos[1] - goal[1]) < 1.2 and not airborne and goal is b["p"]:
+        gdist = math.hypot(goal[0] - pos[0], goal[2] - pos[2])
+        if gdist < 1.0 and abs(pos[1] - goal[1]) < 1.2 and not airborne and goal is b["p"]:
             return True, ""
         speed = min(22.0, dist / dt)
         vx = dx / dist * speed if dist > 1e-6 else 0.0
@@ -880,6 +912,12 @@ def _run_leg(solid: Solid, a, b, pads, belts, fall_y: float, body_module, before
                 if x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1 and abs(pos[1] - belt["y"]) < 0.4:
                     vx += belt["v"][0]
                     vz += belt["v"][1]
+            for tt in turntables:
+                tdx, tdz = pos[0] - tt["c"][0], pos[2] - tt["c"][2]
+                if math.hypot(tdx, tdz) <= tt["r"] and abs(pos[1] - tt["c"][1]) < 0.5:
+                    vx += -tt["w"] * tdz
+                    vz += tt["w"] * tdx
+                    break
             if not airborne and goal[1] - pos[1] > 2.2 and dist < 7.0:
                 airborne, vy = True, 34.0          # a ledge: jump for it
         if not airborne and goal[1] >= pos[1] - 2.3:
@@ -894,7 +932,7 @@ def _run_leg(solid: Solid, a, b, pads, belts, fall_y: float, body_module, before
                 else:
                     return False, "a bot stops at the edge (at %.1f,%.1f,%.1f): mark a jump, " \
                                   "or close the gap" % tuple(pos)
-        vy -= 62.0 * dt
+        vy -= 62.0 * gravity(pos) * dt
         vel = [vx + push[0], vy, vz + push[1]]
         boxes = solid.near(pos[0], pos[2])
         result = body_module.move(boxes, pos, vel, dt)

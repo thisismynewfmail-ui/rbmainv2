@@ -1,11 +1,12 @@
-"""Sky Sprint: an obstacle-course race in four places in the sky.
+"""Sky Sprint: an obstacle-course race in twelve places in the sky.
 
 Two teams race the same course from a start deck to a finish high above
 it: checkpoints, jump pads, conveyors, swinging hammers, sweeping arms,
-lasers, blinking and crumbling tiles, and a fall puts you back at your
-last checkpoint.  Every checkpoint and every place at the finish scores
+lasers, blinking and crumbling tiles, turntables, updrafts, bumpers,
+rolling balls and logs and boulders, crushers and flame jets, and a fall
+puts you back at your last checkpoint.  Every checkpoint and every place at the finish scores
 for your team, and a bonk glove knocks rivals off the course.  The rules
-are in app/game/worlds/sky_sprint.py and the four courses in
+are in app/game/worlds/sky_sprint.py and the twelve courses in
 app/game/maps/events/sky_sprint/.
 """
 from __future__ import annotations
@@ -28,18 +29,26 @@ WORLD: Dict[str, Any] = {
         "you reach scores for your team, the first racer to each one scores more, and the "
         "finish pays out by place. Everybody carries a bonk glove: no damage, just a "
         "shove, and a rival shoved off the course is two more points. Power-ups turn up "
-        "along the way -- spring shoes, a rocket, a feather, a bubble -- and every course "
-        "has its twist: the Foundry's conveyors run backwards, Candy Clouds goes on a "
-        "sugar rush, Neon Grid's beat drops, and a typhoon howls across the Jade Temple's "
-        "bridges."),
+        "along the way -- spring shoes, a rocket, a feather, a bubble. Twelve courses, "
+        "from an ironworks over molten iron to a pinball table, a clock tower at midnight, "
+        "a balloon fiesta, a base on the Moon, a golden temple, a dragon's roost, an "
+        "autumn gorge and a ski mountain -- and every course has its twist: the Foundry's "
+        "conveyors run backwards, Candy Clouds goes on a sugar rush, Neon Grid's beat "
+        "drops, a typhoon howls across the Jade Temple's bridges, the pinballs go multiball, "
+        "the clock strikes midnight, the burners roar, gravity switches off, the sun goes "
+        "out, the dragon wakes, the river floods and the mountain lets go an avalanche."),
     "max_players": 16,
     "team_count": 2,
     "mode": "obby_race",
     "round_label": "One race",
     "colors": ["#e8503a", "#3a8ae8", "#f2c230"],
     "thumb": "sky_sprint",
+    # the courses' moving scenery: Sky Sprint's own rigs and the ones it
+    # borrows from Plunder Bay and Rail Rivals (rigs.js draws them all)
+    "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
+                     "/static/js/worlds/sky_sprint_rigs.js", "/static/js/worlds/sky_sprint.js"],
     "features": ["16 players", "Obstacle course", "Team race", "Bonk glove", "Power-ups",
-                 "Checkpoints", "4 twists", "4 rotating courses"],
+                 "Checkpoints", "12 twists", "12 rotating courses"],
     "areas": [
         {"id": "foundry", "name": "The Foundry",
          "blurb": "An ironworks over a lake of molten iron: I-beams, conveyors, the hammer "
@@ -58,6 +67,38 @@ WORLD: Dict[str, Any] = {
          "blurb": "Floating islands round a mountain temple: rope bridges in the wind, "
                   "spinning bamboo, cloud platforms that drift in and out, lotus pads and the "
                   "great bell. A typhoon blows across every bridge."},
+        {"id": "pinball", "name": "Pinball Palace",
+         "blurb": "A pinball table in the stars, and you are the ball: the plunger lane, a "
+                  "field of bumpers that fling you, the flipper, drop targets, the spinner and "
+                  "the jackpot lane's rolling balls. Multiball!"},
+        {"id": "clockwork", "name": "Clockwork Tower",
+         "blurb": "Inside a great clock at dusk: gears that turn under your feet, pendulums "
+                  "swinging across the walks, the escapement's cogs, the clock's own hands "
+                  "and the hammers of the chime room. At midnight it all runs fast."},
+        {"id": "balloons", "name": "Balloon Fiesta",
+         "blurb": "Hot-air balloons over a canyon at sunrise: basket to basket, the burners' "
+                  "updrafts lifting you to the next, rope bridges in the gusts and a basket "
+                  "full of flame jets. Full burn: the burners roar."},
+        {"id": "moonbase", "name": "Luna-7",
+         "blurb": "A base on the Moon, the Earth in the sky: the laser corridor, crater rims "
+                  "you float between in low gravity, the radar's sweeping boom, the rover "
+                  "track and the rocket at the end. Then gravity switches off."},
+        {"id": "suntemple", "name": "Sun Temple",
+         "blurb": "A golden step-temple over the jungle: crusher heads on the causeway, "
+                  "boulders bounding down the serpent stair, the hall where serpents breathe "
+                  "fire, the turning sun disc and the great stair. Eclipse!"},
+        {"id": "dragonroost", "name": "Dragon's Roost",
+         "blurb": "A spire at dusk with a dragon asleep round its top: the bone bridge, the "
+                  "skull, gold orbs rolling across the hoard, lava thermals, the sweeping "
+                  "tail, the fire vents of the breath ledge. The dragon wakes..."},
+        {"id": "timberfalls", "name": "Timber Falls",
+         "blurb": "An autumn gorge on timber trestles: spinning logs, the flume against the "
+                  "current, the sawmill's saws, logs tumbling down the chutes, crumbling "
+                  "stumps and the stairs up the great falls. Flash flood!"},
+        {"id": "snowball", "name": "Snowball Summit",
+         "blurb": "A ski mountain: giant snowballs down the slope, ice floes that sink, the "
+                  "wind ridge, the turning rink, the crevasse's falling blocks and two snow "
+                  "cannons up to the summit cross. Avalanche!"},
     ],
     "areas_note": "Two races on each course, then everybody moves on to another one.",
     "howto": [
@@ -75,8 +116,10 @@ WORLD: Dict[str, Any] = {
          "text": "Spring shoes jump higher, a feather falls slowly, a bubble shrugs off "
                  "everything, and a rocket (press E) is a dash when you need one."},
     ],
-    "howto_note": "Hammers, sweepers and lasers run on a clock: watch one go round once "
-                  "before you go. Blinking tiles flash before they vanish.",
+    "howto_note": "Hammers, sweepers, lasers, crushers, flame jets and rollers run on a "
+                  "clock: watch one go round once before you go. Blinking tiles flash before "
+                  "they vanish, a crusher's eyes light before it drops, and embers glow in a "
+                  "grate before it fires.",
     "team_names": {"red": "Red Rockets", "blue": "Blue Comets"},
 }
 
@@ -121,9 +164,9 @@ BADGES: List[Tuple[Any, ...]] = [
     ("ss_rocketeer", "Rocketeer", "ss_rockets", [1, 10, 40, 120],
      ["Ignition", "Lift-Off", "Rocketeer", "Afterburner"],
      "Lit a rocket on the course.", "em_ss_rocket", "rockets"),
-    ("ss_every_course", "Every Course", "ss_areas", [1, 2, 3, 4],
+    ("ss_every_course", "Every Course", "ss_areas", [1, 3, 6, 12],
      ["Visitor", "Traveller", "Globetrotter", "Every Course"],
-     "Won a race on each of Sky Sprint's four courses.", "em_ss_map", "courses"),
+     "Won a race on each of Sky Sprint's twelve courses.", "em_ss_map", "courses"),
 ]
 
 DERIVED = {"ss_areas": "ss_area_"}
@@ -137,7 +180,9 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("ss_ring_out", "Ring out", 45,
      "A racer bonked a rival off the course."),
     ("ss_twist", "The twist", 35,
-     "The course's twist started: the belts reverse, a sugar rush, the beat drops, a typhoon."),
+     "The course's twist started: the belts reverse, a sugar rush, the beat drops, a typhoon, "
+     "multiball, midnight, full burn, gravity off, an eclipse, the dragon wakes, a flash flood, "
+     "an avalanche."),
     ("ss_hurry", "Hurry up", 30,
      "Half the field is home: the rest have a few seconds left."),
 ]
@@ -145,7 +190,15 @@ SPEECH: List[Tuple[str, str, int, str]] = [
 _TWISTS = {"reverse": "The conveyors are running backwards!",
            "sugar_rush": "Sugar rush -- everybody is fast!",
            "drop": "The beat dropped -- the tiles are blinking double time!",
-           "typhoon": "A typhoon is blowing across the bridges!"}
+           "typhoon": "A typhoon is blowing across the bridges!",
+           "multiball": "Multiball -- the balls are coming twice as fast!",
+           "midnight": "Midnight! The clockwork is running fast!",
+           "full_burn": "Full burn -- the burners are roaring!",
+           "gravity_off": "Gravity's off -- everybody floats!",
+           "eclipse": "The sun's gone dark -- the temple's waking up!",
+           "dragon_wakes": "The dragon's awake -- every vent is firing!",
+           "flash_flood": "Flash flood! The river's rising!",
+           "avalanche": "Avalanche! The snowballs are coming!"}
 
 
 def describe(kind: str, event: Dict[str, Any], name: str, team: str
@@ -202,9 +255,10 @@ BOT_SECTION = ("sky_sprint", "Sky Sprint",
                "they wait out a hammer, how keen they are on the glove and the power-ups.",
                "\U0001F3C3")
 BOT_INTRO = ("In Sky Sprint a bot runs the course's line: it jumps the gaps, rides the "
-             "pads and belts, waits for a hammer to swing past or a tile to come back, hops "
-             "a sweeping arm, grabs a power-up near its way, lights a rocket on a straight, "
-             "and bonks a rival who gets too close to an edge.")
+             "pads, belts, turntables and updrafts, waits for a hammer to swing past, a "
+             "crusher to lift, a flame jet to die down or a tile to come back, hops a "
+             "sweeping arm or a rolling ball, grabs a power-up near its way, lights a rocket "
+             "on a straight, and bonks a rival who gets too close to an edge.")
 BOT_FIELDS: List[Tuple[Any, ...]] = [
     ("enabled", "Race the course", "bool", True,
      "Bots race the course's line to the finish. Off: they wander as in any world.",
@@ -250,8 +304,14 @@ PROMPT = ("Sky Sprint is an obstacle-course race on BLOCKHAVEN for two teams, th
           "power-ups turn up: spring shoes, a rocket, a feather, a bubble. The courses are "
           "the Foundry (lava, hammers, conveyors that reverse), Candy Clouds (jelly, taffy, "
           "biscuits that crumble, a sugar rush), Neon Grid (blinking beat tiles, lasers, the "
-          "beat drops) and the Jade Temple (wind on the bridges, a typhoon). Players talk in "
-          "short bursts: 'go go go', 'that hammer', 'bonk', 'nooo', 'so close', 'gg'.")
+          "beat drops), the Jade Temple (wind on the bridges, a typhoon), Pinball Palace "
+          "(bumpers, flippers, multiball), Clockwork Tower (gears, pendulums, midnight), "
+          "Balloon Fiesta (baskets, burner updrafts, full burn), Luna-7 (low gravity, lasers, "
+          "gravity off), the Sun Temple (crushers, boulders, fire, an eclipse), Dragon's Roost "
+          "(fire vents, a dragon's tail, gold orbs, the dragon wakes), Timber Falls (spinning "
+          "logs, the flume, saws, a flash flood) and Snowball Summit (giant snowballs, ice "
+          "floes, the wind ridge, an avalanche). Players talk in short bursts: 'go go go', "
+          "'that hammer', 'bonk', 'nooo', 'so close', 'gg'.")
 HISTORY = {"kills": 0.0, "deaths": 0.0, "round_minutes": 3.0, "win": 0.5}
 
 
