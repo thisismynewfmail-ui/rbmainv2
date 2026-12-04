@@ -462,21 +462,23 @@ def _ember_ledge(c: Course, rng: random.Random) -> None:
     thermal off its far end up to where the tail hangs."""
     b = c.b
     y = 44.0
-    _ledge(c, 42.0, 56.0, -34.0, -8.0, y)
-    jets = [c.flames(42.6, 55.4, -28.5, -25.5, y, period=2.4, on=0.4, phase=0.0, h=7.0),
-            c.flames(42.6, 55.4, -20.5, -17.5, y, period=2.4, on=0.4, phase=1.2, h=7.0)]
-    c.updraft(45.0, 53.0, -14.0, -8.0, y, 66.0, lift=24.0, look="dragon")
+    _ledge(c, 42.0, 56.0, -34.0, -4.0, y)
+    # the vents well up the ledge from where the thermal sets you down, so
+    # nobody drifting in lands in one
+    jets = [c.flames(42.6, 55.4, -25.5, -22.5, y, period=2.4, on=0.4, phase=0.0, h=7.0),
+            c.flames(42.6, 55.4, -16.5, -13.5, y, period=2.4, on=0.4, phase=1.2, h=7.0)]
+    c.updraft(45.0, 53.0, -10.0, -4.0, y, 66.0, lift=24.0, look="dragon")
     for e in (-1.0, 1.0):
-        b.box([49.0 + e * 4.6, y + 0.6, -11.0], [1.2, 1.2, 6.4], ROCK_DARK)
-        b.box([49.0 + e * 4.6, y + 1.25, -11.0], [0.8, 0.1, 5.6], LAVA, material="neon", collide=False)
-    for x, z in ((42.8, -33.2), (55.2, -33.2), (42.8, -22.5), (55.2, -22.5)):
+        b.box([49.0 + e * 4.6, y + 0.6, -7.0], [1.2, 1.2, 6.0], ROCK_DARK)
+        b.box([49.0 + e * 4.6, y + 1.25, -7.0], [0.8, 0.1, 5.4], LAVA, material="neon", collide=False)
+    for x, z in ((42.8, -33.2), (55.2, -33.2), (42.8, -19.5), (55.2, -19.5)):
         _crystals(b, rng, x, y, z, n=3, s=0.7)
     _crack(b, rng, 56.0, y - 1.0, -24.0, (1.0, 0.0), n=4)
-    _crack(b, rng, 42.0, y - 1.0, -18.0, (-1.0, 0.0), n=4)
-    c.node(49.0, y, -31.0, WALK, haz=jets[0])
-    c.node(49.0, y, -23.0, WALK, haz=jets[1])
-    c.node(49.0, y, -15.5)
-    c.node(49.0, y, -11.0, WALK, lift=1)
+    _crack(b, rng, 42.0, y - 1.0, -15.0, (-1.0, 0.0), n=4)
+    c.node(49.0, y, -30.0, WALK, haz=jets[0])
+    c.node(49.0, y, -19.5, WALK, haz=jets[1])
+    c.node(49.0, y, -11.0)
+    c.node(49.0, y, -7.0, WALK, lift=1)
 
 
 def _tail_hall(c: Course, rng: random.Random) -> None:

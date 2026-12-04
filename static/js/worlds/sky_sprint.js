@@ -2338,4 +2338,989 @@
       ctx.restore();
     }
   });
+
+  // a point along a path of keyframes [[t, x, y], ...]
+  function along(keys, t) {
+    if (t <= keys[0][0]) return [keys[0][1], keys[0][2]];
+    for (var i = 1; i < keys.length; i++) {
+      if (t <= keys[i][0]) {
+        var a = keys[i - 1], b = keys[i], k = (t - a[0]) / (b[0] - a[0]);
+        return [lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+      }
+    }
+    var e = keys[keys.length - 1];
+    return [e[1], e[2]];
+  }
+
+  // ------------------------------------------------ Pinball Palace
+  Intro.register('ss_pinball', {
+    name: 'Pinball Palace',
+    tagline: 'Plunger, bumpers, flippers, jackpot -- and this time you are the ball.',
+    accent: '#ff4ad8',
+    cues: [[0.35, 'ss_kick', 0.7], [1.15, 'ss_bumper', 0.6], [1.35, 'ss_bumper', 0.6], [1.55, 'ss_bumper', 0.7],
+           [2.2, 'ss_kick', 0.6], [2.25, 'ss_boing', 0.6], [3.3, 'ss_twist_multiball', 0.45]],
+    shakes: [[1.55, 3, 0.25], [2.2, 4, 0.3]],
+    tagY: 560, tagAt: 3.4,
+    setup: function (r) {
+      var d = { sparks: [], stars: makeStars(r, 80, 100, 800) };
+      for (var i = 0; i < 40; i++) d.sparks.push([between(r, -1, 1), between(r, -1, 1), between(r, 0.5, 1)]);
+      return d;
+    },
+    draw: function (ctx, t, d) {
+      var bg = ctx.createLinearGradient(0, 0, 0, VH);
+      bg.addColorStop(0, '#0a0620'); bg.addColorStop(0.6, '#2a0a48'); bg.addColorStop(1, '#4a0a5a');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, VW, VH);
+      stars(ctx, d.stars, t, 0.7);
+      // the playfield: its walls, lanes and lit arrows
+      ctx.fillStyle = '#1a0a30'; roundRect(ctx, 380, 100, 1100, 760, 60); ctx.fill();
+      ctx.strokeStyle = '#ff4ad8'; ctx.lineWidth = 8; roundRect(ctx, 380, 100, 1100, 760, 60); ctx.stroke();
+      ctx.strokeStyle = '#3ad8ff'; ctx.lineWidth = 3; roundRect(ctx, 396, 116, 1068, 728, 50); ctx.stroke();
+      ctx.fillStyle = '#2a1050'; ctx.fillRect(1380, 180, 70, 660);
+      for (var a = 0; a < 6; a++) {
+        var lit = Math.floor(t * 8 - a) % 6 === 0 ? 1 : 0.25;
+        ctx.fillStyle = 'rgba(255,220,60,' + lit + ')';
+        ctx.beginPath(); ctx.moveTo(1415, 700 - a * 80); ctx.lineTo(1440, 730 - a * 80); ctx.lineTo(1390, 730 - a * 80); ctx.fill();
+      }
+      // the chasing bulbs round the field
+      for (var b = 0; b < 44; b++) {
+        var u = b / 44, bx, by;
+        if (u < 0.5) { bx = lerp(420, 1440, u * 2); by = 132; } else { bx = lerp(1440, 420, (u - 0.5) * 2); by = 830; }
+        var on = (b + Math.floor(t * 10)) % 4 === 0;
+        dot(ctx, on ? '#ffe04a' : '#ff4ad8', bx, by, on ? 18 : 9, on ? 0.95 : 0.4);
+      }
+      // the ball's run: up the plunger lane, round the top, off the bumpers, down to the flipper and back up
+      var keys = [[0.35, 1415, 790], [0.75, 1415, 200], [0.95, 1220, 150], [1.15, 1010, 300], [1.35, 790, 230],
+                  [1.55, 630, 390], [1.85, 700, 640], [2.2, 760, 770], [2.6, 930, 330], [3.0, 1120, 460],
+                  [3.4, 870, 620], [3.8, 990, 760], [4.3, 1180, 250]];
+      var bumpers = [[1010, 330, 1.15, '#ff3a5a'], [790, 260, 1.35, '#3ad8ff'], [630, 420, 1.55, '#ffd84a'],
+                     [1120, 500, 3.0, '#3aff8a']];
+      bumpers.forEach(function (bm, i) {
+        var hit = 1 - seg(t, bm[2], bm[2] + 0.35);
+        if (t < bm[2]) hit = 0;
+        additive(ctx, function () { dot(ctx, bm[3], bm[0], bm[1], 90 + hit * 60, 0.35 + hit * 0.6); });
+        ctx.fillStyle = '#f4f4f8'; ctx.beginPath(); ctx.arc(bm[0], bm[1], 52, 0, TAU); ctx.fill();
+        ctx.fillStyle = bm[3]; ctx.beginPath(); ctx.arc(bm[0], bm[1], 44 + hit * 6, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(bm[0], bm[1], 16, 0, TAU); ctx.fill();
+        if (t > bm[2] && t < bm[2] + 0.9) {
+          var k = seg(t, bm[2], bm[2] + 0.9);
+          ctx.globalAlpha = 1 - k;
+          ctx.font = 'bold 34px ' + HEAVY; ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff';
+          ctx.fillText('+' + (500 * (i + 1)), bm[0], bm[1] - 70 - k * 60);
+          ctx.globalAlpha = 1; ctx.textAlign = 'left';
+        }
+      });
+      // the flippers, kicking up as the ball comes down to them
+      var flip = Math.max(seg(t, 2.1, 2.2) * (1 - seg(t, 2.35, 2.6)), seg(t, 3.7, 3.8) * (1 - seg(t, 3.95, 4.2)));
+      [[640, 780, 1], [900, 780, -1]].forEach(function (f) {
+        ctx.save(); ctx.translate(f[0], f[1]); ctx.rotate(f[2] * (0.45 - flip * 0.9));
+        ctx.fillStyle = '#f4f4f8'; roundRect(ctx, f[2] > 0 ? -16 : -180, -16, 196, 32, 16); ctx.fill();
+        ctx.fillStyle = '#ff4ad8'; roundRect(ctx, f[2] > 0 ? -8 : -172, -8, 180, 16, 8); ctx.fill();
+        ctx.restore();
+      });
+      // a racer on the inlane, flung up by the left flipper
+      var air = seg(t, 2.2, 3.1);
+      var rx = air > 0 ? lerp(560, 470, air) : lerp(420, 560, seg(t, 0.3, 2.1));
+      var ry = air > 0 ? lerp(790, 260, air) - Math.sin(air * Math.PI) * 120 : 790;
+      if (t > 3.1) { rx = lerp(470, 560, seg(t, 3.1, 5)); ry = 260; }
+      if (t > 3.1) { ctx.fillStyle = '#3ad8ff'; ctx.fillRect(400, 262, 220, 14); }
+      racer(ctx, rx, ry, 0.9, t, 0, air > 0 && air < 1);
+      // the ball, chrome, with a trail
+      var p = along(keys, t);
+      for (var tr = 1; tr < 6; tr++) {
+        var q = along(keys, t - tr * 0.025);
+        dot(ctx, '#bfe8ff', q[0], q[1], 26 - tr * 3, 0.35 - tr * 0.05);
+      }
+      var g = ctx.createRadialGradient(p[0] - 8, p[1] - 8, 2, p[0], p[1], 24);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#c8d0e0'); g.addColorStop(1, '#5a6070');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], 22, 0, TAU); ctx.fill();
+      // multiball: two more balls launched at the end
+      if (t > 3.3) {
+        [[0, -1], [1, 1]].forEach(function (mb, i) {
+          var k = seg(t, 3.3 + i * 0.25, 4.4 + i * 0.25);
+          var mx = 1415 - k * (260 + i * 180), my = 790 - Math.sin(k * Math.PI * 0.9) * 560;
+          ctx.fillStyle = '#e8ecf4'; ctx.beginPath(); ctx.arc(mx, my, 20, 0, TAU); ctx.fill();
+        });
+      }
+      additive(ctx, function () {
+        d.sparks.forEach(function (s) {
+          [1.15, 1.35, 1.55].forEach(function (hitAt, h) {
+            var age = t - hitAt;
+            if (age < 0 || age > 0.5) return;
+            var c = bumpers[h];
+            ctx.fillStyle = 'rgba(255,240,180,' + (1 - age * 2) + ')';
+            ctx.fillRect(c[0] + s[0] * 160 * age * s[2], c[1] + s[1] * 160 * age * s[2], 4, 4);
+          });
+        });
+      });
+    },
+    title: function (ctx, t, d, run) {
+      // the backglass: a black panel, its bulbs chasing, the name in neon flickering on
+      var at = 1.5, k = outBack(seg(t, at, at + 0.4), 1.4);
+      ctx.save();
+      ctx.translate(800, 250);
+      ctx.scale(k, k);
+      ctx.globalAlpha = run.alpha * Math.min(1, k + 0.001);
+      ctx.fillStyle = '#0a0418'; roundRect(ctx, -560, -125, 1120, 250, 22); ctx.fill();
+      ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 6; roundRect(ctx, -560, -125, 1120, 250, 22); ctx.stroke();
+      for (var b = 0; b < 30; b++) {
+        var u = b / 30, x, y;
+        if (u < 0.5) { x = lerp(-530, 530, u * 2); y = -108; } else { x = lerp(530, -530, (u - 0.5) * 2); y = 108; }
+        var on = (b + Math.floor(t * 12)) % 3 === 0;
+        dot(ctx, on ? '#fff07a' : '#ff4ad8', x, y, on ? 16 : 8, on ? 1 : 0.5);
+      }
+      var flick = t < at + 0.5 ? (Math.sin(t * 90) > 0 ? 1 : 0.25) : 1;
+      ctx.font = 'bold 24px ' + HEAVY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#3ad8ff'; ctx.fillText('SKY SPRINT', 0, -66);
+      ctx.globalAlpha = run.alpha * flick;
+      additive(ctx, function () {
+        titleText(ctx, (run.info.name || 'Pinball Palace').toUpperCase(), 0, 16, 960, 100, '#ff4ad8', '#ff4ad8', 16);
+      });
+      titleText(ctx, (run.info.name || 'Pinball Palace').toUpperCase(), 0, 16, 960, 100, '#ffe0f8', '#ff1ab8', 4);
+      ctx.restore();
+    }
+  });
+
+  // ------------------------------------------------ Clockwork Tower
+  function gearShape(ctx, x, y, r, teeth, ang, colour, hub) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    for (var i = 0; i < teeth * 2; i++) {
+      var a0 = i * Math.PI / teeth, rr = i % 2 ? r : r * 1.14;
+      ctx.lineTo(Math.cos(a0) * rr, Math.sin(a0) * rr);
+      ctx.lineTo(Math.cos(a0 + Math.PI / teeth) * rr, Math.sin(a0 + Math.PI / teeth) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = hub;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, TAU); ctx.fill();
+    ctx.fillStyle = colour;
+    for (var s = 0; s < 5; s++) {
+      ctx.save(); ctx.rotate(s * TAU / 5); ctx.fillRect(-r * 0.08, 0, r * 0.16, r * 0.72); ctx.restore();
+    }
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.2, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  Intro.register('ss_clockwork', {
+    name: 'Clockwork Tower',
+    tagline: 'Ride the gears, duck the pendulums, beat the bell -- it is nearly midnight.',
+    accent: '#e8b830',
+    cues: [[0.5, 'ss_clank', 0.35], [1.0, 'ss_clank', 0.35], [1.5, 'ss_clank', 0.4], [2.0, 'ss_clank', 0.4],
+           [2.5, 'ss_clank', 0.45], [3.0, 'ss_clank', 0.5], [3.4, 'ss_gong', 0.9], [4.1, 'ss_gong', 0.7]],
+    shakes: [[3.4, 4, 0.5]],
+    tagY: 600, tagAt: 3.6,
+    setup: function (r) {
+      var d = { dust: [] };
+      for (var i = 0; i < 50; i++) d.dust.push([between(r, 0, VW), between(r, 0, VH), between(r, 0, TAU), between(r, 0.4, 1)]);
+      return d;
+    },
+    draw: function (ctx, t, d) {
+      var bg = ctx.createLinearGradient(0, 0, 0, VH);
+      bg.addColorStop(0, '#1a1210'); bg.addColorStop(1, '#3a2614');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, VW, VH);
+      // the great clock face, its hands closing on midnight
+      var cx = 800, cy = 420;
+      additive(ctx, function () { dot(ctx, '#ffd88a', cx, cy, 460, 0.35); });
+      ctx.fillStyle = '#f4ecd8'; ctx.beginPath(); ctx.arc(cx, cy, 300, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#c8a040'; ctx.lineWidth = 18; ctx.beginPath(); ctx.arc(cx, cy, 300, 0, TAU); ctx.stroke();
+      ctx.fillStyle = '#2a2a2e';
+      for (var h = 0; h < 60; h++) {
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(h * TAU / 60);
+        if (h % 5 === 0) ctx.fillRect(-5, -282, 10, 34); else ctx.fillRect(-1.5, -282, 3, 14);
+        ctx.restore();
+      }
+      var tick = Math.floor(t * 2) / 2 + seg(t % 0.5, 0, 0.08) * 0.5;
+      var minute = -TAU * (1 - seg(tick, 0, 3.4)) * 0.18, hour = minute / 12 - 0.02;
+      [[hour, 170, 16], [minute, 250, 9]].forEach(function (hd) {
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(hd[0]);
+        ctx.fillStyle = '#1a1a1e'; ctx.fillRect(-hd[2] / 2, -hd[1], hd[2], hd[1] + 30);
+        ctx.restore();
+      });
+      ctx.fillStyle = '#c8a040'; ctx.beginPath(); ctx.arc(cx, cy, 20, 0, TAU); ctx.fill();
+      var ring = t > 3.4 ? 1 - seg(t, 3.4, 4.8) : 0;
+      if (ring > 0) {
+        ctx.strokeStyle = 'rgba(255,220,140,' + ring + ')'; ctx.lineWidth = 5;
+        for (var rr = 0; rr < 3; rr++) { ctx.beginPath(); ctx.arc(cx, cy, 320 + rr * 60 + (t - 3.4) * 260, 0, TAU); ctx.stroke(); }
+      }
+      // the gears round it, meshing
+      var spin = t * 0.9;
+      gearShape(ctx, 170, 720, 210, 16, spin, '#8a6a2a', '#2a1a10');
+      gearShape(ctx, 470, 860, 120, 10, -spin * 1.75 + 0.15, '#a8823a', '#3a2614');
+      gearShape(ctx, 1450, 690, 240, 18, -spin * 0.85, '#7a5a22', '#2a1a10');
+      gearShape(ctx, 1170, 860, 110, 9, spin * 1.9, '#c8a040', '#3a2614');
+      gearShape(ctx, 120, 170, 130, 11, -spin * 1.3, '#6a4a1a', '#1a1210');
+      // the pendulum swinging across in front
+      var sw = Math.sin(t * 2.2) * 0.62;
+      ctx.save(); ctx.translate(800, -20); ctx.rotate(sw);
+      ctx.fillStyle = '#c8a040'; ctx.fillRect(-7, 0, 14, 640);
+      var bob = ctx.createRadialGradient(-20, 650, 10, 0, 660, 90);
+      bob.addColorStop(0, '#fff0b0'); bob.addColorStop(0.5, '#c8a040'); bob.addColorStop(1, '#6a4a1a');
+      ctx.fillStyle = bob; ctx.beginPath(); ctx.arc(0, 660, 86, 0, TAU); ctx.fill();
+      ctx.restore();
+      // a racer leaping from the big gear's rim to the next
+      var hop = seg(t, 1.2, 2.0);
+      var gx = hop > 0 ? lerp(330, 1270, hop) : lerp(60, 330, seg(t, 0.2, 1.2));
+      var gy = hop > 0 ? lerp(520, 470, hop) - Math.sin(hop * Math.PI) * 260 : 520;
+      if (t > 2.0) { gx = lerp(1270, 1650, seg(t, 2.0, 4.5)); gy = 470; }
+      ctx.fillStyle = '#5a4020'; ctx.fillRect(0, 520, 340, 18); ctx.fillRect(1260, 470, 340, 18);
+      racer(ctx, gx, gy, 0.95, t, 0, hop > 0 && hop < 1);
+      // dust in the light
+      d.dust.forEach(function (p) {
+        var x = (p[0] + t * 12 * p[3]) % VW, y = (p[1] + Math.sin(t + p[2]) * 20) % VH;
+        ctx.fillStyle = 'rgba(255,230,170,' + (0.25 * p[3]) + ')'; ctx.fillRect(x, y, 3, 3);
+      });
+    },
+    title: function (ctx, t, d, run) {
+      // an engraved brass plate, screwed on, jolting with every tick; little gears turning at its ends
+      var at = 1.5, k = outCubic(seg(t, at, at + 0.5));
+      var jolt = t > at + 0.5 ? (seg(t % 0.5, 0, 0.06) < 1 ? 2 : 0) : 0;
+      ctx.save();
+      ctx.translate(800, 200 + jolt);
+      ctx.globalAlpha = run.alpha * k;
+      var plate = ctx.createLinearGradient(0, -110, 0, 110);
+      plate.addColorStop(0, '#f0d27a'); plate.addColorStop(0.5, '#c8a040'); plate.addColorStop(1, '#8a6a22');
+      ctx.fillStyle = plate; roundRect(ctx, -520, -100, 1040, 200, 18); ctx.fill();
+      ctx.strokeStyle = '#5a4012'; ctx.lineWidth = 4; roundRect(ctx, -500, -82, 1000, 164, 10); ctx.stroke();
+      [[-485, -68], [485, -68], [-485, 68], [485, 68]].forEach(function (s) {
+        ctx.fillStyle = '#8a6a22'; ctx.beginPath(); ctx.arc(s[0], s[1], 9, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#3a2a0a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s[0] - 6, s[1]); ctx.lineTo(s[0] + 6, s[1]); ctx.stroke();
+      });
+      gearShape(ctx, -560, 0, 54, 9, t * 2, '#a8823a', '#5a4012');
+      gearShape(ctx, 560, 0, 54, 9, -t * 2, '#a8823a', '#5a4012');
+      ctx.font = 'bold 22px ' + HEAVY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#5a4012'; ctx.fillText('SKY SPRINT', 0, -54);
+      titleText(ctx, (run.info.name || 'Clockwork Tower').toUpperCase(), 0, 18, 900, 92, '#2a1a08', null, 0,
+                'Georgia, "Times New Roman", serif');
+      ctx.globalAlpha = run.alpha * k * 0.5;
+      titleText(ctx, (run.info.name || 'Clockwork Tower').toUpperCase(), 0, 16, 900, 92, '#fff0c0', null, 0,
+                'Georgia, "Times New Roman", serif');
+      ctx.restore();
+    }
+  });
+
+  // ------------------------------------------------ Balloon Fiesta
+  function balloon(ctx, x, y, s, c1, c2, burn, sway) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(sway || 0); ctx.scale(s, s);
+    ctx.strokeStyle = '#4a3020'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-50, 60); ctx.lineTo(-22, 150); ctx.moveTo(50, 60); ctx.lineTo(22, 150); ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(0, -150); ctx.bezierCurveTo(130, -150, 120, 30, 30, 80); ctx.lineTo(-30, 80);
+    ctx.bezierCurveTo(-120, 30, -130, -150, 0, -150); ctx.clip();
+    // gores of the two colours, painted widest first so each narrower one shows
+    for (var st = 4; st >= 0; st--) {
+      ctx.fillStyle = st % 2 ? c1 : c2;
+      ctx.beginPath(); ctx.ellipse(0, -40, st * 30 + 15, 130, 0, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    ctx.fillStyle = '#8a5a2a'; ctx.fillRect(-22, 150, 44, 30);
+    ctx.fillStyle = '#5a3a1a'; ctx.fillRect(-24, 148, 48, 6);
+    if (burn > 0) {
+      additive(ctx, function () {
+        dot(ctx, '#ffb84a', 0, 110, 60 * burn, 0.9);
+        ctx.fillStyle = 'rgba(255,240,170,' + burn + ')';
+        ctx.beginPath(); ctx.moveTo(-10, 140); ctx.quadraticCurveTo(0, 90 - burn * 30, 10, 140); ctx.fill();
+      });
+    }
+    ctx.restore();
+  }
+  Intro.register('ss_balloons', {
+    name: 'Balloon Fiesta',
+    tagline: 'Basket to basket over the canyon at sunrise -- ride the burners up.',
+    accent: '#ffb84a',
+    cues: [[0.5, 'ss_whoosh', 0.6], [1.3, 'ss_lift', 0.6], [2.2, 'ss_whoosh', 0.7], [3.0, 'ss_boing', 0.5],
+           [3.4, 'ss_twist_full_burn', 0.35]],
+    shakes: [],
+    tagY: 600, tagAt: 3.4,
+    setup: function (r) {
+      var d = { balloons: [], mesas: [] };
+      var cols = [['#e8302a', '#ffd84a'], ['#2a8ae8', '#f4f0e8'], ['#3ac85a', '#ffd84a'], ['#ff5ab8', '#ffffff'],
+                  ['#8a3ae8', '#ffb84a'], ['#ff7a1a', '#2a2a6a'], ['#3ad8d8', '#e8302a']];
+      for (var i = 0; i < 7; i++) {
+        d.balloons.push([between(r, 80, 1520), between(r, 0, 1), between(r, 0.35, 0.8), cols[i], between(r, 0, TAU)]);
+      }
+      for (var m = 0; m < 3; m++) {
+        var row = [];
+        for (var k = 0; k < 6; k++) row.push([k * 320 + between(r, -60, 60), between(r, 60, 180), between(r, 140, 260)]);
+        d.mesas.push(row);
+      }
+      return d;
+    },
+    draw: function (ctx, t, d) {
+      var sky = ctx.createLinearGradient(0, 0, 0, VH);
+      sky.addColorStop(0, '#5a6ad0'); sky.addColorStop(0.45, '#ff9a7a'); sky.addColorStop(0.75, '#ffd08a'); sky.addColorStop(1, '#ffb05a');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, VW, VH);
+      var sunY = lerp(760, 600, seg(t, 0, 5));
+      additive(ctx, function () { dot(ctx, '#fff0b0', 800, sunY, 360, 0.7); });
+      ctx.fillStyle = '#fff4d0'; ctx.beginPath(); ctx.arc(800, sunY, 90, 0, TAU); ctx.fill();
+      // the mesas, far to near
+      ['#c8705a', '#a8503a', '#7a3424'].forEach(function (tone, depth) {
+        ctx.fillStyle = tone;
+        d.mesas[depth].forEach(function (m) {
+          var x = (m[0] - t * (5 + depth * 6) + VW + 320) % (VW + 320) - 160;
+          var top = 620 + depth * 50 - m[1];
+          ctx.beginPath(); ctx.moveTo(x - m[2] / 2 - 40, VH); ctx.lineTo(x - m[2] / 2, top); ctx.lineTo(x + m[2] / 2, top);
+          ctx.lineTo(x + m[2] / 2 + 40, VH); ctx.fill();
+          ctx.fillStyle = 'rgba(255,200,150,0.25)'; ctx.fillRect(x - m[2] / 2, top, m[2], 8); ctx.fillStyle = tone;
+        });
+      });
+      ctx.fillStyle = 'rgba(255,230,200,0.5)';
+      ctx.beginPath(); ctx.moveTo(500, VH); ctx.quadraticCurveTo(820, 780, 1100, VH); ctx.fill();
+      // balloons rising all over the sky, burners flaring
+      d.balloons.forEach(function (b, i) {
+        var y = VH + 200 - ((t * 60 * b[2] + b[1] * 900) % 1300);
+        var burn = Math.max(0, Math.sin(t * 2 + b[4]) - 0.6) * 2.5;
+        balloon(ctx, b[0] + Math.sin(t * 0.7 + b[4]) * 20, y, b[2], b[3][0], b[3][1], burn, Math.sin(t + b[4]) * 0.05);
+      });
+      // the big one rising into frame, a racer in its basket; a second basket to jump to
+      var by = lerp(1050, 560, outCubic(seg(t, 0.2, 2.0))), burn2 = Math.max(seg(t, 0.4, 0.6) * (1 - seg(t, 1.2, 1.6)),
+        seg(t, 2.1, 2.3) * (1 - seg(t, 2.8, 3.2)));
+      balloon(ctx, 420, by - 320, 1.6, '#e8302a', '#ffd84a', burn2, Math.sin(t * 1.2) * 0.03);
+      var by2 = lerp(1100, 460, outCubic(seg(t, 0.6, 2.4)));
+      balloon(ctx, 1200, by2 - 320, 1.5, '#2a8ae8', '#f4f0e8', seg(t, 2.6, 2.8) * (1 - seg(t, 3.4, 3.8)), Math.sin(t * 1.1 + 1) * 0.03);
+      var jump = seg(t, 2.6, 3.4);
+      var rx = jump > 0 ? lerp(420, 1200, jump) : 420, ry = jump > 0 ? lerp(by - 40, by2 - 52, jump) - Math.sin(jump * Math.PI) * 220 : by - 40;
+      if (t > 3.4) { rx = 1200; ry = by2 - 52; }
+      racer(ctx, rx, ry, 0.9, t, 0, jump > 0 && jump < 1);
+    },
+    title: function (ctx, t, d, run) {
+      // a long pennant banner hanging between two balloons' ropes, rippling
+      var at = 1.6, k = outCubic(seg(t, at, at + 0.7));
+      ctx.save();
+      ctx.translate(800, 240 + (1 - k) * -260);
+      ctx.globalAlpha = run.alpha * k;
+      ctx.strokeStyle = '#4a3020'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-560, -160); ctx.lineTo(-520, -90); ctx.moveTo(560, -160); ctx.lineTo(520, -90); ctx.stroke();
+      ctx.beginPath();
+      for (var i = 0; i <= 40; i++) {
+        var u = i / 40, x = lerp(-520, 520, u), y = -90 + Math.sin(u * 6 + t * 3) * 8;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      for (var j = 40; j >= 0; j--) {
+        var u2 = j / 40, x2 = lerp(-520, 520, u2), y2 = 100 + Math.sin(u2 * 6 + t * 3 + 0.6) * 8;
+        ctx.lineTo(x2, y2);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#fff4e0'; ctx.fill();
+      ctx.strokeStyle = '#e8302a'; ctx.lineWidth = 10; ctx.stroke();
+      for (var s = 0; s < 12; s++) {
+        ctx.fillStyle = ['#e8302a', '#ffd84a', '#2a8ae8', '#3ac85a'][s % 4];
+        ctx.beginPath(); var px = -500 + s * 90;
+        ctx.moveTo(px, 104); ctx.lineTo(px + 40, 104); ctx.lineTo(px + 20, 140 + Math.sin(t * 4 + s) * 4); ctx.fill();
+      }
+      ctx.font = 'bold 24px ' + HEAVY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#e8302a'; ctx.fillText('SKY SPRINT', 0, -56);
+      titleText(ctx, (run.info.name || 'Balloon Fiesta').toUpperCase(), 0, 20, 920, 96, '#2a5ad8', '#ffffff', 10);
+      ctx.restore();
+    }
+  });
+
+  // ------------------------------------------------ Luna-7
+  Intro.register('ss_moonbase', {
+    name: 'Luna-7',
+    tagline: 'Low gravity, lasers and a rocket waiting at the end -- float the craters.',
+    accent: '#8ad8ff',
+    cues: [[0.4, 'ss_synth', 0.5], [1.4, 'ss_zap', 0.35], [1.6, 'ss_zap', 0.35], [1.8, 'ss_zap', 0.35],
+           [2.4, 'ss_twist_gravity_off', 0.4], [3.7, 'ss_rocket', 0.8]],
+    shakes: [[3.7, 5, 0.9]],
+    tagY: 600, tagAt: 3.4,
+    setup: function (r) {
+      var d = { stars: makeStars(r, 220, 0, VH), craters: [], smoke: [] };
+      for (var i = 0; i < 9; i++) d.craters.push([between(r, 0, VW), between(r, 720, 860), between(r, 40, 120)]);
+      for (var s = 0; s < 40; s++) d.smoke.push([between(r, -1, 1), between(r, 0, 1), between(r, 30, 70)]);
+      return d;
+    },
+    draw: function (ctx, t, d) {
+      ctx.fillStyle = '#02040a'; ctx.fillRect(0, 0, VW, VH);
+      stars(ctx, d.stars, t, 1);
+      // the Earth rising over the lunar horizon
+      var ey = lerp(780, 380, outCubic(seg(t, 0, 3.2)));
+      additive(ctx, function () { dot(ctx, '#4a9aff', 1180, ey, 330, 0.4); });
+      ctx.fillStyle = '#1a5ab8'; ctx.beginPath(); ctx.arc(1180, ey, 200, 0, TAU); ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.arc(1180, ey, 200, 0, TAU); ctx.clip();
+      ctx.fillStyle = '#3a9a4a';
+      [[-60, -40, 90, 60], [70, 40, 70, 90], [-20, 110, 110, 40]].forEach(function (c) {
+        ctx.beginPath(); ctx.ellipse(1180 + c[0] + t * 6, ey + c[1], c[2], c[3], 0.4, 0, TAU); ctx.fill();
+      });
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      for (var cl = 0; cl < 6; cl++) {
+        ctx.beginPath(); ctx.ellipse(1180 - 160 + cl * 70 + t * 12, ey - 120 + cl * 45, 90, 16, 0.2, 0, TAU); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(1260, ey + 40, 210, 0, TAU); ctx.fill();
+      ctx.restore();
+      // the regolith, its craters, the habitat dome and the antenna
+      ctx.fillStyle = '#8a8e96'; ctx.beginPath(); ctx.moveTo(0, 700); ctx.quadraticCurveTo(800, 650, VW, 710); ctx.lineTo(VW, VH); ctx.lineTo(0, VH); ctx.fill();
+      d.craters.forEach(function (c) {
+        ctx.fillStyle = '#6a6e76'; ctx.beginPath(); ctx.ellipse(c[0], c[1], c[2], c[2] * 0.25, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#a8acb4'; ctx.beginPath(); ctx.ellipse(c[0], c[1] - c[2] * 0.05, c[2] * 0.8, c[2] * 0.16, 0, 0, Math.PI); ctx.fill();
+      });
+      ctx.fillStyle = '#d8dce4'; ctx.beginPath(); ctx.arc(260, 690, 120, Math.PI, 0); ctx.fill();
+      ctx.strokeStyle = '#8a8e96'; ctx.lineWidth = 3;
+      for (var dl = 1; dl < 4; dl++) { ctx.beginPath(); ctx.arc(260, 690, 120, Math.PI + dl * 0.785, Math.PI + dl * 0.785 + 0.01); ctx.lineTo(260, 690); ctx.stroke(); }
+      dot(ctx, '#8ad8ff', 260, 640, 30, 0.6 + 0.3 * Math.sin(t * 3));
+      // the rocket on its pad, the countdown, lift-off
+      var lift = seg(t, 3.7, 6.0), ry = 640 - lift * lift * 900;
+      ctx.fillStyle = '#4a4e56'; ctx.fillRect(1460, 650, 140, 30);
+      if (t > 3.5) {
+        additive(ctx, function () {
+          d.smoke.forEach(function (s) {
+            var age = (t - 3.5 + s[1] * 0.6) % 1.4;
+            dot(ctx, '#ffb84a', 1530 + s[0] * 60 * age, ry + 80 + age * 120, s[2] * (0.5 + age), 0.6 * (1 - age / 1.4));
+          });
+        });
+        d.smoke.forEach(function (s) {
+          var age = (t - 3.5 + s[1]) % 2;
+          ctx.fillStyle = 'rgba(200,204,212,' + (0.5 * (1 - age / 2)) + ')';
+          ctx.beginPath(); ctx.arc(1530 + s[0] * 200 * age, 660 - age * 20, s[2] * (0.6 + age * 0.8), 0, TAU); ctx.fill();
+        });
+      }
+      ctx.save(); ctx.translate(1530, ry);
+      ctx.fillStyle = '#f4f4f8'; ctx.fillRect(-26, -180, 52, 200);
+      ctx.fillStyle = '#e8302a'; ctx.beginPath(); ctx.moveTo(-26, -180); ctx.lineTo(0, -250); ctx.lineTo(26, -180); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-26, 20); ctx.lineTo(-56, 50); ctx.lineTo(-26, -20); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(26, 20); ctx.lineTo(56, 50); ctx.lineTo(26, -20); ctx.fill();
+      ctx.fillStyle = '#3ad8ff'; ctx.beginPath(); ctx.arc(0, -120, 13, 0, TAU); ctx.fill();
+      ctx.restore();
+      if (t < 3.7) {
+        var n = Math.max(0, 3 - Math.floor((t - 0.7)));
+        ctx.font = 'bold 40px ' + HEAVY; ctx.textAlign = 'center'; ctx.fillStyle = '#8ad8ff';
+        ctx.fillText('T-' + n, 1400, 560); ctx.textAlign = 'left';
+      }
+      // a racer bounding across in long, slow, low-gravity arcs
+      var bound = (t * 0.55) % 1, base = lerp(80, 1300, seg(t, 0, 6));
+      racer(ctx, base, 700 - Math.sin(bound * Math.PI) * 260, 0.85, t * 0.4, 0, true);
+      // a laser fence sweeping across the foreground
+      var lz = 740 + Math.sin(t * 2.4) * 30;
+      additive(ctx, function () {
+        ctx.strokeStyle = 'rgba(255,60,90,0.9)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(0, lz); ctx.lineTo(VW, lz - 40); ctx.stroke();
+        dot(ctx, '#ff3a5a', 0, lz, 40, 0.8); dot(ctx, '#ff3a5a', VW, lz - 40, 40, 0.8);
+      });
+    },
+    title: function (ctx, t, d, run) {
+      // a mission HUD: brackets, scanlines, the name typed in letter by letter
+      var at = 1.3, k = seg(t, at, at + 0.3);
+      var name = (run.info.name || 'Luna-7').toUpperCase();
+      var shown = name.slice(0, Math.floor(seg(t, at + 0.1, at + 0.9) * name.length + 0.999));
+      ctx.save();
+      ctx.translate(800, 230);
+      ctx.globalAlpha = run.alpha * k;
+      ctx.fillStyle = 'rgba(10,40,70,0.55)'; ctx.fillRect(-520, -110, 1040, 220);
+      ctx.strokeStyle = '#8ad8ff'; ctx.lineWidth = 5;
+      [[-520, -110, 1, 1], [520, -110, -1, 1], [-520, 110, 1, -1], [520, 110, -1, -1]].forEach(function (c) {
+        ctx.beginPath(); ctx.moveTo(c[0] + c[2] * 60, c[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(c[0], c[1] + c[3] * 60); ctx.stroke();
+      });
+      ctx.fillStyle = 'rgba(138,216,255,0.08)';
+      for (var s = -110; s < 110; s += 6) ctx.fillRect(-520, s, 1040, 2);
+      ctx.font = 'bold 22px ' + HEAVY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#8ad8ff'; ctx.fillText('SKY SPRINT  //  MISSION', 0, -66);
+      var size = titleText(ctx, shown, 0, 14, 900, 104, '#e8f8ff', '#0a3a6a', 8);
+      if (Math.floor(t * 3) % 2 === 0 && shown.length < name.length + 1) {
+        ctx.font = 'bold ' + size + 'px ' + HEAVY;
+        var w = ctx.measureText(shown).width;
+        ctx.fillStyle = '#8ad8ff'; ctx.fillRect(w / 2 + 10, 14 - size * 0.35, size * 0.4, size * 0.7);
+      }
+      ctx.font = 'bold 20px ' + HEAVY; ctx.fillStyle = '#ffd84a';
+      ctx.fillText('LOW GRAVITY   O2 NOMINAL   LASERS ARMED', 0, 80);
+      ctx.restore();
+    }
+  });
+
+  // ------------------------------------------------ Sun Temple
+  Intro.register('ss_suntemple', {
+    name: 'Sun Temple',
+    tagline: 'Crushers, boulders and serpents breathing fire -- climb to the sun altar.',
+    accent: '#e8b830',
+    cues: [[0.3, 'ss_chime', 0.4], [1.8, 'ss_squash', 0.9], [2.5, 'ss_thwack', 0.6], [3.3, 'ss_gong', 0.7],
+           [4.6, 'ss_twist_eclipse', 0.3]],
+    shakes: [[1.8, 7, 0.45]],
+    tagY: 600, tagAt: 3.4,
+    setup: function (r) {
+      var d = { canopy: [], parrots: [], dust: [] };
+      for (var i = 0; i < 30; i++) d.canopy.push([between(r, -60, VW + 60), between(r, 0, 1), between(r, 60, 140)]);
+      for (var p = 0; p < 4; p++) d.parrots.push([between(r, 0, 1), between(r, 160, 360), between(r, 0.8, 1.3)]);
+      for (var s = 0; s < 40; s++) d.dust.push([between(r, -1, 1), between(r, 0, 1), between(r, 10, 26)]);
+      return d;
+    },
+    draw: function (ctx, t, d) {
+      var sky = ctx.createLinearGradient(0, 0, 0, VH);
+      sky.addColorStop(0, '#2a7ae8'); sky.addColorStop(0.7, '#a8d8ff'); sky.addColorStop(1, '#e8f8ff');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, VW, VH);
+      // the sun, its rays turning, the moon creeping over it at the end
+      var sy = 300;
+      additive(ctx, function () { dot(ctx, '#fff0a0', 800, sy, 420, 0.75); });
+      ctx.save(); ctx.translate(800, sy); ctx.rotate(t * 0.15);
+      for (var ray = 0; ray < 16; ray++) {
+        ctx.rotate(TAU / 16);
+        ctx.fillStyle = ray % 2 ? '#ffd86a' : '#ffb84a';
+        ctx.beginPath(); ctx.moveTo(-26, -150); ctx.lineTo(0, -260 - (ray % 2) * 40); ctx.lineTo(26, -150); ctx.fill();
+      }
+      ctx.restore();
+      ctx.fillStyle = '#ffe07a'; ctx.beginPath(); ctx.arc(800, sy, 140, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#e8a830';
+      ctx.fillRect(760, sy - 40, 22, 14); ctx.fillRect(818, sy - 40, 22, 14); ctx.fillRect(770, sy + 30, 60, 12);
+      ctx.fillStyle = '#c8321e'; ctx.beginPath(); ctx.moveTo(790, sy + 42); ctx.lineTo(810, sy + 42); ctx.lineTo(800, sy + 80); ctx.fill();
+      var ecl = seg(t, 4.4, 6.5);
+      if (ecl > 0) { ctx.fillStyle = 'rgba(20,16,30,0.92)'; ctx.beginPath(); ctx.arc(800 + 300 - ecl * 300, sy - 20 + ecl * 20, 142, 0, TAU); ctx.fill(); }
+      // the jungle canopy rolling away below
+      d.canopy.forEach(function (c, i) {
+        ctx.fillStyle = ['#2e7a32', '#3a8a3a', '#2a6a2e', '#4a9a3a'][i % 4];
+        ctx.beginPath(); ctx.ellipse(c[0], 760 + c[1] * 80, c[2], c[2] * 0.5, 0, 0, TAU); ctx.fill();
+      });
+      // the step pyramid, its stair, the shrine at the top
+      for (var tier = 0; tier < 5; tier++) {
+        var w = 760 - tier * 120, y = 760 - tier * 70;
+        ctx.fillStyle = tier % 2 ? '#c8a868' : '#b89858'; ctx.fillRect(800 - w / 2, y - 70, w, 70);
+        ctx.fillStyle = '#c8321e'; ctx.fillRect(800 - w / 2 + 20, y - 52, w - 40, 14);
+        ctx.fillStyle = '#e0c890'; ctx.fillRect(800 - w / 2, y - 70, w, 8);
+      }
+      ctx.fillStyle = '#e0c890'; ctx.fillRect(740, 410, 120, 350);
+      for (var st = 0; st < 25; st++) { ctx.fillStyle = st % 2 ? '#c8a868' : '#d8b878'; ctx.fillRect(740, 410 + st * 14, 120, 7); }
+      ctx.fillStyle = '#8a6a3a'; ctx.fillRect(720, 330, 160, 80);
+      ctx.fillStyle = '#c8321e'; ctx.fillRect(712, 316, 176, 18);
+      ctx.fillStyle = '#e8b830'; ctx.beginPath(); ctx.arc(800, 370, 26, 0, TAU); ctx.fill();
+      // a boulder bounding down the stair after a racer who leaps clear
+      var roll = seg(t, 2.3, 3.6);
+      if (roll > 0 && roll < 1) {
+        var byy = lerp(400, 760, roll) - Math.abs(Math.sin(roll * 12)) * 16;
+        ctx.save(); ctx.translate(800, byy); ctx.rotate(roll * 18);
+        ctx.fillStyle = '#9a8a70'; ctx.beginPath(); ctx.arc(0, -40, 40, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#7a6a52'; ctx.beginPath(); ctx.arc(12, -50, 12, 0, TAU); ctx.arc(-14, -28, 9, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
+      var leap = seg(t, 2.6, 3.2);
+      var rx = leap > 0 ? lerp(810, 980, leap) : 800, ry = leap > 0 ? lerp(560, 620, leap) - Math.sin(leap * Math.PI) * 120 : lerp(760, 560, seg(t, 0.4, 2.6));
+      if (t > 3.2) { rx = lerp(980, 1100, seg(t, 3.2, 5)); ry = 620; }
+      racer(ctx, rx, ry, 0.7, t, 0, leap > 0 && leap < 1);
+      // a crusher head on the causeway in front, slamming down
+      var drop = t < 1.6 ? 0 : (t < 1.8 ? seg(t, 1.6, 1.8) : 1 - seg(t, 2.6, 3.6));
+      var cy = lerp(520, 760, drop * drop);
+      ctx.fillStyle = '#6a5a3a'; ctx.fillRect(220, 330, 18, 450); ctx.fillRect(482, 330, 18, 450); ctx.fillRect(210, 320, 300, 20);
+      ctx.fillStyle = '#c8a868'; ctx.fillRect(240, cy - 160, 240, 160);
+      ctx.fillStyle = '#8a6a3a'; ctx.fillRect(240, cy - 20, 240, 20);
+      var angry = t > 1.3 && t < 1.85;
+      ctx.fillStyle = angry ? '#3ad8a8' : '#2a1a10';
+      ctx.fillRect(280, cy - 120, 50, 30); ctx.fillRect(390, cy - 120, 50, 30);
+      ctx.fillStyle = '#2a1a10'; ctx.fillRect(310, cy - 60, 100, 18);
+      ctx.fillStyle = '#8a6a3a'; ctx.fillRect(0, 760, 700, 40);
+      if (t > 1.8 && t < 2.6) {
+        d.dust.forEach(function (s) {
+          var age = t - 1.8;
+          ctx.fillStyle = 'rgba(200,180,140,' + (0.7 * (1 - age / 0.8)) + ')';
+          ctx.beginPath(); ctx.arc(360 + s[0] * 260 * age, 760 - s[1] * 60 * age, s[2] * (0.5 + age), 0, TAU); ctx.fill();
+        });
+      }
+      // parrots across the sky
+      d.parrots.forEach(function (p, i) {
+        var x = ((p[0] * VW + t * 160 * p[2]) % (VW + 200)) - 100, y = p[1] + Math.sin(t * 2 + i) * 14;
+        var flap = Math.sin(t * 9 + i) * 14;
+        ctx.fillStyle = ['#d8281e', '#2a8ad8', '#3ab84a', '#ffd04a'][i % 4];
+        ctx.beginPath(); ctx.ellipse(x, y, 18, 7, 0, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x - 16, y - flap - 10); ctx.lineTo(x + 8, y); ctx.fill();
+        ctx.fillRect(x - 32, y - 2, 16, 4);
+      });
+    },
+    title: function (ctx, t, d, run) {
+      // a sandstone slab slammed down with the crusher, the name cut deep and gilded, a sun boss each end
+      var at = 1.62, k = outBack(seg(t, at, at + 0.22), 1.2);
+      ctx.save();
+      ctx.translate(800, 200 - (1 - k) * 360);
+      ctx.rotate(wobble(t, at + 0.22, 0.02, 20, 6));
+      ctx.globalAlpha = run.alpha;
+      var slab = ctx.createLinearGradient(0, -110, 0, 110);
+      slab.addColorStop(0, '#e0c890'); slab.addColorStop(1, '#a88848');
+      ctx.fillStyle = slab; ctx.fillRect(-540, -105, 1080, 210);
+      ctx.fillStyle = '#c8321e'; ctx.fillRect(-540, -105, 1080, 16); ctx.fillRect(-540, 89, 1080, 16);
+      for (var g = 0; g < 18; g++) { ctx.fillStyle = g % 2 ? '#3ac8a8' : '#e8b830'; ctx.fillRect(-520 + g * 58, -98, 30, 6); ctx.fillRect(-520 + g * 58, 94, 30, 6); }
+      [-600, 600].forEach(function (x) {
+        additive(ctx, function () { dot(ctx, '#ffe07a', x, 0, 110, 0.6); });
+        ctx.fillStyle = '#e8b830'; ctx.beginPath(); ctx.arc(x, 0, 62, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#c8901a'; ctx.beginPath(); ctx.arc(x, 0, 40, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#ffe07a'; ctx.beginPath(); ctx.arc(x, 0, 22, 0, TAU); ctx.fill();
+      });
+      ctx.font = 'bold 22px ' + HEAVY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#6a4a1a'; ctx.fillText('SKY SPRINT', 0, -60);
+      titleText(ctx, (run.info.name || 'Sun Temple').toUpperCase(), 3, 21, 900, 104, '#4a3010');
+      titleText(ctx, (run.info.name || 'Sun Temple').toUpperCase(), 0, 18, 900, 104, '#e8b830', '#6a4a1a', 4);
+      ctx.restore();
+    }
+  });
+
+  // ------------------------------------------------ Dragon's Roost
+  function dragonShape(ctx, x, y, s, t, fire) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    var flap = Math.sin(t * 5) * 0.6;
+    ctx.fillStyle = '#2a0a24';
+    // the tail, the body, the neck and head
+    ctx.beginPath(); ctx.moveTo(-60, 0); ctx.quadraticCurveTo(-180, 20 + Math.sin(t * 3) * 20, -260, -10);
+    ctx.quadraticCurveTo(-180, 10, -60, 14); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 0, 70, 26, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(50, -10); ctx.quadraticCurveTo(100, -40, 130, -30); ctx.lineTo(160, -24); ctx.lineTo(132, -12);
+    ctx.quadraticCurveTo(100, -18, 60, 10); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(128, -34); ctx.lineTo(118, -56); ctx.lineTo(136, -36); ctx.fill();
+    // the wings, beating
+    [[1, 0], [-1, 0.3]].forEach(function (wg) {
+      ctx.save(); ctx.rotate(wg[0] * flap * 0.5 + wg[1]);
+      ctx.beginPath(); ctx.moveTo(-20, -10); ctx.lineTo(-60, -150 * (0.4 + Math.abs(flap))); ctx.lineTo(10, -120 * (0.4 + Math.abs(flap)));
+      ctx.lineTo(40, -150 * (0.4 + Math.abs(flap))); ctx.lineTo(30, -10); ctx.fill();
+      ctx.restore();
+    });
+    ctx.fillStyle = '#ffb84a'; ctx.beginPath(); ctx.arc(140, -28, 4, 0, TAU); ctx.fill();
+    if (fire > 0) {
+      additive(ctx, function () {
+        for (var f = 0; f < 10; f++) {
+          var u = (t * 3 + f / 10) % 1;
+          dot(ctx, f % 2 ? '#ffb84a' : '#ff5a1a', 170 + u * 260, -20 + u * 40, (20 + u * 70) * fire, 0.85 * (1 - u));
+        }
+      });
+    }
+    ctx.restore();
+  }
+  Intro.register('ss_dragonroost', {
+    name: "Dragon's Roost",
+    tagline: 'Through the skull, past the hoard, up to the roost -- and do not wake it.',
+    accent: '#ff7a3a',
+    cues: [[0.5, 'ss_twist_dragon_wakes', 0.4], [2.0, 'ss_burn', 0.9], [2.7, 'ss_gong', 0.5], [4.2, 'ss_burn', 0.5]],
+    shakes: [[2.0, 4, 0.5]],
+    tagY: 600, tagAt: 3.4,
+    setup: function (r) {
+      var d = { stars: makeStars(r, 90, 90, 420), embers: [], glints: [], peaks: [] };
+      for (var i = 0; i < 60; i++) d.embers.push([between(r, 0, VW), between(r, 0, 1), between(r, 0.4, 1.2), between(r, 0, TAU)]);
+      for (var g = 0; g < 16; g++) d.glints.push([between(r, 660, 940), between(r, 550, 680), between(r, 0, TAU)]);
+      for (var p = 0; p < 8; p++) d.peaks.push([between(r, 0, VW), between(r, 300, 520), between(r, 90, 200), p % 3 === 0]);
+      return d;
+    },
+    draw: function (ctx, t, d) {
+      var sky = ctx.createLinearGradient(0, 0, 0, VH);
+      sky.addColorStop(0, '#1a0a3a'); sky.addColorStop(0.5, '#6a2a6a'); sky.addColorStop(0.8, '#ff7a5a'); sky.addColorStop(1, '#ffb07a');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, VW, VH);
+      stars(ctx, d.stars, t, 0.6);
+      // the moon, the far peaks smoking
+      additive(ctx, function () { dot(ctx, '#f4ecff', 1300, 420, 190, 0.45); });
+      ctx.fillStyle = '#f4ecff'; ctx.beginPath(); ctx.arc(1300, 420, 100, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#d8cce8'; ctx.beginPath(); ctx.arc(1272, 392, 16, 0, TAU); ctx.arc(1326, 446, 22, 0, TAU); ctx.arc(1334, 384, 11, 0, TAU); ctx.fill();
+      d.peaks.forEach(function (pk) {
+        ctx.fillStyle = '#2e2238';
+        ctx.beginPath(); ctx.moveTo(pk[0] - pk[2], VH); ctx.lineTo(pk[0], pk[1] + 200); ctx.lineTo(pk[0] + pk[2], VH); ctx.fill();
+        if (pk[3]) {
+          additive(ctx, function () { dot(ctx, '#ff5a1a', pk[0], pk[1] + 200, 50, 0.8); });
+          for (var sm = 0; sm < 5; sm++) {
+            var age = (t * 0.4 + sm / 5) % 1;
+            ctx.fillStyle = 'rgba(70,50,70,' + (0.5 * (1 - age)) + ')';
+            ctx.beginPath(); ctx.arc(pk[0] + age * 60, pk[1] + 190 - age * 160, 20 + age * 30, 0, TAU); ctx.fill();
+          }
+        }
+      });
+      // the cloud sea, pink at dusk
+      for (var c = 0; c < 12; c++) {
+        ctx.fillStyle = c % 2 ? 'rgba(255,200,220,0.85)' : 'rgba(200,150,190,0.85)';
+        ctx.beginPath(); ctx.ellipse((c * 160 + t * 14) % (VW + 200) - 100, 800 + (c % 3) * 16, 170, 46, 0, 0, TAU); ctx.fill();
+      }
+      // the spire, its ledges glinting with gold, the dragon coiled on top
+      ctx.fillStyle = '#3a2a4a';
+      ctx.beginPath(); ctx.moveTo(560, VH); ctx.lineTo(640, 520); ctx.lineTo(700, 450); ctx.lineTo(900, 450); ctx.lineTo(960, 520); ctx.lineTo(1040, VH); ctx.fill();
+      ctx.fillStyle = '#4a3a5a'; ctx.fillRect(680, 560, 240, 16); ctx.fillRect(650, 660, 300, 16);
+      additive(ctx, function () {
+        ctx.strokeStyle = 'rgba(255,90,26,0.9)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(760, 590); ctx.lineTo(748, 620); ctx.lineTo(770, 650); ctx.lineTo(752, 700); ctx.stroke();
+        d.glints.forEach(function (g) { dot(ctx, '#ffd84a', g[0], g[1], 10, 0.4 + 0.6 * Math.abs(Math.sin(t * 3 + g[2]))); });
+      });
+      ctx.fillStyle = '#5a1a3a';
+      for (var seg2 = 0; seg2 < 9; seg2++) {
+        var a = Math.PI + seg2 * 0.36;
+        ctx.beginPath(); ctx.arc(800 + Math.cos(a) * 90, 440 + Math.sin(a) * 18, 30 - seg2, 0, TAU); ctx.fill();
+      }
+      var open = seg(t, 1.0, 1.4);
+      ctx.fillStyle = '#5a1a3a'; ctx.beginPath(); ctx.ellipse(700, 410, 46, 28, -0.2, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffb84a'; ctx.fillRect(684, 400, 16, 3 + open * 6);
+      additive(ctx, function () { dot(ctx, '#ffb84a', 692, 402, 26, open * 0.8); });
+      // the dragon on the wing, across the moon, breathing fire
+      var fx = lerp(-300, 1900, seg(t, 0.4, 4.6)), fy = 420 + Math.sin(t * 1.4) * 30;
+      dragonShape(ctx, fx, fy, 1.1, t, seg(t, 1.9, 2.1) * (1 - seg(t, 2.6, 3.0)));
+      // a racer running the breath ledge as the vents burst behind
+      ctx.fillStyle = '#4a3a5a'; ctx.fillRect(0, 740, 640, 40);
+      for (var v = 0; v < 4; v++) {
+        var on = Math.floor(t * 2.5 - v) % 4 === 0;
+        if (on) {
+          additive(ctx, function () {
+            for (var fl = 0; fl < 4; fl++) dot(ctx, v % 2 ? '#5ab8ff' : '#ff6a1a', 90 + v * 150, 740 - fl * 26, 30 - fl * 4, 0.9);
+          });
+        }
+      }
+      racer(ctx, lerp(40, 600, seg(t, 0.3, 4.0)), 740, 0.8, t, 0, false);
+      d.embers.forEach(function (e) {
+        var y = VH - ((t * 60 * e[2] + e[1] * VH) % VH), x = e[0] + Math.sin(t + e[3]) * 20;
+        additive(ctx, function () { dot(ctx, '#ff8a3a', x, y, 5, 0.7); });
+      });
+    },
+    title: function (ctx, t, d, run) {
+      // a crest of black iron and gold filigree, a burst of fire behind it as the dragon breathes
+      var at = 1.9, k = outBack(seg(t, at, at + 0.35), 1.3);
+      ctx.save();
+      ctx.translate(800, 230);
+      ctx.scale(lerp(0.6, 1, k), lerp(0.6, 1, k));
+      ctx.globalAlpha = run.alpha * Math.min(1, k);
+      var burst = 1 - seg(t, at, at + 1.2);
+      if (burst > 0) additive(ctx, function () { dot(ctx, '#ff6a1a', 0, 0, 700 * (1 - burst * 0.3), burst * 0.8, 260); });
+      ctx.fillStyle = '#1a1018';
+      ctx.beginPath(); ctx.moveTo(-560, -100); ctx.lineTo(560, -100); ctx.lineTo(600, 0); ctx.lineTo(560, 100); ctx.lineTo(-560, 100); ctx.lineTo(-600, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffc83a'; ctx.lineWidth = 6; ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-530, -80); ctx.lineTo(530, -80); ctx.lineTo(566, 0); ctx.lineTo(530, 80); ctx.lineTo(-530, 80); ctx.lineTo(-566, 0); ctx.closePath(); ctx.stroke();
+      for (var sc = 0; sc < 2; sc++) {
+        ctx.save(); ctx.scale(sc ? -1 : 1, 1);
+        ctx.beginPath(); ctx.moveTo(-520, -40); ctx.quadraticCurveTo(-470, -70, -450, -30); ctx.quadraticCurveTo(-430, 10, -470, 20);
+        ctx.quadraticCurveTo(-500, 30, -490, 50); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.font = 'bold 22px ' + HEAVY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffb86a'; ctx.fillText('SKY SPRINT', 0, -54);
+      titleText(ctx, (run.info.name || "Dragon's Roost").toUpperCase(), 0, 18, 880, 96, '#ffd86a', '#5a1a0a', 8,
+                'Georgia, "Times New Roman", serif');
+      ctx.restore();
+    }
+  });
+
+  // ------------------------------------------------ Timber Falls
+  Intro.register('ss_timberfalls', {
+    name: 'Timber Falls',
+    tagline: 'Upstream on the trestles -- spinning logs, the flume, the saws, the great falls.',
+    accent: '#e8702a',
+    cues: [[0.4, 'ss_creak', 0.5], [1.55, 'ss_thwack', 0.6], [1.7, 'ss_creak', 0.4], [2.4, 'ss_whoosh', 0.5],
+           [3.3, 'ss_twist_flash_flood', 0.35]],
+    shakes: [[1.55, 3, 0.3]],
+    tagY: 600, tagAt: 3.4,
+    setup: function (r) {
+      var d = { leaves: [], streaks: [], trees: [] };
+      for (var i = 0; i < 70; i++) d.leaves.push([between(r, 0, VW), between(r, 0, VH), between(r, 0, TAU), between(r, 0.5, 1.4), Math.floor(between(r, 0, 4))]);
+      for (var s = 0; s < 40; s++) d.streaks.push([between(r, 620, 980), between(r, 0, 1), between(r, 40, 120)]);
+      for (var tr = 0; tr < 18; tr++) d.trees.push([tr < 9 ? between(r, 0, 520) : between(r, 1080, VW), between(r, 150, 260), between(r, 40, 80), Math.floor(between(r, 0, 4))]);
+      return d;
+    },
+    draw: function (ctx, t, d) {
+      var sky = ctx.createLinearGradient(0, 0, 0, VH);
+      sky.addColorStop(0, '#3a7ad8'); sky.addColorStop(1, '#ffe2b8');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, VW, VH);
+      var leafCols = ['#e8502a', '#ff8a2a', '#ffc83a', '#c8321e'];
+      // the great falls at the head of the gorge, its mist and rainbow
+      ctx.fillStyle = '#9a6a52'; ctx.fillRect(560, 150, 480, 60);
+      var fall = ctx.createLinearGradient(0, 200, 0, VH);
+      fall.addColorStop(0, '#bfe8ff'); fall.addColorStop(1, '#f4fcff');
+      ctx.fillStyle = fall; ctx.fillRect(620, 200, 360, 700);
+      d.streaks.forEach(function (s) {
+        var y = 200 + ((t * 600 + s[1] * 700) % 700);
+        ctx.fillStyle = 'rgba(90,150,210,0.45)'; ctx.fillRect(s[0], y, 4, s[2]);
+      });
+      additive(ctx, function () {
+        for (var m = 0; m < 8; m++) dot(ctx, '#ffffff', 640 + m * 46, 820 + Math.sin(t * 2 + m) * 10, 90, 0.35);
+        ['#ff4a4a', '#ff9a3a', '#ffe04a', '#5ad85a', '#4aa8ff', '#a05ad8'].forEach(function (col, i) {
+          ctx.strokeStyle = col; ctx.globalAlpha = 0.28; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(800, 900, 300 - i * 10, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+        });
+        ctx.globalAlpha = 1;
+      });
+      // the gorge walls, ablaze with trees along their rims
+      ['#8a5a44', '#6a4a3e'].forEach(function (tone, side) {
+        ctx.fillStyle = tone;
+        ctx.beginPath();
+        if (side === 0) { ctx.moveTo(0, 220); ctx.lineTo(560, 200); ctx.lineTo(620, VH); ctx.lineTo(0, VH); }
+        else { ctx.moveTo(VW, 230); ctx.lineTo(1040, 200); ctx.lineTo(980, VH); ctx.lineTo(VW, VH); }
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,220,180,0.12)';
+        for (var b = 0; b < 6; b++) ctx.fillRect(side ? 1000 : 0, 300 + b * 90, 600, 8);
+      });
+      d.trees.forEach(function (tr) {
+        ctx.fillStyle = '#5a3a1e'; ctx.fillRect(tr[0] - 5, tr[1], 10, 50);
+        ctx.fillStyle = leafCols[tr[3]]; ctx.beginPath(); ctx.arc(tr[0], tr[1], tr[2] * 0.6, 0, TAU); ctx.fill();
+        ctx.fillStyle = leafCols[(tr[3] + 1) % 4]; ctx.beginPath(); ctx.arc(tr[0] + 14, tr[1] - 14, tr[2] * 0.4, 0, TAU); ctx.fill();
+      });
+      // the trestle across the foreground, a log spinning on it, a racer running it
+      ctx.fillStyle = '#6a4426';
+      for (var p = 0; p < 7; p++) {
+        var px = 100 + p * 240;
+        ctx.fillRect(px - 8, 760, 16, 200);
+        ctx.save(); ctx.translate(px, 860); ctx.rotate(0.5); ctx.fillRect(-4, -110, 8, 220); ctx.restore();
+        ctx.save(); ctx.translate(px, 860); ctx.rotate(-0.5); ctx.fillRect(-4, -110, 8, 220); ctx.restore();
+      }
+      ctx.fillStyle = '#8a5a2a'; ctx.fillRect(0, 740, VW, 24);
+      var lx = lerp(1700, -200, seg(t, 0.8, 4.8));
+      ctx.save(); ctx.translate(lx, 706); ctx.rotate(-t * 4);
+      ctx.fillStyle = '#5a3a1e'; ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#d8b080'; ctx.beginPath(); ctx.arc(0, 0, 26, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#a87a4a'; ctx.lineWidth = 2;
+      for (var ring = 1; ring < 4; ring++) { ctx.beginPath(); ctx.arc(0, 0, ring * 7, 0, TAU); ctx.stroke(); }
+      ctx.restore();
+      var rx = lerp(60, 1500, seg(t, 0.3, 5.5));
+      var hop = Math.abs(rx - lx) < 140 ? Math.sin((1 - Math.abs(rx - lx) / 140) * Math.PI / 2) : 0;
+      racer(ctx, rx, 740 - hop * 120, 0.85, t, 0, hop > 0.1);
+      // the saw spinning in the corner of the mill
+      ctx.save(); ctx.translate(1480, 600); ctx.rotate(t * 9);
+      ctx.fillStyle = '#d8dce4';
+      ctx.beginPath();
+      for (var tooth = 0; tooth < 24; tooth++) {
+        var a = tooth / 24 * TAU;
+        ctx.lineTo(Math.cos(a) * 96, Math.sin(a) * 96); ctx.lineTo(Math.cos(a + 0.13) * 80, Math.sin(a + 0.13) * 80);
+      }
+      ctx.fill();
+      ctx.fillStyle = '#c83a2a'; ctx.beginPath(); ctx.arc(0, 0, 16, 0, TAU); ctx.fill();
+      ctx.restore();
+      // leaves on the wind
+      d.leaves.forEach(function (l) {
+        var x = (l[0] + t * 90 * l[3]) % (VW + 40) - 20, y = (l[1] + t * 70 * l[3] + Math.sin(t * 2 + l[2]) * 20) % VH;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(l[2] + t * 3);
+        ctx.fillStyle = leafCols[l[4]];
+        ctx.beginPath(); ctx.ellipse(0, 0, 9, 5, 0, 0, TAU); ctx.fill();
+        ctx.restore();
+      });
+    },
+    title: function (ctx, t, d, run) {
+      // a sign of planks swinging in on two chains, the name burned into the wood
+      var at = 1.2, k = outCubic(seg(t, at, at + 0.35));
+      var swing = wobble(t, at + 0.35, 0.07, 5, 1.4);
+      ctx.save();
+      ctx.translate(800, 30 - (1 - k) * 300);
+      ctx.rotate(swing);
+      ctx.globalAlpha = run.alpha;
+      ctx.strokeStyle = '#3a3a42'; ctx.lineWidth = 6;
+      for (var c = -1; c <= 1; c += 2) {
+        for (var link = 0; link < 7; link++) {
+          ctx.beginPath(); ctx.ellipse(c * 420, 18 + link * 16, 5, 9, 0, 0, TAU); ctx.stroke();
+        }
+      }
+      ctx.translate(0, 210);
+      for (var pl = 0; pl < 3; pl++) {
+        ctx.fillStyle = pl % 2 ? '#a8763a' : '#b8864a';
+        ctx.fillRect(-520, -96 + pl * 64, 1040, 62);
+        ctx.strokeStyle = 'rgba(90,58,30,0.5)'; ctx.lineWidth = 2;
+        for (var gr = 0; gr < 6; gr++) {
+          ctx.beginPath(); ctx.moveTo(-500, -84 + pl * 64 + gr * 9); ctx.quadraticCurveTo(0, -78 + pl * 64 + gr * 9 + Math.sin(gr + pl) * 6, 500, -84 + pl * 64 + gr * 9); ctx.stroke();
+        }
+      }
+      ctx.fillStyle = '#5a3a1e'; [-490, 490].forEach(function (x) { [-70, 70].forEach(function (y) { ctx.beginPath(); ctx.arc(x, y, 8, 0, TAU); ctx.fill(); }); });
+      ctx.font = 'bold 22px ' + HEAVY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#5a2a10'; ctx.fillText('SKY SPRINT', 0, -64);
+      additive(ctx, function () { titleText(ctx, (run.info.name || 'Timber Falls').toUpperCase(), 0, 14, 920, 98, '#ff6a1a', null, 0); });
+      titleText(ctx, (run.info.name || 'Timber Falls').toUpperCase(), 0, 14, 920, 98, '#2a1408', null, 0);
+      ctx.restore();
+    }
+  });
+
+  // ------------------------------------------------ Snowball Summit
+  Intro.register('ss_snowball', {
+    name: 'Snowball Summit',
+    tagline: 'Dodge the snowballs, cross the floes, ride the cannons -- to the summit cross.',
+    accent: '#3a8ae8',
+    cues: [[0.4, 'ss_whoosh', 0.5], [1.6, 'ss_thwack', 0.7], [2.55, 'ss_boing', 0.6], [3.2, 'ss_squash', 0.9],
+           [3.6, 'ss_twist_avalanche', 0.35]],
+    shakes: [[3.2, 6, 0.5]],
+    tagY: 600, tagAt: 3.4,
+    setup: function (r) {
+      var d = { flakes: [], puff: [], pines: [], peaks: [] };
+      for (var i = 0; i < 120; i++) d.flakes.push([between(r, 0, VW), between(r, 0, VH), between(r, 1.5, 4), between(r, 0, TAU)]);
+      for (var p = 0; p < 40; p++) d.puff.push([between(r, -1, 1), between(r, 0.2, 1), between(r, 10, 30)]);
+      for (var q = 0; q < 14; q++) d.pines.push([between(r, 0, VW), between(r, 700, 820), between(r, 0.7, 1.3)]);
+      for (var k = 0; k < 3; k++) {
+        var row = [];
+        for (var m = 0; m < 6; m++) row.push([m * 320 + between(r, -80, 80), between(r, 0, 120)]);
+        d.peaks.push(row);
+      }
+      return d;
+    },
+    draw: function (ctx, t, d) {
+      var sky = ctx.createLinearGradient(0, 0, 0, VH);
+      sky.addColorStop(0, '#3a7ae8'); sky.addColorStop(1, '#e8f4ff');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, VW, VH);
+      additive(ctx, function () { dot(ctx, '#fffbe0', 1300, 180, 220, 0.6); });
+      // the ranges, snow on their tops, blue in their shadows
+      [['#a8b8d0', '#f4f8fc'], ['#7a8aa8', '#e8f0f8'], ['#5a6a88', '#d8e4f0']].forEach(function (tone, depth) {
+        d.peaks[depth].forEach(function (pk) {
+          var x = (pk[0] - t * (4 + depth * 5) + VW + 320) % (VW + 320) - 160, top = 300 + depth * 90 + pk[1];
+          ctx.fillStyle = tone[0];
+          ctx.beginPath(); ctx.moveTo(x - 260, VH); ctx.lineTo(x, top); ctx.lineTo(x + 260, VH); ctx.fill();
+          ctx.fillStyle = tone[1];
+          ctx.beginPath(); ctx.moveTo(x - 80, top + 92); ctx.lineTo(x, top); ctx.lineTo(x + 80, top + 92);
+          ctx.lineTo(x + 40, top + 76); ctx.lineTo(x, top + 98); ctx.lineTo(x - 40, top + 76); ctx.fill();
+        });
+      });
+      // the chairlift's cable across the sky, chairs riding it
+      ctx.strokeStyle = '#2a2a32'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 360); ctx.lineTo(VW, 140); ctx.stroke();
+      for (var ch = 0; ch < 6; ch++) {
+        var u = (t * 0.06 + ch / 6) % 1, cx = u * VW, cy = 360 - u * 220;
+        ctx.strokeStyle = '#4a4a52'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + 40); ctx.stroke();
+        ctx.fillStyle = '#e8302a'; ctx.fillRect(cx - 22, cy + 40, 44, 8); ctx.fillRect(cx - 22, cy + 22, 6, 20);
+        if (ch % 2) { ctx.fillStyle = '#2a8ae8'; ctx.fillRect(cx - 8, cy + 24, 14, 16); ctx.fillStyle = '#f5cd30'; ctx.fillRect(cx - 6, cy + 14, 10, 10); }
+      }
+      // the slope, and the snowball growing as it rolls down it after the racer
+      ctx.fillStyle = '#f4f8fc';
+      ctx.beginPath(); ctx.moveTo(VW, 360); ctx.lineTo(VW, VH); ctx.lineTo(0, VH); ctx.lineTo(0, 820); ctx.fill();
+      ctx.fillStyle = '#d8e4f0';
+      ctx.beginPath(); ctx.moveTo(VW, 400); ctx.lineTo(VW, 440); ctx.lineTo(0, 850); ctx.lineTo(0, 830); ctx.fill();
+      function slopeY(x) { return 820 - x * (460 / VW); }
+      var roll = seg(t, 0.6, 3.2);
+      var bx = lerp(1550, 300, roll), br = lerp(30, 120, roll);
+      if (t < 3.2) {
+        var by = slopeY(bx) - br;
+        ctx.save(); ctx.translate(bx, by); ctx.rotate(-roll * 14);
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, br, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#e8f0f8'; ctx.beginPath(); ctx.arc(br * 0.3, br * 0.2, br * 0.3, 0, TAU); ctx.arc(-br * 0.4, -br * 0.3, br * 0.2, 0, TAU); ctx.fill();
+        ctx.restore();
+        for (var tr = 1; tr < 8; tr++) { ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(bx + tr * 26, slopeY(bx + tr * 26) - 6, 10 - tr, 0, TAU); ctx.fill(); }
+      } else if (t < 4.2) {
+        var age = t - 3.2;
+        d.puff.forEach(function (p) {
+          ctx.fillStyle = 'rgba(255,255,255,' + (1 - age) + ')';
+          ctx.beginPath(); ctx.arc(300 + p[0] * 300 * age, slopeY(300) - 60 - p[1] * 200 * age + 160 * age * age, p[2] * (0.6 + age), 0, TAU); ctx.fill();
+        });
+      }
+      var rx = lerp(1300, 200, seg(t, 0.4, 4.2));
+      var jump = seg(t, 2.35, 2.95);
+      racer(ctx, rx, slopeY(rx) - 4 - Math.sin(jump * Math.PI) * 220, 0.85, t, 0, jump > 0 && jump < 1, -1);
+      // pines along the bottom, snow on their boughs
+      d.pines.forEach(function (pn) {
+        var s = pn[2];
+        ctx.fillStyle = '#5a3a1e'; ctx.fillRect(pn[0] - 5 * s, pn[1], 10 * s, 26 * s);
+        for (var tier = 0; tier < 3; tier++) {
+          var w = (60 - tier * 16) * s, top = pn[1] - (30 + tier * 34) * s;
+          ctx.fillStyle = tier % 2 ? '#2a5a3a' : '#1e4a2e';
+          ctx.beginPath(); ctx.moveTo(pn[0] - w, pn[1] - tier * 34 * s); ctx.lineTo(pn[0], top - 20 * s); ctx.lineTo(pn[0] + w, pn[1] - tier * 34 * s); ctx.fill();
+          ctx.fillStyle = '#f4f8fc';
+          ctx.beginPath(); ctx.moveTo(pn[0] - w * 0.5, top + 6 * s); ctx.lineTo(pn[0], top - 20 * s); ctx.lineTo(pn[0] + w * 0.5, top + 6 * s); ctx.fill();
+        }
+      });
+      // snow coming down
+      d.flakes.forEach(function (f) {
+        var x = (f[0] + t * 30 + Math.sin(t + f[3]) * 20) % VW, y = (f[1] + t * 50 * f[2]) % VH;
+        ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(x, y, f[2], 0, TAU); ctx.fill();
+      });
+    },
+    title: function (ctx, t, d, run) {
+      // a ski-resort sign: timber, a thick cap of snow, icicles hanging; it lands with a puff
+      var at = 1.4, k = outBack(seg(t, at, at + 0.25), 1.3);
+      ctx.save();
+      ctx.translate(800, 230 - (1 - k) * 380);
+      ctx.rotate(wobble(t, at + 0.25, 0.025, 14, 4));
+      ctx.globalAlpha = run.alpha;
+      ctx.fillStyle = '#8a5a32'; roundRect(ctx, -540, -100, 1080, 200, 16); ctx.fill();
+      ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 8; roundRect(ctx, -526, -86, 1052, 172, 10); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.moveTo(-560, -96);
+      for (var bump = 0; bump <= 14; bump++) ctx.quadraticCurveTo(-560 + bump * 80 - 40, -150 - (bump % 2) * 14, -560 + bump * 80, -110);
+      ctx.lineTo(560, -86); ctx.lineTo(-560, -86); ctx.fill();
+      ctx.fillStyle = 'rgba(200,232,248,0.95)';
+      for (var ic = 0; ic < 16; ic++) {
+        var len = 22 + (ic * 37 % 5) * 9, ix = -500 + ic * 66;
+        ctx.beginPath(); ctx.moveTo(ix - 8, 100); ctx.lineTo(ix + 8, 100); ctx.lineTo(ix, 100 + len); ctx.fill();
+      }
+      if (t > at + 0.2 && t < at + 1.2) {
+        var age = t - at - 0.2;
+        for (var pf = 0; pf < 14; pf++) {
+          ctx.fillStyle = 'rgba(255,255,255,' + (1 - age) + ')';
+          ctx.beginPath(); ctx.arc(-500 + pf * 77, -130 - age * 60 - (pf % 3) * 10, 14 + age * 20, 0, TAU); ctx.fill();
+        }
+      }
+      ctx.font = 'bold 22px ' + HEAVY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffd84a'; ctx.fillText('SKY SPRINT', 0, -54);
+      titleText(ctx, (run.info.name || 'Snowball Summit').toUpperCase(), 0, 18, 930, 96, '#e8302a', '#ffffff', 10);
+      ctx.restore();
+    }
+  });
 })(window);

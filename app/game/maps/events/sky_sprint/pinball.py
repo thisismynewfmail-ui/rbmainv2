@@ -115,9 +115,13 @@ def _bumper_field(c: Course) -> None:
     for k in range(6):
         b.cyl([-86.0 + k * 8.0, y + 0.03, -120.0], [2.0, 0.06, 2.0], (PINK, CYAN, GOLD)[k % 3],
               collide=False, material="neon", alpha=0.8)
+    # the kicker: a softer bumper the line runs right past, so whoever takes
+    # it close is popped back into the middle of the field
+    c.bumper(-54.0, y, -86.8, r=2.2, h=3.2, force=16.0, colour="#ff4ad8")
     c.node(-82.0, y, -100.0)
     c.node(-70.0, y, -112.0)
     c.node(-58.0, y, -90.0)
+    c.node(-50.0, y, -90.0)
     c.node(-48.0, y, -100.0)
     c.checkpoint(-46.0, y, -100.0, "the bumper field", yaw=math.pi / 2.0)
     c.power(-52.0, y, -118.0)

@@ -16,7 +16,8 @@
      ss_chase      bulbs chasing along a path (a lane, a marquee's edge)
      ss_gear       a great gear turning in a wall, its teeth and spokes
      ss_torch      a torch's or a brazier's fire, sparks off the top, no smoke
-     ss_cloudsea   a floor of cloud drifting under the course, wrapping round */
+     ss_cloudsea   a floor of cloud drifting under the course, wrapping round
+     ss_snowfall   snow coming down round a spot, flakes swaying as they fall */
 (function (global) {
   'use strict';
   var Rigs = global.Rigs;
@@ -359,6 +360,31 @@
           pen.part(f, 'sph', [0, 0, 0], [q.s * 1.6, q.s * 0.5, q.s], colour, { a: a });
           pen.part(f, 'sph', [q.s * 0.5, q.s * 0.12, q.s * 0.2], [q.s, q.s * 0.45, q.s * 0.8], colour, { a: a });
           pen.part(f, 'sph', [-q.s * 0.45, -q.s * 0.05, -q.s * 0.15], [q.s * 1.1, q.s * 0.38, q.s * 0.9], shade, { a: a });
+        }
+      }
+    };
+  });
+  /* Snow falling: flakes drifting down through a ``w`` by ``h`` column
+     round ``p``, swaying as they fall and blown along by ``wind``, each
+     wrapping back to the top when it reaches the bottom. */
+  Rigs.register('ss_snowfall', function (spec) {
+    var n = spec.n || 60, W = spec.w || 60, H = spec.h || 40, wind = spec.wind || [1.5, 0.5];
+    var flakes = [];
+    for (var i = 0; i < n; i++) {
+      flakes.push([hash(i * 1.7 + 0.2), hash(i * 2.9 + 1.3), hash(i * 4.1 + 2.7), 0.6 + hash(i * 5.3 + 0.9) * 0.8]);
+    }
+    return {
+      radius: W + H + 60,
+      draw: function (pen, t) {
+        if (!pen.near) return;
+        for (var i = 0; i < n; i++) {
+          var q = flakes[i];
+          var v = ((q[1] - t * 2.4 * q[3] / H) % 1 + 1) % 1;
+          var x = ((q[0] * W + wind[0] * t + Math.sin(t * 0.9 + i) * 1.2) % W + W) % W - W / 2;
+          var z = ((q[2] * W + wind[1] * t + Math.cos(t * 0.7 + i) * 1.2) % W + W) % W - W / 2;
+          var sz = 0.12 + 0.2 * q[3];
+          pen.part(frame([spec.p[0] + x, spec.p[1] + v * H - H / 2, spec.p[2] + z], 0), 'sph', [0, 0, 0],
+                   [sz, sz, sz], '#ffffff', { m: 'neon', a: 0.9 });
         }
       }
     };

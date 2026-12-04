@@ -108,7 +108,7 @@ Basic Shotgun and a Basic Stick.
 | **Rail Rivals** | `/rail_rivals` | Payload race: two companies push their own ore carts down two crossing railroads; brakes, coal, depots and a twist on every line | 16 |
 | **Prop Panic** | `/prop_panic` | Prop hunt: hiders turn into the furniture, seekers pop the props that are not what they seem; sides swap every round, a twist in every place | 16 |
 | **Whodunit** | `/whodunit` | Murder mystery: secret roles -- a murderer with a hidden knife, a detective with a revolver, everybody else innocent; clues fill a case file that gives up hints, and a twist in every place | 16 |
-| **Sky Sprint** | `/sky_sprint` | Obstacle-course race in the sky: two teams race pads, belts, hammers, sweepers, lasers and blinking tiles past checkpoints to the finish, a bonk glove to shove rivals off, power-ups and a twist on every course | 16 |
+| **Sky Sprint** | `/sky_sprint` | Obstacle-course race in the sky on twelve courses: two teams race pads, belts, hammers, sweepers, lasers, blinking tiles, turntables, updrafts, bumpers, rolling balls, crushers and flame jets past checkpoints to the finish, a bonk glove to shove rivals off, power-ups and a twist on every course | 16 |
 | **Plunder Bay** | `/plunder_bay` | Treasure haul: two pirate crews race to carry an island's treasure into their own ship's hold -- loose gold, chests dug up where X marks the spot, the cursed idol -- with your own weapons and the ship's cannon, tosses and raids, and a twist on every island | 16 |
 
 When a world's instance fills up the host opens another one, so the browser can
@@ -874,8 +874,12 @@ countdown (nobody starts the race from the floor of the world); the gate
 drops at **GO**, and the race is on: run the girders and the bridges, jump the gaps, ride the conveyors,
 launch off the jump pads, bounce off the jelly, time the hammers, hop the
 sweeping arms and the lasers, and get across the blinking tiles while they
-are there. Fall off (into the lava, the chocolate, the grid or the clouds)
-and you are back at the **last checkpoint you reached**, not the start.
+are there -- and on the newer courses ride the turntables and the updrafts,
+get flung by the bumpers, jump the balls, boulders, logs and snowballs
+rolling at you, slip under the crushers between drops and through the
+flame jets between bursts. Fall off (into the lava, the chocolate, the
+grid, the river or the clouds) and you are back at the **last checkpoint
+you reached**, not the start.
 
 **Points** go to your team: one for every checkpoint you reach, three more
 for the first racer to each one, and at the finish 12, 9, 7, 5, 4, 3, 2
@@ -894,13 +898,15 @@ shoes** (higher jumps), a **feather** (you fall slowly), a **bubble**
 (nothing bonks, knocks or zaps you) and a **rocket** (**E**: a dash the way
 you are facing).
 
-The hammers, sweepers, lasers and wind run on clocks the server sends many
-times a second, so what you see swing is what hits everybody -- bots
-included -- and all of it is solid, down to the lollipop on the end of each
-Candy sweeper's arm (jump the stick near the hub, or jump high for the
-candy). A tile about to blink out flashes red first, and its ghost stays
-where it was; a tile never comes back on top of anybody. Each course has
-its own twist, with a warning first:
+The hammers, sweepers, lasers, crushers, flame jets, rollers and wind run
+on four clocks the server sends many times a second, so what you see swing
+is what hits everybody -- bots included -- and all of it is solid, down to
+the lollipop on the end of each Candy sweeper's arm (jump the stick near
+the hub, or jump high for the candy). A tile about to blink out flashes red
+first, and its ghost stays where it was; a tile never comes back on top of
+anybody. A crusher's eyes light before it drops, embers glow in a grate
+before it fires, and a roller is let go in a puff of dust (a gold orb in a
+burst of coins). Each course has its own twist, with a warning first:
 
 * **The Foundry** -- an ironworks over a lake of molten iron: I-beams and
   conveyors, the hammer hall, piston steps, the gear room and its sweeping
@@ -920,19 +926,60 @@ its own twist, with a warning first:
   in the wind, the spinning bamboo, cloud platforms that drift in and out,
   lotus pads and the temple bell at the top. *Typhoon*: a gale blows across
   every bridge without a break.
+* **Pinball Palace** -- a pinball table in the stars, and you are the ball:
+  the plunger lane and its pad, a field of bumpers that fling you, the
+  flipper sweeping the lane, drop targets, the spinner, the jackpot lane's
+  rolling balls and the kicker up to the backglass. *Multiball*: the balls
+  come twice as often and the bumpers hit harder.
+* **Clockwork Tower** -- inside a great clock at dusk: gears that turn under
+  you, pendulums swinging across the walks, the escapement's cogs, the
+  clock's own hands sweeping its dial, the hammers of the chime room and
+  the mainspring's pads up to the great bell. *Midnight*: the clockwork runs
+  nearly twice as fast.
+* **Balloon Fiesta** -- hot-air balloons over a canyon at sunrise: basket to
+  basket, the burners' updrafts lifting you to the next, rope bridges in the
+  gusts and a basket full of flame jets, up to the grand balloon's crown.
+  *Full burn*: the burners roar and lift harder.
+* **Luna-7** -- a base on the Moon, the Earth hanging in the sky: the laser
+  corridor, crater rims you float between in low gravity, the radar's
+  sweeping boom, the rover track and its tank, the gantry and the rocket at
+  the end. *Gravity off*: everybody floats, everywhere.
+* **Sun Temple** -- a golden step-temple floating over the jungle: crusher
+  heads on the causeway, boulders bounding down the serpent stair, the
+  crumbling bridge, the hall where the serpents breathe fire, the turning
+  sun disc, the sanctum's crushers and the great stair up to the sun altar.
+  *Eclipse*: the sun goes out and the temple wakes -- the crushers and the
+  boulders come faster.
+* **Dragon's Roost** -- a spire of purple rock at dusk, a dragon asleep
+  round its summit: the bone bridge's fire vents, in through the skull, gold
+  orbs rolling across the hoard, crumbling gold, two lava thermals, the
+  dragon's sweeping tail, the breath ledge's vents and a pad up onto the
+  roost. *The dragon wakes*: every vent fires twice as often.
+* **Timber Falls** -- an autumn gorge on timber trestles: spinning logs that
+  try to roll you off, the flume run against the current with logs riding
+  it at you, the sawmill's saws, logs tumbling off the loggers' landing,
+  crumbling stumps and the spray stairs up beside the great falls. *Flash
+  flood*: the flume and the logs run nearly twice as hard.
+* **Snowball Summit** -- a ski mountain: giant snowballs down the slope in
+  three lanes, ice floes that sink under you, the wind ridge's gusts, the
+  rink's two turning discs, the crevasse's falling blocks of ice and two
+  snow cannons up to the summit cross. *Avalanche*: the snowballs come twice
+  as often.
 
 **Badges** (struck on a cloud): Sky High (races won), Over the Line
 (finishes), First Across (first place), Podium (top three), Waypoints
 (checkpoints), Trailblazer (first to a checkpoint), Flawless (a finish
 without a fall), Bonk! (bonks), Ring Out (rivals bonked off), Power Up
 (power-ups), Rocketeer (rockets lit) and Every Course (a race won on each of
-the four).
+the twelve).
 
 **Bots** race the same course by the same rules: each course carries its
 line, marked mark by mark (walk, jump or pad), and a bot follows it --
 waiting at a mark for the hammer to pass, the arm to come round, the tile to
-come back or the crumbled bridge to rebuild, then going, hopping the arms
-and beams as they arrive. They lean into the wind, ride the belts and pads,
+come back, the crusher to lift, the flames to die down, the ball to roll by
+or the crumbled bridge to rebuild, then going, hopping the arms, beams and
+rollers as they arrive. They lean into the wind, ride the belts, pads,
+turntables and updrafts,
 detour for a power-up, light a rocket on a long straight, bonk a rival near
 an edge, and now and then misjudge a jump (the less skilled, more often) and
 go back to their checkpoint like anybody. Home, they do not stand in a heap

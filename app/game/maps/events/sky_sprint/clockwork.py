@@ -194,15 +194,16 @@ def _chimes(c: Course) -> None:
     for z in (-40.0, -24.0):
         c.pillar(37.0, z, y - 2.4, 0.0, r=2.4, colour=IRON)
     hammers = []
-    for k, (z, ph) in enumerate(((-40.0, 0.0), (-26.0, 1.4))):
+    for k, (z, ph) in enumerate(((-40.0, 0.0), (-28.0, 1.4))):
         hammers.append(c.crusher(32.5, 41.5, z - 4.0, z + 4.0, y, up=8.5, period=2.8, phase=ph, thick=3.4,
                                  look="iron", frame=BRASS))
         for e in (-1.0, 1.0):
             b.cone([37.0 + e * 9.6, y + 8.0, z], [5.0, 5.4, 5.0], BRASS, material="metal")
             b.box([37.0 + e * 9.6, y + 11.2, z], [0.4, 1.0, 0.4], IRON)
             b.box([37.0 + e * 7.6, y + 11.9, z], [4.4, 0.4, 0.4], IRON)
+    # a stride of floor between the two hammers: stand there and wait
     c.node(37.0, y, -47.0, WALK, haz=hammers[0])
-    c.node(37.0, y, -33.0, WALK, haz=hammers[1])
+    c.node(37.0, y, -34.0, WALK, haz=hammers[1])
     c.node(37.0, y, -19.0)
     # checkpoint 3: the bell-frame's foot
     c.deck(25.0, 49.0, -16.0, 6.0, 36.0)
