@@ -210,6 +210,16 @@ def arrow(delta: float, colour: bool = True) -> str:
     return red(text) if colour else text
 
 
+def _open_files() -> Optional[int]:
+    """Descriptors this process has open (Linux only): sockets, pipes to
+    the game hosts and database files.  Climbing toward the open-file limit
+    is the thing to see before it bites."""
+    try:
+        return len(os.listdir("/proc/self/fd"))
+    except OSError:
+        return None
+
+
 def _num(value: float) -> str:
     return "{:,}".format(int(value))
 
@@ -421,6 +431,7 @@ class Dashboard:
             "rate": rate,
             "sockets": sockets,
             "threads": threading.active_count(),
+            "fds": _open_files(),
             "accounts": stats.get("users", 0),
             "new_today": stats.get("new_users_today", 0),
             "online": online,
@@ -573,6 +584,8 @@ class Dashboard:
             "%s req" % _num(data["requests"]), "%.1f/s" % data["rate"],
             self._trend("rate", trend) if trend else "",
             "%s ws" % data["sockets"], "%s thr" % data["threads"],
+            "" if not wide or data.get("fds") is None
+            else "%s fd" % _num(data["fds"]),
             "" if narrow else "%s db" % human_bytes(data["db_bytes"]))
         rows.append(self._pair("web", web, width))
 

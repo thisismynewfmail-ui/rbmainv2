@@ -1323,6 +1323,21 @@ certificate to redirect to the first time anyway. And it accepts `/internal/`
 from the loopback, which is how the game hosts report in — they talk plain
 HTTP to 127.0.0.1 and never leave the machine.
 
+**Database connections are pooled.** A thread borrows a SQLite connection
+when it first touches the database and a request hands it back once it is
+answered, so a keep-alive socket waiting for its next request, or a websocket
+proxied for as long as a player stays, holds no connection; a thread that ends
+holding one has it taken back within seconds. At most 96 are open at once
+(`db.MAX_OPEN`), because SQLite cannot really close a finished connection's
+database file while any other connection in the process holds a lock on it --
+it parks the descriptor for reuse -- so the descriptors it holds never fall
+below the most connections ever open together. Connections owned for life by
+every thread that had ever touched the database were what ran a long-running
+server out of file descriptors ("unable to open database file", and then a
+listener that could not accept). `main.py` also raises the process's soft
+open-file limit to its hard limit (up to 65536) at start and says so if it is
+still small; the console's web line shows the descriptors open (`fd`).
+
 Cookies pick up `Secure` automatically as soon as TLS is listening, so the
 session token cannot travel in clear. `Strict-Transport-Security` is opt-in
 (`--hsts`): a browser that has seen it refuses plain HTTP for the whole
@@ -1614,6 +1629,17 @@ legs), plus `face`, `hair`, `hat`, `shirt`, `pants`, `belt` and `back` cosmetic
 slots and five **usable** hotbar slots. One rig drives the profile preview, the
 editor, the market thumbnails and the game itself, so anything added to the
 catalogue shows up everywhere at once.
+
+**Held items.** A ranged weapon is aimed where its holder looks: the gun
+arm points along the look and the weapon points exactly along it, level when
+they look level, up or down with their look, so a player looking straight at
+you is pointing the barrel at you. Two-handed, the trigger hand comes in to
+just right of the chest's centre and the other hand reaches across to the
+fore-end; when the look goes steeply up or down the arms ease out to run
+parallel from the shoulders, so the hands never sink into the face or chest.
+A melee weapon or a prop (a stick, a sword, a lantern) is carried lower in
+front of the body instead, and empty hands hang at the sides and swing with
+the walk.
 
 **Colours come from the palette and nowhere else.** The Avatar Editor offers
 the palette's swatches and no free colour picker, each part's pill names the

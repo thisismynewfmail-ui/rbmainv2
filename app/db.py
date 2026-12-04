@@ -1,15 +1,31 @@
 """SQLite persistence layer.
 
-One connection per thread (WAL journalling) so the threaded HTTP server can
-read and write concurrently without tripping over sqlite's threading rules.
+WAL journalling, and a connection lent to each thread that needs one, so the
+threaded HTTP server can read and write concurrently without tripping over
+sqlite's threading rules.
+
+Connections are pooled rather than owned for life by whichever thread opened
+them.  A request hands its connection back when it is answered (see
+``release``), and the connection of a thread that has ended is taken back the
+next time one is wanted.  Owning one for life was the old way, and on a busy
+server it ran the process out of file descriptors after some hours: every
+thread that had ever touched the database -- a request, a websocket proxied
+for as long as the player stays, a bot's errand -- kept a connection open,
+and sqlite cannot really close the database file of a finished connection
+while any other connection in the process holds a lock on it, which in WAL
+mode is always.  Its descriptor is parked for reuse instead, so the count
+only ever grew to the most connections ever open at once.  Past the limit
+every open failed ("unable to open database file"), and so did accepting a
+socket, which took the site and every world's heartbeat down with it.
 """
 from __future__ import annotations
 
+import gc
 import json
 import sqlite3
 import threading
 import time
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from . import config
 
@@ -381,18 +397,184 @@ DROP INDEX IF EXISTS idx_friend_requester;
 """
 
 
-def connect() -> sqlite3.Connection:
-    conn = getattr(_local, "conn", None)
-    if conn is None:
-        conn = sqlite3.connect(str(config.DB_PATH), timeout=30.0,
-                               isolation_level=None)
+# The pool.  ``_idle`` holds connections nobody is using; ``_lent`` maps each
+# connection out on loan (by id) to the thread holding it, so a thread that
+# ends without handing its connection back can be found and the connection
+# taken back.  At most POOL_IDLE connections wait idle; any more are closed.
+#
+# MAX_OPEN caps how many are open at once.  It matters even though every
+# request hands its connection back: the descriptor of a closed connection
+# stays parked for reuse (above), so the descriptors sqlite holds never fall
+# below the most connections that were ever open together, and a burst of a
+# few hundred simultaneous requests would set that high-water mark for good.
+# A thread that wants one while all are out waits a moment for one to come
+# back -- requests hold theirs for milliseconds -- and opens one anyway past
+# WAIT_FOR_CONNECTION rather than fail.
+POOL_IDLE = 32
+MAX_OPEN = 96
+WAIT_FOR_CONNECTION = 10.0
+RECLAIM_EVERY = 5.0
+_last_reclaim = 0.0
+_opening = 0
+_counts = {"opened": 0, "over_cap": 0, "waited": 0}
+_pool_lock = threading.Lock()
+_pool_free = threading.Condition(_pool_lock)
+_idle: List[sqlite3.Connection] = []
+_lent: Dict[int, Tuple[threading.Thread, sqlite3.Connection]] = {}
+
+
+def _open() -> sqlite3.Connection:
+    # check_same_thread is off because a connection moves between threads
+    # through the pool -- only ever to one thread at a time.
+    _counts["opened"] += 1
+    conn = sqlite3.connect(str(config.DB_PATH), timeout=30.0,
+                           isolation_level=None, check_same_thread=False)
+    try:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("PRAGMA busy_timeout=20000")
-        _local.conn = conn
+    except BaseException:
+        conn.close()
+        raise
     return conn
+
+
+def _close(conn: sqlite3.Connection) -> None:
+    try:
+        conn.close()
+    except Exception:
+        pass
+
+
+def _park(conn: sqlite3.Connection) -> None:
+    """Put a connection nobody holds back in the pool. Caller has the lock."""
+    if conn.in_transaction:
+        # Only a thread that died inside a transaction leaves one open.
+        try:
+            conn.rollback()
+        except Exception:
+            _close(conn)
+            return
+    if len(_idle) < POOL_IDLE:
+        _idle.append(conn)
+        _pool_free.notify()
+    else:
+        _close(conn)
+
+
+def _reclaim(force: bool = False) -> int:
+    """Take back the connections of threads that have ended. Caller has the
+    lock. Runs when forced (the pool is empty) and otherwise every few
+    seconds: requests keep the pool stocked, so without the clock a stream
+    of short-lived bot errands could leave connections behind for ever.
+    Returns how many came back."""
+    global _last_reclaim
+    now = time.monotonic()
+    if not force and now - _last_reclaim < RECLAIM_EVERY:
+        return 0
+    _last_reclaim = now
+    back = 0
+    for key, (thread, conn) in list(_lent.items()):
+        if not thread.is_alive():
+            del _lent[key]
+            _park(conn)
+            back += 1
+    return back
+
+
+def _lend(conn: sqlite3.Connection) -> sqlite3.Connection:
+    """Book a connection out to the calling thread. Caller has the lock."""
+    _lent[id(conn)] = (threading.current_thread(), conn)
+    return conn
+
+
+def _borrow() -> Optional[sqlite3.Connection]:
+    """An idle connection, already booked out to the caller -- or None once
+    the caller may open a new one, with a slot held for it in ``_opening``."""
+    global _opening
+    deadline = 0.0
+    with _pool_free:
+        while True:
+            _reclaim(force=not _idle)
+            if _idle:
+                return _lend(_idle.pop())
+            now = time.monotonic()
+            if not deadline:
+                deadline = now + WAIT_FOR_CONNECTION
+            if len(_lent) + _opening < MAX_OPEN:
+                _opening += 1
+                return None
+            if now >= deadline:
+                _counts["over_cap"] += 1
+                _opening += 1
+                return None
+            if now + WAIT_FOR_CONNECTION == deadline:
+                _counts["waited"] += 1
+            # Wake on a release, or every so often to look for threads that
+            # have ended still holding one.
+            _pool_free.wait(min(0.25, deadline - now))
+
+
+def connect() -> sqlite3.Connection:
+    """The calling thread's connection, lent from the pool on first use."""
+    global _opening
+    conn = getattr(_local, "conn", None)
+    if conn is not None:
+        return conn
+    conn = _borrow()
+    if conn is None:
+        try:
+            conn = _open()
+        except sqlite3.OperationalError:
+            # Most likely out of descriptors.  Connections that only the
+            # garbage collector can reach still hold theirs: free them, take
+            # back what the dead threads had, and try once more.
+            gc.collect()
+            with _pool_lock:
+                _reclaim(force=True)
+                conn = _idle.pop() if _idle else None
+            try:
+                conn = conn or _open()
+            except BaseException:
+                with _pool_lock:
+                    _opening -= 1
+                raise
+        except BaseException:
+            with _pool_lock:
+                _opening -= 1
+            raise
+        with _pool_lock:
+            _opening -= 1
+            _lend(conn)
+    _local.conn = conn
+    return conn
+
+
+def release() -> None:
+    """Hand the calling thread's connection back to the pool.
+
+    Called once a request has been answered, so a thread that goes on living
+    -- a keep-alive socket waiting for its next request, a websocket proxied
+    for an hour -- does not sit on a connection it is not using.  Safe to call
+    with no connection, and a no-op inside an open transaction.
+    """
+    conn = getattr(_local, "conn", None)
+    if conn is None or conn.in_transaction:
+        return
+    _local.conn = None
+    with _pool_lock:
+        _lent.pop(id(conn), None)
+        _park(conn)
+        _reclaim()
+
+
+def pool_stats() -> Dict[str, int]:
+    """Connections idle and on loan, for the console's dashboard."""
+    with _pool_lock:
+        return dict(_counts, idle=len(_idle), lent=len(_lent),
+                    opening=_opening)
 
 
 # Columns added after the first release.  ``init_db`` adds any that are
@@ -487,23 +669,33 @@ def scalar(sql: str, params: Iterable[Any] = (), default: Any = 0) -> Any:
     return default if val is None else val
 
 
+# The writers below take their connection before the write lock: a thread
+# that has to wait for a connection must not hold up every other writer --
+# including the ones that would hand a connection back -- while it waits.
+
 def execute(sql: str, params: Iterable[Any] = ()) -> sqlite3.Cursor:
+    conn = connect()
     with _write_lock:
-        return connect().execute(sql, tuple(params))
+        return conn.execute(sql, tuple(params))
 
 
 def executemany(sql: str, seq: Iterable[Iterable[Any]]) -> None:
+    conn = connect()
     with _write_lock:
-        connect().executemany(sql, [tuple(p) for p in seq])
+        conn.executemany(sql, [tuple(p) for p in seq])
 
 
 class transaction:
     """Context manager giving an exclusive write transaction."""
 
     def __enter__(self):
-        _write_lock.acquire()
         self.conn = connect()
-        self.conn.execute("BEGIN IMMEDIATE")
+        _write_lock.acquire()
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+        except BaseException:
+            _write_lock.release()
+            raise
         return self.conn
 
     def __exit__(self, exc_type, exc, tb):
@@ -587,8 +779,8 @@ def audit(actor_id: Optional[int], action: str, target: str = "",
 def rate_limit(bucket: str, limit: int, window: int) -> bool:
     """Return True when the action is allowed; False when throttled."""
     now = int(time.time())
+    conn = connect()
     with _write_lock:
-        conn = connect()
         row = conn.execute("SELECT count, window_end FROM rate_limits WHERE bucket=?",
                            (bucket,)).fetchone()
         if row is None or row["window_end"] <= now:

@@ -317,6 +317,76 @@
     return [lateral * c + down * s, yz[0], yz[1]];
   }
 
+  /* Aiming.  A player holding a gun points it where they look, so whoever
+     watches them sees the barrel on the same line as their eyes: level when
+     they look level, up when they look up.  It used to be the carry pose
+     below -- arms 36 degrees under level, following only part of the look --
+     so a player looking straight at you held their gun pointed at your feet.
+
+     The trigger hand comes in from its shoulder to just right of the chest's
+     centre line and the arm points along the look; the held item hangs off
+     that arm's swing with no roll, so it points exactly along the look
+     whatever the roll that brings the hand in.  These arms are one rigid
+     piece each and shorter than the shoulders are wide, so no hand on its
+     own side could reach the weapon: the support hand reaches across for the
+     fore-end, a little ahead of and under the trigger hand, getting as close
+     as its length allows.  Everything is worked out level and then turned
+     about the shoulder line by the look, which is a straight subtraction
+     from each swing because both shoulders sit on that line.
+
+     Hands that meet in front of the chest would sink into the face when
+     the look goes steeply up, and into the chest when it goes steeply
+     down, so past AIM_STEEP the arms ease out to run parallel from the
+     shoulders -- the weapon still on the look, the support hand beside it --
+     and are there by AIM_PARALLEL.
+
+     A swing raises an arm as it goes negative (-PI/2 is straight ahead);
+     a roll swings it out to its own side, so the right arm comes inward
+     with a positive roll and the left with a negative one. */
+  var AIM_GUN_X = 0.24;       // the weapon sits this far right of centre
+  var AIM_ONE_HAND_IN = 0.12; // one-handed, the arm just angles in a touch
+  var AIM_GRIP_AHEAD = 0.42;  // the support hand on the fore-end...
+  var AIM_GRIP_BELOW = 0.12;  // ...and a touch under the barrel
+  var AIM_PARALLEL_LAG = 0.1; // parallel, the support arm rides a touch low
+  var AIM_STEEP = 0.7;
+  var AIM_PARALLEL = 1.2;
+  var AIM_PITCH_MAX = 1.45;
+
+  function aimsAlongLook(holding) {
+    if (holding.aim !== undefined) return !!holding.aim;
+    var stats = holding.data && holding.data.stats;
+    return !!stats && stats.kind !== 'melee';
+  }
+
+  function aimPose(body, pitch, twoHanded) {
+    var ax = body.arm.x, len = body.arm.size[1];
+    pitch = Math.max(-AIM_PITCH_MAX, Math.min(AIM_PITCH_MAX, pitch));
+    var swing = -Math.PI / 2 - pitch;
+    // 1 while the look is moderate, easing to 0 by AIM_PARALLEL
+    var inward = Math.min(1, Math.max(0,
+      (AIM_PARALLEL - Math.abs(pitch)) / (AIM_PARALLEL - AIM_STEEP)));
+    inward = inward * inward * (3 - 2 * inward);
+    if (!twoHanded) {
+      return { rightSwing: swing, rightRoll: AIM_ONE_HAND_IN * inward,
+               leftSwing: 0, leftRoll: 0 };
+    }
+    var meet = Math.asin(Math.max(0, Math.min(0.95, (ax - AIM_GUN_X) / len)));
+    // level, the trigger hand is at (-ax + len sin r, 0, len cos r) from
+    // the shoulder line's centre; aim the left arm at the fore-end
+    var hx = -ax + len * Math.sin(meet);
+    var hz = len * Math.cos(meet);
+    var dx = hx - ax, dy = -AIM_GRIP_BELOW, dz = hz + AIM_GRIP_AHEAD;
+    var n = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    var gripRoll = Math.asin(Math.max(-0.95, Math.min(0.95, dx / n)));
+    var gripLag = Math.atan2(-dz, -dy) + Math.PI / 2;
+    return {
+      rightSwing: swing,
+      rightRoll: meet * inward,
+      leftSwing: swing + gripLag * inward + AIM_PARALLEL_LAG * (1 - inward),
+      leftRoll: gripRoll * inward
+    };
+  }
+
   function colourOf(descriptor, key, fallback) {
     var colors = descriptor.colors || {};
     return colors[key] || fallback || '#f5cd30';
@@ -664,7 +734,11 @@
     var faceSlot = (face && face.data)
       ? Textures.faceSlot(face.item_id, face.data) : null;
 
-    /* Carrying something raises the arms towards the camera.  Zero hangs
+    /* The carry pose, for a melee weapon or a prop -- a stick, a lantern, a
+       pickaxe.  A ranged weapon is aimed instead (see aimPose), straight
+       along the look.
+
+       Carrying something raises the arms towards the camera.  Zero hangs
        straight down and -PI/2 is straight out in front, so these are how far
        up the arms come to present whatever is in the hands.
 
@@ -706,13 +780,29 @@
     }
 
     var holding = opts.holding;
+    var twoHanded = !!holding && holding.twoHanded !== false &&
+      !(holding.data && holding.data.two_handed === false);
     var rightSwing = pose.armR;
-    if (holding) {
-      rightSwing = heldSwing(HOLD_ARM_RIGHT, HOLD_PITCH_RIGHT, opts.pitch || 0, 0);
-    }
     var leftSwing = pose.armL;
-    if (holding && holding.twoHanded !== false) {
-      leftSwing = heldSwing(HOLD_ARM_LEFT, HOLD_PITCH_LEFT, opts.pitch || 0, 0.1);
+    var rightRoll = holding ? 0 : pose.armRZ;
+    var leftRoll = holding ? 0 : pose.armLZ;
+    if (holding && aimsAlongLook(holding)) {
+      var aim = aimPose(body, opts.pitch || 0, twoHanded);
+      rightSwing = aim.rightSwing;
+      rightRoll = aim.rightRoll;
+      if (twoHanded) {
+        leftSwing = aim.leftSwing;
+        leftRoll = aim.leftRoll;
+      } else {
+        leftRoll = pose.armLZ;
+      }
+    } else if (holding) {
+      rightSwing = heldSwing(HOLD_ARM_RIGHT, HOLD_PITCH_RIGHT, opts.pitch || 0, 0);
+      if (twoHanded) {
+        leftSwing = heldSwing(HOLD_ARM_LEFT, HOLD_PITCH_LEFT, opts.pitch || 0, 0.1);
+      } else {
+        leftRoll = pose.armLZ;
+      }
     }
     var rightHand = null;
 
@@ -894,8 +984,8 @@
         return { x: hand[0], y: hand[1], z: hand[2], swing: swing };
       }
 
-      rightHand = arm(-1, rightSwing, holding ? 0 : pose.armRZ);
-      arm(1, leftSwing, holding ? 0 : pose.armLZ);
+      rightHand = arm(-1, rightSwing, rightRoll);
+      arm(1, leftSwing, leftRoll);
 
       // ---------------------------------------------------------------- legs
       var legLen = body.leg.size[1];

@@ -608,6 +608,8 @@ class Director:
                 crates.bot_unbox(uid, random.Random(seed))
             except Exception:
                 traceback.print_exc()
+            finally:
+                db.release()
         threading.Thread(target=go, daemon=True, name="bots-unbox").start()
 
     def _wants_game(self, i: int, want_playing: int) -> bool:

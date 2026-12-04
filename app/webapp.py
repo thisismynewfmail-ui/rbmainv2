@@ -71,6 +71,16 @@ def _csrf_ok(req: Request) -> bool:
 
 
 def dispatch(req: Request) -> Response:
+    try:
+        return _dispatch(req)
+    finally:
+        # The thread lives on after this -- waiting on a keep-alive socket
+        # or proxying a websocket -- so it hands its database connection
+        # back now rather than holding it for as long as the socket stays.
+        db.release()
+
+
+def _dispatch(req: Request) -> Response:
     if req.path.startswith("/static/"):
         return serve_static(str(config.STATIC_DIR), req.path[len("/static/"):],
                             req)
@@ -111,7 +121,12 @@ def ws_backend(path: str):
     world_id = path[len("/ws/game/"):].strip("/")
     if not world_id:
         return None
-    return game_registry.backend_for(world_id)
+    try:
+        return game_registry.backend_for(world_id)
+    finally:
+        # This thread goes on to proxy the socket for as long as the player
+        # stays: it must not keep a database connection all that time.
+        db.release()
 
 
 def create_app() -> Application:
