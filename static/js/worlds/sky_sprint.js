@@ -261,6 +261,7 @@
     var veil = null;
     var bumpAt = {};              // bumper id -> when it last fired
     var landed = {};              // crusher id -> the cycle it last hit the deck in
+    var letGo = {}, smashed = {};   // roller id -> the cycle it was last let go / smashed in
     var liftAt = -9, spinOn = false, burnAt = -9;
     // the course's moving scenery (sky_sprint_rigs.js, plunder_bay_rigs.js, rail_rivals_rigs.js)
     var rigs = [];
@@ -776,6 +777,28 @@
           }
           return;
         }
+        if (belt.look === 'flume') {
+          // water racing down a flume: foam streaks riding the current in
+          // three wavering lanes, faster as the water rises
+          beltOff[i] = ((beltOff[i] || 0) + dt * speed * sign) % 2.4;
+          var fx = Math.abs(belt.v[0]) >= Math.abs(belt.v[1]);
+          var fdir = fx ? (belt.v[0] > 0 ? 1 : -1) : (belt.v[1] > 0 ? 1 : -1);
+          var f0 = fx ? belt.rect[0] : belt.rect[2], f1 = fx ? belt.rect[1] : belt.rect[3];
+          var a0 = fx ? belt.rect[2] : belt.rect[0], a1 = fx ? belt.rect[3] : belt.rect[1];
+          var fmid = (a0 + a1) / 2, fw = a1 - a0;
+          var foff = ((beltOff[i] * fdir) % 2.4 + 2.4) % 2.4;
+          var fn = 0;
+          for (var fs = f0 + 0.3 + foff; fs < f1 - 0.3; fs += 2.4, fn++) {
+            for (var lane = 0; lane < 3; lane++) {
+              var wob = Math.sin(fs * 0.9 + lane * 2.1) * fw * 0.1;
+              var acr = fmid + (lane - 1) * fw * 0.28 + wob;
+              var fl = 0.8 + hash(fn * 3 + lane + i * 7) * 1.2;
+              put(r, 'box', fx ? fs : acr, belt.y + 0.07, fx ? acr : fs, 0, 0, 0, fx ? fl : 0.22, 0.04, fx ? 0.22 : fl,
+                  '#f4fcff', 0.75, 0);
+            }
+          }
+          return;
+        }
         beltOff[i] = ((beltOff[i] || 0) + dt * speed * sign) % 3;
         var alongX = Math.abs(belt.v[0]) >= Math.abs(belt.v[1]);
         var dir = alongX ? (belt.v[0] > 0 ? 1 : -1) : (belt.v[1] > 0 ? 1 : -1);
@@ -869,6 +892,19 @@
     function drawRollers(r, time) {
       (ex.rollers || []).forEach(function (rl) {
         var ball = rollerBall(rl, loc.lc);
+        // a puff of dust (or snow) where each one is let go, and again where
+        // it smashes at the bottom, so nothing just pops in or out of the air
+        var cyc = Math.floor((loc.lc + rl.ph) / rl.period);
+        // a gold orb bursts into coins; a pinball just drops out of play
+        var puff = rl.look === 'orb' ? 'coin' : (rl.look === 'pinball' ? '' : 'dust');
+        if (ball && letGo[rl.id] !== cyc) {
+          letGo[rl.id] = cyc;
+          if (client.particles && puff) client.particles.burst(puff, [rl.a[0], rl.a[1] + 0.4, rl.a[2]], { radius: rl.r * 1.4 });
+        } else if (!ball && letGo[rl.id] === cyc && smashed[rl.id] !== cyc) {
+          smashed[rl.id] = cyc;
+          if (client.particles && puff) client.particles.burst(puff, [rl.b[0], rl.b[1] + 0.4, rl.b[2]], { radius: rl.r * 1.8 });
+          if (rl.look === 'boulder' || rl.look === 'snowball' || rl.look === 'log') playAt('ss_squash', rl.b, 0.35);
+        }
         if (!ball) return;
         var p = ball.p, R = rl.r;
         var dx = rl.b[0] - rl.a[0], dz = rl.b[2] - rl.a[2], len = Math.hypot(dx, dz) || 1;
@@ -923,15 +959,23 @@
         var angry = u > 0.42 && u < 0.62;
         put(r, 'box', cx, by, cz, 0, 0, 0, w - 0.1, cr.t, d - 0.1, look[0], 1, cr.look === 'iron' ? 1 : 0);
         put(r, 'box', cx, by - cr.t / 2 + 0.2, cz, 0, 0, 0, w, 0.4, d, look[1], 1, 0);
-        // a face on its two broad sides: brows, eyes that glow before it drops, a grim mouth
-        [[0, -1], [0, 1]].forEach(function (s) {
-          var fz = cz + s[1] * (d / 2 - 0.02);
-          for (var e = -1; e <= 1; e += 2) {
-            put(r, 'box', cx + e * w * 0.22, by + cr.t * 0.14, fz, 0, 0, 0, w * 0.18, cr.t * 0.18, 0.12,
-                angry ? look[2] : '#1a1410', 1, angry ? 2 : 0, angry ? 1 : 0);
-            put(r, 'box', cx + e * w * 0.22, by + cr.t * 0.32, fz, 0, 0, e * 0.3, w * 0.26, cr.t * 0.08, 0.14, look[1]);
+        // a face on each of its four sides, so it glares at you whichever way
+        // the course comes at it: brows, eyes that glow before it drops, a grim mouth
+        [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (s) {
+          var onZ = s[0] === 0, span = onZ ? w : d;
+          var fx = onZ ? cx : cx + s[0] * (w / 2 - 0.02), fz = onZ ? cz + s[1] * (d / 2 - 0.02) : cz;
+          function feature(off, y, along, tall, deep, tilt, colour, glow) {
+            if (onZ) {
+              put(r, 'box', fx + off, y, fz, 0, 0, tilt, along, tall, deep, colour, 1, glow ? 2 : 0, glow ? 1 : 0);
+            } else {
+              put(r, 'box', fx, y, fz + off, -tilt, 0, 0, deep, tall, along, colour, 1, glow ? 2 : 0, glow ? 1 : 0);
+            }
           }
-          put(r, 'box', cx, by - cr.t * 0.22, fz, 0, 0, 0, w * 0.5, cr.t * 0.1, 0.12, '#1a1410');
+          for (var e = -1; e <= 1; e += 2) {
+            feature(e * span * 0.22, by + cr.t * 0.14, span * 0.18, cr.t * 0.18, 0.12, 0, angry ? look[2] : '#1a1410', angry);
+            feature(e * span * 0.22, by + cr.t * 0.32, span * 0.26, cr.t * 0.08, 0.14, e * 0.3, look[1], false);
+          }
+          feature(0, by - cr.t * 0.22, span * 0.5, cr.t * 0.1, 0.12, 0, '#1a1410', false);
         });
         // its chains up to the beam
         var top = cr.y + cr.up + cr.t + 1.0;

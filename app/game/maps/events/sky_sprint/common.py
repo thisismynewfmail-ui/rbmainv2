@@ -204,9 +204,10 @@ class Course:
         b.mark("boost", x, y, z, yaw=round(yaw, 3), l=length, w=width, speed=speed)
 
     def belt(self, x0: float, x1: float, z0: float, z1: float, y: float,
-             vx: float, vz: float, skip: Sequence[str] = ()) -> None:
+             vx: float, vz: float, skip: Sequence[str] = (), look: str = "") -> None:
         """A conveyor: the deck itself, with the rollers at its ends; the
-        belt's motion is the client's and the server's to apply."""
+        belt's motion is the client's and the server's to apply.  ``look``
+        "flume" draws it as racing water rather than a moving belt."""
         b = self.b
         self.deck(x0, x1, z0, z1, y, colour=self.t["belt"], studs=False, under=False, skip=skip)
         # the rollers under each end, and the frame between them
@@ -224,8 +225,10 @@ class Course:
             b.box([(x0 + x1) / 2.0, ry, (z0 + z1) / 2.0], [x1 - x0 - 1.6, 1.5, z1 - z0 - 3.6],
                   self.t["under"], collide=False)
         lo, hi = b.at(x0, y, z0), b.at(x1, y, z1)
-        self.extra["belts"].append({"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(y, 2),
-                                    "v": [round(vx, 2), round(vz, 2)]})
+        entry = {"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(y, 2), "v": [round(vx, 2), round(vz, 2)]}
+        if look:
+            entry["look"] = look
+        self.extra["belts"].append(entry)
 
     def sweeper(self, x: float, y: float, z: float, r: float, w: float = 1.4,
                 h: float = 2.2, arms: int = 2, speed: float = 1.4, phase: float = 0.0,
@@ -425,8 +428,9 @@ class Course:
         cx, cz = (x0 + x1) / 2.0, (z0 + z1) / 2.0
         length = (x1 - x0) if along_x else (z1 - z0)
         cy = y - radius
-        # the solid: a box inside the log, its top a hair under the bark
-        core = radius * 0.72
+        # the solid: a box inside the log as wide as its radius, its top a
+        # hair under the bark at the middle and barely over it at the edges
+        core = radius * 1.0
         top = cy + radius * 0.95
         if along_x:
             b.box([cx, (top + cy - radius * 0.5) / 2.0, cz], [length, top - (cy - radius * 0.5), core], colour)

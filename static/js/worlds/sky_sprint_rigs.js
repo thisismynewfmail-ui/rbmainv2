@@ -14,7 +14,9 @@
      ss_sunrays    the sun, its rays turning slowly behind the temple
      ss_orbiter    a satellite going round, its panels catching the light
      ss_chase      bulbs chasing along a path (a lane, a marquee's edge)
-     ss_gear       a great gear turning in a wall, its teeth and spokes */
+     ss_gear       a great gear turning in a wall, its teeth and spokes
+     ss_torch      a torch's or a brazier's fire, sparks off the top, no smoke
+     ss_cloudsea   a floor of cloud drifting under the course, wrapping round */
 (function (global) {
   'use strict';
   var Rigs = global.Rigs;
@@ -300,6 +302,64 @@
           pen.part(f, 'box', [Math.cos(b) * R * 0.5, Math.sin(b) * R * 0.5, 0], [R, th * 0.7, th * 0.7], dark, { rz: b, m: 'metal' });
         }
         pen.part(f, 'cyl', [0, 0, 0], [R * 0.4, th * 1.4, R * 0.4], dark, { rx: Math.PI / 2, m: 'metal' });
+      }
+    };
+  });
+  /* A torch's or a brazier's fire: tongues of flame licking up and leaning
+     with the breeze, sparks spiralling off the top.  Clean oil -- no black
+     plume, unlike a flare stack.  ``colour`` and ``core`` re-tint it (a
+     dragon's blue fire, a witch's green). */
+  Rigs.register('ss_torch', function (spec) {
+    var s0 = spec.s || 1, wind = spec.wind || [0.3, 0.1];
+    var hot = spec.colour || '#ff8a2a', core = spec.core || '#fff0a0', spark = spec.spark || '#ffd84a';
+    return {
+      radius: 90,
+      draw: function (pen, t) {
+        for (var i = 0; i < 6; i++) {
+          var u = ((t * 1.9 + i / 6) % 1);
+          var lean = u * u * 2.2 * s0;
+          var f = frame([spec.p[0] + wind[0] * lean + Math.sin(t * 9 + i) * 0.25 * s0, spec.p[1] + u * 3.6 * s0,
+                         spec.p[2] + wind[1] * lean + Math.cos(t * 7 + i) * 0.2 * s0], t * 3 + i, 1);
+          var w = (1.5 - u * 1.1) * s0;
+          pen.part(f, 'cone', [0, 0, 0], [w * 1.5, (2.2 - u) * s0, w * 1.5], u < 0.35 ? core : hot,
+                   { m: 'neon', a: 0.92 - u * 0.55 });
+        }
+        for (var j = 0; j < 4; j++) {
+          var v = ((t * 0.7 + j / 4) % 1), a = t * 2 + j * 1.7;
+          pen.part(frame([spec.p[0] + Math.cos(a) * 0.6 * s0 + wind[0] * v * 4 * s0, spec.p[1] + (2 + v * 6) * s0,
+                          spec.p[2] + Math.sin(a) * 0.6 * s0 + wind[1] * v * 4 * s0], 0),
+                   'sph', [0, 0, 0], [0.22 * s0, 0.22 * s0, 0.22 * s0], spark, { m: 'neon', a: 1 - v });
+        }
+      }
+    };
+  });
+
+  /* A sea of cloud drifting under the course: puffs of three spheres each
+     sliding slowly downwind across a ``w`` by ``d`` box round ``p`` and
+     wrapping round, thinning away at its edges, so the course floats over
+     a moving white floor with the world below showing through the gaps. */
+  Rigs.register('ss_cloudsea', function (spec) {
+    var n = spec.n || 40, W = spec.w || 600, D = spec.d || 600, wind = spec.wind || [3, 1];
+    var colour = spec.colour || '#ffffff', shade = spec.shade || '#e4ecf4', big = spec.size || 1;
+    var puffs = [];
+    for (var i = 0; i < n; i++) {
+      puffs.push({ x: hash(i * 3.7 + 0.3) * W, z: hash(i * 5.3 + 1.1) * D, s: (14 + hash(i * 7.1) * 26) * big,
+                   y: (hash(i * 2.3 + 4.0) - 0.5) * 10 });
+    }
+    return {
+      radius: Math.max(W, D) + 600,
+      draw: function (pen, t) {
+        for (var i = 0; i < n; i++) {
+          var q = puffs[i];
+          var x = ((q.x + wind[0] * t) % W + W) % W - W / 2, z = ((q.z + wind[1] * t) % D + D) % D - D / 2;
+          var edge = Math.min(W / 2 - Math.abs(x), D / 2 - Math.abs(z));
+          var a = Math.max(0, Math.min(1, edge / 90));
+          if (a <= 0.02) continue;
+          var f = frame([spec.p[0] + x, spec.p[1] + q.y, spec.p[2] + z], hash(i * 1.3) * TAU);
+          pen.part(f, 'sph', [0, 0, 0], [q.s * 1.6, q.s * 0.5, q.s], colour, { a: a });
+          pen.part(f, 'sph', [q.s * 0.5, q.s * 0.12, q.s * 0.2], [q.s, q.s * 0.45, q.s * 0.8], colour, { a: a });
+          pen.part(f, 'sph', [-q.s * 0.45, -q.s * 0.05, -q.s * 0.15], [q.s * 1.1, q.s * 0.38, q.s * 0.9], shade, { a: a });
+        }
       }
     };
   });
