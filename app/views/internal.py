@@ -68,7 +68,14 @@ def heartbeat(req: Request):
     humans = _humans(payload)
     status = game_registry.world_status(world_id)
     if status["players"]:
-        worlds.note_peak(world_id, int(status["players"]))
+        # A record for the world page, nothing more: if the write fails the
+        # heartbeat still has to be answered, or the world shows as down.
+        try:
+            worlds.note_peak(world_id, int(status["players"]))
+        except Exception:
+            if config.DEBUG:
+                import traceback
+                traceback.print_exc()
     if humans != previous:
         from .. import console
         world = worlds.get(world_id)

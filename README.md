@@ -1323,6 +1323,21 @@ certificate to redirect to the first time anyway. And it accepts `/internal/`
 from the loopback, which is how the game hosts report in — they talk plain
 HTTP to 127.0.0.1 and never leave the machine.
 
+**Database connections are pooled.** A thread borrows a SQLite connection
+when it first touches the database and a request hands it back once it is
+answered, so a keep-alive socket waiting for its next request, or a websocket
+proxied for as long as a player stays, holds no connection; a thread that ends
+holding one has it taken back within seconds. At most 96 are open at once
+(`db.MAX_OPEN`), because SQLite cannot really close a finished connection's
+database file while any other connection in the process holds a lock on it --
+it parks the descriptor for reuse -- so the descriptors it holds never fall
+below the most connections ever open together. Connections owned for life by
+every thread that had ever touched the database were what ran a long-running
+server out of file descriptors ("unable to open database file", and then a
+listener that could not accept). `main.py` also raises the process's soft
+open-file limit to its hard limit (up to 65536) at start and says so if it is
+still small; the console's web line shows the descriptors open (`fd`).
+
 Cookies pick up `Secure` automatically as soon as TLS is listening, so the
 session token cannot travel in clear. `Strict-Transport-Security` is opt-in
 (`--hsts`): a browser that has seen it refuses plain HTTP for the whole

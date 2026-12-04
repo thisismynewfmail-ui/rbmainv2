@@ -56,6 +56,34 @@ def _bind_hint(port: int) -> str:
             "         sudo ss -lptn 'sport = :%d'" % port)
 
 
+def _raise_fd_limit(want: int = 65536) -> None:
+    """Lift the soft open-file limit as far as the hard limit allows.
+
+    Every socket, game-host pipe and database file is a descriptor, and the
+    usual soft limit of 1024 is a few hundred players and bot errands away.
+    Running out shows up hours later as "unable to open database file" and
+    a listener that can no longer accept, so ask for room at the start.
+    Raising the soft limit up to the hard one needs no privilege; children
+    (the game hosts) inherit it.
+    """
+    try:
+        import resource
+    except ImportError:          # pragma: no cover - not on Windows
+        return
+    try:
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        target = want if hard == resource.RLIM_INFINITY else min(want, hard)
+        if soft != resource.RLIM_INFINITY and soft < target:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
+            soft = target
+        if soft != resource.RLIM_INFINITY and soft < 4096:
+            print("[main] note: only %d open files allowed (hard limit %s). "
+                  "A busy server wants more: raise it with ulimit -Hn or "
+                  "LimitNOFILE= in a systemd unit." % (soft, hard))
+    except (ValueError, OSError) as exc:
+        print("[main] could not raise the open-file limit -- %s" % exc)
+
+
 def _drop_privileges(user: str) -> bool:
     """Become ``user`` now that the privileged ports are bound.
 
@@ -146,6 +174,7 @@ def main(argv=None) -> int:
                         help="seconds between terminal status blocks "
                              "(0 turns the live read-out off)")
     args = parser.parse_args(argv)
+    _raise_fd_limit()
 
     if args.debug:
         config.DEBUG = True
