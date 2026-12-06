@@ -74,7 +74,9 @@ T2 = rect(-70.0, 70.0, 10.0, 136.0)
 T2_Y = 17.0
 T3 = rect(-46.0, 46.0, 30.0, 124.0)
 T3_Y = 24.0
-RAMPART_Y = 12.0
+# The walls stand high enough that the King's Gate under its lintel is 8
+# tall: from the first step of the gate stair a body's head clears it.
+RAMPART_Y = 13.2
 INN = rect(-44.0, 24.0, -30.0, 4.0)
 INN_H = 12.0
 OMELETTE = rect(58.0, 88.0, -26.0, 4.0)
@@ -243,7 +245,10 @@ def _island(b: Area) -> None:
     slab(b, T3, T3_Y, T3_Y - T2_Y, STONE, studs=True)
     # the gate stair up into the village; the Grand Rue on to the upper
     # village; the Grand Degre up to the abbey; and the back ways round
-    flight(b, "z", -42.0, T1[2], -8.0, 8.0, T0_Y, T1_Y, GRANITE, fill=T0_Y)
+    # (it starts a pace inside the King's Gate rather than under its
+    # lintel: stepping up onto a stair that begins under a lintel puts the
+    # head into it, and the gateway jammed with everyone trying to pass)
+    flight(b, "z", -40.0, T1[2], -8.0, 8.0, T0_Y, T1_Y, GRANITE, fill=T0_Y)
     flight(b, "z", -6.0, T2[2], 40.0, 52.0, T1_Y, T2_Y, GRANITE, fill=T1_Y)
     flight(b, "x", -86.0, T2[0], 46.0, 56.0, T1_Y, T2_Y, GRANITE, fill=T1_Y)
     flight(b, "z", 158.0, T1[3], -8.0, 8.0, T0_Y, T1_Y, GRANITE, fill=T0_Y)
@@ -287,9 +292,13 @@ def _ramparts(b: Area) -> None:
         slab(b, tower, 18.0, 18.0, GRANITE, studs=True)
         crenels(b, "x", -57.4, x0, x1, 18.0, GRANITE, every=4.0, size=2.0, height=2.0, thickness=1.2)
     wall_sign(b, 0.0, y1 - 0.6, -48.35, 6.0, 1.2, sign_decal("THE KING'S GATE", GRANITE, "#1a1a1a", 5.0), "z-", GRANITE)
+    # the portcullis, wound up into the lintel: only its teeth show below
+    # it, high enough that a body stepping up onto the gate stair -- head
+    # 11.4 up at the top of that step -- passes under them
+    lintel = y1 - 1.2
     for k in range(5):
-        b.box([-6.0 + k * 3.0, 10.2, -45.0], [0.4, 1.2, 0.4], "#3a3a3a")
-    b.box([0.0, 10.65, -45.0], [12.4, 0.3, 0.4], "#3a3a3a")
+        b.box([-6.0 + k * 3.0, lintel - 0.2, -45.0], [0.4, 0.4, 0.4], "#3a3a3a")
+    b.box([0.0, lintel - 0.12, -45.0], [12.4, 0.24, 0.4], "#3a3a3a")
     # stairs up onto the wall from the lower street
     flight(b, "x", 20.0, 44.0, -42.0, -38.0, T0_Y, y1, GRANITE_DARK, fill=T0_Y)
     flight(b, "x", -20.0, -44.0, -42.0, -38.0, T0_Y, y1, GRANITE_DARK, fill=T0_Y)
