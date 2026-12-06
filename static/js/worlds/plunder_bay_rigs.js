@@ -165,36 +165,40 @@
   });
 
   /* Parrots flying figure-eights over the jungle, red, blue, yellow and
-     green, squawking now and then. */
+     green, beating and gliding, banked into the turns, squawking now and
+     then; a shot and they scatter wide before they settle back into it. */
   Rigs.register('pb_parrots', function (spec, ctx) {
-    var n = spec.n || 4, R = spec.r || 18, seed = spec.seed || 0;
-    var cols = [['#d8281e', '#2a6ab8', '#ffd04a'], ['#2a8ad8', '#ffd04a', '#2a6ab8'],
-                ['#3ab84a', '#d8281e', '#ffd04a'], ['#ffd04a', '#2a8ad8', '#3ab84a']];
-    var said = -1;
+    var n = spec.n || 4, R = spec.r || 18, seed = spec.seed || 0, F = global.Fauna;
+    var birds = [];
+    for (var i = 0; i < n; i++) birds.push({ A: F.bird('parrot', 400 + seed * 13 + i * 3), S: {} });
+    var said = -1, scare = -100;
     return {
       radius: R + 40,
+      event: function (kind, msg) {
+        var from = msg && msg.from;
+        if (kind === 'shot' && (!from || Math.hypot(from[0] - spec.p[0], from[2] - spec.p[2]) < 90)) scare = Rigs.clock();
+      },
       update: function (dt, t) {
         var slot = Math.floor(t / 6);
-        if (slot !== said && hash(slot + seed) < 0.45) {
+        if (slot !== said && (hash(slot + seed) < 0.45 || t - scare < 1)) {
           said = slot;
-          if (near(ctx, spec.p, 90) && ctx.sound) ctx.sound('pb_squawk', spec.p, 0.5);
+          if (near(ctx, spec.p, 90) && ctx.sound) ctx.sound('pb_squawk', spec.p, t - scare < 1 ? 0.8 : 0.5);
+        }
+        var wide = Math.max(0, 1 - (t - scare) / 8);
+        for (var i = 0; i < n; i++) {
+          var a = t * (0.5 + wide * 0.4) + i * TAU / n + seed;
+          var r = R * (1 + wide * 0.8);
+          var p = [spec.p[0] + Math.sin(a) * r, spec.p[1] + Math.sin(a * 3 + i) * 2 + wide * 8,
+                   spec.p[2] + Math.sin(a * 2) * r * 0.45];
+          F.place(birds[i].A, birds[i].S, p, t, 'fly', { glide: Math.sin(t * 0.9 + i * 1.7) > 0.3 ? 0.8 : 0 });
         }
       },
       draw: function (pen, t) {
         for (var i = 0; i < n; i++) {
-          var a = t * 0.5 + i * TAU / n + seed;
-          var x = spec.p[0] + Math.sin(a) * R, z = spec.p[2] + Math.sin(a * 2) * R * 0.45;
-          var y = spec.p[1] + Math.sin(a * 3 + i) * 2;
-          var dx = Math.cos(a) * R, dz = Math.cos(a * 2) * R * 0.9;
-          var f = frame([x, y, z], Math.atan2(dx, dz), 1);
-          var c = cols[i % cols.length];
-          var flap = Math.sin(t * 12 + i) * 0.7;
-          pen.part(f, 'sph', [0, 0, 0], [0.9, 0.9, 1.8], c[0]);
-          pen.part(f, 'sph', [0, 0.3, 1.0], [0.8, 0.8, 0.8], c[0]);
-          pen.part(f, 'box', [0, 0.1, 1.5], [0.3, 0.4, 0.5], '#2a2a2a');
-          pen.part(f, 'box', [0, -0.1, -1.6], [0.4, 0.15, 1.8], c[1]);
-          pen.part(child(f, [0.4, 0.2, 0], 0, 0, -flap), 'box', [1.2, 0, 0], [2.4, 0.1, 1.0], c[1]);
-          pen.part(child(f, [-0.4, 0.2, 0], 0, 0, flap), 'box', [-1.2, 0, 0], [2.4, 0.1, 1.0], c[2]);
+          var b = birds[i];
+          if (!b.S.pos) continue;
+          var lod = F.lod(pen, b.S.pos);
+          if (lod >= 0) F.drawBird(pen, b.A, b.S, t, lod);
         }
       }
     };
@@ -327,10 +331,13 @@
     };
   });
 
-  /* Penguins waddling about the ice -- and now and then one tobogganing on
-     its belly. */
+  /* Penguins waddling about the ice, flippers out for balance -- and now
+     and then one flopping onto its belly and tobogganing, pushing along
+     with its feet. */
   Rigs.register('pb_penguins', function (spec) {
-    var n = spec.n || 5, R = spec.r || 10, seed = spec.seed || 0;
+    var n = spec.n || 5, R = spec.r || 10, seed = spec.seed || 0, F = global.Fauna;
+    var birds = [];
+    for (var i = 0; i < n; i++) birds.push({ A: F.bird('penguin', 500 + seed * 11 + i * 7, { scale: 0.9 }), S: {} });
     return {
       radius: R + 30,
       draw: function (pen, t) {
@@ -338,19 +345,10 @@
         for (var i = 0; i < n; i++) {
           var a = t * 0.08 * (i % 2 ? 1 : -1) + i * TAU / n + seed;
           var r = R * (0.4 + (i % 3) * 0.25);
-          var x = spec.p[0] + Math.cos(a) * r, z = spec.p[2] + Math.sin(a) * r;
-          var heading = a + (i % 2 ? Math.PI / 2 : -Math.PI / 2);
+          var p = [spec.p[0] + Math.cos(a) * r, spec.p[1], spec.p[2] + Math.sin(a) * r];
           var slide = Math.sin(t * 0.3 + i * 2.1) > 0.85;
-          var waddle = slide ? 0 : Math.sin(t * 8 + i) * 0.18;
-          var f = child(frame([x, spec.p[1], z], heading, 0.9), [0, 0, 0], slide ? 1.4 : 0, 0, waddle);
-          pen.part(f, 'sph', [0, 1.4, 0], [1.6, 2.6, 1.5], '#1e2228');
-          pen.part(f, 'sph', [0, 1.3, 0.35], [1.2, 2.2, 1.0], '#f4f4f0');
-          pen.part(f, 'sph', [0, 2.9, 0.1], [1.1, 1.1, 1.1], '#1e2228');
-          pen.part(f, 'box', [0, 2.85, 0.75], [0.3, 0.25, 0.6], '#ff9a2a');
-          pen.part(f, 'box', [0.85, 1.6, 0], [0.2, 1.4, 0.6], '#1e2228', { rz: 0.3 + waddle });
-          pen.part(f, 'box', [-0.85, 1.6, 0], [0.2, 1.4, 0.6], '#1e2228', { rz: -0.3 - waddle });
-          pen.part(f, 'box', [0.4, 0.1, 0.4], [0.5, 0.2, 0.7], '#ff9a2a');
-          pen.part(f, 'box', [-0.4, 0.1, 0.4], [0.5, 0.2, 0.7], '#ff9a2a');
+          F.place(birds[i].A, birds[i].S, p, t, slide ? 'slide' : 'stand', { spread: slide ? 0.5 : 0 });
+          F.drawBird(pen, birds[i].A, birds[i].S, t, F.lod(pen, p) < 0 ? 0 : F.lod(pen, p));
         }
       }
     };

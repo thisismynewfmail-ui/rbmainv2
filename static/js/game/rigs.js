@@ -126,7 +126,8 @@
 
   /* One primitive in ``f``'s space.  ``o``: rx/ry/rz (its own turn inside
      the frame), a (alpha), m (material name), st (studs), dec (a decal
-     name, as a map part's ``dec``). */
+     name, as a map part's ``dec``), dw (print the decal over the whole
+     surface -- a coat, a fleece -- rather than on the +Z face). */
   Pen.prototype.part = function (f, kind, offset, size, colour, o) {
     var r = f.r;
     if (o && (o.rx || o.ry || o.rz)) r = mul(r, rot(o.rx || 0, o.ry || 0, o.rz || 0));
@@ -137,7 +138,7 @@
     this.r.pushRaw(kind, p[0], p[1], p[2], e[0], e[1], e[2],
                    size[0] * f.s, size[1] * f.s, size[2] * f.s, rgb(colour),
                    o && o.a !== undefined ? o.a : 1, o && o.st ? 1 : 0,
-                   o && o.m ? (MATERIAL[o.m] || 0) : 0, 0, decal, false);
+                   o && o.m ? (MATERIAL[o.m] || 0) : 0, 0, decal, !!(decal && o.dw));
     this.count++;
   };
 

@@ -718,6 +718,11 @@
     // -------------------------------------------------------- hooks
     return {
       init: function () {},
+      // the client's own events (a shot fired, by anyone) reach the
+      // scenery too: the cattle shy at a gunshot, the gulls go up
+      notify: function (kind, msg) {
+        if (rigs.length && global.Rigs) global.Rigs.notify(rigs, kind, msg || {}, rigCtx);
+      },
       onMap: loadMap,
       onArea: function () {
         arena.setRole('');

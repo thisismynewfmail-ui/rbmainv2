@@ -732,10 +732,14 @@ def _homestead(b: ArenaArea, rng: random.Random, land: Land) -> None:
     _keep(rect(house[0] - 2.0, house[1] + 3.0, house[2] - 2.0, house[3] + 2.0))
     # the windpump on its tower over the stock tank
     px, pz = PUMP
-    for dx in (-2.2, 2.2):
-        for dz in (-2.2, 2.2):
-            b.box([px + dx * 0.45, base + 9.0, pz + dz * 0.45], [0.4, 18.0, 0.4], "#7a7a74", material="metal",
-                  r=[dz * 0.06, 0.0, -dx * 0.06], collide=False)
+    # the four legs stand 2.4 out at the foot and lean in to 1.2 under the
+    # platform (a turn about x tips a leg's top towards +z, about z towards
+    # -x, so each leans the opposite way to its own side)
+    lean = math.atan2(1.2, 18.0)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            b.box([px + sx * 1.8, base + 9.0, pz + sz * 1.8], [0.4, 18.1, 0.4], "#7a7a74", material="metal",
+                  r=[-sz * lean, 0.0, sx * lean], collide=False)
     b.box([px, base + 9.0, pz], [1.2, 18.0, 1.2], "#6a6a64", material="metal")
     b.box([px, base + 17.6, pz], [3.0, 0.4, 3.0], "#5a5a54", material="metal")
     b.cyl([px + 6.0, base + 1.2, pz], [8.0, 2.4, 8.0], "#7a7a74", material="metal")

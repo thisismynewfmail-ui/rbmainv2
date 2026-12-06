@@ -478,105 +478,69 @@
        longhorns of every colour packed across the trail's width, heads
        down, legs going, horns tossing; drovers galloping at the flanks of
        the tail swinging their ropes; dust boiling up behind it all. */
-    var HIDES = ['#8a5232', '#6a3a22', '#a8703e', '#2a2220', '#c8a070', '#7a2e1e', '#e8dcc8', '#5a4030'];
+    /* Each steer and each drover's horse is one of fauna.js's creatures
+       (static/js/game/fauna.js): a longhorn of its own colour and horn
+       spread, galloping with its own footfalls, head low, tail streaming;
+       the drovers in the saddle, one swinging a loop of rope over his
+       head. */
     function makeHerd(n) {
+      var F = global.Fauna;
       var rnd = seeded(n * 104729 + 7), L = trainLen(), half = (spec.half || 9) - 1.6;
       var out = [], count = Math.round(L / 3.4 * Math.max(1, half / 4.5));
       for (var i = 0; i < count; i++) {
-        var back = 2 + rnd() * (L - 8), lat = (rnd() * 2 - 1) * half;
-        out.push({ back: back, lat: lat, hide: HIDES[Math.floor(rnd() * HIDES.length)],
-                   spots: rnd() < 0.35, size: 0.85 + rnd() * 0.3, ph: rnd() * 6.3, toss: rnd() * 6.3,
-                   horn: 2.4 + rnd() * 1.6, kind: 'steer' });
+        var back = 2 + rnd() * (L - 8), lat = (rnd() * 2 - 1) * half, sd = n * 131 + i * 17;
+        out.push({ back: back, lat: lat, kind: 'steer', seed: sd, A: F.quad('longhorn', sd), S: null });
       }
       [[L - 4, half + 3.4, '#7a4a2a', '#d8322a'], [L - 10, -half - 3.4, '#2a2220', '#2f6aa8'],
        [L * 0.45, half + 3.8, '#c8b8a0', '#e8b23a']].forEach(function (d, k) {
-        out.push({ back: d[0], lat: d[1], hide: d[2], shirt: d[3], ph: k * 1.7, kind: 'rider', k: k });
+        var lasso = k === 0, sd = n * 977 + k;
+        var rider = {
+          shirt: d[3], pants: '#3a4a6a', hat: k === 1 ? '#e8dcc0' : '#6a4a2a', bandana: '#c8282a', lean: 0.22,
+          arms: lasso ? function (side, t) { return side > 0 ? [2.9, 0.35 + Math.sin(t * 9) * 0.1] : [0.9, 0.1]; }
+                      : function (side, t) { return [1.0 + Math.sin(t * 3 + side) * 0.15, 0.15]; },
+          hold: lasso ? drawLoop : null
+        };
+        out.push({ back: d[0], lat: d[1], kind: 'rider', k: k, seed: sd,
+                   A: F.quad('horse', sd, { coat: d[2], tack: true, rider: rider }), S: null });
       });
       return out;
     }
-    function legs(r, b, yaw, xs, zs, hip, len, ph, colour) {
-      for (var i = 0; i < 4; i++) {
-        var th = Math.sin(ph + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.7;
-        var x = xs[i % 2], z = zs[i < 2 ? 0 : 1];
-        part(r, b, yaw, 'box', [x, hip - Math.cos(th) * len / 2, z - Math.sin(th) * len / 2], [0.55, len, 0.55],
-             colour, { r: [th, 0, 0] });
+    /* The lariat: a loop going round over the drover's head, and the rope
+       down to his hand. */
+    function drawLoop(pen, hand, t) {
+      var h = hand.p, c = [h[0], h[1] + 1.6, h[2]], a0 = t * 9, R = 2.3;
+      for (var q = 0; q < 12; q++) {
+        var a = a0 + q * Math.PI / 6, b = a + Math.PI / 6;
+        pen.rod([c[0] + Math.cos(a) * R, c[1] + Math.sin(a * 2) * 0.15, c[2] + Math.sin(a) * R],
+                [c[0] + Math.cos(b) * R, c[1] + Math.sin(b * 2) * 0.15, c[2] + Math.sin(b) * R], 0.14, '#d8c8a0');
       }
-    }
-    function drawSteer(r, b, yaw, c, time) {
-      var ph = time * 10.5 + c.ph, k = c.size;
-      var bob = Math.abs(Math.sin(ph)) * 0.55;
-      var base = [b[0], b[1] + bob, b[2], 0];
-      part(r, base, yaw, 'box', [0, 3.3 * k, 0], [2.6 * k, 2.3 * k, 5.4 * k], c.hide);
-      part(r, base, yaw, 'box', [0, 3.9 * k, 1.6 * k], [2.7 * k, 1.4 * k, 1.8 * k], c.hide);
-      if (c.spots) {
-        part(r, base, yaw, 'box', [1.32 * k, 3.4 * k, -0.6 * k], [0.06, 1.3 * k, 1.8 * k], '#f2ece0');
-        part(r, base, yaw, 'box', [-1.32 * k, 3.0 * k, 1.0 * k], [0.06, 1.0 * k, 1.4 * k], '#f2ece0');
-      }
-      // the head down, tossing, the horns spread
-      var toss = Math.sin(time * 3.1 + c.toss) * 0.25;
-      var hy = 2.9 * k + toss * 0.6, hz = 3.6 * k;
-      part(r, base, yaw, 'box', [0, hy, hz], [1.3 * k, 1.4 * k, 1.9 * k], c.hide, { r: [0.4, 0, toss * 0.4] });
-      part(r, base, yaw, 'box', [0, hy - 0.4 * k, hz + 0.95 * k], [1.0 * k, 0.7 * k, 0.4 * k], '#2a201a');
-      var sw = c.horn * k;
-      for (var e = -1; e <= 1; e += 2) {
-        part(r, base, yaw, 'box', [e * (0.6 + sw / 2) * 1.0, hy + 0.65 * k + e * toss * 0.5, hz - 0.2 * k],
-             [sw, 0.32 * k, 0.32 * k], '#efe2c4', { r: [0, 0, e * 0.12 + toss * 0.4] });
-        part(r, base, yaw, 'box', [e * (0.6 + sw), hy + 1.15 * k + e * toss * 0.9, hz - 0.2 * k],
-             [0.26 * k, 0.9 * k, 0.26 * k], '#3a3028', { r: [0, 0, -e * 0.5] });
-      }
-      legs(r, base, yaw, [-0.85 * k, 0.85 * k], [1.8 * k, -1.8 * k], 2.3 * k - bob, 2.3 * k, ph, c.hide);
-      var tail = Math.sin(time * 7 + c.ph) * 0.6;
-      part(r, base, yaw, 'box', [Math.sin(tail) * 0.6, 3.4 * k, -2.9 * k], [0.25, 0.25, 1.8 * k], '#2a201a',
-           { r: [-0.5, tail, 0] });
-    }
-    function drawRider(r, b, yaw, c, time) {
-      var ph = time * 9.5 + c.ph;
-      var bob = Math.abs(Math.sin(ph)) * 0.7;
-      var base = [b[0], b[1] + bob, b[2], 0];
-      // the horse
-      part(r, base, yaw, 'box', [0, 4.2, 0], [2.2, 2.4, 5.6], c.hide);
-      part(r, base, yaw, 'box', [0, 5.8, 2.9], [1.2, 3.0, 1.4], c.hide, { r: [0.55, 0, 0] });
-      part(r, base, yaw, 'box', [0, 6.6, 4.2], [1.1, 1.2, 2.4], c.hide, { r: [0.25, 0, 0] });
-      part(r, base, yaw, 'box', [0, 6.9, 2.2], [0.4, 1.6, 1.8], '#1a1612', { r: [0.55, 0, 0] });
-      legs(r, base, yaw, [-0.7, 0.7], [2.0, -2.0], 3.1 - bob * 0.5, 3.2, ph, c.hide);
-      part(r, base, yaw, 'box', [0, 4.6, -3.2], [0.4, 0.4, 2.2], '#1a1612', { r: [-0.8 + Math.sin(ph) * 0.2, 0, 0] });
-      part(r, base, yaw, 'box', [0, 5.5, -0.2], [2.4, 0.4, 2.4], '#5a3a22');
-      // the drover: the classic figure, a hat, a rope going round
-      part(r, base, yaw, 'box', [0, 6.9, -0.2], [2.0, 2.2, 1.0], c.shirt);
-      for (var e = -1; e <= 1; e += 2) part(r, base, yaw, 'box', [e * 1.25, 5.4, 0.2], [0.8, 1.8, 0.8], '#2f6aa8');
-      part(r, base, yaw, 'box', [0, 8.7, -0.2], [1.3, 1.3, 1.3], '#f5cd30');
-      part(r, base, yaw, 'box', [0, 9.45, -0.2], [2.8, 0.18, 2.8], '#6a4a2a');
-      part(r, base, yaw, 'box', [0, 9.9, -0.2], [1.4, 0.8, 1.4], '#6a4a2a');
-      if (c.k === 0) {
-        var arm = time * 9;
-        part(r, base, yaw, 'box', [1.3, 8.6, -0.2], [0.5, 2.2, 0.5], c.shirt, { r: [0, 0, -0.4] });
-        for (var q = 0; q < 10; q++) {
-          var a = arm + q * Math.PI / 5;
-          part(r, base, yaw, 'box', [1.8 + Math.cos(a) * 2.2, 11.4, -0.2 + Math.sin(a) * 2.2], [0.25, 0.2, 1.4],
-               '#d8c8a0', { r: [0, -a, 0] });
-        }
-      } else {
-        for (var e2 = -1; e2 <= 1; e2 += 2) {
-          part(r, base, yaw, 'box', [e2 * 1.3, 7.0, 0.3], [0.5, 2.0, 0.5], c.shirt, { r: [0.4, 0, 0] });
-        }
-      }
+      pen.rod(h, [c[0] + Math.cos(a0) * R, c[1], c[2] + Math.sin(a0) * R], 0.12, '#d8c8a0');
     }
     function drawHerd(r, time, dt) {
       if (st.phase !== 'run' || !main) return;
       if (herdN !== (st.n || 0)) { herd = makeHerd(st.n || 0); herdN = st.n || 0; }
       var h = head(), flip = (st.dir || 1) < 0 ? Math.PI : 0;
-      var near = ctx.client.local.pos;
+      var near = ctx.client.local.pos, F = global.Fauna;
+      var pen = new global.Rigs.Pen(r);
+      var cam = ctx.client.cameraPosition ? ctx.client.cameraPosition() : null;
+      var eye = cam && cam.eye ? cam.eye : near;
+      pen.eye = eye;
       for (var i = 0; i < herd.length; i++) {
         var c = herd[i];
         var s = travel(h - c.back);
-        if (s < show[0] - 10 || s > show[1] + 10) continue;
+        if (s < show[0] - 10 || s > show[1] + 10) { c.S = null; continue; }
         var at = main.at(s), yaw = at[2] + flip;
         var lat = c.lat * (flip ? -1 : 1);
         var x = at[0] + Math.cos(at[2]) * lat, z = at[1] - Math.sin(at[2]) * lat;
-        if (Math.hypot(x - near[0], z - near[2]) > 420) continue;
-        var base = [x, (at[3] || 0) + 0.1, z, 0];
-        if (c.kind === 'rider') drawRider(r, base, yaw, c, time);
-        else drawSteer(r, base, yaw, c, time);
+        var d = Math.hypot(x - eye[0], z - eye[2]);
+        var pos = [x, (at[3] || 0) + 0.1, z];
+        if (!c.S) c.S = F.state(pos, yaw, c.seed);
+        // a stampeding steer runs with its head down and its horns tossing
+        F.drive(c.A, c.S, pos, dt, time, { alert: c.kind === 'rider' ? 0.6 : 0, graze: 0 });
+        if (c.kind === 'steer') c.S.lookPitch = -0.35 + Math.sin(time * 3.1 + c.seed) * 0.18;
+        if (d > 420) continue;
+        // a hundred of them: the full detail only for the ones at your elbow
+        F.draw(pen, c.A, c.S, time, d < 35 ? 2 : (d < 110 ? 1 : 0));
       }
       // dust boiling up behind and among them
       dustAt -= dt;

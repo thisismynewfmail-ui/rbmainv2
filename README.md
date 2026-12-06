@@ -1864,6 +1864,53 @@ answer -- or refusal -- always carries her whole state; `GET
 /api/pets/care?pet=` reads it. Rendering pauses on a hidden tab, and
 prefers-reduced-motion calms the camera, the particles and the shakes.
 
+## Animals
+
+The worlds' animals -- the sheep on the salt meadow, the longhorns in the
+stockyard pens and the stampede, the horses, the goats on their ledges, the
+zoo's elephants and giraffes, the crows on the scarecrow, the gulls, the
+penguins -- are creatures rather than props, all drawn and driven by one
+module, `static/js/game/fauna.js`.
+
+**Bodies.** A four-legged animal is a jointed rig: barrel, chest, rump and
+belly sculpted from overlapping masses; two-bone legs placed by inverse
+kinematics, so hooves plant on the ground and lift clear of it, knees
+bending forward and hocks back; a neck and head that look where the animal
+is looking; eyes that blink, ears that flick, a jaw that chews, a tail that
+swishes. Kinds: sheep, goat, dairy cow, longhorn, bull, horse, pig, deer,
+giraffe, elephant (trunk, fanning ears, tusks), lion, panda. A bird has an
+arm and a hand to each wing that fold along its flank, primaries that
+spread, a fanned tail, legs and feet, and where it needs one a long neck
+in two bones: crow, gull, pigeon, budgie, parrot, chicken and rooster,
+mallard, vulture, stork, heron, flamingo, swan, pelican, penguin. Coats are
+printed all the way round -- wool, hair, dapples, patches, brindle, spots, a
+giraffe's network, feathers -- and every animal of a kind is a little
+different (size, coat, markings, horns).
+
+**Gaits.** Walk, trot, canter and gallop, each with its own footfalls,
+chosen by speed and stepped by the distance covered so feet never skate;
+wings that drive down and recover, glides, soaring circles, a flare to land.
+
+**Minds.** A herd's day is worked out from the wall clock, so every screen
+sees the same sheep in the same place doing the same thing: short walks to
+graze, standing and looking about, lying down to chew, now and then moving
+on with the herd. Over that, each animal reacts: it looks up at whoever
+comes close, edges off, then runs, and the panic spreads through its
+neighbours; the infected scare it worse than people; a gunshot or a blast
+sends the lot off; once it's quiet it walks back. Animals keep their own
+space. A bull stands his ground and snorts and paws. Birds sit and forage,
+take off at a shot or a step too close, wheel round and come back down;
+gulls and vultures circle on the wind; ducks paddle and dabble.
+
+`Fauna.Herd` and `Fauna.Flock` are rigs in their own right; a world's rig
+kind usually just returns one. Something that moves its own animals (the
+stampede, the pig races, the rodeo bronc, a heron's stalk) makes one with
+`Fauna.quad()` / `Fauna.bird()`, animates it with `Fauna.drive()` or
+`Fauna.place()` every frame and draws it with `Fauna.draw()`. Distant
+animals are drawn with a dozen parts rather than forty.
+
+    node tools/faunasheet.js --kinds sheep,horse --birds crow   # contact sheet
+
 ## Appearance and privacy
 
 A dark theme ships alongside the light one. It is a second hand-built palette

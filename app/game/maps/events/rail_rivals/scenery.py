@@ -156,13 +156,18 @@ def pup_tent(b: ArenaArea, x: float, z: float, along: str = "x", colour: str = "
     b.box([x, base + 0.6, z], _size(along, length - 0.6, 1.2, half * 1.6), "#8a7a5a")
     lean = math.atan2(half, ridge)
     slope = math.hypot(half, ridge)
+    # Each panel stands upright and leans in at the top to meet the ridge.
+    # A turn about x tips a panel's top towards +z, one about z tips it
+    # towards -x -- so the panel on the +z (or +x) side turns the negative
+    # way.  The other way round they leaned out, and the tents stood on
+    # their ridges like troughs.
     for side in (-1, 1):
         px, pz = _place(x, z, along, 0.0, side * half / 2.0)
         if along == "x":
-            r = [side * lean, 0.0, 0.0]
+            r = [-side * lean, 0.0, 0.0]
             size = [length, slope, 0.12]
         else:
-            r = [0.0, 0.0, -side * lean]
+            r = [0.0, 0.0, side * lean]
             size = [0.12, slope, length]
         b.box([px, base + ridge / 2.0, pz], size, colour if side < 0 else "#c8bc9e", r=r, collide=False)
     for end in (-1, 1):

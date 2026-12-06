@@ -1041,8 +1041,9 @@ def _windpump(b: ArenaArea, land: Land) -> None:
     y = TRAIL_Y
     for dx in (-2.4, 2.4):
         for dz in (-2.4, 2.4):
+            # wide at the foot, in under the platform at the top
             b.box([px + dx * 0.7, y + 9.0, pz + dz * 0.7], [0.5, 18.0, 0.5], "#6a6a64", material="metal",
-                  r=[dz * 0.02, 0.0, -dx * 0.02])
+                  r=[-dz * 0.02, 0.0, dx * 0.02])
     slab(b, rect(px - 2.0, px + 2.0, pz - 2.0, pz + 2.0), y + 18.0, 0.3, PLANK)
     RIGS["pumps"].append((px, y + 19.4, pz))
     b.cyl([px + 9.0, y + 1.0, pz], [10.0, 2.0, 10.0], "#7a7a7e", material="metal")
