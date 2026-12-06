@@ -21,13 +21,14 @@
 <div class="tabbar">
   <div class="wrap">
     {% if tabs == 'landing' %}
-    <a href="#main" class="on">Parents</a>
-    <a href="#switch">Switching platforms?</a>
-    <a href="#how">How it works</a>
-    <a href="#safety">Safety</a>
-    <a href="#dashboard">Your dashboard</a>
-    <a href="#fun">Worlds</a>
-    <a href="#faq">Questions</a>
+    {# the landing page's chapters; landing.js lights the one being read #}
+    <a href="#main" class="on" data-spy="main">Parents</a>
+    <a href="#why" data-spy="why">Why parents switch</a>
+    <a href="#safety" data-spy="safety">The shield</a>
+    <a href="#try" data-spy="try">Try Safe Chat</a>
+    <a href="#dashboard" data-spy="dashboard">Your dashboard</a>
+    <a href="#how" data-spy="how">How it works</a>
+    <a href="#faq" data-spy="faq">Questions</a>
     {% else %}
     <a href="/parent_signup_l">Parents</a>
     <a href="/parent_signup_l#how">How it works</a>

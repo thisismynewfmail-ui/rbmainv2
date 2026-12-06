@@ -224,11 +224,18 @@ def _landing_worlds():
 
 @router.get("/parent_signup_l")
 def landing(req: Request):
+    """The landing page: a story told in one scroll -- the promise, the
+    storm out there (``evidence.py``: every claim dated and linked), the
+    shield in here (the live dome, lit through a day), Safe Chat for real,
+    the dashboard, and the way in.  Every call to action is a plain link to
+    the sign-up page, carrying the ad's campaign tags."""
+    from . import evidence
     fam = current(req)
     return render(req, "landing.html", fam,
-                  page_title="A safe place to play, with you in charge",
+                  page_title="Let them play. Know they’re safe.",
                   page_class="fam-landing",
                   worlds=_landing_worlds(),
+                  evidence=evidence.for_landing(),
                   signup_href="/parent-signup" + _passthrough(req),
                   utm=_utm(req),
                   year=time.gmtime().tm_year,

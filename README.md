@@ -2096,6 +2096,7 @@ of points, each one a no-op for anyone who isn't a child:
 | `app/family/activity.py` | Play time, metered from the game hosts' heartbeats; the warnings and the friendly kick. |
 | `app/family/insights.py` | What the dashboards show. |
 | `app/family/views.py` | The pages and `/api/family/*`. |
+| `app/family/evidence.py` | What the landing page says about another platform: every quote and news story, each with its date, source and link. |
 
 ### The rules
 
@@ -2197,15 +2198,54 @@ green call to action, and Verdana. The public pages share one header
 (`partials/appbar.html`) with a tab for each child.
 
 The landing page speaks to one parent above all: the one whose child loves
-block games and who wants a safer place for them to play. It names no other
-platform and makes no claim about any one of them. Under a blue banner hero
-with the live dome come a "switching from another block game?" comparison
-(what parents worry about, on many open platforms, and on NoogBlock), the
-same scary messages bouncing off a small dome, the three steps, the eight
-protections, a working **Try Safe Chat** phone that runs the real filter
-(`/api/family/safechat-demo`) with the list of what it stops, flags and
-blanks out, a dashboard demo with a classic progress meter, the four family
-slots, the worlds with a live 3D character, the promise and a FAQ.
+block games and who wants a safer place for them to play. It tells one story
+in one scroll, a line or two at a time, and the red tab strip stays with the
+reader, lighting the chapter being read, with a thin bar along its foot that
+fills as they go:
+
+* **The promise.** *Let them play. Know they're safe.* drops in block by
+  block under a sky of drifting blocky clouds, beside the live dome turning
+  messages away, each one becoming the note a parent would get.
+* **Out there** (`#why`), in the rain: what Roblox's chief executive said
+  when asked about putting betting inside the game, beside what Los Angeles
+  County said when it sued, read word by word as the reader scrolls with the
+  words that matter underlined; then *This year alone*, the year's lawsuits
+  by governments and criminal cases counted up, and a moving wall of the
+  headlines, each a link to its source.
+* **In here** (`#safety`): the storm clouds part on a sunrise, and the story
+  follows one day under the shield, four hours each with a promise (friends
+  you approve, Safe Chat both ways, no betting and no real money, bedtime)
+  while the dome beside it is lit from dawn to night, a clock keeps the hour
+  and the sky behind changes with it. The storm is still raging round the
+  dome when it first comes into view, and stays outside. At the foot of the
+  chapter the town's windows come on, house by house.
+* **Try Safe Chat** (`#try`): be the stranger and see what gets through, on
+  a phone that runs the real filter (`/api/family/safechat-demo`).
+* **The dashboard** (`#dashboard`): three children's days at a glance,
+  playing out by themselves until the reader picks one.
+* **Their side**: the worlds, and a live 3D character.
+* **How it works** (`#how`): three steps that a road joins up as the reader
+  scrolls; then the questions, and the way in, where the last dome waits at
+  dusk and sets off fireworks once the email address is right.
+
+Everything moves only while it is on screen. With `prefers-reduced-motion`
+the page stands still and reads the same, and without JavaScript every
+section still reads, top to bottom.
+
+The page names one other platform, in that one chapter, and only with facts
+a parent can check for themselves. Every quote is word for word from the
+report linked beside it; every lawsuit is what the government that filed it
+alleges, and the page says the company disputes them; every criminal case is
+as reported by police, prosecutors or the press, and the page says anyone
+charged is presumed innocent. *Where this comes from* opens every link. All
+of it lives in `app/family/evidence.py`, each entry with its date, source
+and link, and `tools/familytests.py evidence` holds the list to its rules:
+every story from the year the wall speaks for, every source linked, the
+underlined words in each quote word for word, and the page showing all of
+it. Once the year turns, the heading reads *In 2026 alone.* until the wall is
+brought up to date. To add a story, see the notes at the top of
+`evidence.py`: primary sources first, then established news outlets, and
+nothing that could not be checked.
 
 The live character dresses in a new look every few seconds, always in the
 brand's own colours: a few close shades of the classic yellow for the skin
@@ -2213,8 +2253,8 @@ and blue for the body (`Thumbs.brandLook`), with hats, faces, back items and
 Unusual effects on top but no shirt or trousers over the blue. The home
 page's character keeps the full palette.
 
-**The dome** is a live little world everywhere it appears: the landing page's
-hero, the comparison card, the sign-up page and the set-up wizard
+**The dome** is a live little world everywhere it appears: three times on
+the landing page, on the sign-up page and in the set-up wizard
 (`static/js/family/haven.js`). It is drawn by the game's own 3D engine
 (`Renderer`, `Avatar`, `Particles`), so it looks like a place in the game: a
 floating island of studded plastic parts laid out as a little town, all under
@@ -2226,9 +2266,10 @@ them beside each corner and halfway along. Round about are a house, a
 lemonade stand, a pond with a dock and a build plate on one side; a
 playground with swings, a slide, a seesaw, a trampoline, a sandbox, a bench
 and a dance floor with a boombox on the other; a campfire in front; and a
-glass tower, an apartment block or a lighthouse behind. The landing page's
-hero and the sign-up page get the whole town; the wizard's dome and the
-comparison card stay a single home on a smaller island.
+glass tower, an apartment block or a lighthouse behind. The landing page
+and the sign-up page get the whole town; the wizard's dome (and `mini`, the
+small dome the old landing page's comparison card used) stays a single home
+on a smaller island.
 
 * **Who's there.** Blocky kids with the classic yellow skin, dressed from a
   small wardrobe of real catalogue faces, hats, hair, shirts and trousers
@@ -2255,15 +2296,16 @@ comparison card stay a single home on a smaller island.
 * **The season and the light.** The season follows the real month:
   blossom and falling petals in spring, flowers and fireflies in summer, red
   and gold trees, falling leaves and pumpkins in autumn, snow and a snowman
-  in winter. The landing page is in daylight, the sign-up page at golden
-  hour, and the wizard's world goes from dawn to night, when the windows and
-  lamps light up.
+  in winter. The landing page's hero is in daylight, the dome in its story
+  is lit from dawn to night as the reader scrolls and the last one waits at
+  dusk; the sign-up page is at golden hour, and the wizard's world goes from
+  dawn to night, when the windows and lamps light up.
 * **Events.** Fireworks, lanterns, balloons, soap bubbles, a dance party, a
   fish jumping and a storm outside the glass: the rain slides off the shield,
   the lightning hits it, and a rainbow follows.
 * **What it stops.** Messages fly at the shield and bounce off. Each one fires
   a `haven:blocked` event, and the landing page turns it into the note a
-  parent would get. On the comparison card, the same three messages bounce
+  parent would get. In the small `mini` dome, the same three messages bounce
   off and a friend the parent approved gets through.
 * **Its frame.** No box: wherever it appears, the world floats in a round
   bubble of sky (`.haven-bubble` in `haven.css`), framed to fit the circle,
@@ -2287,9 +2329,9 @@ a particular world, add `?haven-season=winter` (or `spring`, `summer`,
 `?haven-seed=42` to the page address.
 
 The copy only promises what the code does: no testimonials and no numbers that
-aren't real (there's a marked spot in the template for real quotes once there
-are some), and it says plainly that other players can talk in public game
-chat and that no filter is perfect.
+aren't real, and it says plainly that other players see what a child types in
+a game round's chat (through Safe Chat, unless the parent turns it off) and
+that no filter is perfect.
 
 UTM parameters from the ad ride through to sign-up and are kept on the parent
 account. `BLOCKHAVEN_FB_PIXEL=<pixel id>` loads the Meta pixel, on the landing
@@ -2866,7 +2908,7 @@ tools/mapcheck.py lastlight             # each Last Light area on its own, route
 tools/tlstests.py                       # certificate discovery and chain tests
 tools/install_cert.py                   # with no arguments: check what is installed
 tools/pettests.py                       # pets: shop rules, Edit Pet, the descriptor, Pet Zone care (no server)
-tools/familytests.py                    # family accounts: rules, Safe Chat, privacy, metering, pages (no server)
+tools/familytests.py                    # family accounts: rules, Safe Chat, privacy, metering, evidence, pages (no server)
 tools/admintests.py                     # the Admin Tools: who gets them, each tool, never in the store (no server)
 node tools/pettests.js                  # the pet rig, the follower AI and the Pet Zone's acts, headless
 node tools/petsheet.js --scale          # render the pets to a contact sheet
@@ -2922,9 +2964,11 @@ friend approval in both directions; Safe Chat on messages and profile comments
 both ways; child accounts missing from every stranger-facing list but
 findable by exact username; daily limits, the warnings, the kick and quiet
 hours from simulated heartbeats; the market and crate switches; bots never
-reaching a child; in-game chat masking; the dashboard reports; and every
-family page and API over HTTP, including the CSRF check
-(`tools/familytests.py shield play` runs just those groups).
+reaching a child; in-game chat masking; the dashboard reports; every claim
+the landing page makes about another platform (dated, from the year it says,
+linked to its source, the quotes word for word); and every family page and
+API over HTTP, including the CSRF check and the landing page showing every
+source (`tools/familytests.py shield play` runs just those groups).
 
 `haventests.js` needs no browser and no server: it loads the dome's script
 with a seeded random number generator, so every run is the same run. For a
