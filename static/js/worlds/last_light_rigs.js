@@ -785,26 +785,19 @@
         }
       },
       draw: function (pen, t) {
-        var pink = '#f28aa0';
+        var F = global.Fauna;
         for (var i = 0; i < birds.length; i++) {
           var b = birds[i];
-          var f = frame([b.x, spec.p[1], b.z], b.yaw, 1);
+          if (!b.A) { b.A = F.bird('flamingo', 70 + i * 3); b.S = {}; }
+          // resting on one leg, or head down sieving the water; running
+          // from the infected with its wings half open
           var oneLeg = b.run < 0.2 && hash(i + Math.floor(t / 9)) > 0.4;
-          var phase = t * 10;
-          pen.part(f, 'box', [0.2, 1.7, 0], [0.16, 3.4, 0.16], '#e86a80');
-          if (!oneLeg) pen.part(child(f, [-0.2, 3.4, 0], Math.sin(phase) * 0.5 * b.run, 0, 0), 'box', [0, -1.7, 0], [0.16, 3.4, 0.16], '#e86a80');
-          else pen.part(child(f, [-0.2, 3.4, 0], 1.2, 0, 0), 'box', [0, -0.9, 0], [0.16, 1.8, 0.16], '#e86a80');
-          var body = child(f, [0, 4.0, 0], 0, 0, 0);
-          pen.part(body, 'box', [0, 0, 0], [1.2, 1.2, 2.2], pink);
-          var flap = b.run > 0.3 ? Math.sin(t * 18 + i) * 0.9 : 0.05;
-          pen.part(child(body, [0.6, 0.3, 0], 0, 0, -flap), 'box', [0.8, 0, 0], [1.6, 0.1, 1.6], '#e86a80');
-          pen.part(child(body, [-0.6, 0.3, 0], 0, 0, flap), 'box', [-0.8, 0, 0], [1.6, 0.1, 1.6], '#e86a80');
-          var tucked = !b.run && hash(i * 7 + Math.floor(t / 11)) > 0.6;
-          var neck = child(body, [0, 0.4, 0.9], tucked ? 1.6 : -0.2, 0, 0);
-          pen.part(neck, 'box', [0, 1.2, 0], [0.3, 2.4, 0.3], pink);
-          var head = child(neck, [0, 2.4, 0], tucked ? 1.2 : 1.4, 0, 0);
-          pen.part(head, 'box', [0, 0, 0.3], [0.5, 0.5, 0.8], pink);
-          pen.part(head, 'box', [0, -0.2, 0.9], [0.24, 0.3, 0.6], '#1a1a1a', { rx: 0.5 });
+          var feed = b.run < 0.2 && !oneLeg && hash(i * 7 + Math.floor(t / 11)) > 0.45;
+          F.place(b.A, b.S, [b.x, spec.p[1], b.z], t, b.run > 0.3 ? 'run' : 'stand',
+                  { yaw: b.yaw, oneLeg: oneLeg, spread: b.run > 0.3 ? 0.65 : 0,
+                    peck: feed ? 0.85 + Math.sin(t * 2.3 + i) * 0.12 : 0, look: feed ? Math.sin(t * 1.7 + i) * 0.4 : 0 });
+          var lod = F.lod(pen, b.S.pos);
+          if (lod >= 0) F.drawBird(pen, b.A, b.S, t, lod);
         }
       }
     };
@@ -814,6 +807,7 @@
     var pool = spec.pool, rocks = spec.rocks || [spec.p];
     var n = spec.n || 6;
     var cycle = 22;
+    var peng = [];
     function pos(i, t) {
       // on rock A, waddling -- into the water -- a lap past the window --
       // out onto rock B, which is the next cycle's A
@@ -845,25 +839,17 @@
     return {
       radius: 60,
       draw: function (pen, t) {
+        var F = global.Fauna;
         for (var i = 0; i < n; i++) {
           var s = pos(i, t);
-          var swim = s.mode === 2;
-          var f = frame(s.p, s.yaw, 1);
-          var body = child(f, [0, swim ? 0 : 1.2, 0], swim ? Math.PI / 2 : (s.mode === 1 ? 0.8 : Math.sin(t * 6 + i) * 0.08),
-                           0, swim ? 0 : Math.sin(t * 6 + i) * 0.12);
-          pen.part(body, 'box', [0, 0, 0], [1.1, 2.0, 0.9], '#1a1d24');
-          pen.part(body, 'box', [0, -0.1, 0.46], [0.8, 1.5, 0.06], '#f2f2ec');
-          pen.part(body, 'box', [0, 1.3, 0.05], [0.8, 0.7, 0.7], '#1a1d24');
-          pen.part(body, 'box', [0, 1.25, 0.5], [0.24, 0.16, 0.4], '#e8a03a');
-          pen.part(body, 'box', [0.26, 1.45, 0.41], [0.1, 0.1, 0.06], '#f2f2ec');
-          pen.part(body, 'box', [-0.26, 1.45, 0.41], [0.1, 0.1, 0.06], '#f2f2ec');
-          var flap = swim ? Math.sin(t * 10 + i) * 0.6 : 0.25 + Math.sin(t * 4 + i) * 0.1;
-          pen.part(child(body, [0.6, 0.4, 0], 0, 0, -flap), 'box', [0.1, -0.6, 0], [0.16, 1.2, 0.5], '#1a1d24');
-          pen.part(child(body, [-0.6, 0.4, 0], 0, 0, flap), 'box', [-0.1, -0.6, 0], [0.16, 1.2, 0.5], '#1a1d24');
-          if (!swim) {
-            pen.part(body, 'box', [0.3, -1.1, 0.2], [0.34, 0.2, 0.5], '#e8a03a');
-            pen.part(body, 'box', [-0.3, -1.1, 0.2], [0.34, 0.2, 0.5], '#e8a03a');
-          }
+          if (!peng[i]) peng[i] = { A: F.bird('penguin', 120 + i * 7), S: {} };
+          var P = peng[i];
+          // standing about on the rocks, a belly-flop off them, and
+          // flying underwater with their flippers
+          var mode = s.mode === 2 ? 'fly' : (s.mode === 1 ? 'fly' : 'stand');
+          F.place(P.A, P.S, s.p, t, mode, { yaw: mode === 'fly' ? undefined : s.yaw, glide: s.mode === 1 ? 1 : 0 });
+          var lod = F.lod(pen, P.S.pos);
+          if (lod >= 0) F.drawBird(pen, P.A, P.S, t, lod);
         }
       }
     };
@@ -2379,40 +2365,14 @@
         } else if (Math.sin(t * 0.7) > 0.97 && t - st.strike > 4) st.strike = t;
       },
       draw: function (pen, t) {
-        var grey = '#7a8aa0', dark = '#3a4250';
+        var F = global.Fauna;
+        if (!st.A) { st.A = F.bird('heron', 90); st.S = {}; }
         var flying = st.alt > 0.2;
-        var f = frame([st.x, floor + st.alt, st.z], st.yaw);
-        if (flying) {
-          var body = child(f, [0, 3.6, 0], 0, 0, 0);
-          pen.part(body, 'box', [0, 0, 0], [1.0, 0.9, 2.4], grey);
-          pen.part(body, 'box', [0, 0.2, 1.5], [0.5, 0.5, 0.9], grey);
-          pen.part(body, 'box', [0, 0.3, 2.1], [0.4, 0.4, 0.5], '#e8e8ee');
-          pen.part(body, 'box', [0, 0.25, 2.8], [0.14, 0.14, 1.0], '#e8c83a');
-          pen.part(body, 'box', [0, -0.1, -2.6], [0.4, 0.2, 2.4], dark);
-          var flap = Math.sin(t * 5) * 0.7;
-          for (var sd = -1; sd <= 1; sd += 2) {
-            var wing = child(body, [sd * 0.5, 0.3, 0.2], 0, 0, sd * flap);
-            pen.part(wing, 'box', [sd * 2.4, 0, 0], [4.8, 0.12, 1.8], sd < 0 ? grey : '#6a7a90');
-            pen.part(wing, 'box', [sd * 4.4, 0, -0.2], [1.2, 0.12, 1.4], dark);
-          }
-          return;
-        }
         var stab = t - st.strike < 0.5 ? Math.sin((t - st.strike) / 0.5 * Math.PI) : 0;
-        var step = st.walking ? Math.sin(t * 3) * 0.4 : 0;
-        for (var lg = -1; lg <= 1; lg += 2) {
-          var leg = child(f, [lg * 0.25, 3.3, 0], lg * step, 0, 0);
-          pen.part(leg, 'box', [0, -1.65, 0], [0.16, 3.3, 0.16], '#6a5a3a');
-        }
-        var torso = child(f, [0, 3.8, 0], -0.25, 0, 0);
-        pen.part(torso, 'box', [0, 0, 0], [1.0, 1.0, 2.2], grey);
-        pen.part(torso, 'box', [0, -0.2, -1.4], [0.8, 0.6, 1.0], dark);
-        var neck = child(torso, [0, 0.4, 0.9], -0.3 + stab * 1.3, 0, 0);
-        pen.part(neck, 'box', [0, 0.9, 0], [0.32, 1.8, 0.32], '#c8ccd4');
-        var head = child(neck, [0, 1.8, 0], 1.4 - stab * 0.3, 0, 0);
-        pen.part(head, 'box', [0, 0.1, 0.2], [0.42, 0.42, 0.7], '#e8e8ee');
-        pen.part(head, 'box', [0, 0.32, -0.3], [0.1, 0.1, 0.7], '#1a1a1a');
-        pen.part(head, 'box', [0, 0.05, 1.05], [0.14, 0.14, 1.1], '#e8c83a');
-        pen.part(head, 'box', [0.22, 0.2, 0.3], [0.04, 0.1, 0.1], '#e8c83a');
+        F.place(st.A, st.S, [st.x, floor + st.alt, st.z], t, flying ? 'fly' : 'stand',
+                { yaw: flying ? undefined : st.yaw, peck: stab, glide: 0.35, headPitch: st.walking ? 0.2 : 0 });
+        var lod = F.lod(pen, st.S.pos);
+        if (lod >= 0) F.drawBird(pen, st.A, st.S, t, lod);
       }
     };
   });
@@ -3172,22 +3132,22 @@
 
   /* Pelicans in a line, gliding up and down the coast. */
   Rigs.register('pelicans', function (spec) {
+    var flock = [];
     return {
       radius: 400,
       draw: function (pen, t) {
+        var F = global.Fauna;
         var u = (t * 0.012) % 1;
-        var zc = -240 + u * 480, dir = 0;
+        var zc = -240 + u * 480;
         for (var i = 0; i < 5; i++) {
+          if (!flock[i]) flock[i] = { A: F.bird('pelican', 150 + i * 5), S: {} };
           var x = spec.p[0] + i * 3.0, z = zc - i * 6.0;
           var y = spec.p[1] + Math.sin(t * 0.5 + i * 0.4) * 1.5;
-          var f = frame([x, y, z], dir);
-          var flap = (t * 0.7 + i * 0.3) % 6 < 1 ? Math.sin(t * 8) * 0.5 : 0.05;
-          pen.part(f, 'box', [0, 0, 0], [0.9, 0.8, 2.4], '#8a7a6a');
-          pen.part(f, 'box', [0, 0.3, 1.5], [0.4, 0.4, 0.8], '#e8e0cc');
-          pen.part(f, 'box', [0, 0.1, 2.4], [0.2, 0.3, 1.6], '#c89a5a');
-          for (var sd = -1; sd <= 1; sd += 2) {
-            pen.part(child(f, [sd * 0.4, 0.2, 0.2], 0, 0, sd * flap), 'box', [sd * 2.4, 0, 0], [4.8, 0.1, 1.4], '#7a6a5a');
-          }
+          // the line beats a few times, one after another, then glides
+          var beating = (t * 0.7 + i * 0.3) % 6 < 1;
+          F.place(flock[i].A, flock[i].S, [x, y, z], t, 'fly', { glide: beating ? 0 : 1 });
+          var lod = F.lod(pen, flock[i].S.pos);
+          if (lod >= 0) F.drawBird(pen, flock[i].A, flock[i].S, t, lod);
         }
       }
     };

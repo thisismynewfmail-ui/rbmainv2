@@ -2067,52 +2067,31 @@
   });
 
   /* A cow: grazing, swishing her tail, mooing now and then -- and, when
-     the light over the corral comes for her, floating gently up into it
-     and (it always lets her go) back down. */
+     the light over the corral comes for her, drawn in under it, floating
+     gently up into it legs paddling, turning slowly, and (it always lets
+     her go) back down to carry on grazing. */
   Rigs.register('cow', function (spec, ctx) {
-    var me = { radius: 30, at: spec.p, kind: 'cow' };
-    me.update = function (dt, t) {
-      var slot = Math.floor(t / 19);
-      if (slot !== me.slot) {
-        me.slot = slot;
-        if (hash(slot + 9) < 0.35 && ctx.viewer) {
-          var v = ctx.viewer();
-          if (v && dist(v.eye, spec.p) < 160 && ctx.sound) ctx.sound('br_moo', spec.p, 2);
-        }
-      }
-    };
-    me.draw = function (pen, t) {
+    var r = 4, x = spec.p[0], z = spec.p[2], F = global.Fauna;
+    var herd = F.Herd(spec, ctx, { kind: 'cow', n: 1, seed: spec.seed || 0, area: [x - r, x + r, z - r, z + r],
+                                   margin: 0.5, spread: 2 });
+    var walk = herd.update;
+    herd.radius = 60;
+    herd.update = function (dt, t, ctx2) {
       var lift = ctx.abduction || 0;
-      var y = spec.p[1] + lift * 28 + Math.sin(t * 2) * lift * 0.8;
-      var f = child(Rigs.frame([spec.p[0], y, spec.p[2]], (spec.yaw || 0) + lift * t * 0.8, 1), [0, 0, 0],
-                    lift * 0.3, 0, lift * 0.2);
-      pen.part(f, 'rbox', [0, 4.2, 0], [3.4, 3.0, 6.4], '#f6f6f2');
-      if (pen.near) {
-        pen.part(f, 'box', [1.72, 4.6, -1.0], [0.1, 1.8, 2.4], '#1b1b1b');
-        pen.part(f, 'box', [-1.72, 3.8, 1.2], [0.1, 1.6, 2.0], '#1b1b1b');
-        pen.part(f, 'box', [0.4, 5.72, 0.6], [1.6, 0.1, 2.2], '#1b1b1b');
-      }
-      var graze = lift > 0.05 ? 0 : Math.max(0, Math.sin(t * 0.5)) * 0.9;
-      var head = child(f, [0, 5.0, 3.0], 0.2 + graze, Math.sin(t * 0.3) * 0.2, 0);
-      pen.part(head, 'rbox', [0, -0.2, 1.4], [2.0, 2.0, 2.6], '#f6f6f2');
-      pen.part(head, 'rbox', [0, -0.8, 2.8], [1.8, 1.2, 0.8], '#f0a0a8');
-      for (var e = -1; e <= 1; e += 2) {
-        pen.part(head, 'box', [e * 1.4, 0.4, 0.8], [1.0, 0.4, 0.6], '#f6f6f2');
-        pen.part(head, 'cone', [e * 0.7, 1.2, 0.8], [0.4, 0.8, 0.4], '#e8e0c8');
-        if (pen.near) pen.part(head, 'sph', [e * 0.6, 0.2, 2.62], [0.35, 0.35, 0.2], '#1b1b1b');
-      }
-      for (var lx = -1; lx <= 1; lx += 2) {
-        for (var lz = -1; lz <= 1; lz += 2) {
-          var dangle = lift * Math.sin(t * 3 + lx + lz) * 0.4;
-          pen.part(child(f, [lx * 1.1, 2.8, lz * 2.3], dangle, 0, 0), 'box', [0, -1.4, 0], [0.8, 2.8, 0.8],
-                   '#f6f6f2');
-        }
-      }
-      pen.part(f, 'sph', [0, 2.6, -0.6], [1.6, 0.9, 1.6], '#f0a0a8');
-      var swish = Math.sin(t * 2.4) * 0.5;
-      pen.part(child(f, [0, 5.0, -3.2], 0.3, 0, swish), 'box', [0, -1.6, 0], [0.25, 3.2, 0.25], '#e8e0c8');
+      var m = herd.members[0], S = m.S;
+      if (lift < 0.02) { walk(dt, t, ctx2); return; }
+      m.cur[0] = Rigs.approach(m.cur[0], x, 2, dt);
+      m.cur[1] = Rigs.approach(m.cur[1], z, 2, dt);
+      S.pos[0] = m.cur[0]; S.pos[2] = m.cur[1];
+      S.pos[1] = spec.p[1] + lift * 28 + Math.sin(t * 2) * lift * 0.8;
+      S.yaw += lift * 0.8 * dt;
+      S.pitch = lift * 0.3; S.roll = lift * 0.2; S.extraPitch = 0;
+      S.graze = Rigs.approach(S.graze, 0, 4, dt); S.lie = 0; S.alert = 1;
+      S.gait = 'walk'; S.stride = 1.4 * lift; S.phase = (S.phase + dt * 1.1) % 1;
+      S.lookYaw = Math.sin(t * 1.3) * 0.8; S.lookPitch = -0.4;
+      S.t = t;
     };
-    return me;
+    return herd;
   });
 
   /* The moon: big, pale, its seas. */
@@ -2310,81 +2289,54 @@
     return me;
   });
 
-  /* A stork on its nest: standing, clattering its beak at the sky -- and
-     every so often off on a long slow circle round the field. */
+  /* A stork on its nest: standing, throwing its head back to clatter its
+     beak at the sky -- and every so often off on a long slow circle round
+     the field, legs trailing, neck out, and back down onto the nest. */
   Rigs.register('stork', function (spec, ctx) {
-    var seed = spec.seed || 0;
+    var seed = spec.seed || 0, F = global.Fauna;
+    var A = F.bird('stork', 200 + seed * 3), S = {};
+    var nest = spec.p, RR = 60, period = 47, trip = 20;
     var me = { radius: 90, at: spec.p, kind: 'stork' };
-    function bird(pen, f, flying, t) {
-      pen.part(f, 'sph', [0, 0, 0], [1.8, 1.8, 3.4], '#f8f8f4');
-      pen.part(f, 'sph', [0, 0.2, -1.6], [1.4, 0.6, 1.6], '#1b1b1b');
-      var neck = child(f, [0, 0.6, 1.4], flying ? -1.2 : -0.4, 0, 0);
-      pen.part(neck, 'cyl', [0, 1.0, 0], [0.5, 2.2, 0.5], '#f8f8f4');
-      var head = child(neck, [0, 2.2, 0], flying ? 1.2 : 0.2 + (Math.sin(t * 9) > 0.7 ? -0.9 : 0), 0, 0);
-      pen.part(head, 'sph', [0, 0, 0], [0.8, 0.8, 0.9], '#f8f8f4');
-      pen.part(head, 'cone', [0, 0, 1.4], [0.35, 2.0, 0.35], '#e8502a', { rx: Math.PI / 2 });
-      if (!flying) {
-        for (var leg = -1; leg <= 1; leg += 2) pen.part(f, 'box', [leg * 0.4, -1.8, 0], [0.2, 2.6, 0.2], '#e8502a');
-      } else {
-        pen.part(f, 'box', [0, -0.2, -3.0], [0.4, 0.2, 2.6], '#e8502a');
+    function where(t) {
+      var u = (t + seed * 11) % period;
+      if (u > trip) {
+        // at home: turning about on the nest
+        return { p: nest.slice(), mode: 'stand', yaw: Math.sin(t * 0.13 + seed) * 2.4, clatter: Math.sin(t * 0.37 + seed) > 0.8 };
       }
-      var flap = flying ? Math.sin(t * 3.4) * 0.5 : -1.1;
-      for (var side = -1; side <= 1; side += 2) {
-        var wing = child(f, [side * 0.8, 0.4, 0], 0, 0, -side * flap);
-        pen.part(wing, 'box', [side * (flying ? 3.4 : 0.4), 0, flying ? 0 : -0.2], flying ? [6.4, 0.14, 2.2] : [0.3, 1.6, 2.6], '#f8f8f4');
-        if (flying) pen.part(wing, 'box', [side * 5.8, 0.02, -0.4], [2.2, 0.12, 1.8], '#1b1b1b');
-      }
+      var k = u / trip, a = k * Math.PI * 2;
+      var climb = Math.sin(k * Math.PI);
+      var c = [nest[0] - Math.cos(seed) * RR, nest[2] - Math.sin(seed) * RR];
+      var a0 = Math.atan2(nest[2] - c[1], nest[0] - c[0]);
+      return { p: [c[0] + Math.cos(a0 + a) * RR, nest[1] + climb * 18, c[1] + Math.sin(a0 + a) * RR],
+               mode: k < 0.03 || k > 0.97 ? 'stand' : 'fly' };
     }
-    me.draw = function (pen, t) {
-      var period = 46, into = (t + seed * 7) % period;
-      if (into < 32) {
-        var f = Rigs.frame([spec.p[0], spec.p[1] + 2.4, spec.p[2]], Math.sin(t * 0.2 + seed) * 1.2, 1.4);
-        bird(pen, f, false, t);
-        return;
+    me.update = function (dt, t) {
+      var w = where(t);
+      var clatter = w.clatter ? Math.abs(Math.sin(t * 18)) : 0;
+      F.place(A, S, w.p, t, w.mode, { yaw: w.mode === 'stand' ? w.yaw : undefined, glide: 0.6,
+                                      headPitch: w.clatter ? -1.1 + clatter * 0.15 : 0 });
+      if (w.clatter && t - (me.clacked || 0) > 6 && ctx.sound) {
+        me.clacked = t;
+        var v = ctx.viewer ? ctx.viewer() : null;
+        if (v && dist(v.eye, nest) < 90) ctx.sound('fa_flap', nest, 0.6);
       }
-      var k = (into - 32) / (period - 32);
-      var a = k * TAU;
-      var rr = 70 * Math.sin(k * Math.PI);
-      var pos = [spec.p[0] + Math.sin(a) * rr, spec.p[1] + 2.4 + Math.sin(k * Math.PI) * 30, spec.p[2] + (1 - Math.cos(a)) * rr * 0.6];
-      var fwd = [Math.cos(a) * rr * TAU + 1e-3, 0, Math.sin(a) * rr * 0.6 * TAU];
-      bird(pen, Rigs.frame(pos, Math.atan2(fwd[0], fwd[2]), 1.4), true, t);
+      me.at = S.pos || nest;
+    };
+    me.draw = function (pen, t) {
+      if (!S.pos) return;
+      var lod = F.lod(pen, S.pos);
+      if (lod >= 0) F.drawBird(pen, A, S, t, lod);
     };
     return me;
   });
 
-  /* A sheep: a cloud of fleece on black legs, grazing, its ears flicking;
-     now and then a baa. */
+  /* A sheep on the polder: grazing, lying down to chew, looking up at
+     whoever comes by and trotting off if they keep coming; a shot and it
+     runs (static/js/game/fauna.js is its body, its gaits and its mind). */
   Rigs.register('sheep', function (spec, ctx) {
-    var seed = spec.seed || 0;
-    var me = { radius: 10, at: spec.p, kind: 'sheep' };
-    me.update = function (dt, t) {
-      var slot = Math.floor((t + seed * 5) / 17);
-      if (slot !== me.slot) {
-        me.slot = slot;
-        var v = ctx.viewer ? ctx.viewer() : null;
-        if (v && hash(slot + seed) < 0.4 && dist(v.eye, spec.p) < 90 && ctx.sound) ctx.sound('br_baa', spec.p, 2);
-      }
-    };
-    me.draw = function (pen, t) {
-      var drift = Math.sin(t * 0.05 + seed) * 4;
-      var f = Rigs.frame([spec.p[0] + drift, spec.p[1], spec.p[2] + Math.cos(t * 0.04 + seed) * 3], (spec.yaw || 0) + Math.sin(t * 0.1 + seed) * 0.6, 1);
-      [[0, 3.0, 0, 3.6, 2.8, 4.6], [0.8, 3.6, 1.0, 2.6, 2.2, 2.6], [-0.8, 3.6, -1.0, 2.6, 2.2, 2.6],
-       [0, 3.9, 0, 2.8, 2.0, 3.0]].forEach(function (b2) {
-        pen.part(f, 'sph', [b2[0], b2[1], b2[2]], [b2[3], b2[4], b2[5]], '#f4f2ea');
-      });
-      for (var lx = -1; lx <= 1; lx += 2) {
-        for (var lz = -1; lz <= 1; lz += 2) pen.part(f, 'box', [lx * 0.8, 1.0, lz * 1.4], [0.4, 2.0, 0.4], '#1b1b1b');
-      }
-      var graze = Math.max(0, Math.sin(t * 0.6 + seed)) * 0.9;
-      var head = child(f, [0, 3.6, 2.4], 0.2 + graze, 0, 0);
-      pen.part(head, 'rbox', [0, 0, 0.8], [1.2, 1.4, 1.8], '#1b1b1b');
-      pen.part(head, 'sph', [0, 0.6, 0.2], [1.4, 0.8, 1.2], '#f4f2ea');
-      for (var e = -1; e <= 1; e += 2) {
-        var flick = Math.sin(t * 7 + e + seed) > 0.95 ? 0.6 : 0;
-        pen.part(child(head, [e * 0.7, 0.3, 0.6], 0, 0, e * (0.5 + flick)), 'box', [e * 0.5, 0, 0], [1.0, 0.25, 0.5], '#1b1b1b');
-      }
-    };
-    return me;
+    var r = 7, x = spec.p[0], z = spec.p[2];
+    return global.Fauna.Herd(spec, ctx, { kind: 'sheep', n: 1, seed: spec.seed || 0,
+                                          area: [x - r, x + r, z - r, z + r], margin: 0.5, spread: 3 });
   });
 
   /* A barge down the canal: low and long, a cabin with a window box, the
@@ -2469,10 +2421,22 @@
     return me;
   });
 
-  /* A duck and her ducklings, paddling round in a ring on the canal. */
+  /* A duck and her ducklings, paddling round in a ring on the canal: the
+     little ones in a line behind her, bobbing, now and then one dabbling
+     tail-up and paddling hard to catch up. */
   Rigs.register('duck', function (spec, ctx) {
-    var R = spec.r || 6, seed = spec.seed || 0;
-    var me = { radius: R + 6, at: spec.p, kind: 'duck' };
+    var R = spec.r || 6, seed = spec.seed || 0, F = global.Fauna;
+    var mum = { A: F.bird('duck', 300 + seed * 7), S: {} };
+    mum.A.body = '#8a6a4a'; mum.A.wing = '#7a5a3a'; mum.A.head = '#7a5a3e'; mum.A.breast = '#8a6a4a';
+    mum.A.beak = '#c8883a'; mum.A.belly = '#8a6a4a'; mum.A.hen = true;
+    var young = [];
+    for (var i = 0; i < 4; i++) {
+      var dk = F.bird('duck', 310 + seed * 7 + i, { scale: 0.42 });
+      dk.body = '#e8d05a'; dk.belly = '#f2e08a'; dk.head = '#e2c850'; dk.breast = '#f2e08a';
+      dk.wing = '#d8b84a'; dk.tip = '#c8a83a'; dk.beak = '#d8983a'; dk.hen = true;
+      young.push({ A: dk, S: {}, i: i });
+    }
+    var me = { radius: R + 10, at: spec.p, kind: 'duck' };
     me.update = function (dt, t) {
       var slot = Math.floor((t + seed * 3) / 13);
       if (slot !== me.slot) {
@@ -2481,16 +2445,18 @@
         if (v && hash(slot + seed) < 0.5 && dist(v.eye, spec.p) < 60 && ctx.sound) ctx.sound('br_quack', spec.p, 2);
       }
     };
+    function ringAt(a) { return [spec.p[0] + Math.cos(a) * R, spec.p[1], spec.p[2] + Math.sin(a) * R]; }
     me.draw = function (pen, t) {
-      for (var k = 0; k < 4; k++) {
-        var a = t * 0.3 + seed - k * 0.32;
-        var s = k ? 0.5 : 1;
-        var pos = [spec.p[0] + Math.sin(a) * R, spec.p[1] + 0.05, spec.p[2] + Math.cos(a) * R * 2.2];
-        var f = Rigs.frame(pos, a + Math.PI / 2, s);
-        pen.part(f, 'sph', [0, 0.5, 0], [1.4, 1.0, 2.2], k ? '#c8a050' : '#8a6a48');
-        var bob = Math.sin(t * 3 + k) * 0.15;
-        pen.part(f, 'sph', [0, 1.4 + bob, 0.9], [0.9, 0.9, 0.9], k ? '#d8b860' : '#2a6a3a');
-        pen.part(f, 'box', [0, 1.3 + bob, 1.55], [0.5, 0.25, 0.6], '#f2a020');
+      var a = t * 0.22 + seed;
+      F.place(mum.A, mum.S, ringAt(a), t, 'swim', { tailUp: Math.sin(t * 0.4 + seed) > 0.93 ? 0.9 : 0 });
+      F.drawBird(pen, mum.A, mum.S, t, F.lod(pen, mum.S.pos) < 0 ? 0 : F.lod(pen, mum.S.pos));
+      for (var i = 0; i < young.length; i++) {
+        var y = young[i], lag = 0.32 * (i + 1) + Math.sin(t * 1.3 + i * 2) * 0.05;
+        var p = ringAt(a - lag / R * 3.2);
+        p[1] += Math.sin(t * 6 + i) * 0.03;
+        F.place(y.A, y.S, p, t, 'swim', { tailUp: Math.sin(t * 0.7 + i * 1.9) > 0.95 ? 0.9 : 0,
+                                          look: Math.sin(t * 2 + i) * 0.4 });
+        if (pen.near) F.drawBird(pen, y.A, y.S, t, 1);
       }
     };
     return me;
@@ -2714,36 +2680,11 @@
     return me;
   });
 
-  /* Gulls wheeling over the quarry, calling. */
+  /* Gulls wheeling over the quarry, calling -- or, where the sky is
+     sooty (``c``), crows. */
   Rigs.register('gulls', function (spec, ctx) {
-    var n = spec.n || 6, R = spec.r || 120;
-    var me = { radius: 1e6, at: spec.p, kind: 'gulls' };
-    me.update = function (dt, t) {
-      var slot = Math.floor(t / 9);
-      if (slot !== me.slot) {
-        me.slot = slot;
-        if (!spec.c && hash(slot + 3) < 0.5 && ctx.sound) ctx.sound('br_gull', spec.p, 0.8);
-      }
-    };
-    me.draw = function (pen, t) {
-      for (var i = 0; i < n; i++) {
-        var a = t * (0.12 + i * 0.015) + i * 1.3;
-        var r = R * (0.5 + hash(i * 3.1) * 0.6);
-        var pos = [spec.p[0] + Math.sin(a) * r, spec.p[1] + hash(i) * 30 + Math.sin(t * 0.5 + i) * 4,
-                   spec.p[2] + Math.cos(a) * r * 0.8];
-        var f = child(Rigs.frame(pos, a + Math.PI / 2, 1.2), [0, 0, 0], 0, 0, -0.3);
-        var body = spec.c || '#f4f4f0';
-        pen.part(f, 'sph', [0, 0, 0], [1.2, 1.0, 2.6], body);
-        var flap = Math.sin(t * 5 + i) * 0.3;
-        for (var side = -1; side <= 1; side += 2) {
-          var w = child(f, [side * 0.5, 0.2, 0], 0, 0, -side * (0.2 + flap));
-          pen.part(w, 'box', [side * 2.2, 0, 0], [4.4, 0.12, 1.2], spec.c || '#e8e8e4');
-          pen.part(w, 'box', [side * 4.0, 0.02, -0.2], [1.0, 0.1, 1.0], '#2a2a2a');
-        }
-        pen.part(f, 'cone', [0, 0, 1.6], [0.3, 0.8, 0.3], '#f2b81e', { rx: Math.PI / 2 });
-      }
-    };
-    return me;
+    return global.Fauna.Flock(spec, ctx, { kind: spec.c ? 'crow' : 'gull', mode: 'soar', n: spec.n || 6,
+                                           r: spec.r || 120 });
   });
 
   /* A dust devil skittering about the pit floor. */

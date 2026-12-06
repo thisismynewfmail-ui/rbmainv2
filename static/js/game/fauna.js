@@ -634,6 +634,11 @@
       if (S.rear && front) { fz += S.rear * Lt * 0.4; fy += S.rear * Lt * 0.5; }
       if (S.paw && i === 1) { fz += (S.paw - 0.5) * Lt * 0.5; fy += S.paw * Lt * 0.22; }
       var target = [pl[0], fy, L[1] + fz];
+      if (far) {
+        // in the distance a leg is one rod from the joint to the hoof
+        pen.rod(pw, point(F, target), w * 1.05 * A.k, D.wool ? A.face : A.legs);
+        continue;
+      }
       var ang = ik(target[2] - pl[2], target[1] - pl[1], up, lo, front);
       var P = { p: pw, r: F.r, s: F.s };
       var legColour = A.legs;
@@ -708,7 +713,8 @@
       }
     } else if (D.tail === 'tassel') {
       var seg = bh * 0.38, Tf = child(T0, [0, 0, 0], 0.12 - run * 0.5, sw * 0.6, 0);
-      for (var j = 0; j < 3; j++) {
+      if (far) seg *= 3;
+      for (var j = 0; j < (far ? 1 : 3); j++) {
         pen.part(Tf, 'cyl', [0, -seg / 2, 0], [0.18 - j * 0.02, seg, 0.18 - j * 0.02], A.coat);
         Tf = child(Tf, [0, -seg, 0], 0.08, sw * 0.35, 0);
       }
@@ -752,7 +758,9 @@
     var headO = D.wool ? null : coatO;
     // skull, face, muzzle: rounded masses, not boxes
     var muz = A.muzzle;
-    if (A.kind === 'horse') {
+    if (far) {
+      pen.part(Hf2, 'sph', [0, -hh * 0.05, hl * 0.3], [hw * 0.95, hh * 0.95, hl * 1.15], skullColour);
+    } else if (A.kind === 'horse') {
       pen.part(Hf2, 'sph', [0, hh * 0.04, -hl * 0.02], [hw, hh * 1.02, hl * 0.52], skullColour, headO);
       pen.part(Hf2, 'sph', [0, -hh * 0.26, hl * 0.04], [hw * 0.98, hh * 0.86, hl * 0.42], skullColour, headO);
       pen.part(Hf2, 'sph', [0, -hh * 0.08, hl * 0.42], [hw * 0.74, hh * 0.78, hl * 0.82], skullColour, headO);
@@ -799,7 +807,7 @@
     }
     // the ears
     var flick = S.earFlick && t - S.earFlick < 0.25 ? Math.sin((t - S.earFlick) * 25) * 0.5 : 0;
-    for (var e = -1; e <= 1; e += 2) {
+    for (var e = -1; e <= 1 && !far; e += 2) {
       var fl = (e < 0 ? S.earSide === 0 : S.earSide === 1) ? flick : 0;
       if (D.ears === 'up') {
         var Eu = child(Hf2, [e * hw * 0.32, hh * 0.46, -hl * 0.2], -0.2 - alert * 0.2 + fl, e * 0.2, -e * 0.15);
@@ -821,8 +829,9 @@
     if (A.horns) {
       for (var hs = -1; hs <= 1; hs += 2) {
         var pts = hornPoints(A.horns.type, hs, hw, hh, hl, A.horns.len);
+        if (far) pts = [pts[0], pts[pts.length - 1]];
         horn(pen, Hf2, pts, A.horns.type === 'bull' ? 0.42 : 0.3, 0.12, A.horns.colour,
-             A.horns.type === 'longhorn' ? '#3a3028' : null);
+             A.horns.type === 'longhorn' && !far ? '#3a3028' : null);
       }
     }
     // ---- saddle and rider
@@ -925,6 +934,24 @@
             belly: '#a8a49a', head: '#1e5a32', collar: '#f2f2ee', breast: '#7a4a2e', beak: '#e8c83a', flat: true,
             leg: '#e8883a', beakLen: 0.5, tail: 0.5, walk: 'waddle', call: 'fa_quack', swim: true,
             hen: { body: '#8a6a4a', wing: '#7a5a3a', head: '#7a5a3e', breast: '#8a6a4a', beak: '#c8883a' } },
+    stork: { upright: 0.2, len: 2.3, span: 6.2, flap: 2.6, glide: 0.8, body: '#f4f2ee', wing: '#f4f2ee', tip: '#1a1a1e',
+             belly: '#f8f6f2', head: '#f4f2ee', beak: '#d8402a', leg: '#d8503a', beakLen: 0.8, tail: 0.45,
+             neckLen: 0.55, legLen: 1.25, walk: 'walk' },
+    heron: { upright: 0.3, len: 2.2, span: 5.8, flap: 2.4, glide: 0.6, body: '#8a929a', wing: '#7a828a', tip: '#2a2e34',
+             belly: '#d8dce0', head: '#f2f2f0', beak: '#d8b83a', leg: '#8a7a5a', beakLen: 0.75, tail: 0.4,
+             neckLen: 0.7, legLen: 1.2, crest: '#1a1a1e', walk: 'walk' },
+    flamingo: { upright: 0.15, len: 2.0, span: 5.0, flap: 3.5, glide: 0.4, body: '#f28aa0', wing: '#f07890', tip: '#1a1a1e',
+                belly: '#f4a0b4', head: '#f28aa0', beak: '#f2e8e0', beakTip: '#1a1a1a', leg: '#e87a90', beakLen: 0.5,
+                tail: 0.35, neckLen: 0.95, legLen: 1.5, hook: true, walk: 'walk' },
+    swan: { upright: 0, len: 2.4, span: 6.5, flap: 3, glide: 0.5, body: '#f8f8f6', wing: '#f4f4f0', tip: '#e8e8e4',
+            belly: '#fafaf8', head: '#f8f8f6', beak: '#f08a2a', knob: '#1a1a1a', leg: '#2a2a2a', beakLen: 0.42,
+            tail: 0.4, neckLen: 0.8, sNeck: true, swim: true, walk: 'waddle' },
+    pelican: { upright: 0.2, len: 2.4, span: 7, flap: 2.6, glide: 0.8, body: '#f2f0ea', wing: '#e8e6e0', tip: '#2a2a2e',
+               belly: '#f6f4ee', head: '#f2f0ea', beak: '#e8b84a', pouch: '#e8a84a', leg: '#8a8070', beakLen: 1.1,
+               tail: 0.4, neckLen: 0.4, walk: 'waddle' },
+    penguin: { upright: 1.35, len: 1.7, span: 1.6, flap: 6, glide: 0, body: '#1a1a20', wing: '#1a1a20', tip: '#1a1a20',
+               belly: '#f6f6f2', head: '#1a1a20', beak: '#2a2a2e', leg: '#e8883a', beakLen: 0.32, tail: 0.18,
+               flipper: true, grounded: true, walk: 'waddle', plump: 1.15, cheek: '#f2c83a', legLen: 0.14 },
     vulture: { upright: 0.55, len: 2.3, span: 6.8, flap: 2.4, glide: 0.95, body: '#2a2420', wing: '#262018', tip: '#141210',
                belly: '#3a322a', head: '#c85a4a', ruff: '#e6dccc', beak: '#d8ccb0', leg: '#8a8070', beakLen: 0.5,
                hook: true, tail: 1.0, walk: 'walk' }
@@ -964,8 +991,9 @@
     // upright on its perch, a crow at a slant, a hen and a duck level --
     // and keeps its head level whatever its body does
     var stance = S.swim ? 0 : (S.legs || 0) * (1 - (S.spread || 0)) * (D.upright || 0.35) * (1 - (S.peck || 0) * 0.6);
-    var B = child(F, [0, S.swim ? h * 0.1 : (S.legs || 0) * L * 0.42 + h * 0.4 + stance * L * 0.15, 0],
-                  S.pitch - stance, 0, S.roll);
+    var legLen = D.legLen || 0.42;
+    var B = child(F, [0, S.swim ? h * 0.1 : (S.legs || 0) * L * legLen + h * 0.4 + stance * L * 0.15, 0],
+                  S.pitch - stance, 0, S.roll + (S.waddle || 0));
     var feather = A.dec === null ? null : { dec: 'fa_feather', dw: 1 };
     pen.part(B, 'sph', [0, 0, 0], [w, h, L], A.body, feather);
     if (!far) pen.part(B, 'sph', [0, -h * 0.12, L * 0.18], [w * 0.92, h * 0.88, L * 0.62], A.breast);
@@ -994,6 +1022,14 @@
     var wingUp = spread * lerp(flapA * 0.85, dihedral, glide);
     var handFold = spread * (1 - glide) * Math.max(0, Math.cos(beat)) * 0.6;
     for (var s = -1; s <= 1; s += 2) {
+      if (D.flipper) {
+        // a penguin's flipper: one stiff paddle down the flank, held out a
+        // little for balance as it waddles, beating when it swims
+        var fl = 0.12 + Math.abs(S.waddle || 0) * 1.2 + spread * (0.6 + Math.sin(beat) * 0.5);
+        var Fp = child(B, [s * w * 0.48, h * 0.18, L * 0.05], 0, 0, s * fl);
+        pen.part(Fp, 'rbox', [s * 0.06, -L * 0.26, 0], [0.12, L * 0.55, L * 0.24], A.wing);
+        continue;
+      }
       var fold = (1 - spread);
       // folded, the hand tucks back over the arm and the whole wing lies
       // along the flank, its tip at the tail -- not a span's length behind
@@ -1015,9 +1051,25 @@
     }
     // the head
     var look = S.look || 0, peck = S.peck || 0;
-    var Hd = child(B, [0, h * 0.42 - peck * h * 0.9, L * 0.45 + (S.bobFwd || 0)], peck * 1.1 + (S.headPitch || 0) + stance,
-                   look, 0);
     var hs = L * (D.plump ? 0.34 : 0.4);
+    if (D.neckLen) hs = L * 0.26;
+    var Hd;
+    if (D.neckLen) {
+      // a long neck in two bones: up and forward standing (a swan's S),
+      // straight out ahead in flight, bent right down to feed
+      var nl = D.neckLen * L * 0.5, flyN = smooth(spread);
+      var t1 = lerp(D.sNeck ? -0.3 : 0.25, 1.4, flyN) + peck * 1.0 + stance;
+      var t2 = lerp(D.sNeck ? 0.75 : 0.1, 0.05, flyN) + peck * 0.7;
+      var N1 = child(B, [0, h * 0.3, L * 0.36], t1, look * 0.3, 0);
+      pen.part(N1, 'cyl', [0, nl / 2, 0], [hs * 0.62, nl * 1.08, hs * 0.62], A.neck || A.head);
+      var N2 = child(N1, [0, nl, 0], t2, look * 0.3, 0);
+      pen.part(N2, 'cyl', [0, nl / 2, 0], [hs * 0.52, nl * 1.08, hs * 0.52], A.neck || A.head);
+      if (!far) pen.part(N2, 'sph', [0, 0, 0], [hs * 0.62, hs * 0.62, hs * 0.62], A.neck || A.head);
+      Hd = child(N2, [0, nl, 0], -(t1 + t2) + stance + peck * 0.9 + (S.headPitch || 0), look * 0.4, 0);
+    } else {
+      Hd = child(B, [0, h * 0.42 - peck * h * 0.9, L * 0.45 + (S.bobFwd || 0)], peck * 1.1 + (S.headPitch || 0) + stance,
+                 look, 0);
+    }
     if (A.neck && !far) pen.part(Hd, 'sph', [0, -hs * 0.3, -hs * 0.2], [hs * 1.15, hs, hs * 1.1], A.neck, { m: 'metal' });
     if (A.kind === 'duck' && !A.hen && !far) pen.part(Hd, 'cyl', [0, -hs * 0.62, -hs * 0.15], [hs * 1.15, 0.12, hs * 1.15], D.collar);
     if (A.kind === 'vulture') {
@@ -1031,7 +1083,14 @@
       pen.part(Hd, 'cone', [0, -hs * 0.05, hs * 0.5 + bl / 2], [hs * 0.42, bl, hs * 0.32], A.beak, { rx: PI / 2 });
       if (D.hook) pen.part(Hd, 'cone', [0, -hs * 0.18, hs * 0.5 + bl * 0.92], [hs * 0.16, hs * 0.35, hs * 0.16], A.beak, { rx: PI });
     }
+    if (D.pouch) pen.part(Hd, 'sph', [0, -hs * 0.42, hs * 0.5 + bl * 0.45], [hs * 0.5, hs * 0.55 + (S.gulp || 0) * 0.4, bl * 0.88], D.pouch);
+    if (D.beakTip) pen.part(Hd, 'cone', [0, -hs * 0.3, hs * 0.5 + bl * 0.95], [hs * 0.3, bl * 0.35, hs * 0.26], D.beakTip, { rx: PI * 0.75 });
+    if (D.knob && !far) pen.part(Hd, 'sph', [0, hs * 0.1, hs * 0.55], [hs * 0.3, hs * 0.3, hs * 0.3], D.knob);
+    if (D.crest && !far) pen.part(Hd, 'box', [0, hs * 0.1, -hs * 0.9], [0.06, 0.06, hs * 1.6], D.crest, { rx: -0.25 });
     if (!far) {
+      if (D.cheek) {
+        for (var ck = -1; ck <= 1; ck += 2) pen.part(Hd, 'sph', [ck * hs * 0.4, -hs * 0.2, -hs * 0.05], [hs * 0.25, hs * 0.5, hs * 0.4], D.cheek);
+      }
       for (var e = -1; e <= 1; e += 2) {
         pen.part(Hd, 'sph', [e * hs * 0.42, hs * 0.12, hs * 0.22], [hs * 0.22, hs * 0.22, hs * 0.22], '#f4f0e0');
         pen.part(Hd, 'sph', [e * hs * 0.48, hs * 0.13, hs * 0.26], [hs * 0.14, hs * 0.15, hs * 0.15], '#0e0c0c');
@@ -1047,10 +1106,17 @@
     // the legs and feet
     var legs = S.legs || 0;
     if (legs > 0.05 && !far) {
-      var lh = L * 0.42 * legs;
+      var lh = L * legLen * legs;
       for (var g = -1; g <= 1; g += 2) {
         var step = S.step ? Math.sin(S.step + (g > 0 ? PI : 0)) : 0;
         var top = point(B, [g * w * 0.22, -h * 0.35, 0.02]);
+        if (S.oneLeg && g > 0) {
+          // the other leg folded up under the belly
+          var knee = point(B, [g * w * 0.22, -h * 0.35 - lh * 0.45, -0.3]);
+          pen.rod(top, knee, 0.1 * A.k, D.leg);
+          pen.rod(knee, point(B, [g * w * 0.2, -h * 0.4, 0.25]), 0.09 * A.k, D.leg);
+          continue;
+        }
         var foot = point(F, [g * w * 0.22, 0.05, step * L * 0.18]);
         if (S.swim) foot = point(F, [g * w * 0.22, h * 0.05, -L * 0.2 + step * 0.2]);
         pen.rod(top, foot, 0.1 * A.k, D.leg);
@@ -1599,6 +1665,54 @@
     };
   }
 
+  /* A bird that something else moves (a heron's stalk, a penguin's dive, a
+     line of pelicans): put it at ``pos`` this frame in ``mode`` -- 'stand'
+     (walking if it moved), 'run' (wings half out), 'fly', 'swim',
+     'slide' (on its belly) -- and its posture follows from how it moved.
+     o: yaw (fixed heading), peck, look, spread, glide, gulp, oneLeg,
+     tailUp, headPitch. */
+  function place(A, S, pos, t, mode, o) {
+    o = o || {};
+    var dt = S.lastT ? clamp(t - S.lastT, 1e-3, 0.1) : 1 / 60;
+    S.lastT = t;
+    var prev = S.pos || pos;
+    var vx = (pos[0] - prev[0]) / dt, vy = (pos[1] - prev[1]) / dt, vz = (pos[2] - prev[2]) / dt;
+    if (Math.abs(vx) + Math.abs(vz) > 300) { vx = 0; vy = 0; vz = 0; }
+    var v = S.vel || [0, 0, 0];
+    S.vel = v = [approach(v[0], vx, 8, dt), approach(v[1], vy, 8, dt), approach(v[2], vz, 8, dt)];
+    S.pos = pos.slice();
+    var hv = Math.hypot(v[0], v[2]);
+    var prevYaw = S.yaw || 0;
+    if (o.yaw !== undefined) S.yaw = o.yaw;
+    else if (hv > 0.3) S.yaw = approachAngle(prevYaw, Math.atan2(v[0], v[2]), mode === 'fly' ? 4 : 9, dt);
+    else S.yaw = prevYaw;
+    var D = A.D, fly = mode === 'fly';
+    S.spread = approach(S.spread || 0, fly ? 1 : (o.spread || 0), 8, dt);
+    S.legs = approach(S.legs === undefined ? 1 : S.legs, fly || mode === 'slide' ? 0 : (mode === 'swim' ? 0.4 : 1), 6, dt);
+    S.swim = mode === 'swim' ? 1 : 0;
+    if (fly) {
+      var turn = wrap(S.yaw - prevYaw) / dt;
+      S.roll = approach(S.roll || 0, clamp(-turn * 0.5, -0.7, 0.7), 4, dt);
+      S.pitch = approach(S.pitch || 0, clamp(-Math.atan2(v[1], Math.max(hv, 0.5)), -0.8, 0.8), 4, dt);
+      S.glide = approach(S.glide || 0, o.glide !== undefined ? o.glide : (v[1] < -0.5 ? 0.8 : D.glide * 0.6), 3, dt);
+    } else {
+      S.roll = approach(S.roll || 0, 0, 6, dt);
+      S.pitch = approach(S.pitch || 0, mode === 'slide' ? 0 : 0, 6, dt);
+      S.glide = 0;
+    }
+    if (S.spread > 0.05) S.flap = (S.flap || 0) + dt * TAU * D.flap * (1 - S.glide * 0.9) * (mode === 'run' ? 1.4 : 1);
+    if (!fly && hv > 0.2) S.step = (S.step || 0) + dt * (5 + hv * 2.2);
+    S.waddle = D.walk === 'waddle' && !fly && mode !== 'slide' && hv > 0.2 ? Math.sin(S.step || 0) * 0.14 :
+      approach(S.waddle || 0, 0, 6, dt);
+    S.peck = approach(S.peck || 0, o.peck || 0, 14, dt);
+    S.look = approach(S.look || 0, o.look || 0, 10, dt);
+    S.bobFwd = D.walk === 'bob' && hv > 0.2 ? Math.sin(S.step || 0) * 0.12 : 0;
+    S.oneLeg = !!o.oneLeg && hv < 0.3 && !fly;
+    S.gulp = o.gulp || 0;
+    S.tailUp = o.tailUp || 0;
+    S.headPitch = o.headPitch || 0;
+  }
+
   // =========================================================== exports
   function draw(pen, A, S, t, lod) {
     if (A.type === 'bird') drawBird(pen, A, S, t, lod === undefined ? 2 : lod);
@@ -1618,6 +1732,6 @@
   global.Fauna = {
     QUAD: QUAD, BIRD: BIRD, GAITS: GAITS,
     quad: quad, bird: bird, state: state, drive: drive, draw: draw, drawQuad: drawQuad, drawBird: drawBird,
-    Herd: Herd, Flock: Flock, lod: lodFor, shade: shade, mix: mixHex, ik: ik
+    Herd: Herd, Flock: Flock, lod: lodFor, place: place, shade: shade, mix: mixHex, ik: ik
   };
 })(window);

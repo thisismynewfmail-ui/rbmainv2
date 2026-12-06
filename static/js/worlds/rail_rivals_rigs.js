@@ -683,18 +683,25 @@
     return global.Fauna.Flock(spec, ctx, { kind: 'gull', mode: 'soar', n: spec.n || 5, r: spec.r || 30 });
   });
 
-  /* A pelican on a piling: preening, gulping, now and then stretching its
-     wings -- and turning to look at whoever comes close. */
+  /* A pelican on a piling: preening, gulping (the pouch working), now and
+     then stretching its great wings -- and turning to look at whoever
+     comes close; too close, and it's off, low over the water, and back. */
   Rigs.register('rr_pelican', function (spec, ctx) {
-    var look = 0;
+    var F = global.Fauna, A = F.bird('pelican', 260 + (spec.seed || 0) * 5, { scale: (spec.s || 1.4) / 1.4 * 1.05 });
+    var S = {}, look = 0, fled = -100;
     return {
-      radius: 30,
+      radius: 60,
+      event: function (kind, msg) {
+        var from = msg && msg.from;
+        if (kind === 'shot' && from && dist(from, spec.p) < 50) fled = Rigs.clock();
+      },
       update: function (dt, t) {
         var near = null, nd = 1e9;
         (ctx.players ? ctx.players() : []).forEach(function (p) {
           var d = dist(p.pos, spec.p);
           if (d < nd) { nd = d; near = p; }
         });
+        if (near && nd < 7 && t - fled > 14) fled = t;
         var want = 0;
         if (near && nd < 40) {
           var base = frame(spec.p, spec.yaw || 0, 1);
@@ -702,22 +709,25 @@
           want = Rigs.clamp(Math.atan2(l[0], l[2]), -1.4, 1.4);
         }
         look = approachAngle(look, want, 3, dt);
+        var away = t - fled;
+        if (away < 12) {
+          // a long low loop out over the water and back to the piling
+          var k = away / 12, a = k * Math.PI * 2, c = [spec.p[0] + Math.sin(spec.yaw || 0) * 26, spec.p[2] + Math.cos(spec.yaw || 0) * 26];
+          var a0 = Math.atan2(spec.p[2] - c[1], spec.p[0] - c[0]);
+          F.place(A, S, [c[0] + Math.cos(a0 + a) * 26, spec.p[1] + Math.sin(k * Math.PI) * 9, c[1] + Math.sin(a0 + a) * 26], t,
+                  k < 0.04 || k > 0.97 ? 'stand' : 'fly', { glide: 0.7 });
+          return;
+        }
+        var slot = Math.floor(t / 7 + (spec.seed || 0)), into = (t / 7 + (spec.seed || 0)) - slot;
+        var stretch = hash(slot) < 0.35 ? Math.sin(Math.min(1, into * 3) * Math.PI) : 0;
+        var gulp = hash(slot + 5) < 0.4 ? Math.max(0, Math.sin(into * Math.PI * 4)) : 0;
+        F.place(A, S, spec.p.slice(), t, 'stand', { yaw: (spec.yaw || 0) + look * 0.6, look: look * 0.4, spread: stretch * 0.8,
+                                                    gulp: gulp, peck: hash(slot + 9) < 0.25 ? 0.5 + Math.sin(t * 9) * 0.2 : 0 });
       },
       draw: function (pen, t) {
-        var f = frame(spec.p, (spec.yaw || 0) + look * 0.6, spec.s || 1.4);
-        var slot = Math.floor(t / 7 + (spec.seed || 0)), into = (t / 7 + (spec.seed || 0)) - slot;
-        var stretch = Rigs.hash(slot) < 0.35 ? Math.sin(Math.min(1, into * 3) * Math.PI) : 0;
-        pen.part(f, 'sph', [0, 1.4, 0], [1.6, 1.5, 2.2], '#e8e4dc');
-        pen.part(f, 'box', [0, 0.3, -0.2], [0.2, 0.8, 0.2], '#e8a830');
-        for (var w = -1; w <= 1; w += 2) {
-          pen.part(child(f, [w * 0.7, 1.6, -0.2], 0, 0, -w * (0.2 + stretch * 1.2)), 'box', [w * (0.6 + stretch * 1.4), 0, -0.2],
-                   [1.2 + stretch * 2.8, 0.2, 1.6], '#c8c4bc');
-        }
-        var head = child(f, [0, 2.6, 0.7], -0.2 + Math.sin(t * 1.3) * 0.1, look * 0.4, 0);
-        pen.part(head, 'box', [0, 0.3, 0], [0.4, 1.2, 0.4], '#f2f0ea');
-        pen.part(head, 'sph', [0, 0.95, 0.1], [0.6, 0.6, 0.7], '#f2f0ea');
-        pen.part(head, 'box', [0, 0.85, 0.9], [0.3, 0.2, 1.4], '#e8a830');
-        pen.part(head, 'box', [0, 0.6, 0.85], [0.28, 0.3 + Math.max(0, Math.sin(t * 2.3)) * 0.2, 1.2], '#d8902a');
+        if (!S.pos) return;
+        var lod = F.lod(pen, S.pos);
+        if (lod >= 0) F.drawBird(pen, A, S, t, lod);
       }
     };
   });
