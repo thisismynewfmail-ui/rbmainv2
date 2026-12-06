@@ -1872,12 +1872,16 @@ zoo's elephants and giraffes, the crows on the scarecrow, the gulls, the
 penguins -- are creatures rather than props, all drawn and driven by one
 module, `static/js/game/fauna.js`.
 
-**Bodies.** A four-legged animal is a jointed rig: barrel, chest, rump and
-belly sculpted from overlapping masses; two-bone legs placed by inverse
-kinematics, so hooves plant on the ground and lift clear of it, knees
-bending forward and hocks back; a neck and head that look where the animal
-is looking; eyes that blink, ears that flick, a jaw that chews, a tail that
-swishes. Kinds: sheep, goat, dairy cow, longhorn, bull, horse, pig, deer,
+**Bodies.** Every animal is built of blocks -- boxes and nothing rounder,
+like everything else in the world. A four-legged animal is a jointed rig: a
+barrel with its shoulders and haunches standing proud of it (a fleece of
+woolly blocks on a sheep); two-bone legs of a thigh, a knee and a cannon on
+a hoof, placed by inverse kinematics so hooves plant on the ground and lift
+clear of it, knees bending forward and hocks back; a neck and a head of a
+skull and a muzzle that look where the animal is looking; eyes that blink,
+flat ears that flick, a jaw that chews, a tail that swishes, horns stepped
+out of short blocks. Overlapping blocks never share a face, so nothing
+shimmers where they meet. Kinds: sheep, goat, dairy cow, longhorn, bull, horse, pig, deer,
 giraffe, elephant (trunk, fanning ears, tusks), lion, panda. A bird has an
 arm and a hand to each wing that fold along its flank, primaries that
 spread, a fanned tail, legs and feet, and where it needs one a long neck
@@ -1908,6 +1912,13 @@ stampede, the pig races, the rodeo bronc, a heron's stalk) makes one with
 `Fauna.quad()` / `Fauna.bird()`, animates it with `Fauna.drive()` or
 `Fauna.place()` every frame and draws it with `Fauna.draw()`. Distant
 animals are drawn with a dozen parts rather than forty.
+
+The worlds' other creatures -- the garden cat over the Thimble Acre fence,
+the bees, the butterflies, the snail, the goldfish, the aquarium's sharks
+and jellyfish, the gators, the whale and the koi -- are rigs of their own
+that say `blocks: true`, and the rigs' pen (`static/js/game/rigs.js`) draws
+any sphere, cylinder, cone or rounded part they ask for as a box of about
+the same bulk (a ring as a square frame of four).
 
     node tools/faunasheet.js --kinds sheep,horse --birds crow   # contact sheet
 

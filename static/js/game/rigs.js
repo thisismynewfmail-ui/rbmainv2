@@ -11,6 +11,7 @@
 
      Rigs.register('kind', function (spec, ctx) {
        return { radius: 60,                       // for culling
+                blocks: true,                     // optional: boxes only (an animal)
                 update: function (dt, t, ctx) {}, // optional, every frame
                 draw: function (pen, t, ctx) {},  // when in view
                 event: function (kind, msg, ctx) {} };  // optional
@@ -124,11 +125,35 @@
     this.count = 0;
   }
 
+  /* Blocks only.  A rig that says ``blocks: true`` (the animals) is drawn
+     with nothing rounder than a box: every sphere, cylinder, cone, capsule
+     or rounded part it asks for comes out as a box of about the same bulk
+     (a ball of a head is drawn a little smaller, so it does not turn into a
+     crate twice its size), and a ring as a square frame of four. */
+  var BLOCK = { sph: [0.82, 0.82, 0.82], hemi: [0.82, 0.82, 0.82], cyl: [0.88, 1, 0.88], cone: [0.62, 1, 0.62],
+                capsule: [0.85, 0.95, 0.85], rbox: [1, 1, 1], rlimb: [0.95, 0.97, 0.95], rhead: [0.95, 0.97, 0.95] };
+
   /* One primitive in ``f``'s space.  ``o``: rx/ry/rz (its own turn inside
      the frame), a (alpha), m (material name), st (studs), dec (a decal
      name, as a map part's ``dec``), dw (print the decal over the whole
      surface -- a coat, a fleece -- rather than on the +Z face). */
   Pen.prototype.part = function (f, kind, offset, size, colour, o) {
+    if (this.blocks && kind !== 'box' && kind !== 'wedge') {
+      if (kind === 'torus') {
+        // a ring lies flat round its own y: a square frame of four bars
+        var g = child(f, offset, (o && o.rx) || 0, (o && o.ry) || 0, (o && o.rz) || 0);
+        var oo = o ? { a: o.a, m: o.m, st: o.st, dec: o.dec, dw: o.dw } : null;
+        var tx = size[0], ty = size[1] * 0.2, tz = size[2];
+        this.part(g, 'box', [0, 0, tz * 0.4], [tx, ty, tz * 0.2], colour, oo);
+        this.part(g, 'box', [0, 0, -tz * 0.4], [tx, ty, tz * 0.2], colour, oo);
+        this.part(g, 'box', [tx * 0.4, 0, 0], [tx * 0.2, ty, tz * 0.6], colour, oo);
+        this.part(g, 'box', [-tx * 0.4, 0, 0], [tx * 0.2, ty, tz * 0.6], colour, oo);
+        return;
+      }
+      var k = BLOCK[kind] || [1, 1, 1];
+      size = [size[0] * k[0], size[1] * k[1], size[2] * k[2]];
+      kind = 'box';
+    }
     var r = f.r;
     if (o && (o.rx || o.ry || o.rz)) r = mul(r, rot(o.rx || 0, o.ry || 0, o.rz || 0));
     var e = euler(r);
@@ -210,9 +235,12 @@
         if (d > reach + rig.radius) continue;
         pen.near = d < 160 + rig.radius;       // close enough for the fine details
         pen.eye = eye;
+        pen.blocks = !!rig.blocks;
         rig.draw(pen, t, ctx);
+        pen.blocks = false;
       } catch (err) {
         rig.dead = true;
+        pen.blocks = false;
         if (global.console) console.error('rig ' + (rig.spec && rig.spec.kind) + ':', err);
       }
     }

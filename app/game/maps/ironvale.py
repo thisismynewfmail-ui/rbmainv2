@@ -1177,7 +1177,9 @@ def _depot(b: MapBuilder, sx: int, sz: int, rng: random.Random,
                           near: [xsp(x0 + 16.0, x1 - 16.0) + (11.0,)]})
         slab(b, area, DEPOT_ROOF, DEPOT_ROOF - DEPOT_TOP, CONCRETE, studs=True)
         stair = zs(z1 - 18.0, z1 - 4.0)
-        flight(b, "x", sx * (x1 + 24.0), sx * x1, stair[0], stair[1],
+        # (a hundredth short of the roof's edge: its steps run through the
+        # base's front wall, and one of them would share the wall's face)
+        flight(b, "x", sx * (x1 + 24.0), sx * (x1 + 0.01), stair[0], stair[1],
                TERRAIN_TOP, DEPOT_ROOF, CONCRETE_DARK, fill=TERRAIN_TOP)
         room_walls(b, area, 3.0, DEPOT_ROOF, DEPOT_ROOF + 3.2, CONCRETE,
                    doors={outer: [stair + (DEPOT_ROOF + 3.2,)]})
@@ -1597,14 +1599,16 @@ def build() -> Dict[str, Any]:
         for i in range(13):
             z = -MAP_Z + 18.0 + i * (MAP_Z * 2.0 - 36.0) / 12.0
             h = rng.uniform(16.0, 42.0)
+            # (each sits a hair lower than the last: where two overhang
+            # the wall together their undersides would share a plane)
             b.box([sx * (PLAY_X + WALL_T / 2.0 + rng.uniform(-3, 3)),
-                   40.0 + h / 2.0, z], [WALL_T + 6.0, h, 34.0], ROCK_DARK,
+                   40.0 - 0.03 * (i % 3) + h / 2.0, z], [WALL_T + 6.0, h, 34.0], ROCK_DARK,
                   collide=False)
     for sz in (-1, 1):
         for i in range(25):
             x = -PLAY_X + 16.0 + i * (PLAY_X * 2.0 - 32.0) / 24.0
             h = rng.uniform(14.0, 38.0)
-            b.box([x, 40.0 + h / 2.0,
+            b.box([x, 40.0 - 0.03 * (i % 3) + h / 2.0,
                    sz * (PLAY_Z + WALL_T / 2.0 + rng.uniform(-3, 3))],
                   [36.0, h, WALL_T + 6.0], ROCK_DARK, collide=False)
 

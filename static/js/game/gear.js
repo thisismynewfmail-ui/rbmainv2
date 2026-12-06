@@ -116,6 +116,7 @@
     this.c = client;
     this.status = {};        // mine: name -> { until, value, stacks }
     this.cooldowns = {};     // item id -> until (seconds, performance clock)
+    this.pending = {};       // item id -> until: pressed, the server not heard from yet
     this.meters = {};        // item id -> { v, l, on, at }
     this.minions = {};       // id -> row-ish object with memory
     this.deps = {};          // id -> deployable
@@ -162,7 +163,11 @@
     var self = this;
     net.on('st', function (msg) { self.onStatus(msg.s || {}); });
     net.on('cd', function (msg) {
+      // the server's word on a charged item: the cooldown a use started,
+      // or -- a use it turned down -- what is really left (usually none)
       self.cooldowns[msg.w] = nowSec() + (msg.s || 0);
+      delete self.pending[msg.w];
+      self.drawHotbar();
     });
     net.on('meter', function (msg) {
       self.meters[msg.w] = { v: msg.v, l: msg.l, on: !!msg.on, at: nowSec() };
@@ -453,6 +458,7 @@
     if (CHARGED[stats.kind]) {
       if (this.has('silence')) return false;
       if ((this.cooldowns[item.item_id] || 0) > nowSec()) return false;
+      if ((this.pending[item.item_id] || 0) > nowSec()) return false;
     }
     var meter = this.meters[item.item_id];
     if (stats.kind === 'beam' && meter && meter.on && nowSec() - meter.at < ((stats.heat || {}).lock || 2)) {
@@ -491,7 +497,13 @@
       return;
     }
     if (CHARGED[stats.kind]) {
-      this.cooldowns[item.item_id] = nowSec() + (stats.cooldown || 10);
+      // Shown as used at once, but only *held* until the server answers:
+      // its ``cd`` starts the real cooldown, or hands the item straight back
+      // if the use was turned down (drawn a moment too soon, the round not
+      // running, a stun that had not reached us).  Greying it out for the
+      // whole cooldown here left a staff spent for a minute having raised
+      // nothing.  A second or two covers any answer that is coming.
+      this.pending[item.item_id] = nowSec() + 1.5;
       c.audio.play(sound, { volume: 0.85 });
       this.drawHotbar();
     }
@@ -554,6 +566,9 @@
       var cd = slot.querySelector('.gcd');
       var until = item ? (this.cooldowns[item.item_id] || 0) : 0;
       var stats = (item && item.data && item.data.stats) || {};
+      if (until <= t && item && (this.pending[item.item_id] || 0) > t) {
+        until = t + (stats.cooldown || 10);       // pressed: drawn as spent while the server answers
+      }
       if (until > t) {
         if (!cd) {
           cd = document.createElement('div');

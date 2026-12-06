@@ -619,6 +619,10 @@
     if (this.scoped) { this.scoped = false; this.hud.setScope(false); }
     this.slot = index;
     this.stowed = stow;
+    // the server holds fire for a quarter of a second after anything is
+    // drawn or put away; a press inside that would be turned down there
+    // (a little over, for the wire's jitter)
+    this.nextFire = Math.max(this.nextFire || 0, performance.now() / 1000 + 0.3);
     this.hud.setSlot(stow ? -1 : index);
     this.net.send({ t: 'slot', i: stow ? -1 : index });
     this.updateAmmoHud();
@@ -1215,7 +1219,9 @@
     var dir = this.lookDirection();
     var origin = [this.local.pos[0], this.local.pos[1] + Avatar.EYE_HEIGHT,
                   this.local.pos[2]];
-    this.net.send({ t: 'fire', d: dir, o: origin });
+    var held = this.currentWeapon();
+    // (naming the item, so a use the server turns down is handed back to it)
+    this.net.send(special && held ? { t: 'fire', d: dir, o: origin, w: held.item_id } : { t: 'fire', d: dir, o: origin });
     if (this.pets) this.pets.notify('shot', { id: this.myId });
     if (this.plugin && this.plugin.notify) this.plugin.notify('shot', { id: this.myId, from: origin });
     if (custom) {

@@ -494,6 +494,7 @@
     var n = 14, seeds = [];
     for (var i = 0; i < n; i++) seeds.push([hash(i) * TAU, 0.6 + hash(i + 20), hash(i + 40) * 6]);
     return {
+      blocks: true,
       radius: 8,
       draw: function (pen, t) {
         if (!pen.near) return;
@@ -748,6 +749,7 @@
     var f0 = frame(spec.p, spec.yaw || 0);
     var show = -10, lastBark = -10;
     return {
+      blocks: true,
       radius: 30,
       event: function (kind) { if (kind === 'lure') show = Rigs.clock() + 16; },
       update: function (dt, t, ctx) {
@@ -826,6 +828,7 @@
     var area = spec.area;
     var st = { x: spec.p[0], z: spec.p[2], yaw: 0, lunge: 0, snapAt: -10 };
     return {
+      blocks: true,
       radius: 40,
       update: function (dt, t, ctx) {
         var a = t * 0.04;
@@ -870,6 +873,7 @@
   Rigs.register('python', function (spec) {
     var f = frame(spec.p, 0);
     return {
+      blocks: true,
       radius: 12,
       draw: function (pen, t, ctx) {
         var v = ctx.viewer ? ctx.viewer() : null;
@@ -897,6 +901,7 @@
     var f0 = frame(spec.p, spec.yaw || 0);
     var st = { x: spec.p[0], z: spec.p[2], yaw: 0 };
     return {
+      blocks: true,
       radius: 30,
       event: function (kind) { if (kind === 'roar' || kind === 'lure' || kind === 'blast') beat = Rigs.clock(); },
       update: function (dt, t, ctx) {
@@ -1107,6 +1112,7 @@
     var colours = ['#f2c83a', '#e8783a', '#3ac8e8', '#f2f2f2', '#9a6ae8', '#e83a5a'];
     var dart = -10;
     return {
+      blocks: true,
       radius: Math.max(a[1] - a[0], a[3] - a[2]),
       event: function (kind) { if (kind === 'shot' || kind === 'blast') dart = Rigs.clock(); },
       draw: function (pen, t) {
@@ -1134,6 +1140,7 @@
     var a = spec.area, n = spec.n || 3;
     var y0 = spec.y0, y1 = spec.y1;
     return {
+      blocks: true,
       radius: Math.max(a[1] - a[0], a[3] - a[2]),
       draw: function (pen, t) {
         var cx = (a[0] + a[1]) / 2, cz = (a[2] + a[3]) / 2;
@@ -1167,6 +1174,7 @@
   Rigs.register('octopus', function (spec) {
     var f0 = frame(spec.p, spec.yaw || 0);
     return {
+      blocks: true,
       radius: 16,
       draw: function (pen, t, ctx) {
         var v = ctx.viewer ? ctx.viewer() : null;
@@ -1200,6 +1208,7 @@
   Rigs.register('anglerfish', function (spec) {
     var f0 = frame(spec.p, spec.yaw || 0);
     return {
+      blocks: true,
       radius: 10,
       draw: function (pen, t) {
         var f = child(f0, [Math.sin(t * 0.4) * 2.5, Math.sin(t * 0.7) * 0.3, 0], 0, Math.sin(t * 0.4) > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
@@ -1218,6 +1227,7 @@
   Rigs.register('jellyfish', function (spec) {
     var n = spec.n || 3, seed = spec.seed || 0, c = spec.colour || '#9ab8ff';
     return {
+      blocks: true,
       radius: 8,
       draw: function (pen, t) {
         for (var i = 0; i < n; i++) {
@@ -1243,6 +1253,7 @@
     var a = spec.area, bed = spec.bed || spec.p[1] - 3;
     var show = -10, lastSplash = 0;
     return {
+      blocks: true,
       radius: Math.max(a[1] - a[0], a[3] - a[2]),
       event: function (kind) { if (kind === 'lure') show = Rigs.clock() + 16; },
       update: function (dt, t, ctx) {
@@ -1274,6 +1285,7 @@
   Rigs.register('turtles', function (spec) {
     var tanks = spec.tanks || [[spec.p[0], spec.p[2]]];
     return {
+      blocks: true,
       radius: 30,
       draw: function (pen, t) {
         for (var i = 0; i < tanks.length; i++) {
@@ -2326,6 +2338,7 @@
     });
     var croak = 0;
     return {
+      blocks: true,
       radius: 130,
       update: function (dt, t, ctx) {
         var ps = ctx.players ? ctx.players() : [];
@@ -2715,6 +2728,7 @@
     var f0 = frame(spec.p, spec.yaw || 0);
     var look = 0, gone = -100, said = -100, hiss = -100;
     return {
+      blocks: true,
       radius: 40,
       update: function (dt, t, ctx) {
         if (t - gone < 30) return;
@@ -2945,6 +2959,7 @@
     var gs = [];
     for (var i = 0; i < n; i++) gs.push({ x: (a[0] + a[1]) / 2, z: a[2] + (a[3] - a[2]) * hash(i + 4), yaw: hash(i) * TAU, snap: -10 });
     return {
+      blocks: true,
       radius: 100,
       update: function (dt, t, ctx) {
         var who = (ctx.zombies ? ctx.zombies() : []).concat(ctx.players ? ctx.players() : []);
@@ -3040,6 +3055,7 @@
     var f0 = frame(spec.p, spec.yaw || 0);
     var wave = -100, last = -100, look = 0;
     return {
+      blocks: true,
       radius: 40,
       update: function (dt, t, ctx) {
         var p = nearest(ctx.players ? ctx.players() : [], spec.p, 16);
@@ -3250,6 +3266,7 @@
     var a = spec.area, y = spec.p[1];
     var st = { z: spec.p[2], dir: -1, sink: 0 };
     return {
+      blocks: true,
       radius: 120,
       update: function (dt, t, ctx) {
         st.z += st.dir * 2.2 * dt;
@@ -3295,6 +3312,7 @@
     var flee = [], squeaked = -10;
     for (var i = 0; i < runs.length * 3; i++) flee.push(0);
     return {
+      blocks: true,
       radius: 400,
       update: function (dt, t, ctx) {
         var ps = ctx.players ? ctx.players() : [];
@@ -3744,6 +3762,7 @@
   Rigs.register('fireflies', function (spec) {
     var a = spec.area, n = spec.n || 30;
     return {
+      blocks: true,
       radius: 160,
       draw: function (pen, t) {
         for (var i = 0; i < n; i++) {
@@ -3785,6 +3804,7 @@
     var a = spec.area;
     var st = { x: spec.p[0], z: spec.p[2], yaw: 0, fan: 0, tx: spec.p[0], tz: spec.p[2], next: 0, scream: -100 };
     return {
+      blocks: true,
       radius: 80,
       update: function (dt, t, ctx) {
         var near = nearest(ctx.players ? ctx.players() : [], [st.x, 0, st.z], 12);
@@ -4888,6 +4908,7 @@
                   wet: !!pool && x > pool[0] && x < pool[1] && z > pool[2] && z < pool[3] });
     }
     return {
+      blocks: true,
       radius: Math.max(a[1] - a[0], a[3] - a[2]) / 2 + 20,
       draw: function (pen, t) {
         var y = spec.p[1] - 0.12;

@@ -521,21 +521,32 @@ def _promenade(b: ArenaArea, rng: random.Random) -> None:
     for k, (zc, hull, trim) in enumerate(((-100.0, RED, "#fbe49a"), (-38.0, "#2a7a5a", "#f4b8c8"),
                                           (38.0, NAVY, "#f8c89a"), (100.0, "#e8b23a", "#2a3a6a"))):
         x0, x1 = CUT[0] + 2.0, CUT[0] + 7.2
-        xc = (x0 + x1) / 2.0
-        b.box([xc, -1.1, zc], [x1 - x0, 3.0, 24.0], "#1e1e24")
-        b.box([xc, 0.15, zc], [x1 - x0 + 0.1, 0.5, 23.6], hull, collide=False)
+        xc, bw = (x0 + x1) / 2.0, x1 - x0
+        # the hull, tarred black; her colour runs round the top strake as a
+        # low rim, the deck laid just inside it (no two faces on one plane:
+        # a painted plate on the hull's own top shimmered as you walked)
+        b.box([xc, -1.15, zc], [bw, 2.9, 24.0], "#1e1e24")
+        b.box([xc, 0.36, zc], [bw - 0.4, 0.12, 23.6], "#5a4634")
+        for e in (-1.0, 1.0):
+            b.box([xc + e * (bw / 2.0 - 0.1), 0.2, zc], [0.26, 0.8, 24.06], hull, collide=False)
+            b.box([xc, 0.19, zc + e * 11.9], [bw - 0.06, 0.78, 0.26], hull, collide=False)
+        # the cabin, its roof, the windows down both sides
         b.box([xc, 1.8, zc + 1.0], [3.6, 2.8, 15.0], hull)
         b.box([xc, 3.35, zc + 1.0], [3.9, 0.3, 15.4], "#3a3a40")
         for e in (-1.0, 1.0):
             for w in range(4):
                 b.box([xc + e * 1.85, 2.2, zc - 4.8 + w * 3.6], [0.12, 1.0, 1.8], trim, collide=False)
-        b.box([xc, 1.0, zc - 9.0], [2.0, 1.2, 0.3], trim, collide=False)
-        b.box([xc, 1.2, zc - 11.0], [0.3, 1.6, 0.3], WOOD_DARK, collide=False)
+            # the back doors, onto the stern deck
+            b.box([xc + e * 0.75, 1.6, zc - 6.55], [1.3, 2.2, 0.14], trim, collide=False)
+        # the stern: the rudder post and the brass tiller over the deck
+        b.box([xc, 0.95, zc - 11.4], [0.4, 1.1, 0.4], WOOD_DARK)
+        b.box([xc, 1.58, zc - 10.3], [0.18, 0.18, 2.6], "#c8a040", material="metal", collide=False)
         b.cyl([xc + 1.0, 4.3, zc + 6.0], [0.7, 1.6, 0.7], "#2a2a2e", material="metal")
         SMOKES.append((xc + 1.0, 5.2, zc + 6.0))
+        # flower pots along the roof: solid, so you step round or over them
         for f in range(3):
             fz = zc - 4.0 + f * 3.2
-            b.cyl([xc - 0.8, 3.85, fz], [1.0, 0.7, 1.0], "#a86a3a", collide=False)
+            b.cyl([xc - 0.8, 3.85, fz], [1.0, 0.7, 1.0], "#a86a3a")
             b.sphere([xc - 0.8, 4.5, fz], [1.2, 0.8, 1.2], ("#ff6a8a", "#ffd84a", "#c86aff")[(f + k) % 3],
                      collide=False)
         b.cyl([xc, 1.9, zc + 8.8], [1.6, 0.3, 1.6], "#ff6a3a", r=[math.pi / 2.0, 0, 0], collide=False)
@@ -599,19 +610,30 @@ def _gardens(b: ArenaArea, rng: random.Random, land: Land) -> None:
             b.box([x, (h - 0.4 + top + 0.7) / 2.0, z], [2.6, top + 0.7 - h + 0.4, 2.6], STONE_DARK)
             b.box([x, top + 0.9, z], [2.2, 0.4, 2.2], cols[k % 2], studs=True)
             _keep(rect(x - 2.0, x + 2.0, z - 2.0, z + 2.0))
-    # the floral clock on its terrace, tipped to the promenade
+    # the floral clock on its terrace, its face tipped up to the promenade:
+    # a stone kerb, a grass bank sloping inside it, and the rings of
+    # bedding, the hour marks and the hands all laid on that slope -- the
+    # low edge of the face clear of the kerb, the high edge on its bed
     cx, cz, cy = -312.0, 36.0, 4.0
-    b.cyl([cx, cy + 1.15, cz], [17.0, 2.3, 17.0], STONE)
     tilt = 0.21
+    st, ct = math.sin(tilt), math.cos(tilt)
+    face_y = cy + 3.5
+    b.cyl([cx, cy + 0.7, cz], [20.0, 1.4, 20.0], STONE)
+
+    def on_face(u: float, h: float, w: float) -> list:
+        """A point ``u`` down the slope from the face's middle, ``w`` across
+        it and ``h`` out of it."""
+        return [cx + u * ct + h * st, face_y - u * st + h * ct, cz + w]
+
+    b.cyl(on_face(0.0, -2.2, 0.0), [17.6, 4.2, 17.6], "#5a9a42", r=[0, 0, -tilt], collide=False)
     for k, (rad, col) in enumerate(((16.0, "#3a8a3a"), (14.2, "#ff4a5a"), (11.6, "#ffffff"), (9.0, "#ffd84a"),
                                     (6.4, "#a86aff"), (3.6, "#ff8a3a"))):
-        b.cyl([cx, cy + 2.35 + k * 0.05, cz], [rad, 0.3, rad], col, r=[0, 0, -tilt], collide=False)
+        b.cyl(on_face(0.0, -0.15 + k * 0.05, 0.0), [rad, 0.3, rad], col, r=[0, 0, -tilt], collide=False)
     for k in range(12):
         a = k * math.pi / 6.0
-        nx, nz = cx - math.cos(a) * 7.4, cz + math.sin(a) * 7.4
-        b.box([nx, cy + 2.75 + (cx - nx) * math.tan(tilt), nz], [0.9, 0.3, 0.9] if k % 3 else [1.4, 0.3, 1.4],
+        b.box(on_face(-math.cos(a) * 7.4, 0.12, math.sin(a) * 7.4), [0.9, 0.3, 0.9] if k % 3 else [1.4, 0.3, 1.4],
               "#1a1a1e", r=[0, 0, -tilt], collide=False)
-    CLOCKS.append(((cx, cy + 3.0, cz), math.pi / 2.0, math.pi / 2.0 - tilt, 7.0))
+    CLOCKS.append((tuple(on_face(0.0, 0.2, 0.0)), math.pi / 2.0, math.pi / 2.0 - tilt, 7.0))
     _keep(rect(cx - 10.0, cx + 10.0, cz - 10.0, cz + 10.0))
     # the topiary pelican on the other terrace
     px, pz, py = -312.0, -36.0, 4.0
@@ -1026,7 +1048,7 @@ def _boat(b: ArenaArea, x: float, z: float, hull: str, rng: random.Random) -> No
     b.box([x, y + 1.45, z], [3.8, 0.1, 8.4], "#c8a070", collide=False)
     b.box([x, y + 2.6, z - 1.8], [2.6, 2.2, 2.6], TRIM)
     b.box([x, y + 3.8, z - 1.8], [3.0, 0.3, 3.0], NAVY)
-    b.box([x, y + 6.0, z + 1.8], [0.25, 8.0, 0.25], "#6a4a30")
+    b.box([x, y + 5.75, z + 1.8], [0.25, 8.5, 0.25], "#6a4a30")      # stepped on the deck
     b.box([x, y + 3.4, z + 2.8], [0.5, 0.5, 2.6], "#e8dcc0", collide=False)
 
 
@@ -1316,7 +1338,7 @@ def _scatter(b: ArenaArea, rng: random.Random, land: Land) -> None:
 def _rigs(b: ArenaArea) -> None:
     wind = [0.6, 0.4]
     b.rig("rr_lighthouse", LIGHTHOUSE[0], 10.0 + 35.0 + 2.6, LIGHTHOUSE[1], len=220.0, rate=0.5)
-    b.rig("rr_carousel", -140.0, 1.0, -222.0, r=6.5)
+    b.rig("rr_carousel", -142.5, 1.0, -222.0, r=6.5)      # clear of the helter-skelter's stair
     b.rig("rr_fountain", 0.0, 2.4, 18.0, h=4.0, r=3.2)
     b.rig("rr_fountain", 0.0, 1.0 + 7.4, 20.6, h=2.0, r=1.2, n=1)
     for k, (x, z) in enumerate(((-140.0, -230.0), (30.0, -228.0), (140.0, -232.0), (-228.0, -40.0),

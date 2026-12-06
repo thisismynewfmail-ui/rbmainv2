@@ -51,7 +51,7 @@ def _canyon(b: ArenaArea, rng: random.Random) -> None:
     b.box([0.0, -0.5, 0.0], [900.0, 1.0, 900.0], SAND)
     for k in range(9):
         x = -420.0 + k * 105.0
-        b.box([x, 0.06 + (k % 2) * 0.01, math.sin(k * 0.9) * 60.0], [112.0, 0.12, 26.0], "#3a8ac8", collide=False,
+        b.box([x, 0.08 + (k % 2) * 0.01, math.sin(k * 0.9) * 60.0], [112.0, 0.12, 26.0], "#3a8ac8", collide=False,
               r=[0.0, 0.3 * math.sin(k), 0.0], material="glass", alpha=0.85)
     for k in range(34):
         x, z = rng.uniform(-400.0, 400.0), rng.uniform(-400.0, 400.0)

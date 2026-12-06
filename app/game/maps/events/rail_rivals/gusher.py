@@ -76,6 +76,7 @@ REFINERY = rect(-392.0, -246.0, 184.0, 250.0)
 HILL = (0.0, -168.0, 13.0, 74.0)
 CREEK = [(-160.0, 176.0), (-100.0, 168.0), (-40.0, 184.0), (20.0, 174.0), (80.0, 188.0), (150.0, 176.0)]
 STREET_X = -196.0
+LAMP_X = 4.4                      # Main Street's lamps, either side of its middle
 CATWALK_X = 115.0
 CATWALK_Y = 12.0
 EXCHANGE = rect(330.0, 384.0, -44.0, 44.0)
@@ -472,10 +473,12 @@ def _boomtown(b: ArenaArea, rng: random.Random) -> None:
             b.cyl([x0 + 1.0 + side * 2.4, base + 0.6, 60.0 + dz], [2.6, 0.4, 2.6], "#4a3a2a",
                   r=[0.0, 0.0, math.pi / 2.0], collide=False)
     _keep(rect(x0 - 3.0, x0 + 5.0, 54.0, 66.0))
-    for z in (-90.0, -10.0, 70.0):
-        lamp_post(b, x0 + 9.4, z, 11.0, light=WARM)
-    for z in (-90.0, -10.0, 70.0):
-        lamp_post(b, x0 - 7.0, z + 30.0, 11.0, light=WARM)
+    # street lamps along both kerbs (clear of the hotel's balcony and the
+    # saloons' canvas), a hook on each head for the strings of lights
+    for x, dz in ((x0 + LAMP_X, 0.0), (x0 - LAMP_X, 30.0)):
+        for z in (-90.0, -10.0, 70.0):
+            lamp_post(b, x, z + dz, 11.0, light=WARM)
+            b.box([x, 12.35, z + dz], [0.3, 0.7, 0.3], "#2a2a2e", material="metal", collide=False)
     # the billboard at the south end of the street
     bx, bz = x0 + 2.0, 104.0
     for dx in (-8.0, 8.0):
@@ -670,9 +673,10 @@ def _rigs(b: ArenaArea) -> None:
     # strings of coloured lights zig-zagging over Main Street
     x0 = STREET_X
     for k, z in enumerate((-90.0, -10.0, 70.0)):
-        b.rig("rr_lights", x0 + 9.4, 1.0 + 11.6, z, q=[x0 - 7.0, 1.0 + 11.6, z + 30.0], n=16, sag=2.6)
+        b.rig("rr_lights", x0 + LAMP_X, 1.0 + 11.6, z, q=[x0 - LAMP_X, 1.0 + 11.6, z + 30.0], n=16, sag=2.6)
         if k < 2:
-            b.rig("rr_lights", x0 - 7.0, 1.0 + 11.6, z + 30.0, q=[x0 + 9.4, 1.0 + 11.6, z + 80.0], n=18, sag=3.0)
+            b.rig("rr_lights", x0 - LAMP_X, 1.0 + 11.6, z + 30.0, q=[x0 + LAMP_X, 1.0 + 11.6, z + 80.0], n=18,
+                  sag=3.0)
     # pumpjacks nodding over the field
     for k, (x, z, yaw) in enumerate(((-86.0, -150.0, 0.4), (64.0, -92.0, 1.9), (-96.0, 88.0, 2.6), (150.0, 112.0, 1.1),
                                      (210.0, -110.0, 0.2), (-250.0, -60.0, 1.5), (-250.0, 60.0, 3.1), (250.0, 66.0, 2.2))):

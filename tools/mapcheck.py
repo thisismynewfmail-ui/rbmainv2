@@ -44,6 +44,12 @@ It answers the three questions that decide whether a map feels finished:
     A decorative part that touches nothing: a banner beside its mast rather
     than on it, a beacon an inch above the pole it belongs to.
 
+``strung through``
+    A string of lights (a rig strung from one point to another) that runs
+    through a wall, a roof, a balcony or a lamp between its ends -- followed
+    the way the rig draws it, sag, sway and the bulbs hanging off it -- and
+    a lamp post or a mast run up through a balcony or a porch roof.
+
 ``mirror symmetry``
     For a map that says it is mirrored (``MIRROR_AXIS`` in its module),
     every solid has a twin across the middle.  Cover only one team gets is a
@@ -256,24 +262,33 @@ class Opaque:
 
     def buried(self, axis: int, plane: float, direction: int,
                a: Tuple[float, ...], c: Tuple[float, ...]) -> bool:
-        """True when solid material sits right outside the shared face.
+        """True when solid material sits right outside the shared face --
+        all of it, or all but a sliver too small to notice.
 
-        The overlap is sampled at its centre and its four quarter points; if
-        every one of them is inside something opaque, nothing can get a look
-        at the pair and the shimmer can never happen.
+        The overlap is sampled on a grid across its whole extent (a deck
+        that is mostly under a cabin still shimmers fore and aft of it,
+        which its middle and quarter points alone never see); if what the
+        open samples stand for adds up to less than MIN_FACE_OVERLAP,
+        nothing can get a good look at the pair.
         """
         u, v = (axis + 1) % 3, (axis + 2) % 3
         u0, u1 = max(a[0], c[0]), min(a[1], c[1])
         v0, v1 = max(a[2], c[2]), min(a[3], c[3])
         offset = plane + (0.05 if direction > 0 else -0.05)
-        for fu, fv in ((0.5, 0.5), (0.25, 0.25), (0.75, 0.25),
-                       (0.25, 0.75), (0.75, 0.75)):
-            point = [0.0, 0.0, 0.0]
-            point[axis] = offset
-            point[u] = u0 + (u1 - u0) * fu
-            point[v] = v0 + (v1 - v0) * fv
-            if not self.inside(point):
-                return False
+        nu = max(2, min(12, int(math.ceil((u1 - u0) / 1.0))))
+        nv = max(2, min(12, int(math.ceil((v1 - v0) / 1.0))))
+        cell = (u1 - u0) / nu * (v1 - v0) / nv
+        open_area = 0.0
+        for iu in range(nu):
+            for iv in range(nv):
+                point = [0.0, 0.0, 0.0]
+                point[axis] = offset
+                point[u] = u0 + (u1 - u0) * (iu + 0.5) / nu
+                point[v] = v0 + (v1 - v0) * (iv + 0.5) / nv
+                if not self.inside(point):
+                    open_area += cell
+                    if open_area >= MIN_FACE_OVERLAP:
+                        return False
         return True
 
 
@@ -449,6 +464,146 @@ def _samples(lo: Sequence[float], hi: Sequence[float], spacing: float = 1.0,
     cell = (wide / nx) * (deep / nz)
     return [(lo[0] + wide * (i + 0.5) / nx, lo[2] + deep * (j + 0.5) / nz, cell)
             for i in range(nx) for j in range(nz)]
+
+
+def _rigs(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Every rig the map names, its own and its areas' (world coordinates)."""
+    markers = data.get("markers") or {}
+    found = list(((markers.get("extra") or {}).get("rigs")) or [])
+    for area in markers.get("areas") or []:
+        found += list(((area.get("extra") or {}).get("rigs")) or [])
+    return found
+
+
+# rigs strung between two points: what hangs from the line, how far below it
+STRUNG = {"rr_lights": 0.8}
+
+
+def find_strung_through(data: Dict[str, Any], parts: Sequence[Dict[str, Any]],
+                        index: PartIndex) -> List[str]:
+    """A string of lights (anything a rig strings from ``p`` to ``q``) that
+    runs through a wall, a roof, a balcony or a lamp on its way.
+
+    The line is followed as the rig draws it -- straight between its ends,
+    sagging ``sag`` in the middle, swaying half a unit either way -- and
+    tested, with what hangs off it, against every part.  The ends are tied
+    to something, so the last unit at either end is the knot, not a clash.
+    """
+    reports: List[str] = []
+    for rig in _rigs(data):
+        drop = STRUNG.get(rig.get("kind"))
+        if drop is None or not rig.get("q"):
+            continue
+        a, b = rig["p"], rig["q"]
+        sag = float(rig.get("sag", 2.4))
+        span = math.hypot(b[0] - a[0], b[2] - a[2])
+        steps = max(8, int(span / 0.5))
+        lo = [min(a[0], b[0]) - 1.0, min(a[1], b[1]) - sag - 2.0, min(a[2], b[2]) - 1.0]
+        hi = [max(a[0], b[0]) + 1.0, max(a[1], b[1]) + 1.0, max(a[2], b[2]) + 1.0]
+        # what the ends are tied to -- a lamp's head, a post, a pole -- is
+        # whatever stands on the very spot of either end
+        tied = set()
+        for i in index.around(lo, hi):
+            bounds = index.bounds[i]
+            if bounds is None:
+                continue
+            blo, bhi = bounds
+            for end in (a, b):
+                if blo[0] - 0.3 <= end[0] <= bhi[0] + 0.3 and blo[2] - 0.3 <= end[2] <= bhi[2] + 0.3 \
+                        and blo[1] - 3.0 <= end[1] <= bhi[1] + 1.5:
+                    tied.add(i)
+        nearby = [i for i in index.around(lo, hi) if index.bounds[i] is not None and i not in tied
+                  and float(parts[i].get("a", 1.0)) >= 0.5]
+        hit = None
+        for s in range(1, steps):
+            u = s / float(steps)
+            px = a[0] + (b[0] - a[0]) * u
+            pz = a[2] + (b[2] - a[2]) * u
+            if min(math.hypot(px - a[0], pz - a[2]), math.hypot(px - b[0], pz - b[2])) < 1.0:
+                continue
+            py = a[1] + (b[1] - a[1]) * u - math.sin(u * math.pi) * sag
+            bow = math.sin(u * math.pi)
+            for sway in (-0.5, 0.0, 0.5):
+                for dy in (0.0, -drop):
+                    x, y, z = px + sway * bow * 0.4, py + dy, pz + sway * bow
+                    for i in nearby:
+                        blo, bhi = index.bounds[i]
+                        if not (blo[0] <= x <= bhi[0] and blo[1] <= y <= bhi[1] and blo[2] <= z <= bhi[2]):
+                            continue
+                        part = parts[i]
+                        if part.get("t") in ("cyl", "sph", "cone"):
+                            cx, cz = part["p"][0], part["p"][2]
+                            if math.hypot((x - cx) / (part["s"][0] / 2.0),
+                                          (z - cz) / (part["s"][2] / 2.0)) > 1.0:
+                                continue
+                        hit = (i, (x, y, z))
+                        break
+                    if hit:
+                        break
+                if hit:
+                    break
+            if hit:
+                break
+        if hit:
+            i, (x, y, z) = hit
+            reports.append("%s from (%.1f, %.1f, %.1f) to (%.1f, %.1f, %.1f) runs through part #%d %s at "
+                           "(%.1f, %.1f, %.1f)" % (rig["kind"], a[0], a[1], a[2], b[0], b[1], b[2], i,
+                                                   _describe(parts[i]), x, y, z))
+    return reports
+
+
+def find_poles_through(parts: Sequence[Dict[str, Any]], index: PartIndex,
+                       occluders: "Opaque") -> List[str]:
+    """A pole -- a lamp post, a mast, a flagpole -- run up through a balcony,
+    a porch roof or a canopy rather than standing on it or beside it.
+
+    A pole is an upright cylinder at least four units tall and at most two
+    across; a slab is a box no more than a unit and a half thick.  The pole
+    has to come out above the slab and on below it into open air -- a post
+    sunk through paving into the ground under it shows nowhere, and a post
+    holding a roof up, or a stack standing on one, stops at its face.  A
+    slab centred on the pole is built round it on purpose (a crow's nest, a
+    collar), so it does not count, and nor does a post at a platform's
+    corner that carries on up past it (the platform is built on it).
+    """
+    reports: List[str] = []
+    for i, pole in enumerate(parts):
+        if pole.get("t") != "cyl" or "r" in pole and any(abs(v) > 1e-3 for v in pole["r"]):
+            continue
+        w, h, d = pole["s"]
+        if h < 4.0 or max(w, d) > 2.0:
+            continue
+        px, py, pz = pole["p"]
+        bottom, top = py - h / 2.0, py + h / 2.0
+        for j in index.around([px - 0.1, bottom, pz - 0.1], [px + 0.1, top, pz + 0.1]):
+            if j == i:
+                continue
+            slab = parts[j]
+            bounds = index.bounds[j]
+            if bounds is None or slab.get("t", "box") != "box" or not slab.get("col"):
+                continue
+            lo, hi = bounds
+            if hi[1] - lo[1] > 1.5 or min(hi[0] - lo[0], hi[2] - lo[2]) < 1.5:
+                continue
+            if not (lo[0] + 0.05 < px < hi[0] - 0.05 and lo[2] + 0.05 < pz < hi[2] - 0.05):
+                continue
+            if math.hypot((lo[0] + hi[0]) / 2.0 - px, (lo[2] + hi[2]) / 2.0 - pz) < 0.5:
+                continue
+            if not (top > hi[1] + 0.2 and bottom < lo[1] - 0.5):
+                continue
+            # a post at a platform's corner that carries on up past it holds
+            # the platform up (a climbing frame, a hide on stilts)
+            corner = min(math.hypot(cx - px, cz - pz) for cx in (lo[0], hi[0]) for cz in (lo[2], hi[2]))
+            if corner < 3.0 and top > hi[1] + 1.5:
+                continue
+            under = lo[1] - 0.3
+            if all(occluders.inside([px + dx, under, pz + dz])
+                   for dx, dz in ((w / 2.0 + 0.2, 0.0), (-w / 2.0 - 0.2, 0.0),
+                                  (0.0, d / 2.0 + 0.2), (0.0, -d / 2.0 - 0.2))):
+                continue
+            reports.append("pole #%d %s runs up through #%d %s" % (i, _describe(pole), j, _describe(slab)))
+            break
+    return reports
 
 
 def _decor(part: Dict[str, Any]) -> bool:
@@ -1046,6 +1201,7 @@ def audit(name: str, module) -> int:
     hanging = find_hanging_lights(parts, index)
     walkable = find_walkthrough(parts, solid, index)
     loose = find_loose_decor(parts, index)
+    strung = find_strung_through(data, parts, index) + find_poles_through(parts, index, Opaque(parts))
     mirror = getattr(module, "MIRROR_AXIS", None)
     lopsided = find_asymmetry(parts, mirror) if mirror else []
     spawn_problems = check_points(solid, points)
@@ -1098,6 +1254,7 @@ def audit(name: str, module) -> int:
                          ("lights in the air", hanging),
                          ("walk-through clutter", walkable),
                          ("loose decor", loose),
+                         ("strung through", strung),   # strings of lights, poles
                          ("mirror symmetry", lopsided),
                          ("spawns and markers", spawn_problems),
                          ("playfield", field_problems),
@@ -1111,7 +1268,7 @@ def audit(name: str, module) -> int:
         if len(items) > int(os.environ.get("MAPCHECK_SHOW", "14")):
             print("      ... and %d more" % (len(items) - int(os.environ.get("MAPCHECK_SHOW", "14"))))
     return (len(fights) + len(floating) + len(hanging) + len(walkable) +
-            len(loose) + len(lopsided) + len(spawn_problems) +
+            len(loose) + len(strung) + len(lopsided) + len(spawn_problems) +
             len(field_problems) + len(course_problems))
 
 

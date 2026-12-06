@@ -422,6 +422,98 @@ def test_minions():
     check("last light: ...and leave the survivors alone", not bitten, bitten[:2])
 
 
+def test_refusals():
+    """A charged item pressed and turned down -- drawn a moment too soon,
+    the round not running, nowhere to land, a full round -- must not be left
+    spent: the client greys it out on the press, so the server hands back
+    its real cooldown, and a use that came to nothing costs nothing."""
+    print("\n== refused uses ==")
+    inst, clock = make_world()
+    g = inst.gear
+    a, wa, b, wb = pair(inst, clock, ["use_pistol", "use_pistol"], gap=24)
+    staff = {"kind": "summon", "cooldown": 60, "cost_hp": 25,
+             "minion": {"name": "Restless Dead", "model": "zombie", "count": 4, "hp": 60,
+                        "speed": 15, "damage": 12, "reach": 4.5, "rate": 1.0, "secs": 30}}
+    a.avatar["hotbar"][1]["data"] = {"stats": staff, "parts": []}
+    a.avatar["hotbar"][1]["item_id"] = "use_test_staff"
+
+    def last_cd(item):
+        rows = [m for m in wa.of("cd") if m.get("w") == item]
+        return rows[-1] if rows else None
+
+    # drawn, and pressed before the quarter-second draw is up
+    inst.handle_slot(a, {"i": 1})
+    wa.sent.clear()
+    inst.handle_fire(a, {"d": [0, 0, 1], "w": "use_test_staff"})
+    cd = last_cd("use_test_staff")
+    check("refused: a press inside the draw is turned down", not g.minions, len(g.minions))
+    check("refused: ...and the client told the staff is ready", cd is not None and cd["s"] == 0, cd)
+    check("refused: ...no cooldown started", g.cooldown_left(a, "use_test_staff") == 0)
+    check("refused: ...no blood paid", a.health == 100, a.health)
+    run(inst, clock, 0.4)
+    inst.handle_fire(a, {"d": [0, 0, 1], "w": "use_test_staff"})
+    check("refused: pressed again once drawn, it works", len(g.minions) == 4, len(g.minions))
+    cd = last_cd("use_test_staff")
+    check("refused: ...and its cooldown starts", cd is not None and 59 < cd["s"] <= 60, cd)
+
+    # on cooldown: the press is handed back with what is really left
+    wa.sent.clear()
+    run(inst, clock, 0.5)
+    inst.handle_fire(a, {"d": [0, 0, 1], "w": "use_test_staff"})
+    cd = last_cd("use_test_staff")
+    check("refused: pressed while cooling down, told what is left",
+          cd is not None and 55 < cd["s"] < 60, cd)
+
+    # a round full of somebody else's minions still makes room
+    for m in list(g.minions.values()):
+        g.kill_minion(m, None, quiet=True)
+    g._wstate(a, "use_test_staff")
+    a.extra["gear"]["cd"].clear()
+    bot, wbot = add(inst, "Botty", "blue", ["use_pistol"], [a.pos[0] + 30, a.pos[1], a.pos[2]])
+    bot.brain = object()
+    import app.game.gear as gear_module
+    for k in range(gear_module.MAX_MINIONS):
+        g.raise_at(bot, [bot.pos[0], bot.pos[1], bot.pos[2]], {"name": "Rat", "model": "rat", "hp": 20,
+                                                                 "secs": 60}, 1, "use_bot_staff")
+    full = len(g.minions)
+    a.health = 100
+    fire(inst, clock, a, [0, 0, 1])
+    mine = [m for m in g.minions.values() if m.owner == a.pid]
+    check("full round: the round was full of a bot's rats", full == gear_module.MAX_MINIONS, full)
+    check("full round: a summons still raises all four", len(mine) == 4, len(mine))
+    check("full round: ...the bot's oldest made way", len(g.minions) <= gear_module.MAX_MINIONS,
+          len(g.minions))
+    check("full round: ...and the price is paid for a rising", a.health == 75, a.health)
+    bot.brain = None
+
+    # a blink with nowhere to go: no cooldown, and a word why
+    blink = {"kind": "ability", "cooldown": 12, "ability": {"blink": {"dist": 18}}}
+    a.avatar["hotbar"][1]["data"] = {"stats": blink, "parts": []}
+    a.avatar["hotbar"][1]["item_id"] = "use_test_blink"
+    real_fits = inst.body_fits
+    inst.body_fits = lambda *p: False
+    wa.sent.clear()
+    fire(inst, clock, a, [0, 0, 1])
+    inst.body_fits = real_fits
+    cd = last_cd("use_test_blink")
+    check("blink: nowhere to land costs no cooldown", g.cooldown_left(a, "use_test_blink") == 0)
+    check("blink: ...the client is handed it back", cd is not None and cd["s"] == 0, cd)
+    check("blink: ...and told why", any("land" in (m.get("m") or "") for m in wa.of("notice")),
+          wa.of("notice"))
+
+    # the round not running
+    inst.phase = "ended"
+    wa.sent.clear()
+    a.avatar["hotbar"][1]["data"] = {"stats": staff, "parts": []}
+    a.avatar["hotbar"][1]["item_id"] = "use_test_staff"
+    a.extra["gear"]["cd"].clear()
+    fire(inst, clock, a, [0, 0, 1])
+    cd = last_cd("use_test_staff")
+    check("between rounds: the press is handed straight back", cd is not None and cd["s"] == 0, cd)
+    inst.phase = "active"
+    reset_players(inst)
+
+
 def test_circus():
     """Halloween 2025's set: balloon dogs that pop, pins that hit harder off
     every wall, a whip that drags."""
@@ -623,6 +715,7 @@ def main() -> int:
     test_statuses()
     test_weapons()
     test_minions()
+    test_refusals()
     test_circus()
     test_followers()
     test_every_weapon()

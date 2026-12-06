@@ -118,8 +118,9 @@ def build(b: ArenaArea) -> None:
     _woods(b, rng)
     _coaling(b, rng)
     _scatter(b, rng)
-    telegraph(b, LANE_A, -1.0)
-    telegraph(b, LANE_B, 1.0)
+    # (never a pole up through the ore cars on their spur, a building or the lake)
+    telegraph(b, LANE_A, -1.0, skip=lambda x, z: not _free(rect(x - 0.5, x + 0.5, z - 0.5, z + 0.5), 1.0))
+    telegraph(b, LANE_B, 1.0, skip=lambda x, z: not _free(rect(x - 0.5, x + 0.5, z - 0.5, z + 0.5), 1.0))
     for f, label in ((0.12, "MP 1"), (0.5, "MP 2"), (0.88, "MP 3")):
         mile_post(b, LANE_A, f, -1.0, label)
         mile_post(b, LANE_B, f, 1.0, label)
