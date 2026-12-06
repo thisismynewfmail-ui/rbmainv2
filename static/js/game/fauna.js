@@ -194,6 +194,27 @@
         }
       }
     });
+    // a giraffe's network: chestnut patches, cream lines between them
+    T.registerPainter('fa_giraffe', function (c) {
+      var rnd = seeded(97);
+      c.clearRect(0, 0, S, S);
+      for (var gy = 0; gy < 6; gy++) {
+        for (var gx = 0; gx < 6; gx++) {
+          var x = (gx + 0.5 + (gy % 2) * 0.5) * S / 6 + (rnd() - 0.5) * 6, y = (gy + 0.5) * S / 6 + (rnd() - 0.5) * 6;
+          var r = S / 6 * 0.42;
+          tiled(S, x, y, r * 1.4, function (px, py) {
+            c.fillStyle = 'rgba(122,70,30,0.95)';
+            c.beginPath();
+            for (var k = 0; k < 7; k++) {
+              var a = k / 7 * TAU + rnd() * 0.3, rr = r * (0.8 + rnd() * 0.35);
+              if (k === 0) c.moveTo(px + Math.cos(a) * rr, py + Math.sin(a) * rr);
+              else c.lineTo(px + Math.cos(a) * rr, py + Math.sin(a) * rr);
+            }
+            c.closePath(); c.fill();
+          });
+        }
+      }
+    });
     T.registerPainter('fa_feather', function (c) {
       c.clearRect(0, 0, S, S);
       for (var row = 0; row < 15; row++) {
@@ -289,6 +310,21 @@
         this.later(i * 220, function () { this.tone({ type: 'sine', freq: 1250, freqEnd: 720, dur: 0.2, gain: 0.05 * vol }); });
       }
     });
+    GA.register('fa_trumpet', function (vol) {
+      for (var i = 0; i < 8; i++) {
+        (function (k) {
+          this.later(k * 70, function () {
+            var f = 420 + k * 70 + (k % 2) * 60;
+            this.tone({ type: 'sawtooth', freq: f, freqEnd: f * 1.05, dur: 0.09, gain: 0.07 * vol });
+          });
+        }).call(this, i);
+      }
+      this.later(560, function () { this.tone({ type: 'sawtooth', freq: 980, freqEnd: 760, dur: 0.5, gain: 0.07 * vol }); });
+    });
+    GA.register('fa_roar', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 150, freqEnd: 70, dur: 1.4, gain: 0.12 * vol });
+      this.noise({ filter: 'lowpass', freq: 700, freqEnd: 150, dur: 1.4, gain: 0.14 * vol });
+    });
     GA.register('fa_flap', function (vol) {
       for (var i = 0; i < 6; i++) {
         this.later(i * 70, function () { this.noise({ filter: 'highpass', freq: 1600, dur: 0.05, gain: 0.08 * vol }); });
@@ -357,6 +393,41 @@
       coats: ['#6a3a1e', '#8a4a24', '#2a201c', '#b8b2a8', '#c8a060', '#a06a3a', '#4a2e1e', '#d8d2c8'],
       decal: 'fa_hair', call: 'fa_neigh', lie: 0.04, graze: 0.55
     },
+    deer: {
+      k: [0.95, 1.05], walk: 2.4, trot: 6, canter: 10, run: 15, flee: 14, alert: 30, freq: 1.0,
+      body: [1.9, 2.1, 4.4], bodyY: 3.9, legTop: 3.2, legX: 0.55, frontZ: 1.55, hindZ: -1.5, legW: 0.36, hoof: 0.3,
+      neck: { at: [0, 0.55, 1.95], len: 1.6, w: 0.95, tilt: 0.55 }, head: { len: 1.6, w: 0.8, h: 0.85 },
+      ears: 'up', earLen: 0.6, tail: 'flag', antlers: true, ruff: '#e2d6c2', decal: 'fa_hair',
+      coats: ['#7a5a3e', '#8a6a4a', '#6a4e36'], call: null, lie: 0.15, graze: 0.55
+    },
+    giraffe: {
+      k: [0.95, 1.05], walk: 2.6, trot: 6, canter: 10, run: 16, flee: 9, alert: 34, freq: 0.75,
+      body: [2.3, 2.6, 5.0], bodyY: 7.9, legTop: 7.0, hindTop: 6.2, legX: 0.7, frontZ: 1.75, hindZ: -1.7, legW: 0.45,
+      hoof: 0.35, neck: { at: [0, 0.9, 2.2], len: 6.6, w: 0.9, tilt: 0.36 }, head: { len: 2.0, w: 0.85, h: 0.9 },
+      ears: 'up', earLen: 0.6, tail: 'tassel', ossicones: true, mane: 'short', decal: 'fa_giraffe',
+      coats: ['#ead2a0', '#e2c890'], call: null, lie: 0.02, graze: 0
+    },
+    elephant: {
+      k: [0.96, 1.04], walk: 2.0, trot: 4.5, run: 7, flee: 6, alert: 30, freq: 0.7,
+      body: [4.4, 4.6, 7.0], bodyY: 7.2, legTop: 5.4, legX: 1.35, frontZ: 2.3, hindZ: -2.3, legW: 1.25, hoof: 0.5,
+      neck: { at: [0, 0.9, 3.0], len: 0.8, w: 3.0, tilt: 1.2 }, head: { len: 3.0, w: 3.0, h: 3.2 },
+      ears: 'fan', earLen: 3.0, tail: 'tassel', trunk: true, tusks: true, decal: 'fa_hair', hoofColour: '#5a5a5e',
+      coats: ['#8a8a8e', '#7a7a80', '#8e8a86'], call: 'fa_trumpet', lie: 0.01, graze: 0.35
+    },
+    lion: {
+      k: [0.95, 1.05], walk: 2.4, trot: 5, canter: 9, run: 16, flee: 0, alert: 30, freq: 1.1,
+      body: [1.75, 1.75, 5.0], bodyY: 2.75, legTop: 2.35, legX: 0.52, frontZ: 1.75, hindZ: -1.75, legW: 0.48, hoof: 0.24,
+      neck: { at: [0, 0.35, 2.2], len: 0.9, w: 1.2, tilt: 1.2 }, head: { len: 1.55, w: 1.15, h: 1.0 },
+      ears: 'round', earLen: 0.3, tail: 'long', feline: true, decal: 'fa_hair', hoofColour: '#5a4430',
+      coats: ['#c8a060', '#d4ac6a', '#bc9658'], call: 'fa_roar', lie: 0.4, graze: 0
+    },
+    panda: {
+      k: [1, 1], walk: 1.6, trot: 3.5, run: 6, flee: 0, alert: 25, freq: 1.0,
+      body: [2.6, 2.6, 4.0], bodyY: 2.9, legTop: 2.1, legX: 0.75, frontZ: 1.3, hindZ: -1.3, legW: 0.7, hoof: 0.3,
+      neck: { at: [0, 0.5, 1.7], len: 0.6, w: 1.6, tilt: 1.3 }, head: { len: 1.6, w: 1.8, h: 1.6 },
+      ears: 'round', earLen: 0.55, tail: 'puff', panda: true, decal: 'fa_hair', hoofColour: '#1a1a1e',
+      coats: ['#f2f0ea'], call: null, lie: 0.3, graze: 0.4
+    },
     pig: {
       k: [0.9, 1.12], walk: 1.9, trot: 4.4, run: 8.5, flee: 10, alert: 20, freq: 1.45,
       body: [2.0, 1.9, 3.6], bodyY: 1.85, legTop: 1.25, legX: 0.6, frontZ: 1.15, hindZ: -1.15,
@@ -404,6 +475,11 @@
       A.horns = { type: D.horns.type, colour: D.horns.colour, len: 0.8 + r(17) * 0.5 };
       if (D.horns.type === 'longhorn') A.horns.len = 1.9 + r(18) * 1.7;
     }
+    if (D.panda) { A.legs = '#1a1a1e'; A.face = A.coat; A.mane = null; }
+    if (D.feline) { A.mane = over.mane === false ? null : (over.mane ? '#6a3a1a' : null); A.muzzle = '#f2e6cc'; }
+    if (kind === 'giraffe') A.mane = '#7a4a22';
+    if (kind === 'elephant') A.muzzle = shade(A.coat, -0.06);
+    if (kind === 'deer') { A.muzzle = '#3a2a1e'; A.redNose = !!over.redNose; }
     A.calls = D.call;
     A.tack = !!over.tack;
     A.rider = over.rider || null;
@@ -593,7 +669,9 @@
     var lie = S.lie;
     var lieDrop = (D.bodyY - bh * 0.55 - 0.05) * smooth(lie);
     var bodyY = D.bodyY + S.bob - lieDrop;
-    var B = child(F, [0, bodyY, 0], S.pitch, 0, S.roll + lie * 0.06);
+    // a giraffe's back slopes from its tall withers to its rump
+    var slope = D.hindTop ? -Math.atan2(D.legTop - D.hindTop, D.frontZ - D.hindZ) : 0;
+    var B = child(F, [0, bodyY, 0], S.pitch + slope, 0, S.roll + lie * 0.06);
     var coatO = A.dec ? { dec: A.dec, dw: 1 } : null;
     // a pattern with big shapes in it (patches, spots, brindle) goes only on
     // the barrel, the neck and the skull: printed on every overlapping mass
@@ -609,6 +687,8 @@
     var half = (S.stride || 0) / 2;
     for (var i = 0; i < 4; i++) {
       var L = legs[i], side = L[0], front = L[2];
+      Lt = front ? D.legTop : (D.hindTop || D.legTop);
+      up = Lt * 0.5; lo = Lt * 0.53;
       var pivotB = [side * D.legX, Lt - D.bodyY, L[1]];
       var pw = point(B, pivotB);
       var pl = toLocal(F, pw);
@@ -648,7 +728,7 @@
       // than hanging off it like a peg
       if (!far) {
         pen.part(U, 'sph', [0, -up * 0.2, front ? 0.02 : -0.04], [w * 1.75, up * 1.15, w * (front ? 1.8 : 2.2)],
-                 A.coat, D.wool ? { dec: 'fa_wool', dw: 1 } : coatAll);
+                 D.panda ? A.legs : A.coat, D.wool ? { dec: 'fa_wool', dw: 1 } : coatAll);
       }
       pen.part(U, 'rlimb', [0, -up * 0.55, 0], [w * 1.0, up * 0.92, w * 1.08], D.wool ? A.face : legColour,
                D.wool ? null : coatAll);
@@ -685,6 +765,7 @@
         pen.part(B, 'sph', [0, bh * 0.08, bl * 0.27], [bw * 0.98 * breath, bh * 1.04 * breath, bl * 0.52], A.coat, coatAll);
         pen.part(B, 'sph', [0, bh * 0.05, -bl * 0.3], [bw * 1.02, bh * 1.0, bl * 0.5], A.coat, coatAll);
         if (D.hump) pen.part(B, 'sph', [0, bh * 0.42, bl * 0.28], [bw * 0.7, bh * 0.5, bl * 0.3], A.coat, coatAll);
+        if (D.panda) pen.part(B, 'sph', [0, bh * 0.06, bl * 0.24], [bw * 1.04, bh * 1.05, bl * 0.28], '#1a1a1e');
         // the belly hangs a little; the withers stand a little proud
         pen.part(B, 'sph', [0, -bh * 0.12, -bl * 0.02], [bw * 0.96, bh * 0.86, bl * 0.62], A.coat, coatAll);
         if (A.kind !== 'pig') pen.part(B, 'sph', [0, bh * 0.3, bl * 0.3], [bw * 0.6, bh * 0.45, bl * 0.3], A.coat, coatAll);
@@ -719,6 +800,15 @@
         Tf = child(Tf, [0, -seg, 0], 0.08, sw * 0.35, 0);
       }
       pen.part(Tf, 'sph', [0, -0.3, 0], [0.32, 0.8, 0.32], A.kind === 'cow' ? shade(A.coat, -0.2) : '#2a2018');
+    } else if (D.tail === 'long') {
+      // a cat's tail: low, swinging, the end curling up, a tuft on a lion
+      var Lf = child(T0, [0, 0, 0], 0.5 - run * 0.6, sw * 0.5, 0);
+      for (var lt = 0; lt < 5; lt++) {
+        pen.part(Lf, 'cyl', [0, -0.42, 0], [0.24 - lt * 0.02, 0.9, 0.24 - lt * 0.02], A.coat);
+        Lf = child(Lf, [0, -0.84, 0], -0.25 - (lt > 2 ? 0.35 : 0), sw * 0.2, 0);
+        if (far) break;
+      }
+      if (!far) pen.part(Lf, 'sph', [0, -0.2, 0], [0.42, 0.6, 0.42], A.mane || shade(A.coat, -0.35));
     } else if (D.tail === 'hair') {
       var dock = child(T0, [0, 0.1, 0], 0.25 - run * 0.9, sw * 0.4, 0);
       pen.part(dock, 'cyl', [0, -0.35, 0], [0.4, 0.8, 0.4], A.coat);
@@ -742,6 +832,12 @@
     pen.part(Nf, 'sph', [0, N.len * 0.42, 0], [N.w, N.len * 1.35, N.w * 1.12], D.wool ? A.coat : A.coat,
              D.wool ? { dec: 'fa_wool', dw: 1 } : coatO);
     if (D.dewlap && !far) pen.part(Nf, 'sph', [0, N.len * 0.3, N.w * 0.42], [N.w * 0.35, N.len * 1.1, N.w * 0.5], A.coat, coatAll);
+    if (D.feline && A.mane) pen.part(Nf, 'sph', [0, N.len * 0.55, -N.w * 0.05], [N.w * 2.1, N.len * 2.4, N.w * 1.9], A.mane, { dec: 'fa_hair', dw: 1 });
+    if (A.kind === 'giraffe' && !far) {
+      for (var gm = 0; gm < 6; gm++) {
+        pen.part(Nf, 'box', [0, (gm + 0.5) / 6 * N.len, -N.w * 0.46], [0.16, N.len / 6 * 1.05, 0.35], A.mane);
+      }
+    }
     if (D.mane && !far) {
       var mn = near ? 7 : 4;
       for (var m = 0; m < mn; m++) {
@@ -775,7 +871,29 @@
           pen.part(Hf2, 'sph', [nn * hw * 0.12, -hh * 0.1, hl * 0.865], [0.12, 0.16, 0.05], '#3a2420');
         }
       }
-    } else if (D.wool || A.kind === 'goat') {
+    } else if (D.feline) {
+      // a cat's head: the flat skull, the broad square muzzle, the bridge
+      // of the nose running down to the leather, the heavy chin
+      pen.part(Hf2, 'sph', [0, hh * 0.08, -hl * 0.02], [hw, hh * 0.86, hl * 0.72], skullColour, headO);
+      pen.part(Hf2, 'sph', [0, -hh * 0.12, hl * 0.32], [hw * 0.78, hh * 0.62, hl * 0.62], skullColour, headO);
+      pen.part(Hf2, 'sph', [0, -hh * 0.24, hl * 0.48], [hw * 0.66, hh * 0.46, hl * 0.42], muz);
+      pen.part(Hf2, 'sph', [0, -hh * 0.06, hl * 0.66], [hw * 0.3, hh * 0.18, hl * 0.12], '#5a2e28');
+      pen.part(Hf2, 'sph', [0, -hh * 0.42, hl * 0.38], [hw * 0.42, hh * 0.24, hl * 0.32], muz);
+      if (A.mane && !far) pen.part(Hf2, 'sph', [0, hh * 0.05, -hl * 0.2], [hw * 1.8, hh * 1.9, hl * 0.6], A.mane, { dec: 'fa_hair', dw: 1 });
+    } else if (D.panda) {
+      // a round skull, the muzzle a soft snout under it, the nose leather
+      pen.part(Hf2, 'sph', [0, hh * 0.05, hl * 0.05], [hw, hh, hl * 0.82], skullColour, headO);
+      pen.part(Hf2, 'sph', [0, -hh * 0.2, hl * 0.42], [hw * 0.62, hh * 0.52, hl * 0.42], '#f2f0ea');
+      pen.part(Hf2, 'sph', [0, -hh * 0.06, hl * 0.62], [hw * 0.26, hh * 0.18, hl * 0.12], '#1a1a1e');
+      if (D.panda && !far) {
+        for (var pe = -1; pe <= 1; pe += 2) {
+          pen.part(Hf2, 'sph', [pe * hw * 0.24, hh * 0.08, hl * 0.36], [hw * 0.3, hh * 0.34, hl * 0.2], '#1a1a1e', { rz: pe * 0.5 });
+        }
+      }
+    } else if (D.trunk) {
+      pen.part(Hf2, 'sph', [0, hh * 0.05, hl * 0.02], [hw, hh, hl * 0.8], skullColour, headO);
+      pen.part(Hf2, 'sph', [0, -hh * 0.18, hl * 0.32], [hw * 0.6, hh * 0.6, hl * 0.4], skullColour, headO);
+    } else if (D.wool || A.kind === 'goat' || A.kind === 'deer' || A.kind === 'giraffe') {
       // a sheep's or a goat's long, narrow face with the Roman nose
       pen.part(Hf2, 'sph', [0, hh * 0.08, hl * 0.02], [hw, hh * 0.95, hl * 0.62], skullColour, headO);
       pen.part(Hf2, 'sph', [0, -hh * 0.06, hl * 0.4], [hw * 0.7, hh * 0.78, hl * 0.72], skullColour, headO);
@@ -791,7 +909,7 @@
       }
     }
     // the jaw, chewing
-    if (!far) {
+    if (!far && !D.feline && !D.panda && !D.trunk) {
       var Jf = child(Hf2, [0, -hh * 0.4, hl * 0.3], S.chew * 0.12, 0, Math.sin(t * 5.5) * 0.04 * S.chew);
       pen.part(Jf, 'rbox', [0, -0.02, hl * 0.25], [hw * 0.6, hh * 0.22, hl * 0.48], A.kind === 'horse' ? A.muzzle : skullColour);
     }
@@ -809,6 +927,19 @@
     var flick = S.earFlick && t - S.earFlick < 0.25 ? Math.sin((t - S.earFlick) * 25) * 0.5 : 0;
     for (var e = -1; e <= 1 && !far; e += 2) {
       var fl = (e < 0 ? S.earSide === 0 : S.earSide === 1) ? flick : 0;
+      if (D.ears === 'round') {
+        pen.part(Hf2, 'sph', [e * hw * 0.38, hh * 0.46, -hl * 0.06], [D.earLen, D.earLen * 0.9, 0.2],
+                 D.panda ? '#1a1a1e' : shade(A.coat, -0.08), { rx: -0.2 + fl, rz: e * 0.25 });
+        continue;
+      }
+      if (D.ears === 'fan') {
+        // an elephant's ears: great fans, flapping slowly to cool it
+        var fan = 0.35 + Math.sin(t * 1.3 + S.seed + e) * 0.25 + alert * 0.6 + fl;
+        var Ef2 = child(Hf2, [e * hw * 0.42, hh * 0.12, -hl * 0.12], 0, e * fan, 0);
+        pen.part(Ef2, 'sph', [e * D.earLen * 0.38, -D.earLen * 0.15, -D.earLen * 0.25], [0.3, D.earLen * 1.15, D.earLen * 1.0],
+                 shade(A.coat, -0.04), coatO);
+        continue;
+      }
       if (D.ears === 'up') {
         var Eu = child(Hf2, [e * hw * 0.32, hh * 0.46, -hl * 0.2], -0.2 - alert * 0.2 + fl, e * 0.2, -e * 0.15);
         pen.part(Eu, 'cone', [0, D.earLen * 0.5, 0], [0.32, D.earLen, 0.2], skullColour);
@@ -826,6 +957,50 @@
     if (D.beard && !far) pen.part(Hf2, 'cone', [0, -hh * 0.62, hl * 0.58], [0.3, 0.6, 0.3], shade(A.coat, -0.1), { rx: PI });
     if (D.noseRing && !far) pen.part(Hf2, 'torus', [0, -hh * 0.38, hl * 0.9], [0.4, 0.4, 0.12], '#c8a040', { m: 'metal', rx: PI / 2 });
     if (D.mane && !far) pen.part(Hf2, 'box', [0, hh * 0.42, -hl * 0.02], [hw * 0.5, 0.4, 0.6], A.mane, { rx: -0.6 });
+    if (D.trunk) {
+      // the trunk: hanging and swinging, curling to the ground to pick
+      // grass, raised high to trumpet
+      var raise = S.trumpet || 0;
+      var Tk = child(Hf2, [0, -hh * 0.2, hl * 0.5], 0.9 - graze * 0.5 - raise * 2.2, Math.sin(t * 0.8 + S.seed) * 0.15, 0);
+      var tw = 1.0;
+      var segs = far ? 2 : 7, tl = 0.75 * 7 / segs;
+      for (var tk = 0; tk < segs; tk++) {
+        pen.part(Tk, 'cyl', [0, -tl / 2, 0], [tw, tl * 1.08, tw], A.coat);
+        Tk = child(Tk, [0, -tl, 0], -0.08 + graze * 0.22 - raise * 0.3 + Math.sin(t * 1.5 + tk * 0.6 + S.seed) * 0.06,
+                   Math.sin(t * 0.9 + tk) * 0.05, 0);
+        tw *= 0.88;
+      }
+      if (!far) pen.part(Tk, 'sph', [0, 0, 0], [tw * 1.2, tw * 0.6, tw * 1.2], shade(A.coat, -0.1));
+    }
+    if (D.tusks && !far) {
+      for (var tu = -1; tu <= 1; tu += 2) {
+        horn(pen, Hf2, [[tu * hw * 0.28, -hh * 0.35, hl * 0.3], [tu * hw * 0.32, -hh * 0.75, hl * 0.75],
+                        [tu * hw * 0.26, -hh * 0.7, hl * 1.15]], 0.4, 0.2, '#f2ead6', null);
+      }
+    }
+    if (D.ossicones && !far) {
+      for (var oc = -1; oc <= 1; oc += 2) {
+        pen.part(Hf2, 'cyl', [oc * hw * 0.22, hh * 0.72, -hl * 0.08], [0.18, 0.55, 0.18], shade(A.coat, -0.15));
+        pen.part(Hf2, 'sph', [oc * hw * 0.22, hh * 1.0, -hl * 0.08], [0.26, 0.22, 0.26], '#2a1a12');
+      }
+    }
+    if (D.antlers) {
+      for (var an = -1; an <= 1; an += 2) {
+        var base = [an * hw * 0.25, hh * 0.45, -hl * 0.12];
+        var beam = [base, [an * hw * 0.7, hh * 1.3, -hl * 0.4], [an * hw * 1.0, hh * 2.2, -hl * 0.3], [an * hw * 0.9, hh * 2.9, hl * 0.05]];
+        horn(pen, Hf2, far ? [beam[0], beam[3]] : beam, 0.2, 0.1, '#e0d0b0', null);
+        if (!far) {
+          horn(pen, Hf2, [beam[1], [an * hw * 0.55, hh * 1.9, hl * 0.2]], 0.12, 0.08, '#e0d0b0', null);
+          horn(pen, Hf2, [beam[2], [an * hw * 1.5, hh * 2.7, -hl * 0.2]], 0.12, 0.08, '#e0d0b0', null);
+          horn(pen, Hf2, [[an * hw * 0.35, hh * 0.6, -hl * 0.05], [an * hw * 0.3, hh * 0.9, hl * 0.4]], 0.1, 0.07, '#e0d0b0', null);
+        }
+      }
+      if (D.ruff && !far) pen.part(Nf, 'sph', [0, N.len * 0.25, N.w * 0.35], [N.w * 1.05, N.len * 0.7, N.w * 0.8], D.ruff);
+      if (A.redNose) {
+        var glow = 0.6 + 0.4 * Math.sin(t * 6);
+        pen.part(Hf2, 'sph', [0, -hh * 0.12, hl * 0.86], [0.42, 0.38, 0.32], '#ff2a1a', { m: 'neon', a: 0.7 + glow * 0.3 });
+      }
+    }
     if (A.horns) {
       for (var hs = -1; hs <= 1; hs += 2) {
         var pts = hornPoints(A.horns.type, hs, hw, hh, hl, A.horns.len);

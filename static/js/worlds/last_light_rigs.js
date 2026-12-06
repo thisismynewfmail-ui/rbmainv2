@@ -555,37 +555,7 @@
     });
   }
 
-  /* A walk that wanders round a rectangle and stops now and then: the
-     position along a slow Lissajous whose speed falls to nothing once a
-     cycle (s' = v (1 - cos wt)), the same on every screen. */
-  function amble(area, t, seed, v) {
-    var w = 0.21 + hash(seed) * 0.1;
-    var s = t * v - (v / w) * Math.sin(w * t + seed);
-    var cx = (area[0] + area[1]) / 2, cz = (area[2] + area[3]) / 2;
-    var rx = (area[1] - area[0]) / 2 * 0.86, rz = (area[3] - area[2]) / 2 * 0.86;
-    var a = s * 0.05 + seed * 2.1;
-    return [cx + rx * Math.sin(a + seed), cz + rz * Math.sin(a * 1.37 + seed * 3.3),
-            v * (1 - Math.cos(w * t + seed))];
-  }
 
-  /* An animal that ambles: its position, heading and how fast it is
-     going, worked out per frame. */
-  function walker(area, seed, v) {
-    var st = { x: 0, z: 0, yaw: 0, speed: 0, ok: false };
-    return {
-      st: st,
-      step: function (t) {
-        var a = amble(area, t, seed, v), b = amble(area, t + 0.2, seed, v);
-        st.x = a[0]; st.z = a[1]; st.speed = a[2];
-        if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.004) {
-          var target = Math.atan2(b[0] - a[0], b[1] - a[1]);
-          st.yaw = st.ok ? approachAngle(st.yaw, target, 3, 0.05) : target;
-        }
-        st.ok = true;
-        return st;
-      }
-    };
-  }
 
   /* Four legs swinging in pairs with a stride ``phase``; ``legs`` is
      [[x, z], ...] hips in the body frame, ``h`` the leg length. */
@@ -597,155 +567,74 @@
     }
   }
 
-  Rigs.register('giraffe', function (spec) {
-    var sc = spec.scale || 1;
-    var walk = walker(spec.area, spec.seed || 1, 1.6);
-    var neckYaw = 0, look = 0;
-    return {
-      radius: 30,
-      update: function (dt, t, ctx) {
-        var st = walk.step(t);
-        this.at = [st.x, spec.p[1], st.z];
-        var near = nearest(ctx.players ? ctx.players() : [], this.at, 60);
-        var target = 0;
-        if (near && st.speed < 0.6) target = Math.atan2(near.who.pos[0] - st.x, near.who.pos[2] - st.z) - st.yaw;
-        while (target > Math.PI) target -= TAU;
-        while (target < -Math.PI) target += TAU;
-        neckYaw = approach(neckYaw, clamp(target, -1.1, 1.1), 1.5, dt);
-        look = approach(look, near ? 1 : 0, 1, dt);
-      },
-      draw: function (pen, t) {
-        var st = walk.st;
-        var f = frame([st.x, spec.p[1], st.z], st.yaw, sc);
-        var phase = t * 3.2 * Math.min(1, st.speed + 0.05);
-        var amp = Math.min(0.45, st.speed * 0.4);
-        var hide = '#e8b858', spot = '#8a5a2a';
-        legsAt(pen, f, [[-1.0, 2.0], [1.0, 2.0], [-1.0, -2.0], [1.0, -2.0]], 7.2, 0.6, hide, phase, amp);
-        var body = child(f, [0, 8.4, 0], Math.sin(phase * 2) * 0.02, 0, 0);
-        pen.part(body, 'box', [0, 0, 0], [2.8, 2.8, 5.8], hide);
-        [[0.8, 0.6, 1.4], [-0.7, 0.4, -0.6], [0.2, 1.0, -1.8], [-0.9, -0.3, 1.9], [1.0, -0.6, -1.2]]
-          .forEach(function (p) {
-            pen.part(body, 'box', [p[0] > 0 ? 1.42 : -1.42, p[1], p[2]], [0.06, 0.8, 1.0], spot);
-          });
-        pen.part(body, 'box', [0, 1.44, 0.6], [1.0, 0.06, 0.8], spot);
-        // the tail and its tuft
-        var tail = child(body, [0, 0.9, -2.9], 0.5 + Math.sin(t * 2.4) * 0.3, 0, Math.sin(t * 1.7) * 0.3);
-        pen.part(tail, 'box', [0, -1.4, 0], [0.2, 2.8, 0.2], hide);
-        pen.part(tail, 'box', [0, -2.9, 0], [0.4, 0.7, 0.4], '#2a1a0a');
-        // the neck, turned to whoever it is watching, swaying
-        var sway = Math.sin(t * 0.8 + (spec.seed || 0)) * 0.08;
-        var neck = child(body, [0, 1.0, 2.4], -0.42 + look * 0.12 + sway, neckYaw * 0.6, 0);
-        pen.part(neck, 'box', [0, 3.6, 0], [1.0, 7.4, 1.2], hide);
-        pen.part(neck, 'box', [0, 3.6, -0.64], [0.4, 6.6, 0.1], '#8a5a2a');
-        var head = child(neck, [0, 7.2, 0], 0.5 - look * 0.2 + Math.sin(t * 1.3) * 0.05, neckYaw * 0.4, 0);
-        pen.part(head, 'box', [0, 0, 0.6], [1.1, 1.1, 2.4], hide);
-        pen.part(head, 'box', [0, -0.15, 1.9], [0.9, 0.8, 0.5], '#c89848');
-        for (var side = -1; side <= 1; side += 2) {
-          pen.part(head, 'box', [side * 0.3, 0.9, 0.2], [0.2, 0.8, 0.2], '#8a5a2a');
-          pen.part(head, 'box', [side * 0.3, 1.35, 0.2], [0.34, 0.3, 0.34], '#2a1a0a');
-          pen.part(head, 'box', [side * 0.62, 0.4, -0.2], [0.5, 0.2, 0.6], hide, { rz: side * 0.4 });
-          pen.part(head, 'box', [side * 0.56, 0.2, 0.9], [0.06, 0.24, 0.24], '#141414');
-        }
-      }
-    };
+  /* A giraffe ambling round its paddock: the long neck swaying, browsing
+     at the height of the trees, turning that head down to look at you;
+     a shot and it lopes off in that rocking canter. */
+  Rigs.register('giraffe', function (spec, ctx) {
+    return global.Fauna.Herd(spec, ctx, { kind: 'giraffe', n: 1, area: spec.area, seed: spec.seed || 1, margin: 4,
+                                          look: function () { return { scale: spec.scale || 1 }; } });
   });
 
-  Rigs.register('elephant', function (spec) {
-    var sc = spec.scale || 1;
-    var walk = walker(spec.area, spec.seed || 1, 1.1);
-    var trumpet = -10, trunkUp = 0;
-    return {
-      radius: 30,
-      event: function (kind) {
-        if (kind === 'roar' || kind === 'lure' || (kind === 'wave' && Math.random() < 0.5)) trumpet = Rigs.clock();
-      },
-      update: function (dt, t, ctx) {
-        var st = walk.step(t);
-        this.at = [st.x, spec.p[1], st.z];
-        var up = t - trumpet < 2.4;
-        if (up && t - trumpet < dt * 1.5 && ctx.sound) ctx.sound('ll_trumpet', this.at, 1);
-        trunkUp = approach(trunkUp, up ? 1 : 0, 4, dt);
-      },
-      draw: function (pen, t) {
-        var st = walk.st;
-        var f = frame([st.x, spec.p[1], st.z], st.yaw, sc);
-        var grey = '#8a8f94';
-        var phase = t * 2.4 * Math.min(1, st.speed + 0.05);
-        legsAt(pen, f, [[-1.6, 2.4], [1.6, 2.4], [-1.6, -2.4], [1.6, -2.4]], 4.6, 1.8, grey, phase,
-               Math.min(0.3, st.speed * 0.3));
-        var body = child(f, [0, 7.0, 0], 0, 0, Math.sin(phase) * 0.02);
-        pen.part(body, 'box', [0, 0, 0], [5.2, 5.0, 8.0], grey);
-        pen.part(body, 'box', [0, 2.6, -0.4], [4.4, 0.4, 6.6], '#7a7f84');
-        var tail = child(body, [0, 1.4, -4.0], 0.2, 0, Math.sin(t * 2) * 0.3);
-        pen.part(tail, 'box', [0, -1.4, 0], [0.24, 2.8, 0.24], grey);
-        var head = child(body, [0, 0.8, 4.4], 0.1 - trunkUp * 0.3, Math.sin(t * 0.5) * 0.15, 0);
-        pen.part(head, 'box', [0, 0, 0], [3.4, 3.4, 2.4], grey);
-        for (var side = -1; side <= 1; side += 2) {
-          var ear = child(head, [side * 1.7, 0.4, -0.4], 0, side * (0.5 + Math.sin(t * 2.2) * 0.25), 0);
-          pen.part(ear, 'box', [side * 1.2, 0, 0], [2.4, 3.0, 0.3], '#9a9fa4');
-          pen.part(head, 'box', [side * 1.0, 0.5, 1.22], [0.3, 0.3, 0.1], '#141414');
-          pen.part(head, 'box', [side * 0.9, -1.3, 1.6], [0.3, 0.3, 1.6], '#f2ece0', { rx: -0.4 });
-        }
-        // the trunk: four segments, curling, raised to trumpet
-        var seg = child(head, [0, -0.8, 1.4], 0.3 - trunkUp * 2.2, 0, 0);
-        for (var k = 0; k < 4; k++) {
-          var w = 1.0 - k * 0.15;
-          pen.part(seg, 'box', [0, -0.75, 0], [w, 1.5, w], grey);
-          seg = child(seg, [0, -1.5, 0], 0.18 + Math.sin(t * 1.4 + k) * 0.12 - trunkUp * 0.35, 0, 0);
+  /* An elephant in its yard: plodding about, ears fanning, trunk swinging
+     and curling down to pull up grass, and now and then raised high to
+     trumpet; come close and the ears go out. */
+  Rigs.register('elephant', function (spec, ctx) {
+    var F = global.Fauna;
+    var herd = F.Herd(spec, ctx, { kind: 'elephant', n: 1, area: spec.area, seed: spec.seed || 1, margin: 6,
+                                   look: function () { return { scale: (spec.scale || 1) * 0.9 }; } });
+    var walk = herd.update, blown = -100;
+    herd.update = function (dt, t, ctx2) {
+      walk(dt, t, ctx2);
+      var m = herd.members[0];
+      var slot = Math.floor((t + (spec.seed || 1) * 17) / 23);
+      if (slot !== herd.slot) {
+        herd.slot = slot;
+        if (hash(slot * 3 + (spec.seed || 1)) < 0.35) {
+          blown = t;
+          var v = ctx2.viewer ? ctx2.viewer() : null;
+          if (v && v.eye && Math.hypot(v.eye[0] - m.cur[0], v.eye[2] - m.cur[1]) < 140 && ctx2.sound) {
+            ctx2.sound('fa_trumpet', [m.cur[0], spec.p[1], m.cur[1]], 0.9);
+          }
         }
       }
+      var u = (t - blown) / 2.2;
+      m.S.trumpet = u >= 0 && u < 1 ? Math.sin(u * Math.PI) : 0;
     };
+    return herd;
   });
 
-  Rigs.register('big_cat', function (spec) {
-    var r = spec.r || 10, seed = spec.seed || 1;
-    var roarAt = -10, ang = hash(seed) * TAU, dir = 1, pause = 0, last = 0;
-    var st = { x: spec.p[0], z: spec.p[2], yaw: 0, moving: 0, look: 0 };
+  /* A big cat on its ledge: pacing to and fro the way they do, lying up
+     with its head on its paws, watching whoever comes to the moat with
+     its tail twitching -- and a roar at anyone who stays too long. */
+  Rigs.register('big_cat', function (spec, ctx) {
+    var r = spec.r || 10, seed = spec.seed || 1, F = global.Fauna;
+    var A = F.quad('lion', 600 + seed * 7, { mane: !!spec.mane, scale: spec.mane ? 1.05 : 0.95 });
+    var S = F.state(spec.p, 0, 600 + seed * 7), roarAt = -100, stare = 0;
+    var ang0 = hash(seed) * TAU;
+    function where(t) {
+      var cyc = (t + seed * 31) % 70;
+      var resting = cyc > 46;
+      var a = ang0 + (resting ? Math.sin(46 * 0.09 + seed) : Math.sin(t * 0.09 + seed)) * 1.1;
+      return { p: [spec.p[0] + Math.cos(a) * r, spec.p[1], spec.p[2] + Math.sin(a) * r], rest: resting, face: a + Math.PI / 2 };
+    }
     return {
-      radius: r + 20,
-      event: function (kind) { if (kind === 'roar' || kind === 'wave') roarAt = Rigs.clock() + hash(seed + 5) * 0.8; },
-      update: function (dt, t, ctx) {
-        var u = Math.floor(t / 7 + seed);
-        var walking = hash(u * 3 + seed) > 0.35;
-        dir = hash(u * 7 + seed) > 0.5 ? 1 : -1;
-        if (walking) ang += dir * dt * (2.2 / r);
-        st.moving = approach(st.moving, walking ? 1 : 0, 3, dt);
-        st.x = spec.p[0] + Math.cos(ang) * r;
-        st.z = spec.p[2] + Math.sin(ang) * r;
-        var tangent = Math.atan2(-Math.sin(ang) * dir, Math.cos(ang) * dir);
-        st.yaw = approachAngle(st.yaw, tangent, 4, dt);
-        this.at = [st.x, spec.p[1], st.z];
-        var near = nearest(ctx.players ? ctx.players() : [], this.at, 70);
-        st.target = near ? Math.atan2(near.who.pos[0] - st.x, near.who.pos[2] - st.z) : null;
-        if (t - roarAt > 0 && t - roarAt < dt * 1.5 && ctx.sound) ctx.sound('ll_lion', this.at, 1);
+      radius: r + 40,
+      update: function (dt, t, ctx2) {
+        var w = where(t);
+        var near = nearest((ctx2.players ? ctx2.players() : []).concat(ctx2.zombies ? ctx2.zombies() : []), w.p, 30);
+        stare = near ? stare + dt : 0;
+        if (near && stare > 4 && t - roarAt > 14) {
+          roarAt = t;
+          if (ctx2.sound) ctx2.sound('fa_roar', w.p, 1);
+        }
+        F.drive(A, S, w.p, dt, t, { lie: w.rest ? 1 : 0, look: near ? near.who.pos : null, alert: near ? 0.8 : 0, face: w.face });
+        var roar = t - roarAt < 1.6 ? Math.sin((t - roarAt) / 1.6 * Math.PI) : 0;
+        S.lookPitch += roar * 0.4;
+        S.chew = roar;
       },
       draw: function (pen, t) {
-        var f = frame([st.x, spec.p[1], st.z], st.yaw, 1);
-        var coat = spec.mane ? '#c8963a' : '#d8a858';
-        var phase = t * 6 * st.moving;
-        legsAt(pen, f, [[-0.7, 1.5], [0.7, 1.5], [-0.7, -1.5], [0.7, -1.5]], 1.8, 0.6, coat, phase, 0.4 * st.moving);
-        var body = child(f, [0, 2.4, 0], 0, 0, 0);
-        pen.part(body, 'box', [0, 0, 0], [1.7, 1.5, 4.4], coat);
-        var tail = child(body, [0, 0.3, -2.2], 0.9 + Math.sin(t * 2.6) * 0.3, 0, Math.sin(t * 1.9) * 0.5);
-        pen.part(tail, 'box', [0, -1.2, 0], [0.18, 2.4, 0.18], coat);
-        pen.part(tail, 'box', [0, -2.5, 0], [0.4, 0.5, 0.4], '#5a3a1a');
-        var roaring = t - roarAt > 0 && t - roarAt < 2.0;
-        var turn = 0;
-        if (st.target !== null && st.target !== undefined && st.moving < 0.5) {
-          turn = st.target - st.yaw;
-          while (turn > Math.PI) turn -= TAU;
-          while (turn < -Math.PI) turn += TAU;
-          turn = clamp(turn, -1.0, 1.0);
-        }
-        var head = child(body, [0, 0.7, 2.3], roaring ? -0.4 : 0.05, turn, 0);
-        if (spec.mane) pen.part(head, 'box', [0, 0.1, -0.3], [2.6, 2.6, 1.4], '#7a4a1a');
-        pen.part(head, 'box', [0, 0, 0.5], [1.4, 1.3, 1.6], coat);
-        pen.part(head, 'box', [0, -0.3, 1.35], [0.8, 0.6, 0.4], '#e8c888');
-        pen.part(head, 'box', [0, -0.75 - (roaring ? 0.3 : 0), 1.1], [0.9, 0.3, 1.0], coat);
-        for (var side = -1; side <= 1; side += 2) {
-          pen.part(head, 'box', [side * 0.35, 0.25, 1.31], [0.24, 0.16, 0.1], '#2a1a0a');
-          pen.part(head, 'box', [side * 0.6, 0.8, 0.0], [0.4, 0.4, 0.2], coat);
-        }
+        var lod = F.lod(pen, S.pos);
+        if (lod >= 0) F.draw(pen, A, S, t, lod);
       }
     };
   });
@@ -1053,40 +942,32 @@
   });
 
   /* Mei Mei, asleep on her platform, breathing, the Zs drifting up --
-     a bang nearby and she sits up and looks about, then goes back down. */
-  Rigs.register('panda', function (spec) {
-    var f = frame(spec.p, spec.yaw || 0);
+     a bang nearby and she sits up and looks about, then settles back. */
+  Rigs.register('panda', function (spec, ctx) {
+    var F = global.Fauna, A = F.quad('panda', 707), S = F.state(spec.p, spec.yaw || 0, 707);
     var woke = -10;
     return {
-      radius: 20,
+      radius: 40,
       event: function (kind, msg) {
-        var from = msg && (msg.p || msg.from);
-        if ((kind === 'blast' || kind === 'roar') && (!from || Math.hypot(from[0] - spec.p[0], from[2] - spec.p[2]) < 100)) woke = Rigs.clock();
+        var from = msg && (msg.from || msg.p);
+        if ((kind === 'blast' || kind === 'roar' || kind === 'shot') &&
+            (!from || Math.hypot(from[0] - spec.p[0], from[2] - spec.p[2]) < (kind === 'shot' ? 40 : 100))) woke = Rigs.clock();
+      },
+      update: function (dt, t, ctx2) {
+        var up = t - woke < 6;
+        var near = nearest(ctx2.players ? ctx2.players() : [], spec.p, 20);
+        F.drive(A, S, spec.p, dt, t, { lie: up ? 0.35 : 1, alert: up ? 1 : 0, look: up && near ? near.who.pos : null,
+                                       face: spec.yaw || 0 });
+        if (!up) { S.lookPitch = 0.45; S.lookYaw = Rigs.approach(S.lookYaw, 0.3, 1, dt); S.blink = 1; }
       },
       draw: function (pen, t) {
-        var up = t - woke < 5;
-        var breathe = 1 + Math.sin(t * 1.4) * 0.04;
-        var body = child(f, [0, up ? 1.6 : 1.0, 0], up ? -1.2 : 0, 0, up ? 0 : Math.PI / 2 * 0.9);
-        pen.part(body, 'box', [0, 0, 0], [2.6 * breathe, 2.4 * breathe, 3.2], '#f2f2ec');
-        pen.part(body, 'box', [0, 0.6, 0], [2.7 * breathe, 0.9, 1.6], '#1a1a1e');
-        for (var side = -1; side <= 1; side += 2) {
-          pen.part(body, 'box', [side * 1.3, -0.4, 1.0], [0.9, 0.9, 1.4], '#1a1a1e');
-          pen.part(body, 'box', [side * 1.3, -0.6, -1.2], [0.9, 0.9, 1.4], '#1a1a1e');
-        }
-        var head = child(body, [0, 0.4, 2.2], up ? 1.2 + Math.sin(t * 2) * 0.2 : 0, up ? Math.sin(t * 1.5) * 0.6 : 0, 0);
-        pen.part(head, 'box', [0, 0, 0.4], [1.8, 1.6, 1.6], '#f2f2ec');
-        for (var e = -1; e <= 1; e += 2) {
-          pen.part(head, 'box', [e * 0.75, 0.85, 0.2], [0.5, 0.5, 0.3], '#1a1a1e');
-          pen.part(head, 'box', [e * 0.42, 0.15, 1.21], [0.44, 0.5, 0.06], '#1a1a1e');
-          if (up) pen.part(head, 'box', [e * 0.42, 0.18, 1.25], [0.12, 0.12, 0.04], '#f2f2ec');
-        }
-        pen.part(head, 'box', [0, -0.35, 1.22], [0.3, 0.2, 0.06], '#1a1a1e');
-        if (!up && pen.near) {
-          for (var z = 0; z < 3; z++) {
-            var u = (t * 0.3 + z / 3) % 1;
-            var p = Rigs.point(f, [0.8 + u * 1.6, 3.0 + u * 5, 1.5]);
-            pen.part(frame(p, 0), 'box', [0, 0, 0], [0.9, 0.9, 0.1], '#f2f2f2',
-                     { a: 1 - u, dec: textDecal('Z', '#f2f2f2', '#3a4a6a', 1) });
+        if (!pen.near) return;
+        F.draw(pen, A, S, t, 2);
+        if (S.lie > 0.8) {
+          for (var k = 0; k < 3; k++) {
+            var u = ((t * 0.3 + k / 3) % 1);
+            pen.part(frame([spec.p[0] + u * 1.5, spec.p[1] + 4.5 + u * 4, spec.p[2] + Math.sin(u * 6 + k) * 0.6], 0, 0.6 + u),
+                     'box', [0, 0, 0], [1, 1, 0.05], '#f2f2f2', { a: 1 - u, dec: textDecal('Z', '#f2f2f2', '#3a4a6a', 1) });
           }
         }
       }
@@ -3560,38 +3441,47 @@
     };
   });
 
-  /* The reindeer in harness in front of the sleigh, heads bobbing, the one
-     at the front with his nose blinking red; bells when you come close. */
-  Rigs.register('reindeer', function (spec) {
-    var n = spec.n || 4, rang = -10;
+  /* The reindeer in harness in front of the sleigh: shifting their feet,
+     tossing their antlers, bells on the harness; the one at the front
+     with his nose glowing red.  The bells ring when you come close. */
+  Rigs.register('reindeer', function (spec, ctx) {
+    var n = spec.n || 4, rang = -10, F = global.Fauna, team = [];
+    for (var k = 0; k < n; k++) {
+      for (var sd = -1; sd <= 1; sd += 2) {
+        var p = [spec.p[0] + sd * 2.2, spec.p[1], spec.p[2] + k * 6.0];
+        team.push({ A: F.quad('deer', 800 + k * 2 + (sd + 1) / 2, { scale: 0.9, redNose: k === n - 1 && sd < 0 }),
+                    S: F.state(p, 0, 800 + k * 2 + sd), p: p, k: k });
+      }
+    }
     return {
       radius: 80,
-      update: function (dt, t, ctx) {
-        if (t - rang > 8 && nearest(ctx.players ? ctx.players() : [], spec.p, 24)) {
-          rang = t; if (ctx.sound) ctx.sound('ll_jingle', spec.p, 1);
+      update: function (dt, t, ctx2) {
+        if (t - rang > 8 && nearest(ctx2.players ? ctx2.players() : [], spec.p, 24)) {
+          rang = t; if (ctx2.sound) ctx2.sound('ll_jingle', spec.p, 1);
+        }
+        for (var i = 0; i < team.length; i++) {
+          var r = team[i];
+          // standing in the traces: a shuffle of the feet now and then
+          var shift = Math.sin(t * 0.7 + i * 1.9) > 0.92 ? 0.25 : 0;
+          F.drive(r.A, r.S, [r.p[0], r.p[1], r.p[2] + shift], dt, t, { face: 0, alert: t - rang < 3 ? 0.6 : 0 });
         }
       },
       draw: function (pen, t) {
-        var fur = '#8a5a3a', pale = '#e8d8c0';
-        for (var k = 0; k < n; k++) {
-          for (var sd = -1; sd <= 1; sd += 2) {
-            var f = frame([spec.p[0] + sd * 2.2, spec.p[1], spec.p[2] + k * 6.0], 0);
-            legsAt(pen, f, [[-0.5, 1.2], [0.5, 1.2], [-0.5, -1.2], [0.5, -1.2]], 2.2, 0.4, fur, t * 2 + k, 0.1);
-            pen.part(f, 'box', [0, 2.9, 0], [1.4, 1.4, 3.2], fur);
-            pen.part(f, 'box', [0, 2.6, -1.4], [0.8, 0.6, 0.4], pale);
-            var head = child(f, [0, 3.4, 1.6], -0.4 + Math.sin(t * 1.3 + k + sd) * 0.15, 0, 0);
-            pen.part(head, 'box', [0, 0.8, 0.2], [0.6, 1.6, 0.6], fur);
-            pen.part(head, 'box', [0, 1.6, 0.6], [0.7, 0.7, 1.2], fur);
-            var lead = k === n - 1;
-            var blink = lead && Math.sin(t * 4) > 0;
-            pen.part(head, 'sph', [0, 1.6, 1.25], [0.45, 0.45, 0.45], lead ? (blink ? '#ff2a2a' : '#8a1a1a') : '#2a1a1a',
-                     { m: lead && blink ? 'neon' : '' });
-            for (var a = -1; a <= 1; a += 2) {
-              pen.part(child(head, [a * 0.3, 2.0, 0.3], 0, 0, a * 0.5), 'box', [0, 0.6, 0], [0.12, 1.2, 0.12], pale);
-              pen.part(child(head, [a * 0.3, 2.0, 0.3], 0.5, 0, a * 0.9), 'box', [0, 0.9, 0.2], [0.1, 0.1, 0.7], pale);
-            }
-            pen.part(f, 'box', [0, 3.0, 0], [1.5, 0.3, 0.6], '#a8182a');
+        for (var i = 0; i < team.length; i++) {
+          var r = team[i], lod = F.lod(pen, r.S.pos);
+          if (lod < 0) continue;
+          F.draw(pen, r.A, r.S, t, lod);
+          if (lod === 2) {
+            // the harness: a red strap round the chest, a line of bells
+            var f = frame(r.S.pos, r.S.yaw, r.A.k);
+            pen.part(f, 'box', [0, 4.0, 0.9], [2.1, 0.35, 0.2], '#b8282a');
+            for (var b = -2; b <= 2; b++) pen.part(f, 'sph', [b * 0.4, 3.7, 1.02], [0.24, 0.24, 0.24], '#e8c040', { m: 'metal' });
           }
+        }
+        // the traces back to the sleigh
+        for (var k = 0; k < n; k++) {
+          pen.rod([spec.p[0], spec.p[1] + 3.6, spec.p[2] + k * 6.0 + 1.2], [spec.p[0], spec.p[1] + 3.4, spec.p[2] + k * 6.0 - 4.8],
+                  0.14, '#5a2a1a');
         }
       }
     };
