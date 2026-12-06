@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from ..family import shield
 from ..models import catalog
 from . import admin_tools
-from .gear import GEAR_KINDS, Gear, Minion
+from .gear import CHARGED_KINDS, GEAR_KINDS, Gear, Minion
 
 TICK_RATE = 20
 TICK_DT = 1.0 / TICK_RATE
@@ -1059,13 +1059,36 @@ class GameInstance:
         player.send({"t": "you", "ammo": player.ammo[slot],
                      "reserve": player.reserve[slot], "slot": slot})
 
+    def _refused(self, player: Player, message: Dict[str, Any]) -> None:
+        """A fire turned away before it got anywhere.  A charged item
+        (a summoning staff, a jar to drink, a strike to call) greys out on
+        the client the moment it is pressed, so the client is told its real
+        cooldown -- otherwise a press that came a moment too soon after
+        drawing it, or while the round was not running, would leave it
+        spent for a minute having done nothing.  The client names the item
+        it pressed (``w``): the slot it holds may not be the one here yet."""
+        named = message.get("w")
+        item = ""
+        if isinstance(named, str) and named:
+            for i in range(catalog.HOTBAR_SIZE):
+                held = player.weapon(i) or {}
+                if held.get("item_id") == named and player.weapon_stats(i).get("kind") in CHARGED_KINDS:
+                    item = named
+                    break
+        if not item and player.weapon_stats().get("kind") in CHARGED_KINDS:
+            item = (player.weapon() or {}).get("item_id", "")
+        if item:
+            player.send({"t": "cd", "w": item, "s": round(self.gear.cooldown_left(player, item), 2)})
+
     def handle_fire(self, player: Player, message: Dict[str, Any]) -> None:
         with self.lock:
             if not player.alive or self.phase not in ("active", "setup"):
+                self._refused(player, message)
                 return
             # Nothing in your hands, nothing to fire.  The client stops this
             # too; this is the half that a modified client cannot skip.
             if player.stowed:
+                self._refused(player, message)
                 return
             stats = player.weapon_stats()
             if stats.get("admin"):
@@ -1073,9 +1096,11 @@ class GameInstance:
                 return
             # stunned, frozen solid or a toad: nothing works
             if not self.gear.can_fire(player):
+                self._refused(player, message)
                 return
             moment = now()
             if moment < player.next_fire or moment < player.reload_until:
+                self._refused(player, message)
                 return
             stats = player.weapon_stats()
             slot = player.slot
@@ -1085,11 +1110,13 @@ class GameInstance:
 
             direction = message.get("d")
             if not (isinstance(direction, list) and len(direction) == 3):
+                self._refused(player, message)
                 return
             try:
                 direction = normalise([float(direction[0]), float(direction[1]),
                                        float(direction[2])])
             except (TypeError, ValueError):
+                self._refused(player, message)
                 return
 
             origin = [player.pos[0], player.pos[1] + EYE_HEIGHT, player.pos[2]]

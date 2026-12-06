@@ -416,6 +416,18 @@ class Gear:
         self._gs(player)["cd"][item] = _now() + secs
         player.send({"t": "cd", "w": item, "s": round(secs, 2)})
 
+    def refuse(self, player, item: str, why: str = "") -> None:
+        """Put right a use the client already showed and the host turned
+        down.  The client greys a charged item out the moment its button is
+        pressed, before this end has answered; told nothing, it would sit
+        spent for its whole cooldown having done nothing at all.  So it is
+        told what the cooldown really is -- usually none -- and why, when
+        there is something worth saying."""
+        if why:
+            player.send({"t": "notice", "m": why})
+        if item:
+            player.send({"t": "cd", "w": item, "s": round(self.cooldown_left(player, item), 2)})
+
     def meter(self, player, item: str, value: float, label: str, on: bool = False) -> None:
         player.send({"t": "meter", "w": item, "v": round(_clamp(value, 0.0, 1.0), 3),
                      "l": label, "on": bool(on)})
@@ -429,10 +441,12 @@ class Gear:
         weapon = (player.weapon() or {}).get("name", "")
         if kind in CHARGED_KINDS:
             if self.has(player, "silence"):
-                player.send({"t": "notice", "m": "Silenced!"})
+                self.refuse(player, item, "Silenced!")
                 return
             if self.cooldown_left(player, item) > 0:
+                self.refuse(player, item)
                 return
+        done = True
         if kind == "beam":
             self._beam(player, slot, stats, direction, origin, weapon, item)
         elif kind == "cone":
@@ -449,14 +463,20 @@ class Gear:
         elif kind == "strike":
             self._strike(player, stats, direction, origin, weapon, item)
         elif kind == "deploy":
-            self._deploy(player, stats.get("deploy") or {}, direction, origin, item)
+            done = self._deploy(player, stats.get("deploy") or {}, direction, origin, item)
         elif kind == "summon":
-            self._summon(player, stats, item)
+            done = self._summon(player, stats, item)
         elif kind == "ability":
-            self._ability(player, stats.get("ability") or {}, direction, item)
+            done = self._ability(player, stats.get("ability") or {}, direction, item)
         elif kind == "consume":
             self._consume(player, stats.get("consume") or {}, item)
         if kind in CHARGED_KINDS:
+            if done is not True:
+                # nothing came of it (nowhere to blink to, nothing to raise):
+                # no cooldown, and the client is told so -- and why, when the
+                # handler gave a reason
+                self.refuse(player, item, done if isinstance(done, str) else "")
+                return
             self.start_cooldown(player, item, _num(stats.get("cooldown"), 10.0))
             self.inst.broadcast({"t": "gfx", "k": "use", "id": player.pid, "w": item,
                                  "s": str(stats.get("sound") or "")}, exclude=player.pid)
@@ -979,9 +999,9 @@ class Gear:
                        extra={"on_hit": strike.get("on_hit") or {}, "self_damage": 0.0})
         self.pending.append((_now() + delay, land))
 
-    def _deploy(self, player, spec: Dict[str, Any], direction, origin, item) -> None:
+    def _deploy(self, player, spec: Dict[str, Any], direction, origin, item) -> bool:
         if not spec:
-            return
+            return False
         if spec.get("thrown"):
             reach = _num(spec.get("throw"), 16.0)
             d = self.inst.ray_world(origin, direction, reach)
@@ -997,8 +1017,8 @@ class Gear:
         kind = str(spec.get("type") or "zone")
         if kind == "decoy":
             self._decoy(player, spec, spot, item)
-            return
-        self.place(player, spec, spot, item, player.yaw)
+            return True
+        return self.place(player, spec, spot, item, player.yaw) is not None
 
     def place(self, owner, spec: Dict[str, Any], spot, item: str, yaw: float,
               limit: bool = True) -> Optional[Deployable]:
@@ -1026,20 +1046,36 @@ class Gear:
         if dep is not None:
             self.inst.broadcast({"t": "undep", "id": ident, "fx": 1 if fx else 0})
 
-    def _summon(self, player, stats, item) -> None:
+    def _summon(self, player, stats, item) -> bool:
         spec = stats.get("minion") or (player.weapon() or {}).get("data", {}).get("minion") or {}
         if not spec:
-            return
-        cost = _num(stats.get("cost_hp"), 0)
-        if cost > 0:
-            player.health = max(1, int(player.health - cost))
-            player.send({"t": "dmg", "hp": int(player.health), "a": cost, "from": player.pos,
-                         "by": "", "hs": False, "self": 1})
+            return False
         count = int(_num(spec.get("count"), 1))
         moment = _now()
         mine = [m for m in self.minions.values() if m.owner == player.pid and m.item == item]
         for old in mine:
             self.kill_minion(old, None, quiet=True)
+        # The round holds MAX_MINIONS at most, all owners together.  A full
+        # round never turns a summons down -- it once did, silently, the
+        # staff's cooldown and its blood price taken all the same: the
+        # oldest of everyone else's make way, a bot's (or a leaver's) before
+        # a player's, and this player's own other lots last of all.
+        over = len(self.minions) + count - MAX_MINIONS
+        if over > 0:
+            def standing(m: Minion):
+                owner = self.inst.players.get(m.owner)
+                if m.owner == player.pid:
+                    rank = 3
+                elif owner is None:
+                    rank = 0
+                elif getattr(owner, "brain", None) is not None:
+                    rank = 1
+                else:
+                    rank = 2
+                return (rank, m.pid)
+            for old in sorted(self.minions.values(), key=standing)[:over]:
+                self.kill_minion(old, None, quiet=True)
+        made = 0
         for k in range(count):
             if len(self.minions) >= MAX_MINIONS:
                 break
@@ -1054,6 +1090,15 @@ class Gear:
             self.minions[m.pid] = m
             self.inst.broadcast({"t": "gfx", "k": "rise", "p": [round(v, 2) for v in spot],
                                  "w": item, "m": m.kind})
+            made += 1
+        if not made:
+            return False
+        cost = _num(stats.get("cost_hp"), 0)
+        if cost > 0:
+            player.health = max(1, int(player.health - cost))
+            player.send({"t": "dmg", "hp": int(player.health), "a": cost, "from": player.pos,
+                         "by": "", "hs": False, "self": 1})
+        return True
 
     def raise_at(self, player, point, spec: Dict[str, Any], count: int, item: str,
                  limit: int = MAX_MINIONS) -> int:
@@ -1100,9 +1145,12 @@ class Gear:
             self.apply(player, "cloak", _num(spec.get("cloak")), 0.0, player)
         self.inst.broadcast({"t": "gfx", "k": "poof", "p": [round(v, 2) for v in spot], "w": item})
 
-    def _ability(self, player, ability: Dict[str, Any], direction, item) -> None:
+    def _ability(self, player, ability: Dict[str, Any], direction, item):
+        """True when something came of it; a blink with nowhere to land, and
+        nothing else besides, is a reason (a string) instead."""
         moment = _now()
         pos = [player.pos[0], player.pos[1] + 2.6, player.pos[2]]
+        others = [k for k in ability if k != "blink"]
         if "rally" in ability:
             r = ability["rally"]
             radius = _num(r.get("radius"), 20)
@@ -1136,6 +1184,8 @@ class Gear:
                 player.send({"t": "tp", "p": [round(v, 2) for v in goal]})
                 self.inst.broadcast({"t": "gfx", "k": "blink", "a": [round(v, 2) for v in start],
                                      "b": [round(v, 2) for v in goal], "w": item})
+            elif not others:
+                return "No room to land there"
         if "dash" in ability:
             d = _look(player.yaw, 0.0)
             force = _num(ability["dash"].get("speed"), 55)
@@ -1166,6 +1216,7 @@ class Gear:
         if "might" in ability:
             m = ability["might"]
             self.apply(player, "might", _num(m.get("secs"), 6), _num(m.get("value"), 0.25), player)
+        return True
 
     def _consume(self, player, eat: Dict[str, Any], item) -> None:
         if eat.get("random"):
