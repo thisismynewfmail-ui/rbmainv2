@@ -1185,6 +1185,11 @@
     // ------------------------------------------------------------ hooks
     return {
       messages: messages,
+      // a shot fired anywhere reaches the scenery: the parrots and the
+      // gulls go up at it
+      notify: function (kind, msg) {
+        if (rigs.length && global.Rigs) global.Rigs.notify(rigs, kind, msg || {}, rigCtx);
+      },
       onMap: loadMap,
       onArea: function () { arena.setRole(''); reset(); },
       onState: function (state) { applyState(state.pb); },

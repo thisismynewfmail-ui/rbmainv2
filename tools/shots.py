@@ -113,7 +113,7 @@ def main(argv):
         # the map's moving scenery, drawn the way the client draws it
         scripts = [u for u in (world or {}).get("game_scripts") or [] if "_rigs" in u]
         if scripts:
-            job["rigs"] = ["static/js/game/rigs.js"] + [u.lstrip("/") for u in scripts]
+            job["rigs"] = ["static/js/game/rigs.js", "static/js/game/fauna.js"] + [u.lstrip("/") for u in scripts]
             job["rig_time"] = args.rigtime
             job["rig_settle"] = args.rigsettle
             state = {}
