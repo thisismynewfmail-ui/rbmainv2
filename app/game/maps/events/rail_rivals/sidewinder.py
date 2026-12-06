@@ -572,36 +572,193 @@ def _salt_pan(b: ArenaArea, rng: random.Random) -> None:
 
 
 # ================================================================= fossil
+BONE = "#e8e0cc"
+BONE_DARK = "#d4c8ae"
+BONE_JOINT = "#c4b698"
+BONE_HOLE = "#2a2420"
+
+
+def _bone(b: ArenaArea, a, c, w: float, colour: str = BONE) -> None:
+    """A round bone from point ``a`` to point ``c`` (decor: a part turned
+    about x or z is never solid, so these only go where nobody stands)."""
+    dx, dy, dz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+    length = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if length < 1e-3:
+        return
+    b.cyl([(a[0] + c[0]) / 2.0, (a[1] + c[1]) / 2.0, (a[2] + c[2]) / 2.0], [w, length, w], colour,
+          r=[math.atan2(math.hypot(dx, dz), dy), math.atan2(dx, dz), 0.0], collide=False)
+
+
+def _spline(pts, steps: int):
+    """Catmull-Rom through ``pts``: a dense list of points."""
+    out = []
+    ext = [pts[0]] + list(pts) + [pts[-1]]
+    for i in range(1, len(ext) - 2):
+        p0, p1, p2, p3 = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
+        for k in range(steps):
+            t = k / float(steps)
+            t2, t3 = t * t, t * t * t
+            out.append([0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 +
+                               (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in range(3)])
+    out.append(list(pts[-1]))
+    return out
+
+
+def _even(path, spacing: float):
+    """Points every ``spacing`` along a dense path, with their unit tangents."""
+    out = [(path[0], None)]
+    left = spacing
+    for a, c in zip(path, path[1:]):
+        seg = math.dist(a, c)
+        at = 0.0
+        while seg - at >= left:
+            at += left
+            k = at / seg
+            out.append(([a[j] + (c[j] - a[j]) * k for j in range(3)], None))
+            left = spacing
+        left -= seg - at
+    pts = [q for q, _ in out]
+    tangents = []
+    for i in range(len(pts)):
+        a = pts[max(0, i - 1)]
+        c = pts[min(len(pts) - 1, i + 1)]
+        d = [c[j] - a[j] for j in range(3)]
+        n = math.sqrt(sum(v * v for v in d)) or 1.0
+        tangents.append([v / n for v in d])
+    return list(zip(pts, tangents))
+
+
 def _fossil(b: ArenaArea, rng: random.Random) -> None:
-    """The Boneyard: a sea serpent's skeleton breaking out of a red rock
-    ridge, its spine arching over the sand, its skull as big as a wagon."""
+    """The Boneyard: a great long-necked dinosaur's skeleton breaking out of
+    a red rock ridge -- the tail coming out of the west rock, the spine
+    arching high over the sand on its legs, the ribcage hanging under it,
+    the neck reaching down past the east rock to the skull lying on the
+    sand with its jaws open -- and the professor's dig round it.
+
+    Every vertebra is turned along the curve of the spine with its neural
+    spine and its side processes; the ribs come off the vertebrae in curved
+    pairs.  A part turned about x or z is never solid, so whatever of the
+    skeleton comes down to where a player walks -- the shins, the feet, the
+    last of the neck, the skull -- is square to the world, and solid."""
     fx, fz = FOSSIL
     base = 2.0
     outcrop(b, fx - 14.0, fz + 4.0, 12.0, 7.0, 10.0, base=base, colour=ROCK)
     outcrop(b, fx + 14.0, fz - 2.0, 10.0, 5.0, 8.0, base=base, colour=ROCK_DARK)
-    # the spine: vertebrae on an arch, ribs off them
-    for k in range(17):
-        f = k / 16.0
-        x = fx - 14.0 + f * 28.0
-        y = base + 2.0 + math.sin(f * math.pi) * 8.0
-        b.box([x, y, fz], [2.4, 2.0 + (k % 2) * 0.1, 1.6 + (k % 2) * 0.14], "#e8e0cc", collide=k in (0, 16))
-        if 2 <= k <= 14 and k % 2 == 0:
-            for side in (-1, 1):
-                b.box([x, y - 2.2, fz + side * 2.0], [0.4, 4.0, 0.4], "#ded4bc", collide=False,
-                      r=[side * 0.5, 0.0, 0.0])
-    # the skull, jaws open, half out of the rock
-    sx = fx + 20.0
-    sz = fz + 0.5
-    b.box([sx, base + 2.0, sz], [6.0, 3.0, 4.0], "#e8e0cc")
-    b.box([sx + 4.0, base + 1.05, sz], [5.0, 1.0, 3.0], "#ded4bc")
-    b.box([sx + 3.6, base + 3.4, sz], [5.0, 1.0, 3.2], "#e8e0cc", collide=False, r=[0.0, 0.0, 0.25])
-    for side in (-1, 1):
-        b.box([sx - 1.0, base + 3.0, sz + side * 2.05], [1.2, 1.2, 0.1], "#1a1a1a", collide=False)
-    # the professor's dig: stakes and a string grid, a sieve, his tent
+
+    def floor_at(x: float, z: float) -> float:
+        if fx - 20.0 <= x <= fx - 8.0 and fz - 1.0 <= z <= fz + 9.0:
+            return base + 7.0
+        if fx + 9.0 <= x <= fx + 19.0 and fz - 6.0 <= z <= fz + 2.0:
+            return base + 5.0
+        return base
+
+    # ---- the spine: out of the west rock, over the high back, down the neck
+    ctrl = [(fx - 13.0, 8.4, fz + 1.2), (fx - 8.4, 9.2, fz + 0.9), (fx - 4.0, 11.6, fz + 0.3),
+            (fx + 0.5, 13.0, fz), (fx + 5.5, 12.4, fz - 0.1), (fx + 10.0, 10.6, fz + 0.9),
+            (fx + 13.8, 9.2, fz + 2.6), (fx + 17.6, 7.6, fz + 3.4), (fx + 20.4, 4.8, fz + 3.4)]
+    verts = _even(_spline(ctrl, 14), 1.3)
+    n = len(verts)
+    hip = min(range(n), key=lambda i: abs(verts[i][0][0] - (fx - 2.4)))
+    shoulder = min(range(n), key=lambda i: abs(verts[i][0][0] - (fx + 6.0)))
+    for i, (pt, tan) in enumerate(verts):
+        u = i / float(n - 1)
+        # thin at the tail, thickest over the back, slimmer up the neck
+        size = 0.42 + 0.58 * min(1.0, u / 0.32) if u < 0.6 else 1.0 - (u - 0.6) * 0.75
+        tilt = math.asin(max(-1.0, min(1.0, tan[1])))
+        yaw = math.atan2(-tan[2], tan[0])
+        up = [-math.sin(tilt) * math.cos(yaw), math.cos(tilt), math.sin(tilt) * math.sin(yaw)]
+        side = [math.sin(yaw), 0.0, math.cos(yaw)]
+
+        def at(along: float, upw: float, out: float):
+            return [pt[j] + tan[j] * along + up[j] * upw + side[j] * out for j in range(3)]
+
+        tall = 1.45 if hip - 4 <= i <= shoulder + 2 else (0.9 if i < hip else 0.6)
+        if pt[1] - 0.6 * size < floor_at(pt[0], pt[2]) + 5.8:
+            # down where people walk: square to the world, and solid
+            b.box(pt, [1.2, 1.05 * size, 1.05 * size], BONE)
+            b.box([pt[0], pt[1] + 0.5 * size + 0.4 * size * tall, pt[2]], [0.34, 0.8 * size * tall, 0.3], BONE_DARK)
+            continue
+        r = [0.0, yaw, tilt]
+        b.box(pt, [1.02, 1.05 * size, 1.05 * size], BONE, r=r, collide=False)
+        b.box(at(0.6, 0.0, 0.0), [0.18, 0.78 * size, 0.78 * size], BONE_JOINT, r=r, collide=False)
+        b.box(at(0.0, 0.5 * size + 0.55 * size * tall, 0.0), [0.34 * size, 1.1 * size * tall, 0.24 * size],
+              BONE_DARK, r=r, collide=False)
+        b.box(at(0.0, 0.18 * size, 0.0), [0.3 * size, 0.24 * size, 2.0 * size], BONE_DARK, r=r, collide=False)
+        # ribs: in curved pairs off the trunk, longest at the middle of it
+        if hip - 1 <= i <= shoulder + 1 and (i - hip) % 1 == 0:
+            span = max(1, shoulder + 1 - (hip - 1))
+            f = math.sin(math.pi * (i - hip + 1.5) / (span + 1.0)) ** 0.6
+            for sd in (-1.0, 1.0):
+                pts = [at(0.0, -0.12 * size, sd * 0.5 * size),
+                       at(0.05, -1.4 * size * f - 0.3, sd * (1.9 * size * f + 0.55)),
+                       at(0.1, -3.0 * size * f - 0.3, sd * (2.35 * size * f + 0.55)),
+                       at(0.12, -4.2 * size * f - 0.3, sd * (1.7 * size * f + 0.45))]
+                for k in range(3):
+                    _bone(b, pts[k], pts[k + 1], 0.34 - k * 0.06, BONE if k < 2 else BONE_DARK)
+        # the hip girdle and the shoulder blades
+        if i == hip:
+            for sd in (-1.0, 1.0):
+                b.box(at(0.0, -0.4, sd * 1.25), [3.2, 2.0, 0.34], BONE_DARK, r=r, collide=False)
+        if i == shoulder:
+            for sd in (-1.0, 1.0):
+                b.box(at(-0.4, -1.0, sd * 1.55), [1.0, 2.8, 0.3], BONE_DARK,
+                      r=[sd * 0.35, yaw, tilt - 0.5], collide=False)
+
+    # ---- the legs: thigh bones down to the knee, then square shins (solid,
+    # head-high) to the feet planted on the sand, claws out in front
+    for idx, fore in ((hip, False), (shoulder, True)):
+        pt, tan = verts[idx]
+        for sd in (-1.0, 1.0):
+            joint = [pt[0] + (0.4 if fore else -0.2), pt[1] - 0.9, pt[2] + sd * 1.7]
+            knee = [joint[0] + (-0.5 if fore else 0.9), base + 5.9, joint[2] + sd * 0.5]
+            _bone(b, joint, knee, 0.82 if not fore else 0.7)
+            b.sphere(knee, [1.0, 1.0, 1.0], BONE_JOINT)
+            b.cyl([knee[0], (knee[1] + base + 0.5) / 2.0, knee[2]], [0.62, knee[1] - base - 0.5, 0.62], BONE)
+            b.box([knee[0] + 0.5, base + 0.25, knee[2]], [2.1, 0.5, 1.4], BONE_DARK)
+            for c in (-0.45, 0.0, 0.45):
+                b.cone([knee[0] + 1.85, base + 0.18, knee[2] + c], [0.28, 0.7, 0.24], BONE,
+                       r=[0.0, 0.0, -math.pi / 2.0], collide=False)
+
+    # ---- the skull, on the sand with its jaws open, its back to the rock
+    pt, tan = verts[-1]
+    hx, hz = fx + 22.0, pt[2]
+    # the lower jaw flat on the sand, teeth up
+    b.box([hx + 1.2, base + 0.3, hz], [4.6, 0.6, 1.9], BONE_DARK)
+    for k in range(6):
+        for sd in (-1.0, 1.0):
+            b.cone([hx + 0.2 + k * 0.6, base + 0.75, hz + sd * 0.7], [0.22, 0.4, 0.22], "#f4eee0", collide=False)
+    # the cranium on the hinge, the snout reaching out over the jaw
+    b.box([hx - 0.6, base + 1.75, hz], [2.6, 2.3, 2.4], BONE)
+    b.box([hx + 2.1, base + 2.1, hz], [3.0, 1.0, 1.7], BONE)
+    b.box([hx + 3.8, base + 2.0, hz], [0.6, 0.8, 1.3], BONE)
+    for k in range(6):
+        for sd in (-1.0, 1.0):
+            b.cone([hx + 0.9 + k * 0.55, base + 1.42, hz + sd * 0.62], [0.22, 0.36, 0.22], "#f4eee0",
+                   r=[math.pi, 0.0, 0.0], collide=False)
+    for sd in (-1.0, 1.0):
+        # the eye sockets, the holes behind them, the nostrils
+        b.sphere([hx - 0.6, base + 2.25, hz + sd * 1.13], [0.9, 0.8, 0.3], BONE_HOLE, collide=False)
+        b.box([hx - 1.4, base + 1.5, hz + sd * 1.16], [0.7, 0.6, 0.12], BONE_HOLE, collide=False)
+        b.sphere([hx + 3.3, base + 2.55, hz + sd * 0.35], [0.36, 0.2, 0.3], BONE_HOLE, collide=False)
+    # the last of the neck runs down into the back of the skull
+    _bone(b, [pt[0], pt[1], pt[2]], [hx - 1.8, base + 2.0, hz], 0.9, BONE)
+
+    # ---- bits of the beast scattered round, and the professor's dig
+    for (dx, dz, ax) in ((-6.0, -8.5, "x"), (3.0, -10.0, "z"), (11.0, 9.0, "x"), (-2.0, 8.5, "z")):
+        size = [2.4, 0.5, 0.6] if ax == "x" else [0.6, 0.5, 2.4]
+        b.box([fx + dx, base + 0.25, fz + dz], size, BONE_DARK)
+        for e in (-1.0, 1.0):
+            end = [fx + dx + (e * 1.25 if ax == "x" else 0.0), base + 0.3, fz + dz + (0.0 if ax == "x" else e * 1.25)]
+            b.sphere(end, [0.8, 0.6, 0.8], BONE)
     for k in range(4):
         b.box([fx - 10.0 + k * 7.0, base + 1.0, fz - 9.0], [0.3, 2.0, 0.3], WOOD_DARK)
-    b.box([fx - 14.0, base + 1.4, fz - 13.0], [5.0, 2.8, 4.0], "#e8dcc0")
-    b.box([fx - 14.0, base + 3.0, fz - 13.0], [5.4, 0.4, 2.4], "#d8c8a8")
+    pup_tent(b, fx - 15.0, fz - 13.0, "x", "#e8dcc0", base=base, length=7.0)
+    # the sieve on its legs, a crate of finds
+    b.box([fx - 4.0, base + 1.6, fz - 13.0], [3.0, 0.3, 2.0], WOOD)
+    for e in (-1.0, 1.0):
+        for g in (-1.0, 1.0):
+            b.box([fx - 4.0 + e * 1.2, base + 0.7, fz - 13.0 + g * 0.8], [0.2, 1.4, 0.2], WOOD_DARK)
+    b.box([fx + 2.0, base + 0.75, fz - 13.0], [2.4, 1.5, 1.6], WOOD_LIGHT)
     _keep(rect(fx - 28.0, fx + 28.0, fz - 16.0, fz + 14.0))
 
 
