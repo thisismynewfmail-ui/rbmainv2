@@ -301,6 +301,34 @@
     }
     return matrixEuler(matrixProduct(eulerMatrix(outer), eulerMatrix(inner)));
   }
+  /* Where a held item's business end is, in the item's own space: the front
+     of whichever piece reaches furthest forward (+Z, the way every item is
+     authored to point), at that piece's own height and line -- the mouth of
+     a barrel, the tip of a wand.  An item can name its own (``muzzle`` in
+     its data).  Shots, beams and flashes start here, so they leave the gun
+     rather than the face. */
+  var muzzles = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function itemMuzzle(holding) {
+    var data = holding && holding.data;
+    if (!data || !data.parts || !data.parts.length) return null;
+    if (data.muzzle) return data.muzzle;
+    if (muzzles && muzzles.has(data)) return muzzles.get(data);
+    var best = null, bestZ = -1e9;
+    data.parts.forEach(function (piece) {
+      if (!piece || !piece.p || !piece.s) return;
+      var hx = piece.s[0] / 2, hy = piece.s[1] / 2, hz = piece.s[2] / 2;
+      var reach = hz;
+      if (piece.r && (piece.r[0] || piece.r[1] || piece.r[2])) {
+        var m = eulerMatrix(piece.r);
+        reach = Math.abs(m[2]) * hx + Math.abs(m[5]) * hy + Math.abs(m[8]) * hz;
+      }
+      var front = piece.p[2] + reach;
+      if (front > bestZ) { bestZ = front; best = [piece.p[0], piece.p[1], front]; }
+    });
+    if (muzzles) muzzles.set(data, best);
+    return best;
+  }
+
 
   /* A point ``down`` units down a limb from its joint, ``forward`` units in
      front of it and ``lateral`` units out to its side, carried through the
@@ -1169,9 +1197,19 @@
           m: piece.m
         });
       });
+      // the muzzle, through the same hand frame as the pieces
+      var mz = itemMuzzle(holding);
+      if (mz && rightHand) {
+        var mly = rotateX(mz[1], mz[2], gripSwing + Math.PI / 2);
+        var mgrip = rotateY(mz[0], mly[1], torsoTwist);
+        var mloc = [rightHand.x + mgrip[0], rightHand.y + mly[0], rightHand.z + mgrip[1]];
+        var mxz = rotateY(mloc[0], mloc[2], yaw);
+        parts.muzzle = [pos[0] + mxz[0], pos[1] + mloc[1] + bob, pos[2] + mxz[1]];
+      }
     }
     return parts;
   };
+  Avatar.itemMuzzle = itemMuzzle;
   /* World position of the hat emitter (for Unusual particle effects). */
   Avatar.hatAnchor = function (position, yaw, hat) {
     var y = RIG.headTop + 0.55;
@@ -1281,10 +1319,14 @@
         });
       });
     }
+    var mzl = itemMuzzle(holding);
+    var mz = mzl ? [base[0] + MESH_X * mzl[0] * VIEW_MODEL_SCALE, base[1] + mzl[1] * VIEW_MODEL_SCALE,
+                    base[2] + mzl[2] * VIEW_MODEL_SCALE]
+                 : [base[0], base[1] + 0.08, base[2] + 1.1];
+    parts.muzzle = toWorld(mz);
     if (opts.muzzle) {
-      var mz = [base[0], base[1] + 0.08, base[2] + 1.1];
       parts.push({
-        t: 'sph', p: toWorld(mz), s: [0.5, 0.5, 0.5], c: '#ffd95e',
+        t: 'sph', p: parts.muzzle.slice(), s: [0.5, 0.5, 0.5], c: '#ffd95e',
         r: [0, 0, 0], m: 'neon'
       });
     }

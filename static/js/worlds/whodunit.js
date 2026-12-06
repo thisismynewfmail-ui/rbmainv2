@@ -745,8 +745,9 @@
           var phys = client.physics;
           var dist = phys ? phys.rayDistance(origin, dir, stats.range || 170) : (stats.range || 170);
           var end = [origin[0] + dir[0] * dist, origin[1] + dir[1] * dist, origin[2] + dir[2] * dist];
-          client.tracers.push({ a: origin.slice(), b: end, t: 0, c: rgb('#ffe2a0') });
-          if (client.particles) client.particles.burst('muzzle', [origin[0] + dir[0] * 1.8, origin[1] + dir[1] * 1.8, origin[2] + dir[2] * 1.8]);
+          var gun = client.muzzleFor ? client.muzzleFor(client.myId, origin) : origin.slice();
+          client.tracers.push({ a: gun, b: end, t: 0, c: rgb('#ffe2a0') });
+          if (client.particles) client.particles.burst('muzzle', gun);
           client.audio.play('wd_bang', { volume: 1 });
           client.recoil = Math.min(1.6, (client.recoil || 0) + 0.6);
           arena.me.reload = 2.6;
