@@ -140,14 +140,6 @@
 .lp-note-meter i { display: block; height: 100%; width: 70%; background: linear-gradient(#8fdc6c, #3f9d47); }
 @keyframes lp-note-in { from { transform: translateY(12px) scale(.94); opacity: 0; } }
 
-/* read on: a little bouncing block */
-.lp-cue { position: absolute; left: 50%; bottom: 66px; z-index: 2; width: 26px; height: 40px; margin-left: -13px; border: 2px solid rgba(255, 255, 255, .7);
-  border-radius: 13px; }
-.lp-cue i { position: absolute; left: 50%; top: 7px; width: 6px; height: 8px; margin-left: -3px; border-radius: 2px; background: #ffd84a;
-  animation: lp-cue 1.8s ease-in-out infinite; }
-@keyframes lp-cue { 0% { transform: none; opacity: 1; } 70% { transform: translateY(14px); opacity: 0; } 100% { opacity: 0; } }
-.lp-cue:hover { border-color: #ffd84a; }
-
 /* the blocky town along the foot of the banner, windows lit */
 .lp-skyline { --town: #082642; --glow: rgba(255, 214, 90, .5); position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex;
   align-items: flex-end; gap: 3px; padding: 0 8px; opacity: .42; pointer-events: none; }
@@ -212,9 +204,10 @@
 /* "This year alone." -- the headlines, sliding past on a belt */
 .lp-news-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; margin-bottom: 6px; }
 .lp-news-title { margin: 0; font-size: 44px; line-height: 1; color: #fff; letter-spacing: -.03em; text-shadow: 0 3px 0 rgba(0, 0, 0, .45); }
-.lp-tally { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: baseline; justify-content: flex-end; font-size: 12px; font-weight: bold; color: #c7d4e2; }
-.lp-tally b { font-size: 34px; color: #ff6b5b; margin-right: 6px; vertical-align: -4px; text-shadow: 0 2px 0 rgba(0, 0, 0, .4); }
-.lp-tally small { flex-basis: 100%; text-align: right; font-size: 11px; font-weight: normal; color: #8597ab; }
+.lp-tally { display: grid; justify-items: start; gap: 2px; margin-left: auto; font-size: 13px; font-weight: bold; color: #d3deea; }
+.lp-tally span { display: flex; align-items: center; gap: 9px; }
+.lp-tally b { min-width: 22px; font-size: 30px; line-height: 1.1; text-align: right; color: #ff6b5b; text-shadow: 0 2px 0 rgba(0, 0, 0, .4); }
+.lp-tally small { margin-top: 3px; padding-left: 31px; font-size: 11px; font-weight: normal; color: #8597ab; }
 .lp-belt { position: relative; margin: 0 -12px; padding: 18px 0 22px; overflow-x: auto; scrollbar-width: none;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
@@ -611,8 +604,7 @@ html:not(.js) .lp-steps::after { --road: 1; }
   .lp-quote-text { font-size: 21px; }
   .lp-quote.county .lp-quote-text { font-size: 17px; }
   .lp-news-title { font-size: 32px; }
-  .lp-tally { justify-content: flex-start; }
-  .lp-tally small { text-align: left; }
+  .lp-tally { margin-left: 0; }
   .lp-clip { width: 236px; }
   .lp-bridge .lp-bridge-big { font-size: 30px; }
   .lp-sec { padding: 52px 0; }
@@ -629,7 +621,7 @@ html:not(.js) .lp-steps::after { --road: 1; }
 @media (prefers-reduced-motion: reduce) {
   .js .lp-w, .js .lp-lede, .js .lp-hero .lp-cta-row, .js .lp-hero .lp-assure { animation: none; opacity: 1; transform: none; }
   .lp-cloud, .lp-sun, .lp-hero-art::before, .lp-hero-art::after, .lp-shine::after, .lp-rain, .lp-rain::after, .lp-stars,
-  .lp-textlink .f-ic, .lp-cue i, .lp-live i, .lp-demo-face .eye { animation: none; }
+  .lp-textlink .f-ic, .lp-live i, .lp-demo-face .eye { animation: none; }
   .lp-hero-art::before, .lp-hero-art::after, .lp-rain, .lp-shine::after { display: none; }
   .lp-sky { transform: none; transition: none; }
   .js .lp-wd { opacity: 1; }

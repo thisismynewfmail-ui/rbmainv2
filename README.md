@@ -2206,12 +2206,13 @@ fills as they go:
 * **The promise.** *Let them play. Know they're safe.* drops in block by
   block under a sky of drifting blocky clouds, beside the live dome turning
   messages away, each one becoming the note a parent would get.
-* **Out there** (`#why`), in the rain: what Roblox's chief executive said
-  when asked about putting betting inside the game, beside what Los Angeles
-  County said when it sued, read word by word as the reader scrolls with the
-  words that matter underlined; then *This year alone*, the year's lawsuits
-  by governments and criminal cases counted up, and a moving wall of the
-  headlines, each a link to its source.
+* **Out there** (`#why`), in the rain, under *On Roblox, it's storming*:
+  what its chief executive said when asked about putting betting inside the
+  game, beside what Los Angeles County said when it sued, read word by word
+  as the reader scrolls with the words that matter underlined; then *This
+  year alone*: the government lawsuits against Roblox and the criminal cases
+  that began on it, counted up, and a moving wall of the headlines, each a
+  link to its source.
 * **In here** (`#safety`): the storm clouds part on a sunrise, and the story
   follows one day under the shield, four hours each with a promise (friends
   you approve, Safe Chat both ways, no betting and no real money, bedtime)
