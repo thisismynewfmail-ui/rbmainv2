@@ -10,9 +10,11 @@
 <title>{{ page_title }} | {{ brand }} for families</title>
 <meta name="theme-color" content="#14548e">
 {% if page_class.startswith('fam-landing') %}
-<meta name="description" content="{{ brand }} is a free blocky game world for kids, with a parent dashboard: you create their account, approve every new friend, set daily time limits and see who they talk to.">
+{% if pricing and pricing.on %}<meta name="description" content="{{ brand }} is a blocky game world for kids with a parent dashboard: you create their account, approve every new friend, set daily time limits and see who they talk to. No ads, nothing for kids to buy{{ ', and a %d-day free trial' % pricing.trial_days if pricing.trial_days else '' }}.">
+{% else %}<meta name="description" content="{{ brand }} is a free blocky game world for kids, with a parent dashboard: you create their account, approve every new friend, set daily time limits and see who they talk to.">{% endif %}
 <meta property="og:title" content="Let them play. Know they're safe. | {{ brand }} for families">
-<meta property="og:description" content="A free game world for kids where you hold the keys: friend approval, Safe Chat, time limits and a real-time parent dashboard. Up to {{ max_children }} kids per family.">
+{% if pricing and pricing.on %}<meta property="og:description" content="A game world for kids where you hold the keys: friend approval, Safe Chat, time limits and a real-time parent dashboard. No ads and nothing for kids to buy. Up to {{ max_children }} kids per family{{ ', %d days free' % pricing.trial_days if pricing.trial_days else '' }}.">
+{% else %}<meta property="og:description" content="A free game world for kids where you hold the keys: friend approval, Safe Chat, time limits and a real-time parent dashboard. Up to {{ max_children }} kids per family.">{% endif %}
 <meta property="og:type" content="website">
 <meta property="og:image" content="{{ asset('/static/img/logo.png') }}">
 {% else %}

@@ -30,7 +30,8 @@ from ..http import router as R
 from ..http.router import Request, Response
 from ..views import base
 from ..views.base import api_error, api_ok, router, to_json
-from . import accounts, activity, children, controls as rules, guard, insights, shield
+from . import accounts, activity, billing, children, controls as rules, guard, insights, shield
+from .stripe_api import StripeError
 
 FAMILY_PREFIXES = ("/parent", "/api/family/")
 UTM_KEYS = ("utm_source", "utm_medium", "utm_campaign", "utm_content",
@@ -93,6 +94,16 @@ def _theme(req: Request) -> str:
     return cookie if cookie in ("light", "dark") else "auto"
 
 
+def _pricing() -> Optional[Dict[str, Any]]:
+    """What a membership costs, for any page that mentions it (the sign-up
+    button in the header included); None if the settings can't be read, so
+    a billing hiccup never takes a family page down."""
+    try:
+        return billing.pricing()
+    except Exception:
+        return None
+
+
 def context(req: Request, fam: Optional[Dict[str, Any]] = None, **extra: Any) -> Dict[str, Any]:
     parent = fam["parent"] if fam else None
     ctx: Dict[str, Any] = {
@@ -123,8 +134,21 @@ def context(req: Request, fam: Optional[Dict[str, Any]] = None, **extra: Any) ->
         "signup_href": "/parent-signup",
         "no_footer": False,
         "nav_kids": [],
+        # what a membership costs (billing.pricing); None or on=False means
+        # memberships are off and every page reads as it always has
+        "pricing": _pricing(),
+        "member": None,
+        "member_banner": None,
     }
     ctx.update(extra)
+    if parent and "member" not in extra:
+        # the Membership tab, and the "renew" nudge, when memberships are on
+        try:
+            ctx["member"] = billing.status_for(parent) if billing.active() else None
+            ctx["member_banner"] = billing.banner(parent, ctx["member"]) if ctx["member"] else None
+        except Exception:
+            ctx["member"] = None
+            ctx["member_banner"] = None
     if parent and "nav_kids" not in extra:
         # the parent's tab strip lists each child
         try:
@@ -291,6 +315,11 @@ def signup(req: Request):
     session = accounts.start_session(int(parent["id"]), req.headers.get("user-agent", ""),
                                      req.remote_addr)
     target = _home_of(parent) + "/setup?welcome=1"
+    if billing.active():
+        # memberships are on: this family picks a plan (free trial first)
+        # before setting up their child
+        billing.mark_new_family(int(parent["id"]))
+        target = _home_of(parent) + "/membership?welcome=1"
     resp = (R.json_response({"ok": True, "redirect": target}) if req.wants_json
             else R.redirect(target))
     return _set_session_cookie(resp, session["token"])
@@ -402,6 +431,8 @@ def setup(req: Request, fam: Dict[str, Any], name: str = ""):
         return redirect
     from ..models import catalog
     parent = fam["parent"]
+    if billing.active() and billing.status_for(parent)["locked"]:
+        return R.redirect(_home_of(parent) + "/membership?next=setup")
     kids = children.list_for(int(parent["id"]))
     if len(kids) >= config.FAMILY_MAX_CHILDREN:
         return R.redirect(_home_of(parent) + "?msg=%s" % quote(
@@ -574,6 +605,11 @@ def api_suggest(req: Request):
 @_api
 def api_create_child(req: Request, fam: Dict[str, Any]):
     data = req.data()
+    if billing.active() and billing.status_for(fam["parent"])["locked"]:
+        return R.json_response({"ok": False, "field": "membership",
+                                "redirect": _home_of(fam["parent"]) + "/membership?next=setup",
+                                "error": "Start your membership to set up a child's account."},
+                               402)
     if not db.rate_limit("family.child:%d" % int(fam["parent"]["id"]), 12, 3600):
         return api_error("That's a lot of new accounts at once -- try again later.", 429)
     child = children.create(fam["parent"], str(data.get("first_name", "")),
@@ -722,6 +758,8 @@ def api_account(req: Request, fam: Dict[str, Any]):
                                      str(data.get("timezone", "")),
                                      str(data.get("relation", "")))
     children.directory.invalidate()
+    if parent["email"] != fam["parent"]["email"]:
+        billing.email_changed(parent)
     return api_ok(display_name=parent["display_name"], email=parent["email"],
                   timezone=parent["timezone"])
 
@@ -749,6 +787,15 @@ def api_account_delete(req: Request, fam: Dict[str, Any]):
     parent = fam["parent"]
     if str(req.data().get("confirm", "")).strip().lower() != parent["username_lower"]:
         return api_error("Type your username exactly to confirm.")
+    try:
+        # deleting the account must stop the charges too, so the
+        # membership is cancelled first; if Stripe can't be told,
+        # nothing is deleted
+        billing.cancel_family(int(parent["id"]))
+    except StripeError:
+        return api_error("We couldn't cancel your membership with our payment provider "
+                         "just now, so nothing was deleted. Please try again in a minute.",
+                         503)
     accounts.delete(int(parent["id"]))
     resp = api_ok(redirect="/parent_signup_l")
     resp.delete_cookie(config.FAMILY_COOKIE)

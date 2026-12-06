@@ -15,7 +15,7 @@
       <a href="/parent-signin"><span class="hide-sm">Parent sign in</span><span class="only-sm">Sign in</span></a>
       {% endif %}
     </div>
-    {% if not parent %}<a class="f-btn f-btn-sun f-btn-sm" href="{{ signup_href or '/parent-signup' }}" data-cta="nav">Create free account</a>{% endif %}
+    {% if not parent %}<a class="f-btn f-btn-sun f-btn-sm" href="{{ signup_href or '/parent-signup' }}" data-cta="nav">{{ ('Start free trial' if pricing.trial_days else 'Join now') if pricing and pricing.on else 'Create free account' }}</a>{% endif %}
   </div>
 </div>
 <div class="tabbar">
@@ -28,11 +28,13 @@
     <a href="#try" data-spy="try">Try Safe Chat</a>
     <a href="#dashboard" data-spy="dashboard">Your dashboard</a>
     <a href="#how" data-spy="how">How it works</a>
+    {% if pricing and pricing.on %}<a href="#pricing" data-spy="pricing">Pricing</a>{% endif %}
     <a href="#faq" data-spy="faq">Questions</a>
     {% else %}
     <a href="/parent_signup_l">Parents</a>
     <a href="/parent_signup_l#how">How it works</a>
     <a href="/parent_signup_l#safety">Safety</a>
+    {% if pricing and pricing.on %}<a href="/parent_signup_l#pricing">Pricing</a>{% endif %}
     <a href="/parent_signup_l#faq">Questions</a>
     {% endif %}
     <a class="kids" href="/">Kids: play now &raquo;</a>
