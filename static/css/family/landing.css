@@ -285,16 +285,18 @@
   background: linear-gradient(#121b26, rgba(18, 27, 38, .55) 45%, rgba(18, 27, 38, 0)); }
 
 /* and the clouds part: two banks of blocky storm cloud, lit from below by
-   the sunrise behind them, slide apart as the reader comes through */
-.lp-part { position: absolute; left: 0; right: 0; top: -150px; height: 390px; z-index: 2; overflow: hidden; pointer-events: none; }
+   the sunrise behind them, slide apart as the reader comes through.  They
+   share one rim and one fade: the rim is drawn round the pair first, so
+   there is no seam where they overlap, and the fade comes after, so their
+   tops melt into the storm without the rim tinting them. */
+.lp-part { position: absolute; left: 0; right: 0; top: -150px; height: 390px; z-index: 2; overflow: hidden; pointer-events: none;
+  filter: drop-shadow(0 5px 0 rgba(242, 160, 126, .6));
+  -webkit-mask-image: linear-gradient(transparent, #000 42%); mask-image: linear-gradient(transparent, #000 42%); }
 .lp-part::before { content: ''; position: absolute; left: 8%; right: 8%; top: 22%; bottom: 0; border-radius: 50%; transform-origin: 50% 100%;
   background: radial-gradient(closest-side, rgba(255, 214, 160, .9), rgba(255, 190, 150, .35) 55%, rgba(255, 190, 150, 0));
   opacity: calc(.25 + var(--part, 0) * .75); transform: scale(calc(.6 + var(--part, 0) * .6), calc(.6 + var(--part, 0) * .4)); }
-/* each bank: the rim of sunrise along its underside first, then its top
-   melts into the storm (filter before mask, so the haze stays storm-dark) */
-.lp-part i { position: absolute; top: 0; bottom: 0; width: 61%; will-change: transform; filter: drop-shadow(0 5px 0 rgba(242, 160, 126, .6));
-  -webkit-mask-image: linear-gradient(transparent, #000 42%); mask-image: linear-gradient(transparent, #000 42%); }
-.lp-part b { position: absolute; inset: 0; background: linear-gradient(#121b26 0%, #1a2431 38%, #2a3446 100%);
+.lp-part i { position: absolute; top: 0; bottom: 0; width: 61%; will-change: transform;
+  background: linear-gradient(#121b26 0%, #1a2431 38%, #2a3446 100%);
   clip-path: polygon(0 0, 96% 0, 96% 20%, 100% 20%, 100% 40%, 94% 40%, 94% 56%, 88% 56%, 88% 68%, 72% 68%, 72% 61%, 55% 61%, 55% 78%, 37% 78%, 37% 70%, 18% 70%, 18% 84%, 0 84%); }
 .lp-part .l { left: -2%; transform: translateX(calc(var(--part, 0) * -80%)); }
 .lp-part .r { right: -2%; transform: translateX(calc(var(--part, 0) * 80%)) scaleX(-1); }
