@@ -1,191 +1,233 @@
 {% include "family/partials/head.html" %}
 {#
-  /parent_signup_l -- the parent landing page (made to be the destination of
-  an ad), in the site's own classic chrome.  It speaks to one parent above
-  all: the one whose child loves block games and who is looking for a safer
-  place for them to play.  Everything it promises is something the family
-  system actually does (app/family/).  It names no other platform and makes
-  no claim about any one of them.  It shows no testimonials and no "trusted
-  by" numbers on purpose: there are none yet that are real, and invented
-  ones are both unlawful in an ad and the fastest way to lose a careful
-  parent.  Real, attributable quotes can be added later in the marked spot.
+  /parent_signup_l -- the parent landing page, made to be the destination of
+  an ad.  One scroll tells one story, in the site's own classic chrome:
+
+    the promise (hero)  ->  out there (#why: the storm)  ->  in here
+    (#safety: the shield, through one day)  ->  try Safe Chat  ->  the
+    dashboard  ->  their side  ->  how it works  ->  questions  ->  the way in
+
+  The live island (static/js/family/haven.js, unchanged) is the thread
+  through it: the hero's world turns messages away, the story's world is
+  lit from dawn to night as the reader scrolls (landing.js drives it with
+  haven's own hooks), and the last one is waiting at dusk by the sign-up
+  form.
+
+  The one other platform the page names, it names in #why only, with facts a
+  parent can check: every quote and headline comes from app/family/evidence.py,
+  each with its date, its source and the link shown beside it, under a note
+  that lawsuits are allegations and anyone charged is presumed innocent.
+  Everything the page promises about NoogBlock is something app/family/
+  actually does.  No testimonials and no "trusted by" numbers: there are none
+  yet that are real, and invented ones are unlawful in an ad.
+
+  Every call to action is a plain link to the sign-up page (signup_href, which
+  carries the ad's campaign tags); the questions are <details>; without
+  JavaScript every section still reads, top to bottom.
 #}
 {% set engine_scripts = [asset('/static/js/engine/gl.js'), asset('/static/js/engine/geometry.js'), asset('/static/js/engine/shapes.js'), asset('/static/js/engine/textures.js'), asset('/static/js/engine/world_emblems.js'), asset('/static/js/engine/renderer.js'), asset('/static/js/engine/avatar.js'), asset('/static/js/engine/pet.js'), asset('/static/js/engine/zombies.js'), asset('/static/js/engine/particles.js'), asset('/static/js/ui/thumbs.js')] %}
 {% set tabs = 'landing' %}
+{% set ext = 'target="_blank" rel="noopener noreferrer nofollow"' %}
 {% include "family/partials/pubbar.html" %}
 
 <main id="main" class="lp">
 
-<!-- ============================================================ HERO -->
-<section class="lp-hero" id="hero">
+<!-- =============================================================== HERO -->
+<section class="lp-hero" id="hero" data-chapter="main" aria-labelledby="hero-title">
+  <div class="lp-sky" aria-hidden="true">
+    <span class="lp-sun"></span>
+    <span class="lp-cloud c1"></span><span class="lp-cloud c2"></span><span class="lp-cloud c3"></span><span class="lp-cloud c4"></span>
+  </div>
   <div class="wrap lp-hero-grid">
     <div class="lp-hero-copy">
-      <span class="lp-kicker"><svg class="f-ic sm"><use href="#i-shield-check"/></svg> Looking for a safer block game for your kids?</span>
-      <h1>All the building, games and friends they love.<br><span class="lp-gold">With you in charge.</span></h1>
-      <p class="lp-lede">{{ brand }} is a free blocky game world with everything kids love &mdash; worlds to explore, a character that&rsquo;s all theirs, hats, pets and badges &mdash; plus the controls parents keep asking for: <b>Safe Chat stops personal details and &ldquo;add me on&hellip;&rdquo; invites</b>, and whenever you want, <b>you approve every new friend</b> and <b>set daily limits</b>.</p>
+      <p class="lp-kicker"><svg class="f-ic sm"><use href="#i-shield-check"/></svg> The block world with parents in charge</p>
+      <h1 id="hero-title" class="lp-h1">
+        <span class="lp-line"><span class="lp-w" style="--i:0">Let</span> <span class="lp-w" style="--i:1">them</span> <span class="lp-w" style="--i:2">play.</span></span>
+        <span class="lp-line lp-gold"><span class="lp-w" style="--i:3">Know</span> <span class="lp-w" style="--i:4">they&rsquo;re</span> <span class="lp-w" style="--i:5">safe.</span></span>
+      </h1>
+      <p class="lp-lede">All the building, worlds and friends kids love &mdash; inside a shield that <b>you</b>&nbsp;control.</p>
       <div class="lp-cta-row" id="hero-cta">
-        <a class="f-btn f-btn-sun f-btn-xl" href="{{ signup_href }}" data-cta="hero">Create my free family account</a>
-        <a class="f-btn f-btn-lg lp-ghost" href="#switch">Switching platforms? &raquo;</a>
+        <a class="f-btn f-btn-sun f-btn-xl lp-shine" href="{{ signup_href }}" data-cta="hero">Create my free family account</a>
+        <a class="lp-textlink" href="#why">Why parents are switching <svg class="f-ic sm"><use href="#i-down"/></svg></a>
       </div>
       <ul class="lp-assure">
         <li><svg class="f-ic sm"><use href="#i-check"/></svg> Free &mdash; no credit card</li>
-        <li><svg class="f-ic sm"><use href="#i-check"/></svg> Ready in about 2 minutes</li>
-        <li><svg class="f-ic sm"><use href="#i-check"/></svg> Up to {{ max_children }} kids</li>
         <li><svg class="f-ic sm"><use href="#i-check"/></svg> No real-money purchases</li>
+        <li><svg class="f-ic sm"><use href="#i-check"/></svg> Up to {{ max_children }} kids</li>
       </ul>
     </div>
     <div class="lp-hero-art">
-      <div class="lp-stagebox haven-bubble" aria-label="A live little {{ brand }} world: kids playing on a floating island under a glass shield that stops unwanted messages">
+      <div class="lp-stagebox haven-bubble" role="img" aria-label="A live little {{ brand }} world: kids playing on a floating island under a glass shield that turns away messages from strangers">
         <div class="lp-haven haven-host" data-haven="hero"><noscript><img class="haven-poster" src="{{ asset('/static/img/family/haven-hero.jpg') }}" alt=""></noscript></div>
         <div class="lp-notes" id="lp-notes" aria-hidden="true"></div>
+        <span class="lp-tap" id="lp-tap" aria-hidden="true"><svg class="f-ic sm"><use href="#i-sparkle"/></svg> Tap the island</span>
       </div>
-      <p class="lp-stagecap">Watch the shield: messages from strangers bounce off. Your child plays; you&rsquo;re told what it stopped.</p>
+      <p class="lp-stagecap"><span class="lp-live"><i></i>Live</span> Messages from strangers bounce off the shield.</p>
     </div>
   </div>
-  <div class="lp-skyline" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <a class="lp-cue" href="#why" aria-label="Read on: why parents are switching"><i></i></a>
+  <div class="lp-skyline" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 </section>
 
-<div class="wrap lp-body">
+<!-- ======================================================== OUT THERE -->
+{% set q1 = evidence.quotes.ceo %}
+{% set q2 = evidence.quotes.county %}
+<section class="lp-out" id="why" data-chapter="why" aria-labelledby="why-title">
+  <div class="lp-rain" aria-hidden="true"></div>
+  <div class="lp-bolt" aria-hidden="true"></div>
+  <div class="wrap">
+    <header class="lp-head center">
+      <p class="lp-eyebrow storm"><svg class="f-ic sm"><use href="#i-cloud-rain"/></svg> Out there</p>
+      <h2 id="why-title" class="f-reveal">Out there, it&rsquo;s storming.</h2>
+      <p class="lp-head-sub f-reveal" style="--d:.08s">Don&rsquo;t take our word for it. Take theirs.</p>
+    </header>
 
-<!-- ======================================================= THE STRIP -->
-<div class="lp-strip">
-  <div class="lp-strip-i"><span class="lp-strip-ic blue"><svg class="f-ic"><use href="#i-user-check"/></svg></span><span><b>Friend approval</b><small>Switch it on to OK each new friend</small></span></div>
-  <div class="lp-strip-i"><span class="lp-strip-ic green"><svg class="f-ic"><use href="#i-chat-shield"/></svg></span><span><b>Safe Chat</b><small>Personal details stay private</small></span></div>
-  <div class="lp-strip-i"><span class="lp-strip-ic gold"><svg class="f-ic"><use href="#i-clock"/></svg></span><span><b>Time limits</b><small>School days &amp; weekends</small></span></div>
-  <div class="lp-strip-i"><span class="lp-strip-ic purple"><svg class="f-ic"><use href="#i-chart"/></svg></span><span><b>Live dashboard</b><small>See it all, anytime</small></span></div>
-</div>
+    <div class="lp-quotes">
+      {% for q in [q1, q2] %}
+      <figure class="lp-quote {{ q.id }} f-reveal" style="--d:{{ round(loop.index0 * 0.12, 2) }}s" data-quote>
+        <p class="lp-quote-cue">{{ q.cue }}</p>
+        <blockquote cite="{{ q.url }}">
+          <p class="lp-quote-text" data-words>&ldquo;{{ q.before }}{% if q.marked %}<mark>{{ q.marked }}</mark>{% endif %}{{ q.after }}&rdquo;</p>
+        </blockquote>
+        {% if q.aside %}<p class="lp-quote-aside">He added: &ldquo;{{ q.aside }}&rdquo;</p>{% endif %}
+        <figcaption class="lp-quote-who">
+          <span class="lp-quote-ava" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ 'gavel' if q.id == 'county' else 'dice' }}"/></svg></span>
+          <span><b>{{ q.who }}</b>, {{ q.role }}<small>{{ q.context[0].upper() + q.context[1:] }}.
+            <a href="{{ q.url }}" {{& ext }}>{{ q.outlet }}, {{ q.when.long }}<svg class="f-ic sm"><use href="#i-external"/></svg></a></small></span>
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
 
-<!-- =================================================== SWITCHING OVER -->
-<section class="lp-sec" id="switch">
-  <div class="panel">
-    <div class="panel-head red lp-head-lg">Switching from another block game? Here&rsquo;s what changes for your family.</div>
-    <div class="panel-body lp-switch">
-      <p class="lp-intro">Kids love block games for the building, the worlds and their friends. Parents worry about who else is in there. {{ brand }} keeps the fun and changes the part that keeps you up at night.</p>
-      <div class="tablewrap">
-        <table class="grid lp-compare">
-          <thead><tr><th>What parents worry about</th><th class="bad">On many open platforms</th><th class="good">On {{ brand }}</th></tr></thead>
-          <tbody>
-            <tr><td><b>Strangers messaging your child</b></td><td class="bad">Anyone can often send a friend request or a private message</td><td class="good">Only friends can message them &mdash; and you can approve every new friend first</td></tr>
-            <tr><td><b>Phone numbers, addresses, schools</b></td><td class="bad">One message is all it takes to share them</td><td class="good">Safe Chat stops them before they&rsquo;re seen &mdash; <b>both ways</b></td></tr>
-            <tr><td><b>&ldquo;Add me on my other app&rdquo;</b></td><td class="bad">Kids get pulled into apps you can&rsquo;t see</td><td class="good">Outside invites and links are blocked, and you&rsquo;re told</td></tr>
-            <tr><td><b>Knowing who they talk to</b></td><td class="bad">Chats you never get to see</td><td class="good">Read their conversations whenever you like</td></tr>
-            <tr><td><b>&ldquo;Just one more game&rdquo;</b></td><td class="bad">Bedtime slips by, and it&rsquo;s an argument</td><td class="good">School-day and weekend limits, quiet hours and a five-minute heads-up</td></tr>
-            <tr><td><b>Spending</b></td><td class="bad">Real money can add up fast</td><td class="good">Nothing on {{ brand }} costs real money</td></tr>
-            <tr><td><b>Being easy to find</b></td><td class="bad">Kids show up in public player lists</td><td class="good">Child accounts never appear in &ldquo;new players&rdquo; or &ldquo;who&rsquo;s online&rdquo;</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="lp-versus">
-        <div class="lp-vs bad">
-          <div class="lp-vs-head"><svg class="f-ic sm"><use href="#i-alert"/></svg> Out there</div>
-          <div class="lp-chatlog" aria-hidden="true">
-            <p class="m1"><b>stranger123:</b> hey how old r u?</p>
-            <p class="m2"><b>xX_guy_Xx:</b> add me on my other app</p>
-            <p class="m3"><b>stranger123:</b> what school do u go to?</p>
-            <p class="m4"><b>xX_guy_Xx:</b> don&rsquo;t tell ur mom ok?</p>
-          </div>
-          <p class="lp-vs-cap">Messages from people you&rsquo;ve never met, straight to your child.</p>
-        </div>
-        <div class="lp-vs good">
-          <div class="lp-vs-head"><svg class="f-ic sm"><use href="#i-shield-check"/></svg> In {{ brand }}</div>
-          <div class="vs-stage haven-bubble">
-            <div class="vs-world haven-host" data-haven="mini" data-bad-1="hey how old r u?" data-bad-2="add me on my other app"
-                 data-bad-3="what school do u go to?" data-good="gg! wanna team up?" data-approve="You approved Leo"></div>
-          </div>
-          <p class="lp-vs-cap">The same messages bounce off. A friend you approved gets through.</p>
+    <div class="lp-news" aria-labelledby="news-title">
+      <div class="lp-news-head">
+        <h3 id="news-title" class="lp-news-title f-reveal">{% if year == evidence.year %}This year alone.{% else %}In {{ evidence.year }} alone.{% endif %}</h3>
+        <div class="lp-tally f-reveal" style="--d:.1s">
+          <span><b data-count-to="{{ evidence.lawsuits }}">{{ evidence.lawsuits }}</b> lawsuits by governments</span>
+          <span><b data-count-to="{{ evidence.cases }}">{{ evidence.cases }}</b> criminal cases</span>
+          <small>&hellip;and those are just the headlines below.</small>
         </div>
       </div>
-      <div class="lp-bring">
-        <h3>Their fun comes with them</h3>
-        <ul>
-          <li><svg class="f-ic sm"><use href="#i-check"/></svg> The blocky look and feel they already love</li>
-          <li><svg class="f-ic sm"><use href="#i-check"/></svg> A character to design, with hats, faces, outfits and pets</li>
-          <li><svg class="f-ic sm"><use href="#i-check"/></svg> {{ len(worlds) }} worlds: races, mysteries, team games, survival and more</li>
-          <li><svg class="f-ic sm"><use href="#i-check"/></svg> Plays in the browser &mdash; nothing to install</li>
+      <div class="lp-belt" data-belt>
+        <ul class="lp-belt-track">
+          {% for s in reversed(evidence.stories) %}
+          <li class="lp-clip {{ 'legal' if s.legal else 'crime' }}">
+            <a href="{{ s.url }}" {{& ext }}>
+              <span class="lp-clip-top"><span class="lp-stamp">{{ s.label }}</span><time datetime="{{ s.date }}">{{ s.when.long }}</time></span>
+              <b class="lp-clip-head">{{ s.headline }}</b>
+              <span class="lp-clip-src">{{ s.outlet }} &middot; {{ s.where }}<svg class="f-ic sm"><use href="#i-external"/></svg></span>
+            </a>
+          </li>
+          {% endfor %}
         </ul>
-        <a class="f-btn f-btn-sun f-btn-lg" href="{{ signup_href }}" data-cta="switch">Make the switch &mdash; it&rsquo;s free</a>
       </div>
+      <details class="lp-sources">
+        <summary><svg class="f-ic sm"><use href="#i-info"/></svg> Where this comes from</summary>
+        <div class="lp-sources-body">
+          <p>{{ evidence.fairness }}</p>
+          <ul>
+            {% for q in [q1, q2] %}<li><a href="{{ q.url }}" {{& ext }}>{{ q.outlet }}</a>, {{ q.when.long }} &mdash; {{ q.who }}, {{ q.role }}, {{ q.context }}.</li>
+            {% endfor %}
+            {% for s in evidence.stories %}<li><a href="{{ s.url }}" {{& ext }}>{{ s.outlet }}</a>, {{ s.when.long }} &mdash; &ldquo;{{ s.headline }}&rdquo;</li>
+            {% endfor %}
+          </ul>
+          <p class="f-muted">Every link checked {{ evidence.checked }}.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="lp-bridge">
+      <p class="f-reveal">Kids shouldn&rsquo;t have to play out there.</p>
+      <p class="lp-bridge-big f-reveal" style="--d:.12s">So we built <span class="lp-gold">in&nbsp;here</span>.</p>
     </div>
   </div>
 </section>
 
-<!-- ===================================================== HOW IT WORKS -->
-<section class="lp-sec" id="how">
-  <h2 class="lp-title">Set up in three simple steps</h2>
-  <div class="lp-steps">
-    <div class="panel lp-step f-reveal">
-      <div class="panel-head">Step 1</div>
-      <div class="panel-body">
-        <span class="lp-step-n">1</span>
-        <h3>Create your family account</h3>
-        <p>Your name, your email and a password. No details about your child yet &mdash; it takes about a minute.</p>
+<!-- ========================================================== IN HERE -->
+<section class="lp-in" id="safety" data-chapter="safety" aria-labelledby="safety-title" data-beat="0">
+  <div class="lp-skies" aria-hidden="true"><div><i class="dawn"></i><i class="day"></i><i class="gold"></i><i class="dusk"></i></div></div>
+  <div class="lp-part" aria-hidden="true"><i class="l"></i><i class="r"></i></div>
+  <div class="wrap">
+    <header class="lp-head center">
+      <p class="lp-eyebrow sun"><svg class="f-ic sm"><use href="#i-sun"/></svg> In here</p>
+      <h2 id="safety-title" class="f-reveal">The storm stays outside.</h2>
+      <p class="lp-head-sub f-reveal" style="--d:.08s">Follow one day under the shield.</p>
+    </header>
+    <div class="lp-story">
+      <div class="lp-story-stage">
+        <div class="lp-story-box haven-bubble" role="img" aria-label="The same little world under its shield, from morning to bedtime">
+          <div class="lp-story-haven haven-host" data-haven-lazy="panel" data-light="dawn"><noscript><img class="haven-poster" src="{{ asset('/static/img/family/haven-hero.jpg') }}" alt=""></noscript></div>
+          <div class="lp-notes" id="lp-story-notes" aria-hidden="true"></div>
+        </div>
+        <div class="lp-clock" aria-hidden="true">
+          <span class="lp-clock-ic"><svg class="f-ic sm sun"><use href="#i-sun"/></svg><svg class="f-ic sm moon"><use href="#i-moon"/></svg></span>
+          <b id="lp-clock-time">7:45</b><small id="lp-clock-ampm">am</small>
+          <span id="lp-clock-label">Before school</span>
+        </div>
       </div>
+      <ol class="lp-beats">
+        <li class="lp-beat" data-beat="1" data-light="dawn" data-time="7:45" data-ampm="am" data-label="Before school">
+          <p class="lp-beat-time"><svg class="f-ic sm"><use href="#i-sun"/></svg> 7:45 am &middot; Before school</p>
+          <h3><span class="lp-beat-ic blue"><svg class="f-ic"><use href="#i-user-check"/></svg></span> Friends you approve.</h3>
+          <p>Switch on friend approval and nobody joins their list without your OK. Messages are friends-only from day one, and kids never show up in public player lists.</p>
+        </li>
+        <li class="lp-beat" data-beat="2" data-light="day" data-time="3:30" data-ampm="pm" data-label="After school">
+          <p class="lp-beat-time"><svg class="f-ic sm"><use href="#i-sun"/></svg> 3:30 pm &middot; After school</p>
+          <h3><span class="lp-beat-ic green"><svg class="f-ic"><use href="#i-chat-shield"/></svg></span> Safe Chat, both ways.</h3>
+          <p>Phone numbers, addresses, links, &ldquo;add me on&hellip;&rdquo; invites and requests for photos are stopped before anyone sees them. And you&rsquo;re told.</p>
+        </li>
+        <li class="lp-beat" data-beat="3" data-light="gold" data-time="5:15" data-ampm="pm" data-label="Before dinner">
+          <p class="lp-beat-time"><svg class="f-ic sm"><use href="#i-sun"/></svg> 5:15 pm &middot; Before dinner</p>
+          <h3><span class="lp-beat-ic gold"><svg class="f-ic"><use href="#i-coin"/></svg></span> No betting. No real money.</h3>
+          <p>Nothing here costs real money, so there are no card details to hand over. Surprise crates? Your call &mdash; they start switched off for under-13s.</p>
+        </li>
+        <li class="lp-beat" data-beat="4" data-light="dusk" data-time="8:00" data-ampm="pm" data-label="Bedtime">
+          <p class="lp-beat-time"><svg class="f-ic sm"><use href="#i-moon"/></svg> 8:00 pm &middot; Bedtime</p>
+          <h3><span class="lp-beat-ic purple"><svg class="f-ic"><use href="#i-moon"/></svg></span> Bedtime means bedtime.</h3>
+          <p>Set limits for school days and weekends. They get a five-minute heads-up, then a friendly goodbye &mdash; and quiet hours keep the night for sleep.</p>
+        </li>
+      </ol>
     </div>
-    <div class="panel lp-step f-reveal" style="--d:.08s">
-      <div class="panel-head">Step 2</div>
-      <div class="panel-body">
-        <span class="lp-step-n">2</span>
-        <h3>Set up their account, together</h3>
-        <p>Pick their username and a password side by side, let them design their character, then choose the rules. Up to {{ max_children }} kids.</p>
-      </div>
-    </div>
-    <div class="panel lp-step f-reveal" style="--d:.16s">
-      <div class="panel-head">Step 3</div>
-      <div class="panel-body">
-        <span class="lp-step-n">3</span>
-        <h3>They play. You stay in the loop.</h3>
-        <p>Your dashboard shows what they&rsquo;re playing, who they&rsquo;re talking to and for how long &mdash; on your phone or computer.</p>
-      </div>
+    <div class="lp-story-end">
+      <p class="f-reveal">No filter is perfect &mdash; so your dashboard shows you their conversations, too.</p>
+      <a class="f-btn f-btn-sun f-btn-lg lp-shine f-reveal" style="--d:.1s" href="{{ signup_href }}" data-cta="story">Put the shield up &mdash; it&rsquo;s free</a>
     </div>
   </div>
-  <div class="lp-center"><a class="f-btn f-btn-sun f-btn-lg" href="{{ signup_href }}" data-cta="how">Start step 1 &mdash; it&rsquo;s free</a></div>
-</section>
-
-<!-- ========================================================== SAFETY -->
-<section class="lp-sec" id="safety">
-  <h2 class="lp-title">Every protection is on from day one</h2>
-  <p class="lp-sub">You decide how much to loosen as they grow.</p>
-  <div class="lp-feat-grid">
-    <div class="panel lp-feat f-reveal"><div class="panel-head"><svg class="f-ic sm"><use href="#i-user-check"/></svg> Friend approval</div><div class="panel-body"><p>Switch it on and new friends wait for your OK on your dashboard &mdash; nobody joins their list without you. Or let them choose: it&rsquo;s one switch.</p></div></div>
-    <div class="panel lp-feat f-reveal" style="--d:.05s"><div class="panel-head green"><svg class="f-ic sm"><use href="#i-chat-shield"/></svg> Safe Chat, both ways</div><div class="panel-body"><p>Phone numbers, emails, home addresses, links and &ldquo;add me on&hellip;&rdquo; invites are stopped before they&rsquo;re seen &mdash; in messages, comments and game chat.</p></div></div>
-    <div class="panel lp-feat f-reveal" style="--d:.1s"><div class="panel-head"><svg class="f-ic sm"><use href="#i-message"/></svg> Read every message</div><div class="panel-body"><p>Private messages are friends-only by default, and you can read their conversations any time.</p></div></div>
-    <div class="panel lp-feat f-reveal" style="--d:.15s"><div class="panel-head gold"><svg class="f-ic sm"><use href="#i-clock"/></svg> Time limits &amp; quiet hours</div><div class="panel-body"><p>Set school-day and weekend limits and they get a five-minute heads-up, then a friendly goodbye. Add quiet hours for no games at bedtime.</p></div></div>
-    <div class="panel lp-feat f-reveal"><div class="panel-head purple"><svg class="f-ic sm"><use href="#i-globe"/></svg> Choose their worlds</div><div class="panel-body"><p>Every world comes with a parent&rsquo;s guide and an intensity rating. Switch off anything that isn&rsquo;t right yet.</p></div></div>
-    <div class="panel lp-feat f-reveal" style="--d:.05s"><div class="panel-head green"><svg class="f-ic sm"><use href="#i-coin"/></svg> No real money</div><div class="panel-body"><p>Nothing on {{ brand }} costs real money. You choose whether they can spend their play money &mdash; or open surprise crates.</p></div></div>
-    <div class="panel lp-feat f-reveal" style="--d:.1s"><div class="panel-head"><svg class="f-ic sm"><use href="#i-eye-off"/></svg> Hard for strangers to find</div><div class="panel-body"><p>Child accounts never show up in &ldquo;new players&rdquo; or &ldquo;who&rsquo;s online&rdquo; lists. Friends find them only by their exact username.</p></div></div>
-    <div class="panel lp-feat f-reveal" style="--d:.15s"><div class="panel-head red"><svg class="f-ic sm"><use href="#i-pause"/></svg> Pause in one tap</div><div class="panel-body"><p>Pause their account and they&rsquo;re signed out everywhere, mid-game included. Resume whenever you&rsquo;re ready.</p></div></div>
-  </div>
-  <div class="notice info lp-honest"><svg class="f-ic sm"><use href="#i-info"/></svg> No filter is perfect. Safe Chat catches the common ways personal details get shared &mdash; even spelled-out numbers &mdash; and your dashboard lets you read conversations yourself.</div>
+  <div class="lp-skyline" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 </section>
 
 <!-- ===================================================== TRY SAFE CHAT -->
-<section class="lp-sec" id="try">
-  <div class="panel lp-try">
-    <div class="panel-head green lp-head-lg">Try it yourself: be the stranger, and see what gets through</div>
-    <div class="panel-body lp-try-grid">
-      <div class="lp-try-copy">
-        <p>This is the <b>real Safe Chat filter</b> &mdash; the same one that checks every message, profile comment and game-chat line on a child&rsquo;s account. Click an example or type your own.</p>
+<section class="lp-sec lp-try-sec" id="try" data-chapter="try" aria-labelledby="try-title">
+  <div class="wrap">
+    <header class="lp-head center">
+      <p class="lp-eyebrow green"><svg class="f-ic sm"><use href="#i-chat-shield"/></svg> Try it</p>
+      <h2 id="try-title" class="f-reveal">Be the stranger. See what gets through.</h2>
+      <p class="lp-head-sub f-reveal" style="--d:.08s">This is the real Safe Chat filter, the one on every child&rsquo;s account. Nothing you type is saved.</p>
+    </header>
+    <div class="lp-try-grid">
+      <div class="lp-try-side f-reveal">
+        <p class="lp-try-label">Send one of these&hellip;</p>
         <div class="lp-try-chips" id="try-chips">
-          <button type="button" class="btn small lp-try-chip good" data-try="nice build! wanna team up?">nice build! wanna team up?</button>
-          <button type="button" class="btn small lp-try-chip" data-try="add me on my other app">add me on my other app</button>
-          <button type="button" class="btn small lp-try-chip" data-try="my number is 555 012 3344">my number is 555 012 3344</button>
-          <button type="button" class="btn small lp-try-chip" data-try="what school do u go to?">what school do u go to?</button>
-          <button type="button" class="btn small lp-try-chip" data-try="send me a pic">send me a pic</button>
-          <button type="button" class="btn small lp-try-chip" data-try="five five five, one two three four">five five five, one two three four</button>
+          <button type="button" class="lp-chip good" data-try="nice build! wanna team up?">nice build! wanna team up?</button>
+          <button type="button" class="lp-chip" data-try="add me on my other app">add me on my other app</button>
+          <button type="button" class="lp-chip" data-try="my number is 555 012 3344">my number is 555 012 3344</button>
+          <button type="button" class="lp-chip" data-try="what school do u go to?">what school do u go to?</button>
+          <button type="button" class="lp-chip" data-try="send me a pic">send me a pic</button>
+          <button type="button" class="lp-chip" data-try="five five five, one two three four">five five five, one two three four</button>
         </div>
-        <div class="lp-stops">
-          <div class="lp-stop block"><b><svg class="f-ic sm"><use href="#i-shield-check"/></svg> Stopped before your child sees it</b><span>Phone numbers &middot; emails &middot; home addresses &middot; web links &middot; &ldquo;add me on&hellip;&rdquo; invites &middot; asking where they live or go to school &middot; asking to meet up or for photos &middot; &ldquo;don&rsquo;t tell your parents&rdquo; &middot; bullying</span></div>
-          <div class="lp-stop flag"><b><svg class="f-ic sm"><use href="#i-bell"/></svg> Delivered &mdash; and you&rsquo;re told</b><span>Questions about their age &middot; words that can be a sign they&rsquo;re upset</span></div>
-          <div class="lp-stop mask"><b><svg class="f-ic sm"><use href="#i-eye-off"/></svg> Blanked out</b><span>Strong language</span></div>
-        </div>
-        <p class="lp-try-note f-muted"><svg class="f-ic sm"><use href="#i-info"/></svg> Nothing you type here is saved or sent to anyone.</p>
+        <p class="lp-try-label">&hellip;or type your own.</p>
+        <ul class="lp-legend">
+          <li class="block"><svg class="f-ic sm"><use href="#i-shield-check"/></svg><span><b>Stopped</b> before your child sees it</span></li>
+          <li class="flag"><svg class="f-ic sm"><use href="#i-bell"/></svg><span><b>Delivered</b>, and you&rsquo;re told</span></li>
+          <li class="mask"><svg class="f-ic sm"><use href="#i-eye-off"/></svg><span><b>Blanked</b>: strong language</span></li>
+        </ul>
       </div>
-      <div class="lp-phone">
+      <div class="lp-phone f-reveal" style="--d:.1s">
         <div class="lp-phone-head">
           <span class="lp-phone-ava"><i></i></span>
           <span><b>Mia&rsquo;s messages</b><small><svg class="f-ic sm"><use href="#i-shield-check"/></svg> Protected by Safe Chat</small></span>
         </div>
-        <div class="lp-phone-thread" id="try-thread">
+        <div class="lp-phone-thread" id="try-thread" aria-live="polite">
           <div class="lp-bubble them"><b>Leo</b>gg that was so fun</div>
           <div class="lp-bubble me">same!! rematch tomorrow?</div>
         </div>
@@ -204,31 +246,37 @@
   </div>
 </section>
 
-<!-- ======================================================= DASHBOARD -->
-<section class="lp-sec" id="dashboard">
-  <div class="lp-dash-grid">
+<!-- ========================================================= DASHBOARD -->
+<section class="lp-sec lp-dash-sec" id="dashboard" data-chapter="dashboard" aria-labelledby="dash-title">
+  <div class="wrap lp-dash-grid">
     <div class="lp-dash-copy">
-      <h2 class="lp-title left">Your parent dashboard: see everything, change anything</h2>
+      <p class="lp-eyebrow blue"><svg class="f-ic sm"><use href="#i-chart"/></svg> Your dashboard</p>
+      <h2 id="dash-title" class="f-reveal">Their whole day, at&nbsp;a&nbsp;glance.</h2>
       <ul class="lp-ticks">
-        <li><svg class="f-ic"><use href="#i-pulse"/></svg><span><b>Live status</b> &mdash; online, offline, or which world they&rsquo;re in right now.</span></li>
-        <li><svg class="f-ic"><use href="#i-chart"/></svg><span><b>Play time by day, week and hour</b> &mdash; and which worlds it goes to.</span></li>
-        <li><svg class="f-ic"><use href="#i-message"/></svg><span><b>Every friend and every message</b> &mdash; read their conversations whenever you like.</span></li>
-        <li><svg class="f-ic"><use href="#i-bell"/></svg><span><b>Alerts that matter</b> &mdash; when Safe Chat steps in, or a friend is waiting for your OK.</span></li>
-        <li><svg class="f-ic"><use href="#i-sliders"/></svg><span><b>Every rule in one place</b> &mdash; limits, bedtime, worlds and chat.</span></li>
+        <li class="f-reveal"><span class="lp-tick-ic"><svg class="f-ic"><use href="#i-pulse"/></svg></span> Where they are, live</li>
+        <li class="f-reveal" style="--d:.06s"><span class="lp-tick-ic"><svg class="f-ic"><use href="#i-message"/></svg></span> Every friend and every message</li>
+        <li class="f-reveal" style="--d:.12s"><span class="lp-tick-ic"><svg class="f-ic"><use href="#i-bell"/></svg></span> An alert when Safe Chat steps in</li>
+        <li class="f-reveal" style="--d:.18s"><span class="lp-tick-ic"><svg class="f-ic"><use href="#i-pause"/></svg></span> Pause it all in one tap</li>
       </ul>
-      <a class="f-btn f-btn-sun f-btn-lg" href="{{ signup_href }}" data-cta="dashboard">Get my free dashboard</a>
+      <a class="f-btn f-btn-sun f-btn-lg lp-shine" href="{{ signup_href }}" data-cta="dashboard">Get my free dashboard</a>
     </div>
-    <div class="panel lp-demo-panel" id="demo" aria-label="A preview of the parent dashboard">
+    <div class="panel lp-demo-panel f-reveal" id="demo" aria-label="An example of the parent dashboard">
       <div class="panel-head">{{ brand }} &middot; Family dashboard <span class="head-links">example</span></div>
-      <div class="panel-body lp-demo">
+      <div class="lp-kids" role="tablist" aria-label="Children in this example">
+        <button type="button" class="lp-kid on" role="tab" aria-selected="true" data-kid="0"><span class="lp-kid-face" style="--c:#2b67f6"></span>Mia, 9</button>
+        <button type="button" class="lp-kid" role="tab" aria-selected="false" data-kid="1"><span class="lp-kid-face" style="--c:#c4281c"></span>Leo, 12</button>
+        <button type="button" class="lp-kid" role="tab" aria-selected="false" data-kid="2"><span class="lp-kid-face" style="--c:#3f9d47"></span>Ava, 7</button>
+        <span class="lp-kid add" title="Up to {{ max_children }} kids per family">+ Add</span>
+      </div>
+      <div class="panel-body lp-demo" role="tabpanel">
         <div class="lp-demo-kid">
           <span class="lp-demo-face"><i class="eye l"></i><i class="eye r"></i><i class="mouth"></i></span>
-          <span class="lp-demo-who"><b>Mia</b><small><span class="f-dot live"></span> Playing Sky Sprint</small></span>
+          <span class="lp-demo-who"><b data-demo="name">Mia</b><small data-demo="status"><span class="f-dot live"></span> Playing Sky Sprint</small></span>
         </div>
         <div class="lp-demo-today">
           <span class="lp-demo-label">Played today</span>
-          <span class="lp-demo-big"><b data-demo-count="42">0</b> min <small>of 60</small></span>
-          <span class="lp-demo-meter"><i></i></span>
+          <span class="lp-demo-big"><b data-demo-count="42">42</b> min <small data-demo="limit">of 60</small></span>
+          <span class="lp-demo-meter"><i style="--w:70%"></i></span>
         </div>
         <div class="lp-demo-week">
           <span class="lp-demo-label">This week</span>
@@ -236,166 +284,150 @@
             <i style="--h:46%" data-d="Mon"></i><i style="--h:72%" data-d="Tue"></i><i style="--h:38%" data-d="Wed"></i><i style="--h:64%" data-d="Thu"></i><i style="--h:58%" data-d="Fri"></i><i style="--h:92%" data-d="Sat"></i><i style="--h:70%" class="today" data-d="Sun"></i>
           </div>
         </div>
-        <div class="lp-demo-feed">
+        <div class="lp-demo-feed" data-demo="feed">
           <div class="lp-demo-item ask">
             <span class="lp-demo-text"><b>Leo wants to be friends</b><small>Waiting for your OK</small></span>
             <span class="lp-demo-actions"><span class="btn small go lp-demo-yes">Approve</span><span class="btn small lp-demo-no">Decline</span><span class="lp-demo-done"><svg class="f-ic sm"><use href="#i-check"/></svg> Approved</span></span>
           </div>
-          <div class="lp-demo-item">
-            <span class="lp-demo-text"><b>Safe Chat blocked a phone number</b><small>In a message to Mia &middot; she never saw it</small></span>
-          </div>
-          <div class="lp-demo-item">
-            <span class="lp-demo-text"><b>Quiet hours 8:00 pm &ndash; 7:00 am</b><small>Games rest overnight</small></span>
-          </div>
+          <div class="lp-demo-item"><span class="lp-demo-text"><b>Safe Chat blocked a phone number</b><small>In a message to Mia &middot; she never saw it</small></span></div>
+          <div class="lp-demo-item"><span class="lp-demo-text"><b>Quiet hours 8:00 pm &ndash; 7:00 am</b><small>Games rest overnight</small></span></div>
         </div>
       </div>
-      <div class="panel-foot">An example of what you&rsquo;ll see. Your dashboard fills in as your child plays.</div>
+      <div class="panel-foot">An example. Yours fills in as your child plays &mdash; one page per child, up to {{ max_children }}.</div>
     </div>
   </div>
 </section>
 
-<!-- ========================================================== FAMILY -->
-<section class="lp-sec">
-  <div class="panel">
-    <div class="panel-head gold lp-head-lg">One dashboard. Up to {{ max_children }} kids.</div>
-    <div class="panel-body lp-family">
-      <div class="lp-slots" aria-hidden="true">
-        <div class="lp-slot"><span class="lp-slot-face" style="--c:#2b67f6"></span><b>Mia, 9</b><small>60 min a day</small></div>
-        <div class="lp-slot"><span class="lp-slot-face" style="--c:#c4281c"></span><b>Leo, 12</b><small>90 min a day</small></div>
-        <div class="lp-slot"><span class="lp-slot-face" style="--c:#3f9d47"></span><b>Ava, 7</b><small>45 min a day</small></div>
-        <div class="lp-slot add"><span class="lp-slot-plus">+</span><b>Add a child</b><small>Up to {{ max_children }}</small></div>
-      </div>
-      <div class="lp-family-copy">
-        <p>Every child gets their own account, their own rules and their own page on your dashboard &mdash; because a 7-year-old and a 12-year-old need different things. We suggest starting rules from their age, and you can change any of them whenever you like.</p>
-        <a class="f-btn f-btn-lg" href="{{ signup_href }}" data-cta="family">Set up my family &raquo;</a>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ============================================================ FUN -->
-<section class="lp-sec" id="fun">
-  <h2 class="lp-title">The part they&rsquo;ll love</h2>
-  <p class="lp-sub">A world that&rsquo;s fun for them &mdash; and makes sense to you.</p>
-  <div class="lp-fun-grid">
-    <div class="panel lp-stage-card">
-      <div class="panel-head purple">A character that&rsquo;s all theirs</div>
-      <div class="lp-stage" id="lp-stage" data-engine="{{ to_json(engine_scripts) }}">
-        <div class="lp-stage-poster" aria-hidden="true">
-          <span class="poster-kid"><i class="h"></i><i class="t"></i><i class="l"></i></span>
+<!-- ======================================================= FOR THEM -->
+<section class="lp-sec lp-fun-sec" id="fun" data-chapter="fun" aria-labelledby="fun-title">
+  <div class="wrap">
+    <header class="lp-head center">
+      <p class="lp-eyebrow purple"><svg class="f-ic sm"><use href="#i-gamepad"/></svg> For them</p>
+      <h2 id="fun-title" class="f-reveal">The part they&rsquo;ll love.</h2>
+      <p class="lp-head-sub f-reveal" style="--d:.08s">A character that&rsquo;s all theirs, {{ len(worlds) }} worlds to explore, badges to earn and pets to adopt.</p>
+    </header>
+    <div class="lp-fun-grid">
+      <div class="lp-stage-card f-reveal">
+        <div class="lp-stage" id="lp-stage" data-engine="{{ to_json(engine_scripts) }}">
+          <div class="lp-stage-poster" aria-hidden="true"><span class="poster-kid"><i class="h"></i><i class="t"></i><i class="l"></i></span></div>
+          <span class="lp-stage-hint">drag to spin</span>
         </div>
-        <span class="lp-stage-hint">drag to spin</span>
+        <p class="lp-stage-cap" id="lp-look">Hats, faces, outfits and pets to mix and match &mdash; this one changes every few seconds.</p>
       </div>
-      <div class="panel-foot lp-stage-cap"><span id="lp-look">Hats, faces, outfits and pets to mix and match &mdash; this one changes every few seconds.</span></div>
-    </div>
-    <div class="panel lp-worlds">
-      <div class="panel-head">Worlds to explore <span class="head-links">{{ len(worlds) }} and counting</span></div>
-      <div class="panel-body">
-        <ul class="lp-world-list">
-          {% for w in worlds %}
-          <li class="lp-world">
-            <span class="lp-world-shot">
-              <canvas class="world-shot" width="192" height="128" data-world="{{ w.thumb }}" data-world-script="{{ w.thumb_script }}" data-colors="{{ to_json(w.colors) }}" data-name="{{ w.name }}"></canvas>
-            </span>
-            <span class="lp-world-text"><b>{{ w.name }}</b><small>{{ w.kind }}</small></span>
-            <span class="f-chip {{ 'good' if w.intensity == 'gentle' else ('grape' if w.intensity == 'intense' else 'blue') }}">{{ w.intensity_label }}</span>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-      <div class="panel-foot"><svg class="f-ic sm"><use href="#i-info"/></svg> Every world has a short parent&rsquo;s guide on your dashboard, and you can switch any of them off.</div>
-    </div>
-  </div>
-  <ul class="lp-perks">
-    <li><svg class="f-ic"><use href="#i-coin"/></svg> 2,000 Noogets of play money to start</li>
-    <li><svg class="f-ic"><use href="#i-heart"/></svg> Pets to adopt and look after</li>
-    <li><svg class="f-ic"><use href="#i-trophy"/></svg> Badges to earn in every world</li>
-    <li><svg class="f-ic"><use href="#i-monitor"/></svg> Plays in the browser &mdash; nothing to install</li>
-  </ul>
-</section>
-
-<!-- ======================================================== PROMISE -->
-<section class="lp-sec">
-  <div class="panel lp-promise">
-    <div class="panel-head green lp-head-lg"><svg class="f-ic sm"><use href="#i-shield-check"/></svg> Our promise to parents: straight answers, and you in control</div>
-    <div class="panel-body">
-      <ul class="lp-promise-list">
-        <li><svg class="f-ic"><use href="#i-coin"/></svg><span><b>No real-money purchases.</b> Nothing here costs real money, and there are no payment details to hand over.</span></li>
-        <li><svg class="f-ic"><use href="#i-lock"/></svg><span><b>Their details stay with you.</b> Your child&rsquo;s first name and birth year are only for your dashboard &mdash; never shown to anyone else, and nothing links their profile to yours.</span></li>
-        <li><svg class="f-ic"><use href="#i-sliders"/></svg><span><b>You&rsquo;re always in charge.</b> Change any rule, pause their account or delete it for good &mdash; any time, in a tap.</span></li>
-        <li><svg class="f-ic"><use href="#i-eye"/></svg><span><b>Honest about filters.</b> Safe Chat is strong, not magic &mdash; so we show you the conversations too.</span></li>
+      <ul class="lp-worlds">
+        {% for w in worlds %}
+        <li class="lp-world f-reveal" style="--d:{{ round(loop.index0 * 0.05, 2) }}s">
+          <span class="lp-world-shot"><canvas class="world-shot" width="192" height="128" data-world="{{ w.thumb }}" data-world-script="{{ w.thumb_script }}" data-colors="{{ to_json(w.colors) }}" data-name="{{ w.name }}"></canvas></span>
+          <span class="lp-world-text"><b>{{ w.name }}</b><small>{{ w.kind }}</small></span>
+          <span class="f-chip {{ 'good' if w.intensity == 'gentle' else ('grape' if w.intensity == 'intense' else 'blue') }}">{{ w.intensity_label }}</span>
+        </li>
+        {% endfor %}
+        <li class="lp-world lp-world-note f-reveal"><svg class="f-ic"><use href="#i-sliders"/></svg><span>Every world has a parent&rsquo;s guide. Switch off any that aren&rsquo;t right yet.</span></li>
       </ul>
-      {# Real, attributable parent quotes go here once there are some --
-         never invented ones. #}
     </div>
   </div>
 </section>
 
-<!-- ============================================================ FAQ -->
-<section class="lp-sec" id="faq">
-  <div class="panel">
-    <div class="panel-head lp-head-lg">Questions parents ask</div>
-    <div class="panel-body lp-faq-list">
-      <details class="lp-q" open>
+<!-- ======================================================= HOW IT WORKS -->
+<section class="lp-sec lp-how-sec" id="how" data-chapter="how" aria-labelledby="how-title">
+  <div class="wrap">
+    <header class="lp-head center">
+      <p class="lp-eyebrow gold"><svg class="f-ic sm"><use href="#i-clock"/></svg> Getting started</p>
+      <h2 id="how-title" class="f-reveal">Ready in about two minutes.</h2>
+    </header>
+    <ol class="lp-steps" data-steps>
+      <li class="lp-step f-reveal">
+        <span class="lp-step-n">1</span>
+        <h3>Create your family account</h3>
+        <p>Your name, email and a password. Nothing about your child yet.</p>
+      </li>
+      <li class="lp-step f-reveal" style="--d:.12s">
+        <span class="lp-step-n">2</span>
+        <h3>Set up their account, together</h3>
+        <p>Pick a username and password side by side, let them design their character, then choose the rules.</p>
+      </li>
+      <li class="lp-step f-reveal" style="--d:.24s">
+        <span class="lp-step-n">3</span>
+        <h3>They play. You stay in the loop.</h3>
+        <p>Your dashboard shows what they play, who they talk to and for how long.</p>
+      </li>
+    </ol>
+    <div class="lp-center"><a class="f-btn f-btn-sun f-btn-lg lp-shine" href="{{ signup_href }}" data-cta="how">Start step 1 &mdash; it&rsquo;s free</a></div>
+  </div>
+</section>
+
+<!-- ============================================================== FAQ -->
+<section class="lp-sec lp-faq-sec" id="faq" data-chapter="faq" aria-labelledby="faq-title">
+  <div class="wrap lp-faq-wrap">
+    <h2 id="faq-title" class="lp-faq-title">Questions parents ask</h2>
+    <div class="panel lp-faq">
+      <details class="lp-q">
         <summary>My child already plays another block game. Will they like {{ brand }}?</summary>
-        <div class="lp-a"><p>It&rsquo;s built in the blocky style they already know: design a character, collect hats, faces and pets, earn badges, and jump into worlds &mdash; races, mysteries, team games and more. What&rsquo;s different is the part you see: friends wait for your approval, Safe Chat guards what&rsquo;s said, and you set the limits.</p></div>
+        <div class="lp-a"><p>It&rsquo;s the blocky style they already know: design a character, collect hats, faces and pets, earn badges and jump into races, mysteries and team games. What&rsquo;s different is the part you see.</p></div>
       </details>
       <details class="lp-q">
         <summary>Is it really free?</summary>
-        <div class="lp-a"><p>Yes. Your family account and your children&rsquo;s accounts cost nothing, and nothing on {{ brand }} can be bought with real money &mdash; Noogets are play money. There&rsquo;s no credit card to enter.</p></div>
+        <div class="lp-a"><p>Yes. Your account and your children&rsquo;s accounts cost nothing, and nothing on {{ brand }} can be bought with real money &mdash; Noogets are play money. There&rsquo;s no credit card to enter.</p></div>
       </details>
       <details class="lp-q">
         <summary>Can strangers talk to my child?</summary>
-        <div class="lp-a"><p>Only in the ways you allow. Private messages are friends-only by default, Safe Chat stops personal details and &ldquo;add me on&hellip;&rdquo; invites in both directions, and you can have every new friend wait for your approval. In a game round, other players can see what your child types in the round&rsquo;s chat &mdash; filtered by Safe Chat &mdash; and you can switch in-game chat off completely.</p></div>
+        <div class="lp-a"><p>Only in the ways you allow. Private messages are friends-only by default, Safe Chat stops personal details and &ldquo;add me on&hellip;&rdquo; invites in both directions, and you can have every new friend wait for your OK. In a game round, other players see what your child types in that round&rsquo;s chat &mdash; filtered by Safe Chat &mdash; and you can switch in-game chat off completely.</p></div>
+      </details>
+      <details class="lp-q">
+        <summary>Can anyone see that my child&rsquo;s account is linked to mine?</summary>
+        <div class="lp-a"><p>No. Nothing on the site shows that an account belongs to a family, or whose child it is. Your name and email are never shown to anyone, and your child&rsquo;s first name and birth year are for your dashboard only.</p></div>
       </details>
       <details class="lp-q">
         <summary>Can they still play with their real friends?</summary>
-        <div class="lp-a"><p>Yes. Their friends sign up (it&rsquo;s free) and send a friend request, and your child accepts it &mdash; or, with friend approval switched on, it lands on your dashboard for your OK first. Then they can play and chat together.</p></div>
-      </details>
-      <details class="lp-q">
-        <summary>What will I see on my dashboard?</summary>
-        <div class="lp-a"><p>What they&rsquo;re doing right now, play time by day and by hour, each game session, the worlds they play most, their friends and friend requests, their private messages and profile comments, anything Safe Chat stepped in on, their play-money balance and the badges they&rsquo;ve earned.</p></div>
+        <div class="lp-a"><p>Yes. Their friends sign up (it&rsquo;s free) and send a friend request; your child accepts it &mdash; or, with friend approval on, it waits on your dashboard for your OK.</p></div>
       </details>
       <details class="lp-q">
         <summary>Do I need my child there to set it up?</summary>
-        <div class="lp-a"><p>For the second step, it&rsquo;s best if they are. You&rsquo;ll choose their username and a password they&rsquo;ll remember together, and they get to design their character. If they&rsquo;re not around, create your account now and finish later &mdash; it&rsquo;ll be waiting on your dashboard.</p></div>
+        <div class="lp-a"><p>For the second step it&rsquo;s best: you choose their username and password together, and they design their character. Not around? Create your account now and finish later &mdash; it&rsquo;ll wait on your dashboard.</p></div>
       </details>
       <details class="lp-q">
         <summary>How old should my child be?</summary>
-        <div class="lp-a"><p>{{ brand }} is made for school-age kids, and you decide when yours is ready. Tell us their birth year and we&rsquo;ll suggest age-appropriate starting rules &mdash; gentler worlds for younger children, and no crates until 13 &mdash; and you can add daily limits, quiet hours and friend approval, or change anything, any time.</p></div>
+        <div class="lp-a"><p>{{ brand }} is made for school-age kids, and you decide when yours is ready. Their birth year sets age-appropriate starting rules &mdash; gentler worlds under 10, no crates under 13 &mdash; and you can change anything, any time.</p></div>
       </details>
       <details class="lp-q">
         <summary>What devices does it work on?</summary>
-        <div class="lp-a"><p>The site and your dashboard work on phones, tablets and computers. The games themselves run in the browser on a computer with a keyboard and mouse &mdash; there&rsquo;s nothing to download or install.</p></div>
+        <div class="lp-a"><p>The site and your dashboard work on phones, tablets and computers. The games run in the browser on a computer with a keyboard and mouse &mdash; nothing to download or install.</p></div>
       </details>
       <details class="lp-q">
         <summary>Can I change the rules, or delete the account later?</summary>
-        <div class="lp-a"><p>Any time. Every rule changes in a tap, pausing an account signs your child out everywhere at once, and you can delete a child&rsquo;s account &mdash; or your whole family account &mdash; for good.</p></div>
+        <div class="lp-a"><p>Any time. Every rule changes in a tap, pausing signs your child out everywhere at once, and you can delete a child&rsquo;s account &mdash; or your whole family account &mdash; for good.</p></div>
       </details>
     </div>
   </div>
 </section>
 
-<!-- ======================================================= FINAL CTA -->
-<section class="lp-final" id="start">
-  <div class="lp-final-in">
-    <h2>Give them a place to play. Give yourself peace of mind.</h2>
-    <p>It takes about two minutes. Your child&rsquo;s adventure starts with you.</p>
-    <form class="lp-final-form" action="/parent-signup" method="get" data-cta-form="final">
-      {% for key in utm %}<input type="hidden" name="{{ key }}" value="{{ utm[key] }}">{% endfor %}
-      <label class="f-sr" for="final-email">Your email</label>
-      <input class="f-input" id="final-email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="Your email address">
-      <button class="f-btn f-btn-sun f-btn-lg" type="submit">Get started free</button>
-    </form>
-    <ul class="lp-assure center">
-      <li><svg class="f-ic sm"><use href="#i-check"/></svg> No credit card</li>
-      <li><svg class="f-ic sm"><use href="#i-check"/></svg> No real-money purchases</li>
-      <li><svg class="f-ic sm"><use href="#i-check"/></svg> Up to {{ max_children }} kids</li>
-    </ul>
+<!-- ======================================================== THE WAY IN -->
+<section class="lp-final" id="start" data-chapter="start" aria-labelledby="start-title">
+  <div class="lp-stars" aria-hidden="true"></div>
+  <div class="wrap lp-final-grid">
+    <div class="lp-final-copy">
+      <h2 id="start-title" class="f-reveal">Give them a place to play.<span class="lp-gold">Give yourself peace of mind.</span></h2>
+      <p class="f-reveal" style="--d:.08s">Free, and about two minutes. Their adventure starts with you.</p>
+      <form class="lp-final-form f-reveal" style="--d:.14s" action="/parent-signup" method="get" data-cta-form="final">
+        {% for key in utm %}<input type="hidden" name="{{ key }}" value="{{ utm[key] }}">{% endfor %}
+        <label class="f-sr" for="final-email">Your email</label>
+        <input class="f-input" id="final-email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="Your email address">
+        <button class="f-btn f-btn-sun f-btn-lg lp-shine" type="submit">Get started free</button>
+      </form>
+      <ul class="lp-assure">
+        <li><svg class="f-ic sm"><use href="#i-check"/></svg> No credit card</li>
+        <li><svg class="f-ic sm"><use href="#i-check"/></svg> No real-money purchases</li>
+        <li><svg class="f-ic sm"><use href="#i-check"/></svg> Up to {{ max_children }} kids</li>
+      </ul>
+    </div>
+    <div class="lp-final-art">
+      <div class="lp-final-box haven-bubble" role="img" aria-label="The little world at dusk, lanterns rising, safe under its shield">
+        <div class="lp-final-haven haven-host" data-haven-lazy="panel" data-light="dusk"><noscript><img class="haven-poster" src="{{ asset('/static/img/family/haven-hero.jpg') }}" alt=""></noscript></div>
+      </div>
+    </div>
   </div>
 </section>
 
-</div>
 </main>
 
 <div class="lp-sticky" id="lp-sticky" aria-hidden="true">

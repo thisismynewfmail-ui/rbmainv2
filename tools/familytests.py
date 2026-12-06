@@ -6,7 +6,8 @@ Needs no server and works in a throwaway data directory:
     python3 tools/familytests.py            # everything
     python3 tools/familytests.py shield     # one group (shield, accounts,
                                             # social, privacy, play, money,
-                                            # bots, game, insights, pages)
+                                            # bots, game, insights, evidence,
+                                            # pages)
 
 The groups prove the rules rather than assume them: a child in "approve"
 mode really cannot gain a friend without the parent's OK, a phone number in
@@ -533,6 +534,55 @@ def test_insights():
     check(over and over[0]["username"] == child["username"], "hub overview")
 
 
+def test_evidence():
+    """What the landing page says about another platform: every quote word
+    for word with who said it, where and when; every story dated, sourced
+    and from the year the page says it is."""
+    import datetime
+    from app.family import evidence
+
+    def day(iso):
+        y, m, *d = (int(p) for p in iso.split("-"))
+        return datetime.date(y, m, d[0] if d else 1)
+
+    def each(rows, ok, label):
+        failing = []
+        for row in rows:
+            try:
+                good = ok(row)
+            except Exception:
+                good = False
+            if not good:
+                failing.append(row.get("headline") or row.get("id"))
+        check(not failing, label + (": %s" % failing if failing else ""))
+
+    data = evidence.for_landing()
+    checked = datetime.date.fromisoformat(data["checked"])
+    stories, quotes = evidence.STORIES, evidence.QUOTES
+    check(len(stories) >= 5 and len(quotes) == 2, "the wall has its stories and quotes")
+    each(stories, lambda s: day(s["date"]).year == evidence.YEAR,
+         "every story is from %d" % evidence.YEAR)
+    each(stories, lambda s: day(s["date"]) <= checked, "no story dated after the last check")
+    each(stories, lambda s: s["kind"] in evidence.KINDS, "every story's stamp is a known kind")
+    each(stories, lambda s: s["url"].startswith("https://") and all(
+        s[k].strip() for k in ("outlet", "where", "headline")),
+        "every story has its link, outlet, place and headline")
+    check(len({s["url"] for s in stories}) == len(stories), "no story on the wall twice")
+    each(quotes, lambda q: q["url"].startswith("https://") and day(q["date"]) <= checked and all(
+        q[k].strip() for k in ("cue", "who", "role", "outlet", "context")),
+        "every quote says who, where and when")
+    each(quotes, lambda q: q["mark"] and q["mark"] in q["text"],
+         "the underlined words are in the quote, word for word")
+    each(list(data["quotes"].values()), lambda q: q["before"] + q["marked"] + q["after"] == q["text"],
+         "each quote reads whole around its underline")
+    dates = [s["date"] for s in data["stories"]]
+    check(dates == sorted(dates), "the wall runs oldest first")
+    check(data["lawsuits"] > 0 and data["cases"] > 0
+          and data["lawsuits"] + data["cases"] == len(stories), "the tally adds up")
+    check("disputes" in evidence.FAIRNESS and "presumed innocent" in evidence.FAIRNESS,
+          "the fairness note gives both sides")
+
+
 def test_pages():
     """The family routes through the real dispatcher (no sockets)."""
     from app import webapp
@@ -551,6 +601,18 @@ def test_pages():
     resp = call("GET", "/parent_signup_l?utm_source=facebook&utm_campaign=fall")
     check(resp.status == 200 and b"parent-signup?utm_source=facebook" in resp.body,
           "landing page carries the campaign on to sign-up")
+    import html
+    from app.family import evidence
+    page = resp.body.decode("utf-8")
+    check("{{" not in page and "{%" not in page, "the landing page renders whole")
+    check(all(html.escape(row["url"]) in page for row in evidence.STORIES + evidence.QUOTES),
+          "the landing page links the source of every claim")
+    check(html.escape(evidence.FAIRNESS) in page, "the landing page carries the fairness note")
+    check(("This year alone." if time.gmtime().tm_year == evidence.YEAR
+           else "In %d alone." % evidence.YEAR) in page, "the wall says which year it speaks for")
+    out_there = page.split('id="why"', 1)[1].split('id="safety"', 1)[0]
+    check("Roblox" in out_there and "Roblox" not in page.replace(out_there, ""),
+          "the other platform is named in its own chapter only")
     resp = call("GET", "/parent-signup")
     check(resp.status == 200 and b"guardian" in resp.body, "sign-up page")
     form = ("display_name=Alex&email=alex%40example.com&username=AlexFamily&password="
@@ -603,7 +665,7 @@ def test_pages():
 GROUPS = [("shield", test_shield), ("accounts", test_accounts), ("social", test_social),
           ("privacy", test_privacy), ("play", test_play), ("money", test_money),
           ("bots", test_bots), ("game", test_game), ("insights", test_insights),
-          ("pages", test_pages)]
+          ("evidence", test_evidence), ("pages", test_pages)]
 
 
 def main(argv):
