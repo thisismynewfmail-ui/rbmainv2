@@ -357,7 +357,7 @@ def _edge(b: ArenaArea, rng: random.Random) -> None:
         for e in (-1.0, 1.0):
             for k, (w, h, c) in enumerate(((6.0, 34.0, MESA), (5.0, 26.0, MESA_PALE), (4.0, 18.0, MESA_DARK))):
                 px = gx + e * (GAP_W + 2.0 + k * 3.0)
-                pz = side * (hz - 3.0 - k * 4.0)
+                pz = side * (hz - 2.95 - k * 4.0)       # (the first into the cliff: no face on the ground's end)
                 b.box([px, h / 2.0, pz], [w, h, 6.0 - k], c)
             b.box([gx + e * (GAP_W + 2.5), 36.5, side * (hz - 3.0)], [7.0, 5.0, 7.0], MESA_PALE, collide=False)
         # the ragged crest of the mesas

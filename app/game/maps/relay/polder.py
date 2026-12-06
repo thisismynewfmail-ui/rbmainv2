@@ -260,7 +260,8 @@ def _mill(b: kit.RelayArea, h: Half) -> None:
     b.flag(h.team, h.x(264.0), top_y, 0.0)
     for xx, zz in ((256.0, 14.0), (256.0, -14.0), (284.0, 12.0)):
         h.box(xx, y + 1.4, zz, 4.0, 2.8, 3.0, "#e8dcc0", studs=True)
-    h.cyl(286.0, y + 6.0, 16.0, 0.6, 12.0 - 0.0, 0.6, "#6a4a2e", collide=False)
+    # the wheel's shaft, up to the ceiling (not on through the roof)
+    h.cyl(286.0, y + MILL_ROOM_H / 2.0, 16.0, 0.6, MILL_ROOM_H, 0.6, "#6a4a2e", collide=False)
     strip_light(b, h.x(270.0), 0.0, top, 30.0, "x", "#ffe8b0")
     # the drain stair's well, railed
     sx0, sx1 = DRAIN_STAIR
