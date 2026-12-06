@@ -802,33 +802,117 @@
     };
   });
 
-  /* A carousel turning: the striped canopy, the brass poles, painted
-     horses rising and falling as it goes round. */
+  /* A carousel turning: the striped canopy falling from its gilt crown to a
+     scalloped valance hung with bulbs, the brass poles, the band organ's
+     drum round the centre, and painted horses -- saddled, manes flying,
+     legs out in a gallop -- rising and falling as it goes round. */
   Rigs.register('rr_carousel', function (spec) {
     var R = spec.r || 7;
-    var colours = ['#f2ece0', '#c8281e', '#2f6aa8', '#e8b23a', '#3a8a3a', '#a84ac8'];
+    var coats = ['#f2ece0', '#c8281e', '#2f6aa8', '#e8b23a', '#3a8a3a', '#a84ac8'];
+    var saddles = ['#c8281e', '#2f6aa8', '#e8b23a', '#3a8a3a', '#a84ac8', '#f2ece0'];
+    var N = 12, HALF = Math.PI / N;
+    var EDGE = R + 0.4;                   // the canopy's rim, from the centre
+    var SLOPE = 0.34;                     // its fall from the crown
+    var CROWN = 10.8;                     // the crown's height over the boards
+    var SIDE = 2 * EDGE * Math.tan(HALF); // a panel's width at the rim
+    var RING = R * 0.75;                  // where the horses ride
+    function roofY(r) { return CROWN - r * Math.tan(SLOPE); }
+
+    /* A leg from ``at`` in the horse's frame: the upper leg swung by ``a``
+       (+ is forward), the lower bent from it by ``b`` (+ folds it back), a
+       gilt hoof. */
+    function leg(pen, body, at, a, b, coat) {
+      var hip = child(body, at, -a, 0, 0);
+      pen.part(hip, 'box', [0, -0.32, 0], [0.24, 0.72, 0.3], coat);
+      var knee = child(hip, [0, -0.62, 0], b, 0, 0);
+      pen.part(knee, 'box', [0, -0.3, 0], [0.2, 0.66, 0.22], coat);
+      pen.part(knee, 'box', [0, -0.66, 0.02], [0.24, 0.16, 0.28], '#e8c060', { m: 'metal' });
+    }
+
+    function horse(pen, hf, y, k, t) {
+      var coat = coats[k], seat = saddles[k];
+      var dark = k === 0 ? '#8a6a4a' : '#f2ece0';           // mane and tail
+      var body = child(hf, [0, y, 0], 0, 0, 0);
+      pen.part(body, 'box', [0, 0, 0], [0.86, 0.9, 2.2], coat);
+      pen.part(body, 'box', [0, 0.02, 0.95], [0.8, 0.84, 0.5], coat);        // the chest, rounder
+      pen.part(body, 'box', [0, 0.5, -0.15], [0.94, 0.14, 0.9], seat);       // the saddle
+      pen.part(body, 'box', [0, 0.1, -0.15], [0.98, 0.62, 0.08], seat);      // its skirt
+      pen.part(body, 'box', [0, 0.62, -0.5], [0.5, 0.18, 0.12], '#e8c060', { m: 'metal' });   // cantle
+      // neck up and forward, the head nodding down from it
+      var neck = child(body, [0, 0.3, 0.95], 0.55, 0, 0);
+      pen.part(neck, 'box', [0, 0.5, 0], [0.5, 1.15, 0.6], coat);
+      pen.part(neck, 'box', [0, 0.5, -0.33], [0.14, 1.2, 0.16], dark);       // mane
+      var head = child(neck, [0, 1.05, 0.1], 0, 0, 0);
+      pen.part(head, 'box', [0, 0, 0.25], [0.48, 0.5, 0.8], coat);
+      pen.part(head, 'box', [0, -0.08, 0.78], [0.4, 0.38, 0.42], coat);      // muzzle
+      pen.part(head, 'box', [0, -0.04, 0.6], [0.52, 0.08, 0.08], '#e8c060', { m: 'metal' });  // bridle
+      for (var e = -1; e <= 1; e += 2) {
+        pen.part(head, 'box', [e * 0.15, 0.34, -0.02], [0.1, 0.24, 0.12], coat);       // ears
+        pen.part(head, 'box', [e * 0.25, 0.08, 0.32], [0.04, 0.1, 0.12], '#1a1a1e');   // eyes
+      }
+      // reins to the saddle
+      pen.rod(Rigs.point(head, [0.26, -0.04, 0.6]), Rigs.point(body, [0.3, 0.55, 0.3]), 0.05, '#e8c060');
+      pen.rod(Rigs.point(head, [-0.26, -0.04, 0.6]), Rigs.point(body, [-0.3, 0.55, 0.3]), 0.05, '#e8c060');
+      // a gallop: forelegs out in front, hind legs out behind
+      leg(pen, body, [0.24, -0.3, 0.85], 1.2, 1.6, coat);
+      leg(pen, body, [-0.24, -0.3, 0.85], 0.5, 0.6, coat);
+      leg(pen, body, [0.24, -0.3, -0.85], -0.6, 0.25, coat);
+      leg(pen, body, [-0.24, -0.3, -0.85], -0.4, 0.2, coat);
+      var tail = child(body, [0, 0.22, -1.1], 0.7 + Math.sin(t * 2.4 + k) * 0.08, 0, 0);
+      pen.part(tail, 'box', [0, -0.5, 0], [0.18, 1.0, 0.26], dark);
+    }
+
     return {
       radius: R + 20,
       draw: function (pen, t) {
         var spin = t * 0.5;
         var f = frame(spec.p, spin, 1);
+        // the turning boards, the centre pole, the band organ's drum
         pen.part(f, 'cyl', [0, 0.3, 0], [R * 2, 0.6, R * 2], '#c8a060');
-        pen.part(f, 'cyl', [0, 4.5, 0], [1.4, 9.0, 1.4], '#e8c060', { m: 'metal' });
-        for (var k = 0; k < 12; k++) {
-          var a = k * TAU / 12;
-          pen.part(child(f, [0, 9.4, 0], 0, a, 0), 'box', [0, 0, R * 0.5], [R * 0.55, 0.3, R * 1.05],
-                   k % 2 ? '#c8281e' : '#f2ece0', { rx: -0.35 });
+        pen.part(f, 'cyl', [0, 0.63, 0], [R * 2 - 0.6, 0.08, R * 2 - 0.6], '#9a7448');
+        pen.part(f, 'cyl', [0, CROWN / 2, 0], [1.4, CROWN, 1.4], '#e8c060', { m: 'metal' });
+        pen.part(f, 'cyl', [0, 2.3, 0], [3.4, 3.4, 3.4], '#c8281e');
+        pen.part(f, 'cyl', [0, 4.1, 0], [3.6, 0.3, 3.6], '#e8c060', { m: 'metal' });
+        for (var k = 0; k < N; k++) {
+          var a = k * TAU / N;
+          var g = child(f, [0, 0, 0], 0, a, 0);
+          var col = k % 2 ? '#c8281e' : '#f2ece0';
+          // the drum's mirror panels
+          pen.part(g, 'box', [0, 2.3, 1.68], [0.6, 2.2, 0.06], k % 2 ? '#e8c060' : '#bfe4f4',
+                   { m: k % 2 ? 'metal' : 'glass' });
+          // the canopy: three runs of panel down from the crown to the rim
+          // (narrow near the crown -- a box can't taper -- wider at the rim)
+          for (var s = 0; s < 3; s++) {
+            var r0 = EDGE * s / 3, r1 = EDGE * (s + 1) / 3, rm = (r0 + r1) / 2;
+            pen.part(g, 'box', [0, roofY(rm), rm], [SIDE * (s + 1) / 3 + 0.04, 0.22 + s * 0.01,
+                     (r1 - r0) / Math.cos(SLOPE) + 0.04], col, { rx: SLOPE });
+          }
+          // the valance round the rim, a gilt band along its top, scallops
+          // and a bulb under every one
+          var vy = roofY(EDGE) - 0.5;
+          pen.part(g, 'box', [0, vy, EDGE + 0.04], [SIDE + 0.02, 0.9, 0.1], k % 2 ? '#f2ece0' : '#c8281e');
+          pen.part(g, 'box', [0, vy + 0.42, EDGE + 0.1], [SIDE + 0.06, 0.14, 0.06], '#e8c060', { m: 'metal' });
+          for (var sc = -1; sc <= 1; sc++) {
+            pen.part(g, 'box', [sc * SIDE / 3, vy - 0.55, EDGE + 0.04], [SIDE / 3 - 0.3, 0.3, 0.1],
+                     k % 2 ? '#f2ece0' : '#c8281e');
+            var lit = 0.55 + 0.45 * Math.max(0, Math.sin(t * 3 - k * 0.8 + sc));
+            pen.part(g, 'sph', [sc * SIDE / 3, vy - 0.18, EDGE + 0.16], [0.22, 0.22, 0.22], '#fff2b0',
+                     { m: 'neon', a: lit });
+          }
         }
-        pen.part(f, 'cone', [0, 11.2, 0], [3.0, 2.4, 3.0], '#e8b23a');
+        // the crown: a gilt cap and a pennant
+        pen.part(f, 'cone', [0, CROWN + 0.6, 0], [3.0, 1.4, 3.0], '#e8b23a', { m: 'metal' });
+        pen.part(f, 'cyl', [0, CROWN + 2.0, 0], [0.12, 1.6, 0.12], '#e8c060', { m: 'metal' });
+        pen.part(child(f, [0, CROWN + 2.5, 0], 0, -spin + Math.sin(t * 1.3) * 0.2, 0), 'box', [0, 0, -0.45],
+                 [0.04, 0.5, 0.9], '#c8281e');
+        // the horses, each on its pole, facing the way the boards turn
         for (var h = 0; h < 6; h++) {
           var ha = h * TAU / 6;
-          var up = Math.sin(t * 2.4 + h * 1.7) * 0.6;
-          var hf = child(f, [Math.cos(ha) * R * 0.75, 0, Math.sin(ha) * R * 0.75], 0, -ha, 0);
-          pen.part(hf, 'cyl', [0, 4.5, 0], [0.25, 8.4, 0.25], '#e8c060', { m: 'metal' });
-          pen.part(hf, 'box', [0, 2.6 + up, 0], [0.8, 1.1, 2.6], colours[h]);
-          pen.part(hf, 'box', [0, 3.4 + up, 1.2], [0.6, 1.4, 0.7], colours[h], { rx: -0.4 });
-          pen.part(hf, 'box', [0, 1.8 + up, 0.9], [0.3, 1.2, 0.3], colours[h]);
-          pen.part(hf, 'box', [0, 1.8 + up, -0.9], [0.3, 1.2, 0.3], colours[h]);
+          var up = Math.sin(t * 2.4 + h * 1.7) * 0.55;
+          var hf = child(f, [Math.cos(ha) * RING, 0, Math.sin(ha) * RING], 0, Math.PI - ha, 0);
+          var top = roofY(RING) - 0.12;
+          pen.part(hf, 'cyl', [0, (top + 0.6) / 2, 0], [0.24, top - 0.6, 0.24], '#e8c060', { m: 'metal' });
+          horse(pen, hf, 2.9 + up, h, t);
         }
       }
     };
