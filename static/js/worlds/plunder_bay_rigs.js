@@ -68,6 +68,7 @@
   Rigs.register('pb_whale', function (spec) {
     var R = spec.r || 60, seed = spec.seed || 0, S = spec.s || 1;
     return {
+      blocks: true,
       radius: R + 80,
       draw: function (pen, t) {
         var cycle = (t + seed * 7) % 20;
@@ -102,6 +103,7 @@
   Rigs.register('pb_dolphins', function (spec) {
     var n = spec.n || 4, R = spec.r || 30, seed = spec.seed || 0;
     return {
+      blocks: true,
       radius: R + 40,
       draw: function (pen, t) {
         for (var i = 0; i < n; i++) {
@@ -131,6 +133,7 @@
     var pos = [], scared = [];
     for (var i = 0; i < n; i++) { pos.push(hash(seed + i * 3.3) * len); scared.push(0); }
     return {
+      blocks: true,
       radius: len / 2 + 30,
       at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
       update: function (dt, t) {
@@ -289,6 +292,7 @@
     var n = spec.n || 6, R = spec.r || 16, seed = spec.seed || 0;
     var cols = ['#ff8ad8', '#8ad8ff', '#c8a8ff', '#8affd8'];
     return {
+      blocks: true,
       radius: R + 30,
       draw: function (pen, t) {
         for (var i = 0; i < n; i++) {
@@ -659,6 +663,7 @@
     var cols = ['#ff7a2a', '#f4f0e8', '#ffc84a', '#e84a2a', '#f8f8f8', '#ff9a4a'];
     var spots = ['#f4f0e8', '#e84a2a', '#ff7a2a', '#f8f8f8', '#2a2a2a', '#f4f0e8'];
     return {
+      blocks: true,
       radius: 50,
       draw: function (pen, t) {
         if (!pen.near) return;
@@ -1022,6 +1027,7 @@
   Rigs.register('pb_ducks', function (spec) {
     var W = spec.w || 8, n = spec.n || 6;
     return {
+      blocks: true,
       radius: 30,
       draw: function (pen, t) {
         if (!pen.near) return;

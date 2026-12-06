@@ -253,9 +253,23 @@ def _pond(b: kit.RelayArea, pond) -> None:
     for x, z, s in ((-40.0, -118.0, 10.0), (-20.0, -136.0, 9.0), (0.0, -122.0, 11.0),
                     (20.0, -136.0, 9.0), (40.0, -118.0, 10.0)):
         b.cyl([x, -1.3, z], [s, 2.6, s], "#4a8a3a", studs=True)
-    b.sphere([2.0, 1.4, -122.0], [3.0, 2.2, 2.6], "#6aa84a", collide=False)
+    # the frog on the middle pad, built of blocks like everything else: a
+    # squat body, the head with its eyes standing up on top, a pale throat,
+    # the back legs folded at its sides and the front ones planted
+    fx, fz = 2.0, -122.0
+    green, light = "#6aa84a", "#c8e08a"
+    b.box([fx, 0.85, fz], [2.8, 1.6, 2.6], green, collide=False)
+    b.box([fx, 1.9, fz + 0.7], [2.6, 1.0, 1.4], green, collide=False)
+    b.box([fx, 1.0, fz + 1.33], [2.0, 0.6, 0.1], light, collide=False)
+    b.box([fx, 1.65, fz + 1.42], [2.0, 0.08, 0.1], "#2a3a1e", collide=False)
     for dx in (-0.8, 0.8):
-        b.sphere([2.0 + dx, 2.5, -121.0], [0.8, 0.8, 0.8], "#e8e040", collide=False)
+        b.box([fx + dx, 2.6, fz + 0.9], [0.8, 0.8, 0.8], "#e8e040", collide=False)
+        b.box([fx + dx, 2.62, fz + 1.33], [0.36, 0.42, 0.06], "#141a10", collide=False)
+    for side in (-1.0, 1.0):
+        b.box([fx + side * 1.55, 0.5, fz - 0.4], [0.8, 0.9, 1.8], green, collide=False)
+        b.box([fx + side * 1.7, 0.16, fz + 0.4], [1.0, 0.2, 0.9], green, collide=False)
+        b.box([fx + side * 0.9, 0.5, fz + 1.1], [0.4, 0.9, 0.4], green, collide=False)
+        b.box([fx + side * 0.9, 0.14, fz + 1.35], [0.7, 0.16, 0.6], green, collide=False)
     # flat stones round the rim, a step out of the water
     for x in (-58.0, 58.0):
         b.box([x, -1.0, -128.0], [7.0, 2.0, 18.0], STONE, studs=True)

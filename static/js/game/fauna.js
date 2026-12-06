@@ -609,13 +609,34 @@
             (r[2] * dx + r[5] * dy + r[8] * dz) / F.s];
   }
 
-  /* A horn as a tapering chain through ``pts`` (head-frame points). */
+  /* Every creature is built of blocks -- boxes, nothing rounder -- like
+     everything else in the world: a barrel of a body with its shoulders and
+     haunches standing proud of it, legs of a thigh, a knee and a cannon on
+     a hoof, a skull and a muzzle, flat ears, horns stepped out of short
+     blocks.  The coats are printed all the way round each block.  Blocks
+     that overlap never share a face (each is a hair bigger or smaller than
+     the one it meets), so nothing shimmers where they join. */
+  function bx(pen, f, at, size, colour, o) { pen.part(f, 'box', at, size, colour, o); }
+
+  /* A block from world point a to b, ``w`` thick, run a little past both
+     ends so a chain of them (a horn, a far-off leg) has no gaps at its
+     bends. */
+  function brod(pen, a, b, w, colour, o) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+    var len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (len < 1e-4) return;
+    var e = Math.min(w * 0.35, len * 0.25) / len;
+    pen.rod([a[0] - dx * e, a[1] - dy * e, a[2] - dz * e], [b[0] + dx * e, b[1] + dy * e, b[2] + dz * e],
+            w, colour, o, 'box');
+  }
+
+  /* A horn, a tusk, an antler: a tapering chain of blocks through ``pts``
+     (head-frame points). */
   function horn(pen, H, pts, w0, w1, colour, tip) {
     for (var i = 0; i < pts.length - 1; i++) {
       var k = i / Math.max(1, pts.length - 2);
-      var a = point(H, pts[i]), b = point(H, pts[i + 1]);
       var last = i === pts.length - 2;
-      pen.rod(a, b, lerp(w0, w1, k) * H.s, last && tip ? tip : colour, null, last ? 'cone' : 'cyl');
+      brod(pen, point(H, pts[i]), point(H, pts[i + 1]), lerp(w0, w1, k) * H.s, last && tip ? tip : colour);
     }
   }
 
@@ -672,14 +693,16 @@
     // a giraffe's back slopes from its tall withers to its rump
     var slope = D.hindTop ? -Math.atan2(D.legTop - D.hindTop, D.frontZ - D.hindZ) : 0;
     var B = child(F, [0, bodyY, 0], S.pitch + slope, 0, S.roll + lie * 0.06);
+    // the coat is printed on every block of the body, the neck, the head
+    // and the upper legs -- a cow's patches, a paint's spots, a giraffe's
+    // network break at the block edges the way a printed brick's do, and
+    // a block left plain reads as a patch of its own (a black cow with a
+    // patched saddle).  The lower legs keep their own colour.
     var coatO = A.dec ? { dec: A.dec, dw: 1 } : null;
-    // a pattern with big shapes in it (patches, spots, brindle) goes only on
-    // the barrel, the neck and the skull: printed on every overlapping mass
-    // the shapes would break off at each join and the coat turn to mosaic.
-    // A fine all-over texture (hair, wool, dapple) goes on everything.
-    var fine = A.dec === 'fa_hair' || A.dec === 'fa_wool' || A.dec === 'fa_dapple';
-    var coatAll = fine ? coatO : null;
+    var coatAll = coatO;
+    var wool = { dec: 'fa_wool', dw: 1 };
     var breath = S.breath;
+    var paws = D.feline || D.panda;
     // ---- the legs (drawn first: they are under everything)
     var legs = [[-1, D.frontZ, true, 0], [1, D.frontZ, true, 1], [-1, D.hindZ, false, 2], [1, D.hindZ, false, 3]];
     var Lt = D.legTop, up = Lt * 0.5, lo = Lt * 0.53, hoof = D.hoof, w = D.legW;
@@ -715,65 +738,74 @@
       if (S.paw && i === 1) { fz += (S.paw - 0.5) * Lt * 0.5; fy += S.paw * Lt * 0.22; }
       var target = [pl[0], fy, L[1] + fz];
       if (far) {
-        // in the distance a leg is one rod from the joint to the hoof
-        pen.rod(pw, point(F, target), w * 1.05 * A.k, D.wool ? A.face : A.legs);
+        // in the distance a leg is one block from the joint to the hoof
+        brod(pen, pw, point(F, target), w * 1.1 * A.k, D.wool ? A.face : A.legs);
         continue;
       }
       var ang = ik(target[2] - pl[2], target[1] - pl[1], up, lo, front);
       var P = { p: pw, r: F.r, s: F.s };
       var legColour = A.legs;
       var U = child(P, [0, 0, 0], -ang[0], 0, 0);
-      // the forearm or the thigh: a long muscle that runs up into the body
-      // and tapers to the knee, so the leg grows out of the animal rather
-      // than hanging off it like a peg
-      if (!far) {
-        pen.part(U, 'sph', [0, -up * 0.2, front ? 0.02 : -0.04], [w * 1.75, up * 1.15, w * (front ? 1.8 : 2.2)],
-                 D.panda ? A.legs : A.coat, D.wool ? { dec: 'fa_wool', dw: 1 } : coatAll);
-      }
-      pen.part(U, 'rlimb', [0, -up * 0.55, 0], [w * 1.0, up * 0.92, w * 1.08], D.wool ? A.face : legColour,
-               D.wool ? null : coatAll);
+      // the shoulder or the thigh: a block of muscle running up into the
+      // body, and the upper leg narrowing out of it down to the knee
+      bx(pen, U, [0, -up * 0.18, front ? 0.02 : -0.06], [w * 1.6, up * 0.9, w * (front ? 1.65 : 2.0)],
+         D.panda ? A.legs : A.coat, D.wool ? wool : coatAll);
+      bx(pen, U, [0, -up * 0.62, 0], [w * 1.08, up * 0.86, w * 1.14], D.wool ? A.face : legColour,
+         D.wool ? null : coatAll);
       var K = child(U, [0, -up, 0], -(ang[1] - ang[0]), 0, 0);
       var shin = lo - hoof;
       var sock = A.socks && A.socks[i];
       var lower = sock ? '#f2eee6' : (A.points ? '#1a1412' : legColour);
       if (D.wool) lower = A.face;
-      pen.part(K, 'cyl', [0, -shin / 2, 0], [w * 0.74, shin, w * 0.78], lower);
-      if (near && A.kind === 'horse') pen.part(K, 'sph', [0, 0.02, 0.02], [w * 0.86, w * 0.9, w * 0.9], lower);
+      bx(pen, K, [0, 0, 0], [w * 0.96, w * 0.86, w * 1.0], lower);              // the knee, the hock
+      bx(pen, K, [0, -shin / 2, 0], [w * 0.78, shin, w * 0.82], lower);          // the cannon
       var Hf = child(K, [0, -shin, 0], ang[1] * 0.9, 0, 0);
-      if (D.mane && near) pen.part(Hf, 'cyl', [0, 0.05, -0.02], [w * 1.0, 0.22, w * 1.0], lower);
-      pen.part(Hf, 'cyl', [0, -hoof / 2, 0.04], [w * 0.92, hoof, w * 1.02], A.hoofColour);
+      if (D.mane && near) bx(pen, Hf, [0, 0.1, 0], [w * 0.92, 0.26, w * 0.95], lower);   // the fetlock
+      if (paws) {
+        // a cat's or a bear's paw: broad and flat, the toes marked across it
+        bx(pen, Hf, [0, -hoof / 2, 0.1], [w * 1.2, hoof, w * 1.5], A.hoofColour === '#1a1a1e' ? A.legs : lower);
+        if (near) {
+          for (var toe = -1; toe <= 1; toe++) {
+            bx(pen, Hf, [toe * w * 0.36, -hoof * 0.55, 0.12 + w * 0.76], [w * 0.28, hoof * 0.7, 0.06], A.hoofColour);
+          }
+        }
+      } else {
+        bx(pen, Hf, [0, -hoof / 2, 0.05], [w * 1.02, hoof, w * 1.16], A.hoofColour);
+      }
     }
     // ---- the body
     if (D.wool) {
-      pen.part(B, 'sph', [0, 0, 0], [bw * breath, bh * breath, bl], A.coat, { dec: 'fa_wool', dw: 1 });
+      // the fleece: one great block of wool, a second laid along its back,
+      // and tufts standing out at the shoulders, the rump and the chest
+      bx(pen, B, [0, 0, 0], [bw * breath, bh * breath, bl], A.coat, wool);
       if (!far) {
-        var puffs = [[0, 0.42, 0.25, 1.0], [0, 0.44, -0.18, 1.0], [0.36, 0.22, 0.32, 0.9], [-0.36, 0.22, 0.32, 0.9],
-                     [0.4, 0.18, -0.25, 0.95], [-0.4, 0.18, -0.25, 0.95], [0, 0.1, -0.46, 0.9], [0.3, -0.18, 0.05, 0.85],
-                     [-0.3, -0.18, 0.05, 0.85], [0, 0.18, 0.5, 0.85]];
+        bx(pen, B, [0, bh * 0.38, -bl * 0.02], [bw * 0.84 * breath, bh * 0.36, bl * 0.82], shade(A.coat, 0.04), wool);
         var jig = Math.sin(S.phase * TAU * 2) * 0.03 * clamp(S.speed / 3, 0, 1);
-        for (var q = 0; q < puffs.length; q++) {
-          var pf = puffs[q], sz = pf[3] * (near ? 1 : 1.05);
-          pen.part(B, 'sph', [pf[0] * bw, pf[1] * bh + jig * (q % 2 ? 1 : -1), pf[2] * bl],
-                   [bw * 0.55 * sz * breath, bh * 0.5 * sz * breath, bl * 0.42 * sz],
-                   shade(A.coat, (q % 3 - 1) * 0.03), { dec: 'fa_wool', dw: 1 });
-          if (!near && q > 5) break;
+        var tufts = [[0.36, 0.1, 0.36, 0.34], [-0.36, 0.1, 0.36, 0.34], [0.38, 0.06, -0.34, 0.36],
+                     [-0.38, 0.06, -0.34, 0.36], [0, -0.12, 0.47, 0.5], [0, 0.04, -0.47, 0.46]];
+        for (var q = 0; q < tufts.length && (near || q < 4); q++) {
+          var tf = tufts[q];
+          bx(pen, B, [tf[0] * bw, tf[1] * bh + jig * (q % 2 ? 1 : -1), tf[2] * bl],
+             [bw * tf[3] * breath, bh * 0.5 * breath, bl * 0.24], shade(A.coat, (q % 3 - 1) * 0.03), wool);
         }
       }
     } else {
-      pen.part(B, 'sph', [0, 0, 0], [bw * breath, bh * breath, bl], A.coat, coatO);
+      bx(pen, B, [0, 0, 0], [bw * breath, bh * 0.92 * breath, bl * 0.98], A.coat, coatO);
       if (!far) {
-        pen.part(B, 'sph', [0, bh * 0.08, bl * 0.27], [bw * 0.98 * breath, bh * 1.04 * breath, bl * 0.52], A.coat, coatAll);
-        pen.part(B, 'sph', [0, bh * 0.05, -bl * 0.3], [bw * 1.02, bh * 1.0, bl * 0.5], A.coat, coatAll);
-        if (D.hump) pen.part(B, 'sph', [0, bh * 0.42, bl * 0.28], [bw * 0.7, bh * 0.5, bl * 0.3], A.coat, coatAll);
-        if (D.panda) pen.part(B, 'sph', [0, bh * 0.06, bl * 0.24], [bw * 1.04, bh * 1.05, bl * 0.28], '#1a1a1e');
-        // the belly hangs a little; the withers stand a little proud
-        pen.part(B, 'sph', [0, -bh * 0.12, -bl * 0.02], [bw * 0.96, bh * 0.86, bl * 0.62], A.coat, coatAll);
-        if (A.kind !== 'pig') pen.part(B, 'sph', [0, bh * 0.3, bl * 0.3], [bw * 0.6, bh * 0.45, bl * 0.3], A.coat, coatAll);
+        // the shoulders and chest, and the haunches: blocks standing a
+        // little proud of the barrel, so the body has a front and a back
+        bx(pen, B, [0, bh * 0.03, bl * 0.3], [bw * 1.06 * breath, bh * breath, bl * 0.34], A.coat, coatAll);
+        bx(pen, B, [0, bh * 0.05, -bl * 0.31], [bw * 1.08, bh * 0.98, bl * 0.32], A.coat, coatAll);
+        var heavy = A.kind === 'pig' || A.kind === 'panda' || A.kind === 'elephant';
+        if (heavy) bx(pen, B, [0, -bh * 0.48, -bl * 0.02], [bw * 0.9, bh * 0.2, bl * 0.5], A.coat, coatAll);
+        if (D.hump) bx(pen, B, [0, bh * 0.58, bl * 0.27], [bw * 0.66, bh * 0.3, bl * 0.28], A.coat, coatAll);
+        else if (!heavy) bx(pen, B, [0, bh * 0.55, bl * 0.3], [bw * 0.56, bh * 0.14, bl * 0.24], A.coat, coatAll);
+        if (D.panda) bx(pen, B, [0, bh * 0.04, bl * 0.21], [bw * 1.1, bh * 1.04, bl * 0.24], '#1a1a1e');
         if (D.udder && near) {
-          pen.part(B, 'sph', [0, -bh * 0.48, -bl * 0.28], [bw * 0.42, bh * 0.25, bl * 0.14], '#f0b8a8');
+          bx(pen, B, [0, -bh * 0.5, -bl * 0.28], [bw * 0.42, bh * 0.24, bl * 0.15], '#f0b8a8');
           for (var tt = 0; tt < 4; tt++) {
-            pen.part(B, 'cyl', [(tt % 2 ? 1 : -1) * 0.22, -bh * 0.6, -bl * 0.28 + (tt < 2 ? 0.2 : -0.2)],
-                     [0.1, 0.3, 0.1], '#e8a898');
+            bx(pen, B, [(tt % 2 ? 1 : -1) * 0.22, -bh * 0.64, -bl * 0.28 + (tt < 2 ? 0.2 : -0.2)], [0.1, 0.28, 0.1],
+               '#e8a898');
           }
         }
       }
@@ -783,20 +815,19 @@
     // surface, so whatever hangs from it starts clear of the hindquarters.
     // A turn about x swings a hanging part's free end backward when it is
     // positive: at rest a tail hangs back off the croup, and the faster the
-    // animal goes the further back -- and up -- it streams.  (Taking the
-    // speed off instead swung it forward, into the body.)
+    // animal goes the further back -- and up -- it streams.
     var T0 = child(B, [0, bh * 0.4, -bl * 0.47], 0, 0, 0);
     var sw = Math.sin(t * (1.1 + S.pant * 2.4) + S.tail) * (0.25 + 0.55 * (h2(S.seed, Math.floor(t / 4)) > 0.55 ? 1 : 0.2));
     var run = clamp(S.speed / Math.max(D.trot, 1), 0, 1.4);
     if (D.tail === 'puff') {
-      pen.part(T0, 'sph', [sw * 0.1, -0.15, -0.15], [0.55, 0.65, 0.45], A.coat, { dec: 'fa_wool', dw: 1 });
+      bx(pen, T0, [sw * 0.1, -0.14, -0.14], [0.52, 0.56, 0.4], A.coat, D.wool ? wool : null);
     } else if (D.tail === 'flag') {
-      pen.part(child(T0, [0, 0, 0], -0.9 + sw * 0.2, 0, 0), 'rbox', [0, 0.2, 0], [0.25, 0.55, 0.18], A.coat);
+      bx(pen, child(T0, [0, 0, 0], -0.9 + sw * 0.2, 0, 0), [0, 0.2, 0], [0.26, 0.55, 0.16], A.coat);
     } else if (D.tail === 'curl') {
       var C0 = child(T0, [0, 0, 0], -0.4, 0, 0);
       for (var c = 0; c < 4; c++) {
         var ca = c * 1.6 + t * 4 * (0.3 + run);
-        pen.part(C0, 'sph', [Math.cos(ca) * 0.16, 0.05 + c * 0.05, -0.1 - Math.sin(ca) * 0.16], [0.13, 0.13, 0.13], A.coat);
+        bx(pen, C0, [Math.cos(ca) * 0.15, 0.05 + c * 0.05, -0.1 - Math.sin(ca) * 0.15], [0.13, 0.13, 0.13], A.coat);
       }
     } else if (D.tail === 'tassel') {
       // the tailhead off the croup, the tail falling behind the hocks to
@@ -804,36 +835,36 @@
       var seg = bh * 0.38, Tf = child(T0, [0, 0, 0], 0.72 + run * 0.6, sw * 0.6, 0);
       if (far) seg *= 3;
       for (var j = 0; j < (far ? 1 : 3); j++) {
-        pen.part(Tf, 'cyl', [0, -seg / 2, 0], [0.18 - j * 0.02, seg, 0.18 - j * 0.02], A.coat);
+        bx(pen, Tf, [0, -seg / 2, 0], [0.18 - j * 0.02, seg * 1.06, 0.18 - j * 0.02], A.coat);
         Tf = child(Tf, [0, -seg, 0], -0.2 + run * 0.22, sw * 0.35, 0);
       }
-      pen.part(Tf, 'sph', [0, -0.3, 0], [0.32, 0.8, 0.32], A.kind === 'cow' ? shade(A.coat, -0.2) : '#2a2018');
+      bx(pen, Tf, [0, -0.32, 0], [0.3, 0.72, 0.3], A.kind === 'cow' ? shade(A.coat, -0.2) : '#2a2018');
     } else if (D.tail === 'long') {
       // a cat's tail: low, swinging, the end curling up, a tuft on a lion
       var Lf = child(T0, [0, 0, 0], 0.78 + run * 0.6, sw * 0.5, 0);
       var curl = [-0.18, -0.16, -0.08, 0.32, 0.3];
       for (var lt = 0; lt < 5; lt++) {
-        pen.part(Lf, 'cyl', [0, -0.42, 0], [0.24 - lt * 0.02, 0.9, 0.24 - lt * 0.02], A.coat);
+        bx(pen, Lf, [0, -0.42, 0], [0.24 - lt * 0.02, 0.94, 0.24 - lt * 0.02], A.coat);
         Lf = child(Lf, [0, -0.84, 0], curl[lt] + run * 0.12, sw * 0.2, 0);
         if (far) break;
       }
-      if (!far) pen.part(Lf, 'sph', [0, -0.2, 0], [0.42, 0.6, 0.42], A.mane || shade(A.coat, -0.35));
+      if (!far) bx(pen, Lf, [0, -0.2, 0], [0.4, 0.56, 0.4], A.mane || shade(A.coat, -0.35));
     } else if (D.tail === 'hair') {
       // a horse's tail: the dock arches out from the croup and the hair
       // falls from it behind the quarters; trotting it lifts, galloping it
       // streams out behind
       var dockA = 1.1 + run * 0.45 + Math.sin(S.phase * TAU) * 0.04 * run;
       var dock = child(T0, [0, 0, 0], dockA, sw * 0.4, 0);
-      pen.part(dock, 'cyl', [0, -0.45, 0], [0.42, 1.0, 0.42], A.coat);
+      bx(pen, dock, [0, -0.45, 0], [0.4, 1.0, 0.4], A.coat);
       var strands = near ? 5 : (far ? 1 : 3);
       for (var st = 0; st < strands; st++) {
         var sa = (st - (strands - 1) / 2) * 0.12;
         var hang = 0.26 + st * 0.03 + run * 0.95;
         var Hs = child(dock, [sa * 0.4, -0.9, 0], hang - dockA, sw * 0.5 + sa, sa);
         var len = 2.4 - Math.abs(sa) * 2;
-        pen.part(Hs, 'box', [0, -len / 2, 0], [0.36, len, 0.2], A.mane);
+        bx(pen, Hs, [0, -len / 2, 0], [0.36, len, 0.2], A.mane);
         var Hs2 = child(Hs, [0, -len * 0.9, 0], 0.12 + run * 0.25, sw * 0.4, 0);
-        pen.part(Hs2, 'box', [0, -0.5, 0], [0.3, 1.1, 0.16], A.mane);
+        bx(pen, Hs2, [0, -0.5, 0], [0.3, 1.1, 0.16], A.mane);
       }
     }
     // ---- the neck and the head
@@ -843,13 +874,14 @@
       (S.gait === 'walk' ? Math.cos(S.phase * 4 * PI) * 0.05 * clamp(S.speed, 0, 1) : 0) - S.lookPitch * 0.4;
     var nyaw = S.lookYaw * 0.55 + Math.sin(t * 0.7 + S.seed) * 0.25 * graze;
     var Nf = child(B, N.at, tilt, nyaw, 0);
-    pen.part(Nf, 'sph', [0, N.len * 0.42, 0], [N.w, N.len * 1.35, N.w * 1.12], D.wool ? A.coat : A.coat,
-             D.wool ? { dec: 'fa_wool', dw: 1 } : coatO);
-    if (D.dewlap && !far) pen.part(Nf, 'sph', [0, N.len * 0.3, N.w * 0.42], [N.w * 0.35, N.len * 1.1, N.w * 0.5], A.coat, coatAll);
-    if (D.feline && A.mane) pen.part(Nf, 'sph', [0, N.len * 0.55, -N.w * 0.05], [N.w * 2.1, N.len * 2.4, N.w * 1.9], A.mane, { dec: 'fa_hair', dw: 1 });
+    bx(pen, Nf, [0, N.len * 0.45, 0], [N.w, N.len * 1.15, N.w * 1.08], A.coat, D.wool ? wool : coatO);
+    if (D.dewlap && !far) bx(pen, Nf, [0, N.len * 0.28, N.w * 0.56], [N.w * 0.32, N.len * 0.95, N.w * 0.4], A.coat, coatAll);
+    if (D.feline && A.mane) {
+      bx(pen, Nf, [0, N.len * 0.55, -N.w * 0.05], [N.w * 1.9, N.len * 2.2, N.w * 1.7], A.mane, { dec: 'fa_hair', dw: 1 });
+    }
     if (A.kind === 'giraffe' && !far) {
       for (var gm = 0; gm < 6; gm++) {
-        pen.part(Nf, 'box', [0, (gm + 0.5) / 6 * N.len, -N.w * 0.46], [0.16, N.len / 6 * 1.05, 0.35], A.mane);
+        bx(pen, Nf, [0, (gm + 0.5) / 6 * N.len, -N.w * 0.56], [0.16, N.len / 6 * 1.05, 0.35], A.mane);
       }
     }
     if (D.mane && !far) {
@@ -857,8 +889,8 @@
       for (var m = 0; m < mn; m++) {
         var my = (m + 0.5) / mn * N.len * 1.05;
         var flow = Math.sin(t * 3 + m) * 0.15 + run * 0.25;
-        pen.part(child(Nf, [0, my, -N.w * 0.48], -0.2 - flow, 0, 0.5 + Math.sin(t * 2 + m) * 0.08), 'box',
-                 [0.12, -0.25, -0.1], [0.14, 0.75, N.len / mn * 1.4], A.mane);
+        bx(pen, child(Nf, [0, my, -N.w * 0.52], -0.2 - flow, 0, 0.5 + Math.sin(t * 2 + m) * 0.08),
+           [0.12, -0.25, -0.1], [0.14, 0.75, N.len / mn * 1.4], A.mane);
       }
     }
     var down = graze * (A.kind === 'pig' ? 0.6 : 0.95) + 0.25 - alert * 0.15 + S.lookPitch * -0.5;
@@ -866,75 +898,88 @@
     var hl = Hd.len, hw = Hd.w, hh = Hd.h, face = A.face;
     var skullColour = D.wool ? face : A.coat;
     var headO = D.wool ? null : coatO;
-    // skull, face, muzzle: rounded masses, not boxes
     var muz = A.muzzle;
+    // where the eyes sit: on the skull's sides, or (a cat, a bear) on its front
+    var eye = { x: hw * 0.5, y: hh * 0.16, z: hl * 0.12, front: false };
     if (far) {
-      pen.part(Hf2, 'sph', [0, -hh * 0.05, hl * 0.3], [hw * 0.95, hh * 0.95, hl * 1.15], skullColour);
+      bx(pen, Hf2, [0, -hh * 0.05, hl * 0.3], [hw * 0.92, hh * 0.92, hl * 1.1], skullColour);
     } else if (A.kind === 'horse') {
-      pen.part(Hf2, 'sph', [0, hh * 0.04, -hl * 0.02], [hw, hh * 1.02, hl * 0.52], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.26, hl * 0.04], [hw * 0.98, hh * 0.86, hl * 0.42], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.08, hl * 0.42], [hw * 0.74, hh * 0.78, hl * 0.82], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.24, hl * 0.8], [hw * 0.8, hh * 0.72, hl * 0.34], muz);
-      if (A.blaze && !far) pen.part(Hf2, 'sph', [0, hh * 0.2, hl * 0.42], [hw * 0.3, hh * 0.25, hl * 0.82], '#f2eee6');
+      // a long head: the broad jowl and forehead, the face narrowing down
+      // the nose to the soft muzzle
+      bx(pen, Hf2, [0, -hh * 0.02, -hl * 0.02], [hw, hh * 1.04, hl * 0.5], skullColour, headO);
+      bx(pen, Hf2, [0, -hh * 0.12, hl * 0.42], [hw * 0.76, hh * 0.78, hl * 0.62], skullColour, headO);
+      bx(pen, Hf2, [0, -hh * 0.24, hl * 0.8], [hw * 0.8, hh * 0.7, hl * 0.3], muz);
+      if (A.blaze) bx(pen, Hf2, [0, hh * 0.29, hl * 0.4], [hw * 0.28, 0.04, hl * 0.56], '#f2eee6');
+      eye = { x: hw * 0.5, y: hh * 0.16, z: hl * 0.05, front: false };
     } else if (A.kind === 'pig') {
-      pen.part(Hf2, 'sph', [0, 0, 0.0], [hw, hh, hl * 0.8], skullColour, headO);
-      pen.part(Hf2, 'cyl', [0, -hh * 0.1, hl * 0.6], [hw * 0.6, hl * 0.45, hh * 0.5], shade(A.coat, -0.02), { rx: PI / 2 });
-      pen.part(Hf2, 'cyl', [0, -hh * 0.1, hl * 0.83], [hw * 0.58, 0.06, hh * 0.47], shade(A.coat, -0.18), { rx: PI / 2 });
-      if (!far) {
-        for (var nn = -1; nn <= 1; nn += 2) {
-          pen.part(Hf2, 'sph', [nn * hw * 0.12, -hh * 0.1, hl * 0.865], [0.12, 0.16, 0.05], '#3a2420');
-        }
+      bx(pen, Hf2, [0, 0, 0], [hw, hh, hl * 0.8], skullColour, headO);
+      bx(pen, Hf2, [0, -hh * 0.12, hl * 0.52], [hw * 0.56, hh * 0.48, hl * 0.3], shade(A.coat, -0.02));
+      bx(pen, Hf2, [0, -hh * 0.12, hl * 0.68], [hw * 0.6, hh * 0.52, 0.06], shade(A.coat, -0.18));
+      for (var nn = -1; nn <= 1; nn += 2) {
+        bx(pen, Hf2, [nn * hw * 0.12, -hh * 0.12, hl * 0.68 + 0.04], [0.1, 0.16, 0.04], '#3a2420');
       }
+      eye = { x: hw * 0.5, y: hh * 0.16, z: hl * 0.18, front: false };
     } else if (D.feline) {
-      // a cat's head: the flat skull, the broad square muzzle, the bridge
-      // of the nose running down to the leather, the heavy chin
-      pen.part(Hf2, 'sph', [0, hh * 0.08, -hl * 0.02], [hw, hh * 0.86, hl * 0.72], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.12, hl * 0.32], [hw * 0.78, hh * 0.62, hl * 0.62], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.24, hl * 0.48], [hw * 0.66, hh * 0.46, hl * 0.42], muz);
-      pen.part(Hf2, 'sph', [0, -hh * 0.06, hl * 0.66], [hw * 0.3, hh * 0.18, hl * 0.12], '#5a2e28');
-      pen.part(Hf2, 'sph', [0, -hh * 0.42, hl * 0.38], [hw * 0.42, hh * 0.24, hl * 0.32], muz);
-      if (A.mane && !far) pen.part(Hf2, 'sph', [0, hh * 0.05, -hl * 0.2], [hw * 1.8, hh * 1.9, hl * 0.6], A.mane, { dec: 'fa_hair', dw: 1 });
+      // a cat's head: the flat skull, the broad square muzzle, the bridge of
+      // the nose running down to the leather, the heavy chin
+      bx(pen, Hf2, [0, hh * 0.06, -hl * 0.04], [hw, hh * 0.84, hl * 0.66], skullColour, headO);
+      bx(pen, Hf2, [0, -hh * 0.16, hl * 0.4], [hw * 0.72, hh * 0.54, hl * 0.48], muz);
+      bx(pen, Hf2, [0, -hh * 0.02, hl * 0.62], [hw * 0.28, hh * 0.2, hl * 0.08], '#5a2e28');
+      bx(pen, Hf2, [0, -hh * 0.4, hl * 0.32], [hw * 0.44, hh * 0.18, hl * 0.32], muz);
+      if (A.mane) bx(pen, Hf2, [0, hh * 0.04, -hl * 0.22], [hw * 1.8, hh * 1.9, hl * 0.5], A.mane, { dec: 'fa_hair', dw: 1 });
+      eye = { x: hw * 0.26, y: hh * 0.2, z: hl * 0.29, front: true };
     } else if (D.panda) {
-      // a round skull, the muzzle a soft snout under it, the nose leather
-      pen.part(Hf2, 'sph', [0, hh * 0.05, hl * 0.05], [hw, hh, hl * 0.82], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.2, hl * 0.42], [hw * 0.62, hh * 0.52, hl * 0.42], '#f2f0ea');
-      pen.part(Hf2, 'sph', [0, -hh * 0.06, hl * 0.62], [hw * 0.26, hh * 0.18, hl * 0.12], '#1a1a1e');
-      if (D.panda && !far) {
-        for (var pe = -1; pe <= 1; pe += 2) {
-          pen.part(Hf2, 'sph', [pe * hw * 0.24, hh * 0.08, hl * 0.36], [hw * 0.3, hh * 0.34, hl * 0.2], '#1a1a1e', { rz: pe * 0.5 });
-        }
+      // a square skull, the muzzle a short snout under it, the nose leather,
+      // the black patches round the eyes
+      bx(pen, Hf2, [0, hh * 0.04, hl * 0.04], [hw, hh, hl * 0.8], skullColour, headO);
+      bx(pen, Hf2, [0, -hh * 0.22, hl * 0.48], [hw * 0.56, hh * 0.46, hl * 0.3], '#f2f0ea');
+      bx(pen, Hf2, [0, -hh * 0.08, hl * 0.63], [hw * 0.24, hh * 0.16, hl * 0.06], '#1a1a1e');
+      for (var pe = -1; pe <= 1; pe += 2) {
+        bx(pen, Hf2, [pe * hw * 0.24, hh * 0.1, hl * 0.44 + 0.02], [hw * 0.26, hh * 0.32, 0.06], '#1a1a1e', { rz: pe * 0.4 });
       }
+      eye = { x: hw * 0.24, y: hh * 0.12, z: hl * 0.44 + 0.05, front: true };
     } else if (D.trunk) {
-      pen.part(Hf2, 'sph', [0, hh * 0.05, hl * 0.02], [hw, hh, hl * 0.8], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.18, hl * 0.32], [hw * 0.6, hh * 0.6, hl * 0.4], skullColour, headO);
+      bx(pen, Hf2, [0, hh * 0.05, hl * 0.02], [hw, hh, hl * 0.8], skullColour, headO);
+      bx(pen, Hf2, [0, -hh * 0.2, hl * 0.42], [hw * 0.56, hh * 0.56, hl * 0.3], skullColour, headO);
+      eye = { x: hw * 0.5, y: hh * 0.05, z: hl * 0.22, front: false };
     } else if (D.wool || A.kind === 'goat' || A.kind === 'deer' || A.kind === 'giraffe') {
       // a sheep's or a goat's long, narrow face with the Roman nose
-      pen.part(Hf2, 'sph', [0, hh * 0.08, hl * 0.02], [hw, hh * 0.95, hl * 0.62], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.06, hl * 0.4], [hw * 0.7, hh * 0.78, hl * 0.72], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.2, hl * 0.7], [hw * 0.56, hh * 0.52, hl * 0.32], muz);
-      if (D.wool && !far) pen.part(Hf2, 'sph', [0, hh * 0.5, -hl * 0.08], [hw * 1.05, hh * 0.6, hl * 0.5], A.coat, { dec: 'fa_wool', dw: 1 });
+      bx(pen, Hf2, [0, hh * 0.06, 0], [hw, hh * 0.92, hl * 0.6], skullColour, headO);
+      bx(pen, Hf2, [0, -hh * 0.08, hl * 0.42], [hw * 0.7, hh * 0.74, hl * 0.64], skullColour, headO);
+      bx(pen, Hf2, [0, -hh * 0.2, hl * 0.74], [hw * 0.58, hh * 0.52, hl * 0.26], muz);
+      if (D.wool) bx(pen, Hf2, [0, hh * 0.5, -hl * 0.08], [hw * 1.06, hh * 0.5, hl * 0.54], A.coat, wool);
     } else {
       // cattle: the broad poll and forehead, the deep face, the wet muzzle
-      pen.part(Hf2, 'sph', [0, hh * 0.1, -hl * 0.04], [hw * 1.05, hh * 0.95, hl * 0.5], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.04, hl * 0.32], [hw * 0.86, hh * 0.9, hl * 0.72], skullColour, headO);
-      pen.part(Hf2, 'sph', [0, -hh * 0.2, hl * 0.72], [hw * 0.82, hh * 0.66, hl * 0.32], muz);
+      bx(pen, Hf2, [0, hh * 0.1, -hl * 0.04], [hw * 1.04, hh * 0.92, hl * 0.5], skullColour, headO);
+      bx(pen, Hf2, [0, -hh * 0.06, hl * 0.32], [hw * 0.86, hh * 0.86, hl * 0.62], skullColour, headO);
+      bx(pen, Hf2, [0, -hh * 0.22, hl * 0.72], [hw * 0.84, hh * 0.62, hl * 0.28], muz);
       if (near) {
-        for (var ns = -1; ns <= 1; ns += 2) pen.part(Hf2, 'sph', [ns * hw * 0.2, -hh * 0.16, hl * 0.875], [0.16, 0.12, 0.06], '#1a1412');
+        for (var ns = -1; ns <= 1; ns += 2) {
+          bx(pen, Hf2, [ns * hw * 0.2, -hh * 0.16, hl * 0.86 + 0.02], [0.16, 0.12, 0.04], '#1a1412');
+        }
       }
+      eye = { x: hw * 0.52, y: hh * 0.16, z: hl * 0.06, front: false };
     }
     // the jaw, chewing
     if (!far && !D.feline && !D.panda && !D.trunk) {
       var Jf = child(Hf2, [0, -hh * 0.4, hl * 0.3], S.chew * 0.12, 0, Math.sin(t * 5.5) * 0.04 * S.chew);
-      pen.part(Jf, 'rbox', [0, -0.02, hl * 0.25], [hw * 0.6, hh * 0.22, hl * 0.48], A.kind === 'horse' ? A.muzzle : skullColour);
+      bx(pen, Jf, [0, -0.02, hl * 0.25], [hw * 0.6, hh * 0.22, hl * 0.48], A.kind === 'horse' ? A.muzzle : skullColour);
     }
-    // the eyes
+    // the eyes: a white block with the dark of the eye standing on it
     if (!far) {
+      var lid = S.blink ? 0.2 : 1;
       for (var ey = -1; ey <= 1; ey += 2) {
-        var ex = ey * hw * 0.5, eyY = hh * 0.16, ez = hl * (A.kind === 'horse' ? 0.0 : 0.12);
-        var lid = S.blink ? 0.2 : 1;
-        pen.part(Hf2, 'sph', [ex, eyY, ez], [0.2, 0.2 * lid + 0.02, 0.22], S.blink ? skullColour : '#f4f0e6');
-        if (!S.blink) pen.part(Hf2, 'sph', [ex * 1.08, eyY, ez + 0.05], [0.12, 0.14, 0.14], '#120e0c');
-        if (near && !S.blink) pen.part(Hf2, 'sph', [ex * 1.13, eyY + 0.04, ez + 0.09], [0.04, 0.04, 0.04], '#ffffff');
+        if (eye.front) {
+          bx(pen, Hf2, [ey * eye.x, eye.y, eye.z + 0.02], [0.26, 0.22 * lid + 0.02, 0.06], S.blink ? skullColour : '#f4f0e6');
+          if (!S.blink) {
+            bx(pen, Hf2, [ey * eye.x, eye.y, eye.z + 0.055], [0.14, 0.16, 0.04], D.feline ? '#6a4a12' : '#120e0c');
+            if (D.feline) bx(pen, Hf2, [ey * eye.x, eye.y, eye.z + 0.08], [0.05, 0.15, 0.02], '#120e0c');
+          }
+        } else {
+          bx(pen, Hf2, [ey * (eye.x + 0.02), eye.y, eye.z], [0.06, 0.22 * lid + 0.02, 0.24], S.blink ? skullColour : '#f4f0e6');
+          if (!S.blink) bx(pen, Hf2, [ey * (eye.x + 0.045), eye.y, eye.z + 0.03], [0.04, 0.15, 0.14], '#120e0c');
+          if (near && !S.blink) bx(pen, Hf2, [ey * (eye.x + 0.07), eye.y + 0.04, eye.z + 0.06], [0.02, 0.04, 0.04], '#ffffff');
+        }
       }
     }
     // the ears
@@ -942,35 +987,41 @@
     for (var e = -1; e <= 1 && !far; e += 2) {
       var fl = (e < 0 ? S.earSide === 0 : S.earSide === 1) ? flick : 0;
       if (D.ears === 'round') {
-        pen.part(Hf2, 'sph', [e * hw * 0.38, hh * 0.46, -hl * 0.06], [D.earLen, D.earLen * 0.9, 0.2],
-                 D.panda ? '#1a1a1e' : shade(A.coat, -0.08), { rx: -0.2 + fl, rz: e * 0.25 });
+        bx(pen, Hf2, [e * hw * 0.38, hh * 0.5, -hl * 0.06], [D.earLen, D.earLen * 0.9, 0.18],
+           D.panda ? '#1a1a1e' : shade(A.coat, -0.08), { rx: -0.2 + fl, rz: e * 0.25 });
         continue;
       }
       if (D.ears === 'fan') {
         // an elephant's ears: great fans, flapping slowly to cool it
         var fan = 0.35 + Math.sin(t * 1.3 + S.seed + e) * 0.25 + alert * 0.6 + fl;
         var Ef2 = child(Hf2, [e * hw * 0.42, hh * 0.12, -hl * 0.12], 0, e * fan, 0);
-        pen.part(Ef2, 'sph', [e * D.earLen * 0.38, -D.earLen * 0.15, -D.earLen * 0.25], [0.3, D.earLen * 1.15, D.earLen * 1.0],
-                 shade(A.coat, -0.04), coatO);
+        bx(pen, Ef2, [e * D.earLen * 0.38, -D.earLen * 0.15, -D.earLen * 0.25], [0.24, D.earLen * 1.1, D.earLen * 0.95],
+           shade(A.coat, -0.04), coatO);
         continue;
       }
       if (D.ears === 'up') {
         var Eu = child(Hf2, [e * hw * 0.32, hh * 0.46, -hl * 0.2], -0.2 - alert * 0.2 + fl, e * 0.2, -e * 0.15);
-        pen.part(Eu, 'cone', [0, D.earLen * 0.5, 0], [0.32, D.earLen, 0.2], skullColour);
+        bx(pen, Eu, [0, D.earLen * 0.45, 0], [0.3, D.earLen * 0.9, 0.16], skullColour);
+        if (near) bx(pen, Eu, [0, D.earLen * 0.42, 0.07], [0.16, D.earLen * 0.64, 0.04], '#c89080');
       } else if (D.ears === 'flop') {
         var Ef = child(Hf2, [e * hw * 0.35, hh * 0.42, hl * 0.05], 0.9 + fl * 0.3 - alert * 0.4, 0, -e * 0.3);
-        pen.part(Ef, 'sph', [0, 0.05, D.earLen * 0.4], [0.5, 0.1, D.earLen], shade(A.coat, -0.05));
+        bx(pen, Ef, [0, 0.05, D.earLen * 0.4], [0.5, 0.1, D.earLen], shade(A.coat, -0.05));
       } else {
         var droop = (D.wool ? 0.25 : 0.1) - alert * 0.35 + fl;
         var Es = child(Hf2, [e * hw * 0.48, hh * 0.24, -hl * 0.12], 0.1 - alert * 0.3, e * 0.25, -e * droop);
-        pen.part(Es, 'sph', [e * D.earLen * 0.45, 0, 0], [D.earLen, 0.13, D.earLen * 0.45],
-                 D.wool ? face : shade(A.coat, -0.04));
-        if (near) pen.part(Es, 'sph', [e * D.earLen * 0.47, 0.05, 0], [D.earLen * 0.8, 0.05, D.earLen * 0.32], '#d8a090');
+        bx(pen, Es, [e * D.earLen * 0.45, 0, 0], [D.earLen, 0.13, D.earLen * 0.45], D.wool ? face : shade(A.coat, -0.04));
+        if (near) bx(pen, Es, [e * D.earLen * 0.47, 0.07, 0], [D.earLen * 0.78, 0.04, D.earLen * 0.3], '#d8a090');
       }
     }
-    if (D.beard && !far) pen.part(Hf2, 'cone', [0, -hh * 0.62, hl * 0.58], [0.3, 0.6, 0.3], shade(A.coat, -0.1), { rx: PI });
-    if (D.noseRing && !far) pen.part(Hf2, 'torus', [0, -hh * 0.38, hl * 0.9], [0.4, 0.4, 0.12], '#c8a040', { m: 'metal', rx: PI / 2 });
-    if (D.mane && !far) pen.part(Hf2, 'box', [0, hh * 0.42, -hl * 0.02], [hw * 0.5, 0.4, 0.6], A.mane, { rx: -0.6 });
+    if (D.beard && !far) bx(pen, Hf2, [0, -hh * 0.66, hl * 0.56], [0.24, 0.6, 0.26], shade(A.coat, -0.1));
+    if (D.noseRing && !far) {
+      // the ring through the nose: a square of brass
+      bx(pen, Hf2, [0, -hh * 0.52, hl * 0.88], [0.34, 0.07, 0.07], '#c8a040', { m: 'metal' });
+      for (var nr = -1; nr <= 1; nr += 2) {
+        bx(pen, Hf2, [nr * 0.15, -hh * 0.44, hl * 0.88], [0.07, 0.2, 0.07], '#c8a040', { m: 'metal' });
+      }
+    }
+    if (D.mane && !far) bx(pen, Hf2, [0, hh * 0.46, -hl * 0.02], [hw * 0.5, 0.4, 0.6], A.mane, { rx: -0.6 });
     if (D.trunk) {
       // the trunk: hanging and swinging, curling to the ground to pick
       // grass, raised high to trumpet
@@ -979,12 +1030,12 @@
       var tw = 1.0;
       var segs = far ? 2 : 7, tl = 0.75 * 7 / segs;
       for (var tk = 0; tk < segs; tk++) {
-        pen.part(Tk, 'cyl', [0, -tl / 2, 0], [tw, tl * 1.08, tw], A.coat);
+        bx(pen, Tk, [0, -tl / 2, 0], [tw, tl * 1.08, tw], A.coat);
         Tk = child(Tk, [0, -tl, 0], -0.08 + graze * 0.22 - raise * 0.3 + Math.sin(t * 1.5 + tk * 0.6 + S.seed) * 0.06,
                    Math.sin(t * 0.9 + tk) * 0.05, 0);
         tw *= 0.88;
       }
-      if (!far) pen.part(Tk, 'sph', [0, 0, 0], [tw * 1.2, tw * 0.6, tw * 1.2], shade(A.coat, -0.1));
+      if (!far) bx(pen, Tk, [0, -0.08, 0], [tw * 1.14, tw * 0.5, tw * 1.14], shade(A.coat, -0.1));
     }
     if (D.tusks && !far) {
       for (var tu = -1; tu <= 1; tu += 2) {
@@ -994,14 +1045,15 @@
     }
     if (D.ossicones && !far) {
       for (var oc = -1; oc <= 1; oc += 2) {
-        pen.part(Hf2, 'cyl', [oc * hw * 0.22, hh * 0.72, -hl * 0.08], [0.18, 0.55, 0.18], shade(A.coat, -0.15));
-        pen.part(Hf2, 'sph', [oc * hw * 0.22, hh * 1.0, -hl * 0.08], [0.26, 0.22, 0.26], '#2a1a12');
+        bx(pen, Hf2, [oc * hw * 0.22, hh * 0.72, -hl * 0.08], [0.18, 0.55, 0.18], shade(A.coat, -0.15));
+        bx(pen, Hf2, [oc * hw * 0.22, hh * 1.02, -hl * 0.08], [0.26, 0.2, 0.26], '#2a1a12');
       }
     }
     if (D.antlers) {
       for (var an = -1; an <= 1; an += 2) {
         var base = [an * hw * 0.25, hh * 0.45, -hl * 0.12];
-        var beam = [base, [an * hw * 0.7, hh * 1.3, -hl * 0.4], [an * hw * 1.0, hh * 2.2, -hl * 0.3], [an * hw * 0.9, hh * 2.9, hl * 0.05]];
+        var beam = [base, [an * hw * 0.7, hh * 1.3, -hl * 0.4], [an * hw * 1.0, hh * 2.2, -hl * 0.3],
+                    [an * hw * 0.9, hh * 2.9, hl * 0.05]];
         horn(pen, Hf2, far ? [beam[0], beam[3]] : beam, 0.2, 0.1, '#e0d0b0', null);
         if (!far) {
           horn(pen, Hf2, [beam[1], [an * hw * 0.55, hh * 1.9, hl * 0.2]], 0.12, 0.08, '#e0d0b0', null);
@@ -1009,10 +1061,10 @@
           horn(pen, Hf2, [[an * hw * 0.35, hh * 0.6, -hl * 0.05], [an * hw * 0.3, hh * 0.9, hl * 0.4]], 0.1, 0.07, '#e0d0b0', null);
         }
       }
-      if (D.ruff && !far) pen.part(Nf, 'sph', [0, N.len * 0.25, N.w * 0.35], [N.w * 1.05, N.len * 0.7, N.w * 0.8], D.ruff);
+      if (D.ruff && !far) bx(pen, Nf, [0, N.len * 0.25, N.w * 0.4], [N.w * 1.02, N.len * 0.7, N.w * 0.7], D.ruff);
       if (A.redNose) {
         var glow = 0.6 + 0.4 * Math.sin(t * 6);
-        pen.part(Hf2, 'sph', [0, -hh * 0.12, hl * 0.86], [0.42, 0.38, 0.32], '#ff2a1a', { m: 'neon', a: 0.7 + glow * 0.3 });
+        bx(pen, Hf2, [0, -hh * 0.12, hl * 0.86], [0.42, 0.38, 0.3], '#ff2a1a', { m: 'neon', a: 0.7 + glow * 0.3 });
       }
     }
     if (A.horns) {
@@ -1026,10 +1078,10 @@
     // ---- saddle and rider
     if (A.tack || A.rider) drawTack(pen, A, S, B, t, far);
     if (A.silks) {
-      pen.part(B, 'sph', [0, bh * 0.3, 0], [bw * 1.02, bh * 0.52, bl * 0.46], A.silks);
+      bx(pen, B, [0, bh * 0.3, 0], [bw * 1.1, bh * 0.52, bl * 0.46], A.silks);
       for (var sd = -1; sd <= 1; sd += 2) {
-        pen.part(B, 'box', [sd * bw * 0.5, bh * 0.12, 0], [0.7, 0.7, 0.04], '#f8f6f0',
-                 A.silksDec ? { dec: A.silksDec, ry: sd * PI / 2 } : { ry: sd * PI / 2 });
+        bx(pen, B, [sd * (bw * 0.55 + 0.03), bh * 0.12, 0], [0.7, 0.7, 0.04], '#f8f6f0',
+           A.silksDec ? { dec: A.silksDec, ry: sd * PI / 2 } : { ry: sd * PI / 2 });
       }
     }
   }
@@ -1037,13 +1089,13 @@
   /* The saddle, the blanket, the bridle -- and whoever rides. */
   function drawTack(pen, A, S, B, t, far) {
     var D = A.D, bh = D.body[1], bl = D.body[2], bw = D.body[0];
-    pen.part(B, 'sph', [0, bh * 0.42, bl * 0.05], [bw * 1.04, bh * 0.28, bl * 0.34], A.blanket || '#8a2a24');
-    pen.part(B, 'rbox', [0, bh * 0.55, bl * 0.05], [bw * 0.7, 0.35, bl * 0.24], '#5a3a1e');
-    pen.part(B, 'rbox', [0, bh * 0.66, bl * 0.18], [0.4, 0.5, 0.4], '#4a2e18');
+    bx(pen, B, [0, bh * 0.46, bl * 0.05], [bw * 1.1, bh * 0.2, bl * 0.34], A.blanket || '#8a2a24');
+    bx(pen, B, [0, bh * 0.6, bl * 0.05], [bw * 0.7, 0.32, bl * 0.24], '#5a3a1e');
+    bx(pen, B, [0, bh * 0.7, bl * 0.18], [0.4, 0.5, 0.4], '#4a2e18');
     if (!far) {
       for (var s = -1; s <= 1; s += 2) {
-        pen.part(B, 'box', [s * bw * 0.5, 0, bl * 0.05], [0.06, bh * 0.75, 0.2], '#3a2416');
-        pen.part(B, 'box', [s * bw * 0.52, -bh * 0.4, bl * 0.05], [0.3, 0.12, 0.42], '#8a8a8e', { m: 'metal' });
+        bx(pen, B, [s * (bw * 0.55 + 0.04), 0, bl * 0.05], [0.06, bh * 0.75, 0.2], '#3a2416');
+        bx(pen, B, [s * (bw * 0.55 + 0.06), -bh * 0.4, bl * 0.05], [0.3, 0.12, 0.42], '#8a8a8e', { m: 'metal' });
       }
     }
     var R = A.rider;
@@ -1065,10 +1117,10 @@
     var head = child(torso, [0, 2.15, 0], 0, R.look || 0, 0);
     pen.part(head, 'rhead', [0, 0.65, 0], [1.25, 1.3, 1.25], skin);
     if (!far) {
-      pen.part(head, 'box', [-0.25, 0.8, 0.63], [0.12, 0.2, 0.03], '#1a1412');
-      pen.part(head, 'box', [0.25, 0.8, 0.63], [0.12, 0.2, 0.03], '#1a1412');
-      pen.part(head, 'box', [0, 0.42, 0.63], [0.42, 0.08, 0.03], '#1a1412');
-      if (R.bandana) pen.part(head, 'cone', [0, 0.25, 0.4], [1.0, 0.6, 0.5], R.bandana, { rx: PI });
+      bx(pen, head, [-0.25, 0.8, 0.63], [0.12, 0.2, 0.03], '#1a1412');
+      bx(pen, head, [0.25, 0.8, 0.63], [0.12, 0.2, 0.03], '#1a1412');
+      bx(pen, head, [0, 0.42, 0.63], [0.42, 0.08, 0.03], '#1a1412');
+      if (R.bandana) bx(pen, head, [0, 0.22, 0.42], [1.0, 0.5, 0.5], R.bandana, { rx: 0.5 });
     }
     var hat = R.hat || '#6a4a2a';
     if (!R.hatInHand) drawHat(pen, child(head, [0, 1.36, 0], 0, 0, 0), hat, R.band);
@@ -1077,7 +1129,7 @@
       var pose = R.arms ? R.arms(a, t) : [0.9, 0.15];
       var Ar = child(torso, [a * 1.22, 1.9, 0], -pose[0], 0, -a * pose[1]);
       pen.part(Ar, 'rlimb', [0, -0.95, 0], [0.62, 1.9, 0.62], shirt);
-      pen.part(Ar, 'sph', [0, -1.95, 0], [0.5, 0.5, 0.5], skin);
+      bx(pen, Ar, [0, -1.95, 0], [0.46, 0.46, 0.46], skin);
       var hand = child(Ar, [0, -2.0, 0], 0, 0, 0);
       if (R.hatInHand && a === 1) drawHat(pen, child(hand, [0, -0.2, 0], PI / 2, 0, 0), hat, R.band);
       if (R.hold && a === 1) R.hold(pen, hand, t);
@@ -1086,10 +1138,10 @@
 
   /* A cowboy hat: the brim, the crown with its crease, the band. */
   function drawHat(pen, f, colour, band) {
-    pen.part(f, 'cyl', [0, 0, 0], [2.6, 0.14, 2.6], colour);
-    pen.part(f, 'rbox', [0, 0.36, 0], [1.3, 0.75, 1.35], colour);
-    pen.part(f, 'box', [0, 0.1, 0], [1.34, 0.16, 1.39], band || '#2a1a10');
-    pen.part(f, 'box', [0, 0.72, 0], [0.18, 0.12, 1.0], shade(colour, -0.2));
+    bx(pen, f, [0, 0, 0], [2.5, 0.14, 2.5], colour);
+    bx(pen, f, [0, 0.36, 0], [1.3, 0.75, 1.35], colour);
+    bx(pen, f, [0, 0.1, 0], [1.34, 0.16, 1.39], band || '#2a1a10');
+    bx(pen, f, [0, 0.72, 0], [0.18, 0.12, 1.0], shade(colour, -0.2));
   }
 
   // =============================================================== birds
@@ -1175,7 +1227,8 @@
     var D = A.D, far = lod === 0, near = lod === 2;
     var F = frame(S.pos, S.yaw, A.k);
     var plump = D.plump || 1;
-    var L = D.len, w = L * 0.48 * plump, h = L * 0.5 * plump;
+    // (a block fills more than the egg it replaces: a little leaner)
+    var L = D.len, w = L * 0.44 * plump, h = L * 0.46 * plump;
     // standing, a bird holds itself up at its own angle -- a parrot nearly
     // upright on its perch, a crow at a slant, a hen and a duck level --
     // and keeps its head level whatever its body does
@@ -1184,8 +1237,13 @@
     var B = child(F, [0, S.swim ? h * 0.1 : (S.legs || 0) * L * legLen + h * 0.4 + stance * L * 0.15, 0],
                   S.pitch - stance, 0, S.roll + (S.waddle || 0));
     var feather = A.dec === null ? null : { dec: 'fa_feather', dw: 1 };
-    pen.part(B, 'sph', [0, 0, 0], [w, h, L], A.body, feather);
-    if (!far) pen.part(B, 'sph', [0, -h * 0.12, L * 0.18], [w * 0.92, h * 0.88, L * 0.62], A.breast);
+    // the body: the back, the fuller breast under it, the rump narrowing to
+    // the tail
+    bx(pen, B, [0, 0, 0], [w, h, L * 0.9], A.body, feather);
+    if (!far) {
+      bx(pen, B, [0, -h * 0.14, L * 0.16], [w * 0.9, h * 0.84, L * 0.56], A.breast);
+      bx(pen, B, [0, h * 0.1, -L * 0.36], [w * 0.7, h * 0.6, L * 0.3], A.body, feather);
+    }
     // the tail
     var spread = S.spread || 0;
     var fan = (D.tail || 0.6) * L;
@@ -1193,12 +1251,12 @@
     var feathers = far ? 1 : 5;
     for (var f = 0; f < feathers; f++) {
       var fa = feathers > 1 ? (f - 2) * (0.1 + spread * 0.14) : 0;
-      pen.part(child(Tl, [0, 0, 0], 0, fa, 0), 'box', [0, 0, -fan / 2], [w * 0.32, 0.06, fan], f === 2 ? A.wing : A.tip);
+      bx(pen, child(Tl, [0, (f % 2) * 0.012, 0], 0, fa, 0), [0, 0, -fan / 2], [w * 0.32, 0.06, fan], f === 2 ? A.wing : A.tip);
     }
     if (A.rooster && !far) {
       for (var sk = 0; sk < 3; sk++) {
         var Sk = child(Tl, [0, 0.1, 0], -0.9 + sk * 0.25, (sk - 1) * 0.2, 0);
-        pen.part(Sk, 'box', [0, 0.4, -0.5], [0.12, 0.08, 1.6], sk === 1 ? '#1a3a2a' : '#2a1a12', { rx: -0.4 });
+        bx(pen, Sk, [0, 0.4, -0.5], [0.12, 0.08, 1.6], sk === 1 ? '#1a3a2a' : '#2a1a12', { rx: -0.4 });
       }
     }
     // the wings
@@ -1215,33 +1273,34 @@
         // a penguin's flipper: one stiff paddle down the flank, held out a
         // little for balance as it waddles, beating when it swims
         var fl = 0.12 + Math.abs(S.waddle || 0) * 1.2 + spread * (0.6 + Math.sin(beat) * 0.5);
-        var Fp = child(B, [s * w * 0.48, h * 0.18, L * 0.05], 0, 0, s * fl);
-        pen.part(Fp, 'rbox', [s * 0.06, -L * 0.26, 0], [0.12, L * 0.55, L * 0.24], A.wing);
+        var Fp = child(B, [s * w * 0.5, h * 0.18, L * 0.05], 0, 0, s * fl);
+        bx(pen, Fp, [s * 0.06, -L * 0.26, 0], [0.12, L * 0.55, L * 0.24], A.wing);
         continue;
       }
       var fold = (1 - spread);
       // folded, the hand tucks back over the arm and the whole wing lies
       // along the flank, its tip at the tail -- not a span's length behind
       var armL = arm * (1 - 0.35 * fold), handL = hand * (1 - 0.6 * fold);
-      var Wf = child(B, [s * w * 0.4 * (1 - 0.15 * fold), h * 0.22 + fold * h * 0.06, L * 0.12 * (1 - fold)],
+      var Wf = child(B, [s * w * 0.42 * (1 - 0.1 * fold), h * 0.22 + fold * h * 0.06, L * 0.12 * (1 - fold)],
                      fold * 0.05, s * fold * 1.5, s * (wingUp - fold * 0.32));
-      pen.part(Wf, 'box', [s * armL / 2, 0, -chord * 0.3], [armL, 0.1, chord * (1 - 0.15 * fold)], A.wing, far ? null : feather);
-      if (A.D.bars && !far) pen.part(Wf, 'box', [s * armL / 2, 0.06, -chord * 0.55], [armL * 0.9, 0.02, 0.12], D.bars);
-      var Hn = child(Wf, [s * armL, 0, 0], 0, s * (fold * 0.12 + handFold * 0.6), s * (glide > 0.7 && D.glide > 0.7 ? -0.12 : -handFold));
-      pen.part(Hn, 'box', [s * handL * 0.4, 0, -chord * 0.35], [handL * 0.8, 0.08, chord * 0.85 * (1 - 0.2 * fold)], A.wing);
+      bx(pen, Wf, [s * armL / 2, 0, -chord * 0.3], [armL, 0.1, chord * (1 - 0.15 * fold)], A.wing, far ? null : feather);
+      if (A.D.bars && !far) bx(pen, Wf, [s * armL / 2, 0.06, -chord * 0.55], [armL * 0.9, 0.02, 0.12], D.bars);
+      var Hn = child(Wf, [s * armL, 0, 0], 0, s * (fold * 0.12 + handFold * 0.6),
+                     s * (glide > 0.7 && D.glide > 0.7 ? -0.12 : -handFold));
+      bx(pen, Hn, [s * handL * 0.4, 0.004, -chord * 0.35], [handL * 0.8, 0.08, chord * 0.85 * (1 - 0.2 * fold)], A.wing);
       if (!far) {
         var prim = near ? 5 : 3;
         for (var p = 0; p < prim; p++) {
           var pa = (p - (prim - 1) / 2) * (0.04 + spread * 0.14);
-          pen.part(child(Hn, [s * handL * 0.72, 0, -chord * 0.4], 0, s * (0.25 * spread + pa), 0), 'box',
-                   [s * handL * 0.2, 0, 0], [handL * 0.5, 0.05, chord * 0.32], A.tip);
+          bx(pen, child(Hn, [s * handL * 0.72, (p % 2) * 0.01, -chord * 0.4], 0, s * (0.25 * spread + pa), 0),
+             [s * handL * 0.2, 0, 0], [handL * 0.5, 0.05, chord * 0.32], A.tip);
         }
       }
     }
     // the head
     var look = S.look || 0, peck = S.peck || 0;
-    var hs = L * (D.plump ? 0.34 : 0.4);
-    if (D.neckLen) hs = L * 0.26;
+    var hs = L * (D.plump ? 0.32 : 0.37);
+    if (D.neckLen) hs = L * 0.25;
     var Hd;
     if (D.neckLen) {
       // a long neck in two bones: up and forward standing (a swan's S),
@@ -1250,46 +1309,49 @@
       var t1 = lerp(D.sNeck ? -0.3 : 0.25, 1.4, flyN) + peck * 1.0 + stance;
       var t2 = lerp(D.sNeck ? 0.75 : 0.1, 0.05, flyN) + peck * 0.7;
       var N1 = child(B, [0, h * 0.3, L * 0.36], t1, look * 0.3, 0);
-      pen.part(N1, 'cyl', [0, nl / 2, 0], [hs * 0.62, nl * 1.08, hs * 0.62], A.neck || A.head);
+      bx(pen, N1, [0, nl / 2, 0], [hs * 0.6, nl * 1.12, hs * 0.6], A.neck || A.head);
       var N2 = child(N1, [0, nl, 0], t2, look * 0.3, 0);
-      pen.part(N2, 'cyl', [0, nl / 2, 0], [hs * 0.52, nl * 1.08, hs * 0.52], A.neck || A.head);
-      if (!far) pen.part(N2, 'sph', [0, 0, 0], [hs * 0.62, hs * 0.62, hs * 0.62], A.neck || A.head);
+      bx(pen, N2, [0, nl / 2, 0], [hs * 0.5, nl * 1.12, hs * 0.5], A.neck || A.head);
+      if (!far) bx(pen, N2, [0, 0, 0], [hs * 0.62, hs * 0.56, hs * 0.62], A.neck || A.head);
       Hd = child(N2, [0, nl, 0], -(t1 + t2) + stance + peck * 0.9 + (S.headPitch || 0), look * 0.4, 0);
     } else {
       Hd = child(B, [0, h * 0.42 - peck * h * 0.9, L * 0.45 + (S.bobFwd || 0)], peck * 1.1 + (S.headPitch || 0) + stance,
                  look, 0);
     }
-    if (A.neck && !far) pen.part(Hd, 'sph', [0, -hs * 0.3, -hs * 0.2], [hs * 1.15, hs, hs * 1.1], A.neck, { m: 'metal' });
-    if (A.kind === 'duck' && !A.hen && !far) pen.part(Hd, 'cyl', [0, -hs * 0.62, -hs * 0.15], [hs * 1.15, 0.12, hs * 1.15], D.collar);
-    if (A.kind === 'vulture') {
-      pen.part(Hd, 'torus', [0, -hs * 0.5, -hs * 0.3], [hs * 1.7, hs * 1.7, hs * 0.6], D.ruff, { rx: PI / 2 - 0.4 });
-    }
-    pen.part(Hd, 'sph', [0, 0, 0], [hs, hs * 1.02, hs * 1.15], A.head, D.gloss ? { m: 'metal' } : null);
+    if (A.neck && !far) bx(pen, Hd, [0, -hs * 0.32, -hs * 0.2], [hs * 1.12, hs * 0.9, hs * 1.06], A.neck, { m: 'metal' });
+    if (A.kind === 'duck' && !A.hen && !far) bx(pen, Hd, [0, -hs * 0.62, -hs * 0.12], [hs * 1.08, 0.12, hs * 1.1], D.collar);
+    if (A.kind === 'vulture') bx(pen, Hd, [0, -hs * 0.55, -hs * 0.35], [hs * 1.6, hs * 0.5, hs * 1.2], D.ruff, { rx: 0.4 });
+    bx(pen, Hd, [0, 0, 0], [hs, hs, hs * 1.15], A.head, D.gloss ? { m: 'metal' } : null);
     var bl = D.beakLen * L * 0.7;
+    var front = hs * 0.555;
     if (D.flat) {
-      pen.part(Hd, 'rbox', [0, -hs * 0.12, hs * 0.5 + bl / 2], [hs * 0.55, hs * 0.16, bl], A.beak);
+      bx(pen, Hd, [0, -hs * 0.14, front + bl / 2], [hs * 0.56, hs * 0.16, bl], A.beak);
     } else {
-      pen.part(Hd, 'cone', [0, -hs * 0.05, hs * 0.5 + bl / 2], [hs * 0.42, bl, hs * 0.32], A.beak, { rx: PI / 2 });
-      if (D.hook) pen.part(Hd, 'cone', [0, -hs * 0.18, hs * 0.5 + bl * 0.92], [hs * 0.16, hs * 0.35, hs * 0.16], A.beak, { rx: PI });
+      // two blocks, the tip narrower than the base
+      bx(pen, Hd, [0, -hs * 0.06, front + bl * 0.28], [hs * 0.36, hs * 0.3, bl * 0.6], A.beak);
+      bx(pen, Hd, [0, -hs * 0.08, front + bl * 0.72], [hs * 0.22, hs * 0.18, bl * 0.5], A.beak);
+      if (D.hook) bx(pen, Hd, [0, -hs * 0.2, front + bl * 0.92], [hs * 0.18, hs * 0.26, hs * 0.16], A.beak);
     }
-    if (D.pouch) pen.part(Hd, 'sph', [0, -hs * 0.42, hs * 0.5 + bl * 0.45], [hs * 0.5, hs * 0.55 + (S.gulp || 0) * 0.4, bl * 0.88], D.pouch);
-    if (D.beakTip) pen.part(Hd, 'cone', [0, -hs * 0.3, hs * 0.5 + bl * 0.95], [hs * 0.3, bl * 0.35, hs * 0.26], D.beakTip, { rx: PI * 0.75 });
-    if (D.knob && !far) pen.part(Hd, 'sph', [0, hs * 0.1, hs * 0.55], [hs * 0.3, hs * 0.3, hs * 0.3], D.knob);
-    if (D.crest && !far) pen.part(Hd, 'box', [0, hs * 0.1, -hs * 0.9], [0.06, 0.06, hs * 1.6], D.crest, { rx: -0.25 });
+    if (D.pouch) bx(pen, Hd, [0, -hs * 0.44, front + bl * 0.45], [hs * 0.48, hs * 0.52 + (S.gulp || 0) * 0.4, bl * 0.86], D.pouch);
+    if (D.beakTip) bx(pen, Hd, [0, -hs * 0.3, front + bl * 0.95], [hs * 0.26, bl * 0.34, hs * 0.22], D.beakTip, { rx: PI * 0.75 });
+    if (D.knob && !far) bx(pen, Hd, [0, hs * 0.1, front + hs * 0.08], [hs * 0.28, hs * 0.28, hs * 0.2], D.knob);
+    if (D.crest && !far) bx(pen, Hd, [0, hs * 0.1, -hs * 0.9], [0.06, 0.06, hs * 1.6], D.crest, { rx: -0.25 });
     if (!far) {
       if (D.cheek) {
-        for (var ck = -1; ck <= 1; ck += 2) pen.part(Hd, 'sph', [ck * hs * 0.4, -hs * 0.2, -hs * 0.05], [hs * 0.25, hs * 0.5, hs * 0.4], D.cheek);
+        for (var ck = -1; ck <= 1; ck += 2) {
+          bx(pen, Hd, [ck * hs * 0.42, -hs * 0.2, -hs * 0.05], [hs * 0.18, hs * 0.5, hs * 0.4], D.cheek);
+        }
       }
       for (var e = -1; e <= 1; e += 2) {
-        pen.part(Hd, 'sph', [e * hs * 0.42, hs * 0.12, hs * 0.22], [hs * 0.22, hs * 0.22, hs * 0.22], '#f4f0e0');
-        pen.part(Hd, 'sph', [e * hs * 0.48, hs * 0.13, hs * 0.26], [hs * 0.14, hs * 0.15, hs * 0.15], '#0e0c0c');
+        bx(pen, Hd, [e * hs * 0.52, hs * 0.12, hs * 0.22], [hs * 0.06, hs * 0.24, hs * 0.24], '#f4f0e0');
+        bx(pen, Hd, [e * hs * 0.55, hs * 0.13, hs * 0.25], [hs * 0.04, hs * 0.15, hs * 0.15], '#0e0c0c');
       }
       if (D.comb) {
         var cs = A.rooster ? 1.5 : 1;
         for (var c = 0; c < 3; c++) {
-          pen.part(Hd, 'sph', [0, hs * 0.55 + (c === 1 ? 0.08 : 0) * cs, hs * (0.25 - c * 0.22)], [0.12, 0.3 * cs, 0.2 * cs], D.comb);
+          bx(pen, Hd, [0, hs * 0.55 + (c === 1 ? 0.08 : 0) * cs, hs * (0.25 - c * 0.22)], [0.12, 0.3 * cs, 0.2 * cs], D.comb);
         }
-        pen.part(Hd, 'sph', [0, -hs * 0.52, hs * 0.42], [0.12, 0.3 * cs, 0.16], D.comb);
+        bx(pen, Hd, [0, -hs * 0.55, hs * 0.42], [0.12, 0.3 * cs, 0.16], D.comb);
       }
     }
     // the legs and feet
@@ -1302,17 +1364,17 @@
         if (S.oneLeg && g > 0) {
           // the other leg folded up under the belly
           var knee = point(B, [g * w * 0.22, -h * 0.35 - lh * 0.45, -0.3]);
-          pen.rod(top, knee, 0.1 * A.k, D.leg);
-          pen.rod(knee, point(B, [g * w * 0.2, -h * 0.4, 0.25]), 0.09 * A.k, D.leg);
+          brod(pen, top, knee, 0.1 * A.k, D.leg);
+          brod(pen, knee, point(B, [g * w * 0.2, -h * 0.4, 0.25]), 0.09 * A.k, D.leg);
           continue;
         }
         var foot = point(F, [g * w * 0.22, 0.05, step * L * 0.18]);
         if (S.swim) foot = point(F, [g * w * 0.22, h * 0.05, -L * 0.2 + step * 0.2]);
-        pen.rod(top, foot, 0.1 * A.k, D.leg);
+        brod(pen, top, foot, 0.1 * A.k, D.leg);
         if (S.swim) continue;
         var Ft = frame(foot, S.yaw, A.k);
         for (var to = -1; to <= 1; to++) {
-          pen.part(Ft, 'box', [to * 0.1, 0, 0.2], [0.07, 0.05, 0.42], D.leg, { ry: to * 0.45 });
+          bx(pen, Ft, [to * 0.1, 0, 0.2], [0.07, 0.05, 0.42], D.leg, { ry: to * 0.45 });
         }
       }
     }

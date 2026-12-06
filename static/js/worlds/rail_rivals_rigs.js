@@ -997,6 +997,7 @@
   Rigs.register('rr_swan', function (spec) {
     var seed = spec.seed || 0, R = spec.r || 3.5;
     return {
+      blocks: true,
       radius: 30,
       draw: function (pen, t) {
         var a = t * 0.05 + seed;

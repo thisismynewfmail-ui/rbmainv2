@@ -573,7 +573,7 @@
       }
     }
 
-    var me = { radius: 110 * S, at: headAt, update: update, draw: draw, event: event,
+    var me = { blocks: true, radius: 110 * S, at: headAt, update: update, draw: draw, event: event,
                kind: 'garden_cat' };
     return me;
   });
@@ -585,7 +585,7 @@
     var home = spec.p, R = spec.r || 30, seed = spec.seed || 1, S = spec.s || 1;
     var colour = spec.c || '#f6f2e6', tip = spec.tip || '#2a2a2a';
     var pos = home.slice(), heading = 0, lastT = 0;
-    var me = { radius: R + 12, at: pos, kind: 'butterfly' };
+    var me = { blocks: true, radius: R + 12, at: pos, kind: 'butterfly' };
     if (ctx.critters) ctx.critters.push(me);
     function place(t) {
       var tt = t * (spec.speed || 0.32);
@@ -624,7 +624,7 @@
   Rigs.register('bee', function (spec, ctx) {
     var a = spec.p, b = spec.q || [a[0] + 20, a[1], a[2]], seed = spec.seed || 2, S = spec.s || 1;
     var pos = a.slice(), heading = 0, buzzAt = 0;
-    var me = { radius: dist(a, b) + 20, at: pos, kind: 'bee' };
+    var me = { blocks: true, radius: dist(a, b) + 20, at: pos, kind: 'bee' };
     me.update = function (dt, t) {
       var u = (Math.sin(t * 0.45 + seed) + 1) / 2;
       var hover = Math.sin(t * 0.9 + seed * 2);
@@ -663,7 +663,7 @@
     var len = dist(a, b), speed = spec.speed || 0.7;
     var heading = Math.atan2(b[0] - a[0], b[2] - a[2]);
     var pos = a.slice();
-    var me = { radius: len / 2 + 10, at: [(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2], kind: 'snail' };
+    var me = { blocks: true, radius: len / 2 + 10, at: [(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2], kind: 'snail' };
     var dirn = 1;
     me.update = function (dt, t) {
       var period = (len / speed) * 2;
@@ -698,7 +698,7 @@
     var c = spec.p, rx = spec.rx || 30, rz = spec.rz || 12, seed = spec.seed || 1, S = spec.s || 1;
     var water = spec.water !== undefined ? spec.water : c[1] + 1.4;
     var pos = c.slice(), heading = 0, splashT = -10, lastJump = -1;
-    var me = { radius: Math.max(rx, rz) + 10, at: c, kind: 'goldfish' };
+    var me = { blocks: true, radius: Math.max(rx, rz) + 10, at: c, kind: 'goldfish' };
     var JUMP = 1.1, EVERY = 23;
     me.update = function (dt, t) {
       var a = t * (spec.speed || 0.35) + seed;
@@ -751,7 +751,7 @@
   Rigs.register('ladybird', function (spec) {
     var c = spec.p, R = spec.r || 3.5, ry = spec.ry || 5, rr = spec.rr || 6, S = spec.s || 1;
     var pos = c.slice(), heading = 0;
-    var me = { radius: 12, at: c, kind: 'ladybird' };
+    var me = { blocks: true, radius: 12, at: c, kind: 'ladybird' };
     me.update = function (dt, t) {
       var a = t * 0.25 + (spec.seed || 0);
       var x = Math.cos(a) * R, z = Math.sin(a) * R;
@@ -1223,7 +1223,7 @@
   Rigs.register('clockwork_bird', function (spec) {
     var R = spec.r || 60, speed = spec.speed || 0.25, seed = spec.seed || 0;
     var pos = spec.p.slice(), heading = 0;
-    var me = { radius: R + 12, at: spec.p, kind: 'clockwork_bird' };
+    var me = { blocks: true, radius: R + 12, at: spec.p, kind: 'clockwork_bird' };
     me.update = function (dt, t) {
       var a = t * speed + seed;
       pos[0] = spec.p[0] + Math.sin(a) * R;
@@ -1305,7 +1305,7 @@
   /* Fireflies about the topiary at dusk. */
   Rigs.register('fireflies', function (spec) {
     var n = spec.n || 10, R = spec.r || 20, seed = spec.seed || 1;
-    var me = { radius: R + 8, at: spec.p, kind: 'fireflies' };
+    var me = { blocks: true, radius: R + 8, at: spec.p, kind: 'fireflies' };
     me.draw = function (pen, t) {
       for (var i = 0; i < n; i++) {
         var glow = Math.pow(Math.max(0, Math.sin(t * (1.3 + i * 0.07) + i * 2.1)), 3);
