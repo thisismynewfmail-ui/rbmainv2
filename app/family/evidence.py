@@ -9,7 +9,10 @@ themselves:
   company disputes them, and the page says so;
 * every **criminal case** is as reported by police, prosecutors or the local
   press, and a person charged is not a person convicted -- the page says
-  that too.
+  that too;
+* every **safety tool** the page shows struck out is stamped with what a
+  government suing the company says happened to it, and quoted, word for
+  word, from that government's own announcement of its lawsuit.
 
 Each entry carries its date, its source and the link the page shows, so a
 claim can never drift away from its evidence, and ``tools/familytests.py``
@@ -159,6 +162,67 @@ STORIES: List[Dict[str, Any]] = [
     },
 ]
 
+# --------------------------------------------------------- the missing tools
+# Why the headlines keep coming: the safety tools Roblox didn't build, in the
+# words of the governments suing it.  ``VERDICT`` is the line over them (its
+# ``mark`` underlined, as in the quotes).  Each tool carries the word the page
+# stamps on it, the icon struck out in its slot, and the sentence the stamp
+# stands for -- word for word from that government's own announcement of its
+# lawsuit, starting where the quote starts; ``cut`` marks one that stops before
+# its sentence does.
+_ARKANSAS = ("https://arkansasag.gov/news-release/attorney-general-griffin-sues-roblox-and-"
+             "discord-for-knowingly-profiting-from-putting-children-at-risk/")
+
+VERDICT: Dict[str, Any] = {
+    "text": "These companies didn’t stumble into a child safety problem. They engineered one.",
+    "mark": "They engineered one.",
+    "who": "Tim Griffin",
+    "role": "Arkansas Attorney General",
+    "context": "suing Roblox and Discord",
+    "date": "2026-06-22",
+    "outlet": "Arkansas Attorney General",
+    "url": _ARKANSAS,
+}
+
+TOOLS: List[Dict[str, Any]] = [
+    {
+        "tool": "Age checks", "stamp": "Withheld", "icon": "id-card",
+        "quote": "Roblox deliberately withheld age-verification technology it already possessed",
+        "cut": True,
+        "by": "Arkansas", "date": "2026-06-22", "outlet": "Arkansas Attorney General",
+        "url": _ARKANSAS,
+    },
+    {
+        "tool": "Moderation", "stamp": "Not effective", "icon": "eye",
+        "quote": "Roblox has failed to implement effective moderation or age verification systems, "
+                 "despite repeated public assurances that its platform is safe for kids.",
+        "cut": False,
+        "by": "Los Angeles County", "date": "2026-02-19", "outlet": "County of Los Angeles",
+        "url": "https://counsel.lacounty.gov/la-county-sues-roblox-for-unfair-and-deceptive-business-"
+               "practices-that-endanger-and-exploit-children-gaming-platform-fails-to-protect-"
+               "children-from-predators-and-inappropriate-content/",
+    },
+    {
+        "tool": "Safety precautions", "stamp": "Refused", "icon": "shield",
+        "quote": "Roblox has long refused to implement reasonable, common-sense, and feasible "
+                 "safety precautions.",
+        "cut": False,
+        "by": "Nebraska", "date": "2026-03-04", "outlet": "Nebraska Attorney General",
+        "url": "https://ago.nebraska.gov/nebraska-attorney-general-hilgers-files-lawsuit-against-"
+               "roblox-enabling-child-exploitation-and",
+    },
+    {
+        "tool": "Child-safety changes", "stamp": "Avoided", "icon": "sliders",
+        "quote": "Roblox employees reported feeling explicit pressure to avoid changes that could "
+                 "reduce platform engagement, even when those changes would protect children "
+                 "from predators.",
+        "cut": False,
+        "by": "Oklahoma", "date": "2026-05-14", "outlet": "Oklahoma Attorney General",
+        "url": "https://oklahoma.gov/oag/news/newsroom/2026/may/drummond-files-lawsuit-against-"
+               "roblox-for-endangering-children-and-deceiving-parents.html",
+    },
+]
+
 # What the page says under the wall, in full, so the fairness note travels
 # with the facts it qualifies.
 FAIRNESS = ("Quotes are word for word from the reports linked. Lawsuits are the allegations "
@@ -181,6 +245,19 @@ def _when(iso: str) -> Dict[str, Any]:
             "long": "%s, %d" % (short, year) if day else "%s %d" % (name, year)}
 
 
+def _quoted(quote: Dict[str, Any]) -> Dict[str, Any]:
+    """A quote dated, and in three pieces so the page can underline the
+    marked words."""
+    row = dict(quote)
+    row["when"] = _when(quote["date"])
+    before, mark, after = quote["text"], "", ""
+    if quote.get("mark") and quote["mark"] in quote["text"]:
+        before, after = quote["text"].split(quote["mark"], 1)
+        mark = quote["mark"]
+    row["before"], row["marked"], row["after"] = before, mark, after
+    return row
+
+
 def for_landing() -> Dict[str, Any]:
     """Everything the "Out there" section shows, oldest story first."""
     stories = []
@@ -190,20 +267,17 @@ def for_landing() -> Dict[str, Any]:
         row["label"] = KINDS.get(story["kind"], story["kind"].title())
         row["legal"] = story["kind"] == "lawsuit"
         stories.append(row)
-    quotes = []
-    for quote in QUOTES:
-        row = dict(quote)
-        row["when"] = _when(quote["date"])
-        # the quote in three pieces, so the page can underline the marked words
-        before, mark, after = quote["text"], "", ""
-        if quote.get("mark") and quote["mark"] in quote["text"]:
-            before, after = quote["text"].split(quote["mark"], 1)
-            mark = quote["mark"]
-        row["before"], row["marked"], row["after"] = before, mark, after
-        quotes.append(row)
+    quotes = [_quoted(quote) for quote in QUOTES]
+    tools = []
+    for tool in TOOLS:
+        row = dict(tool)
+        row["when"] = _when(tool["date"])
+        tools.append(row)
     return {
         "year": YEAR,
         "quotes": {q["id"]: q for q in quotes},
+        "verdict": _quoted(VERDICT),
+        "tools": tools,
         "stories": stories,
         "lawsuits": sum(1 for s in stories if s["legal"]),
         "cases": sum(1 for s in stories if not s["legal"]),

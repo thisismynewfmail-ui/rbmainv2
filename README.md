@@ -2212,7 +2212,12 @@ fills as they go:
   as the reader scrolls with the words that matter underlined; then *This
   year alone*: the government lawsuits against Roblox and the criminal cases
   that began on it, counted up, and a moving wall of the headlines, each a
-  link to its source.
+  link to its source. Then *why it keeps happening*: the Arkansas Attorney
+  General's "They engineered one." over four safety tools drawn as empty
+  slots in a game's inventory (age checks, moderation, safety precautions,
+  child-safety changes); as each comes into view its icon flickers out, a red
+  cross strikes it and a stamp comes down (withheld, not effective, refused,
+  avoided), over the words of the government whose lawsuit says so.
 * **In here** (`#safety`): the storm clouds part on a sunrise, and the story
   follows one day under the shield, four hours each with a promise (friends
   you approve, Safe Chat both ways, no betting and no real money, bedtime)
@@ -2242,8 +2247,8 @@ charged is presumed innocent. *Where this comes from* opens every link. All
 of it lives in `app/family/evidence.py`, each entry with its date, source
 and link, and `tools/familytests.py evidence` holds the list to its rules:
 every story from the year the wall speaks for, every source linked, the
-underlined words in each quote word for word, and the page showing all of
-it. Once the year turns, the heading reads *In 2026 alone.* until the wall is
+underlined words in each quote word for word, every struck-out tool with its
+stamp, quote, source and icon, and the page showing all of it. Once the year turns, the heading reads *In 2026 alone.* until the wall is
 brought up to date. To add a story, see the notes at the top of
 `evidence.py`: primary sources first, then established news outlets, and
 nothing that could not be checked.

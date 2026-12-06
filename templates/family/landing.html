@@ -14,9 +14,10 @@
   form.
 
   The one other platform the page names, it names in #why only, with facts a
-  parent can check: every quote and headline comes from app/family/evidence.py,
-  each with its date, its source and the link shown beside it, under a note
-  that lawsuits are allegations and anyone charged is presumed innocent.
+  parent can check: every quote, headline and struck-out safety tool comes
+  from app/family/evidence.py, each with its date, its source and the link
+  shown beside it, under a note that lawsuits are allegations and anyone
+  charged is presumed innocent.
   Everything the page promises about NoogBlock is something app/family/
   actually does.  No testimonials and no "trusted by" numbers: there are none
   yet that are real, and invented ones are unlawful in an ad.
@@ -120,20 +121,49 @@
           {% endfor %}
         </ul>
       </div>
-      <details class="lp-sources">
-        <summary><svg class="f-ic sm"><use href="#i-info"/></svg> Where this comes from</summary>
-        <div class="lp-sources-body">
-          <p>{{ evidence.fairness }}</p>
-          <ul>
-            {% for q in [q1, q2] %}<li><a href="{{ q.url }}" {{& ext }}>{{ q.outlet }}</a>, {{ q.when.long }} &mdash; {{ q.who }}, {{ q.role }}, {{ q.context }}.</li>
-            {% endfor %}
-            {% for s in evidence.stories %}<li><a href="{{ s.url }}" {{& ext }}>{{ s.outlet }}</a>, {{ s.when.long }} &mdash; &ldquo;{{ s.headline }}&rdquo;</li>
-            {% endfor %}
-          </ul>
-          <p class="f-muted">Every link checked {{ evidence.checked }}.</p>
-        </div>
-      </details>
     </div>
+
+    {# why it keeps happening: a government's verdict over the safety tools that
+       were never there -- empty slots, each struck out and stamped #}
+    {% set v = evidence.verdict %}
+    <div class="lp-tools">
+      <figure class="lp-verdict f-reveal" data-quote>
+        <p class="lp-eyebrow storm"><svg class="f-ic sm"><use href="#i-gavel"/></svg> Why it keeps happening</p>
+        <blockquote cite="{{ v.url }}">
+          <p class="lp-verdict-text" data-words>&ldquo;{{ v.before }}{% if v.marked %}<mark>{{ v.marked }}</mark>{% endif %}{{ v.after }}&rdquo;</p>
+        </blockquote>
+        <figcaption class="lp-verdict-who"><b>{{ v.who }}</b>, {{ v.role }}, {{ v.context }} &middot;
+          <a href="{{ v.url }}" {{& ext }}>{{ v.when.long }}<svg class="f-ic sm"><use href="#i-external"/></svg></a></figcaption>
+      </figure>
+      <ul class="lp-slots" aria-label="Safety tools, as the governments suing Roblox describe them">
+        {% for t in evidence.tools %}
+        <li class="lp-slot f-reveal" style="--d:{{ round(loop.index0 * 0.14, 2) }}s">
+          <span class="lp-slot-box" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ t.icon }}"/></svg><i></i></span>
+          <div class="lp-slot-body">
+            <p class="lp-slot-top"><b>{{ t.tool }}</b> <span class="lp-slot-stamp">{{ t.stamp }}</span></p>
+            <p class="lp-slot-quote">&ldquo;{{ t.quote }}{% if t.cut %}&hellip;{% endif %}&rdquo;</p>
+            <a class="lp-slot-src" href="{{ t.url }}" {{& ext }}>Alleged by {{ t.by }} in its lawsuit &middot; {{ t.when.long }}<svg class="f-ic sm"><use href="#i-external"/></svg></a>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <details class="lp-sources">
+      <summary><svg class="f-ic sm"><use href="#i-info"/></svg> Where this comes from</summary>
+      <div class="lp-sources-body">
+        <p>{{ evidence.fairness }}</p>
+        <ul>
+          {% for q in [q1, q2, v] %}<li><a href="{{ q.url }}" {{& ext }}>{{ q.outlet }}</a>, {{ q.when.long }} &mdash; {{ q.who }}, {{ q.role }}, {{ q.context }}.</li>
+          {% endfor %}
+          {% for t in evidence.tools %}<li><a href="{{ t.url }}" {{& ext }}>{{ t.outlet }}</a>, {{ t.when.long }} &mdash; {{ t.tool }}: &ldquo;{{ t.quote }}{% if t.cut %}&hellip;{% endif %}&rdquo;</li>
+          {% endfor %}
+          {% for s in evidence.stories %}<li><a href="{{ s.url }}" {{& ext }}>{{ s.outlet }}</a>, {{ s.when.long }} &mdash; &ldquo;{{ s.headline }}&rdquo;</li>
+          {% endfor %}
+        </ul>
+        <p class="f-muted">Every link checked {{ evidence.checked }}.</p>
+      </div>
+    </details>
 
     <div class="lp-bridge">
       <p class="f-reveal">Kids shouldn&rsquo;t have to play out there.</p>

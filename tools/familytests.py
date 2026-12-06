@@ -553,7 +553,8 @@ def test_evidence():
             except Exception:
                 good = False
             if not good:
-                failing.append(row.get("headline") or row.get("id"))
+                failing.append(row.get("headline") or row.get("id") or row.get("tool")
+                               or row.get("who"))
         check(not failing, label + (": %s" % failing if failing else ""))
 
     data = evidence.for_landing()
@@ -581,6 +582,23 @@ def test_evidence():
           and data["lawsuits"] + data["cases"] == len(stories), "the tally adds up")
     check("disputes" in evidence.FAIRNESS and "presumed innocent" in evidence.FAIRNESS,
           "the fairness note gives both sides")
+    # the verdict and the safety tools struck out under it
+    verdict, tools = evidence.VERDICT, evidence.TOOLS
+    each([verdict], lambda q: q["url"].startswith("https://") and day(q["date"]) <= checked
+         and q["mark"] in q["text"] and all(q[k].strip() for k in ("who", "role", "context", "outlet")),
+         "the verdict says who, where and when, and its underline is in it word for word")
+    v = data["verdict"]
+    check(v["marked"] and v["before"] + v["marked"] + v["after"] == v["text"],
+          "the verdict reads whole around its underline")
+    check(len(tools) >= 3, "the missing safety tools are there")
+    each(tools, lambda t: t["url"].startswith("https://") and day(t["date"]) <= checked
+         and all(t[k].strip() for k in ("tool", "stamp", "quote", "by", "outlet"))
+         and t["quote"] == t["quote"].strip() and isinstance(t["cut"], bool),
+         "every missing tool has its stamp, its quote and its source")
+    with open(os.path.join(BASE, "templates", "family", "partials", "icons.html"), encoding="utf-8") as f:
+        icons = f.read()
+    each(tools, lambda t: 'id="i-%s"' % t["icon"] in icons, "every missing tool's icon exists")
+    check(len({t["tool"] for t in tools}) == len(tools), "no tool struck out twice")
 
 
 def test_pages():
@@ -605,8 +623,13 @@ def test_pages():
     from app.family import evidence
     page = resp.body.decode("utf-8")
     check("{{" not in page and "{%" not in page, "the landing page renders whole")
-    check(all(html.escape(row["url"]) in page for row in evidence.STORIES + evidence.QUOTES),
+    check(all(html.escape(row["url"]) in page
+              for row in evidence.STORIES + evidence.QUOTES + [evidence.VERDICT] + evidence.TOOLS),
           "the landing page links the source of every claim")
+    check(html.escape(evidence.VERDICT["mark"]) in page
+          and all(html.escape(t["quote"]) in page and html.escape(t["stamp"]) in page
+                  for t in evidence.TOOLS),
+          "the landing page shows the verdict and every missing tool, quoted")
     check(html.escape(evidence.FAIRNESS) in page, "the landing page carries the fairness note")
     check(("This year alone." if time.gmtime().tm_year == evidence.YEAR
            else "In %d alone." % evidence.YEAR) in page, "the wall says which year it speaks for")
