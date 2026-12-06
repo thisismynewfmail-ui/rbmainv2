@@ -140,14 +140,6 @@
 .lp-note-meter i { display: block; height: 100%; width: 70%; background: linear-gradient(#8fdc6c, #3f9d47); }
 @keyframes lp-note-in { from { transform: translateY(12px) scale(.94); opacity: 0; } }
 
-/* read on: a little bouncing block */
-.lp-cue { position: absolute; left: 50%; bottom: 66px; z-index: 2; width: 26px; height: 40px; margin-left: -13px; border: 2px solid rgba(255, 255, 255, .7);
-  border-radius: 13px; }
-.lp-cue i { position: absolute; left: 50%; top: 7px; width: 6px; height: 8px; margin-left: -3px; border-radius: 2px; background: #ffd84a;
-  animation: lp-cue 1.8s ease-in-out infinite; }
-@keyframes lp-cue { 0% { transform: none; opacity: 1; } 70% { transform: translateY(14px); opacity: 0; } 100% { opacity: 0; } }
-.lp-cue:hover { border-color: #ffd84a; }
-
 /* the blocky town along the foot of the banner, windows lit */
 .lp-skyline { --town: #082642; --glow: rgba(255, 214, 90, .5); position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex;
   align-items: flex-end; gap: 3px; padding: 0 8px; opacity: .42; pointer-events: none; }
@@ -194,9 +186,9 @@
 .lp-quote-text { margin: 0; font-size: 26px; line-height: 1.32; font-weight: bold; color: #fff; letter-spacing: -.01em; }
 .lp-quote.county .lp-quote-text { font-size: 20px; }
 /* the marked words get underlined in red once the quote has been read */
-.lp-quote mark { color: #fff; background: linear-gradient(#c4281c, #c4281c) 0 92% / var(--mk, 0%) 34% no-repeat;
+.lp-quote mark, .lp-verdict mark { color: #fff; background: linear-gradient(#c4281c, #c4281c) 0 92% / var(--mk, 0%) 34% no-repeat;
   transition: background-size 1s cubic-bezier(.6, 0, .2, 1) .15s; padding: 0 1px; }
-.lp-quote.lit mark, html:not(.js) .lp-quote mark { --mk: 100%; }
+.lp-quote.lit mark, .lp-verdict.lit mark, html:not(.js) .lp-quote mark, html:not(.js) .lp-verdict mark { --mk: 100%; }
 .js .lp-wd { opacity: .16; transition: opacity .3s ease, text-shadow .3s ease; }
 .js .lp-wd.on { opacity: 1; }
 .lp-quote-aside { margin: 12px 0 0; font-size: 13px; font-style: italic; color: #a9bbcf; }
@@ -209,12 +201,63 @@
 .lp-quote-ava { width: 36px; height: 36px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
   background: linear-gradient(#d0584a, #a3281c 55%, #8c1c15); color: #fff; border: 1px solid #6e120c; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
 
+/* why it keeps happening: one government's verdict, then the safety tools
+   as empty slots in a game's inventory -- as each comes into view its icon
+   flickers out, a red cross strikes it and the stamp comes down */
+.lp-tools { margin-top: 78px; }
+.lp-verdict { max-width: 860px; margin: 0 auto; text-align: center; }
+.lp-verdict .lp-eyebrow { margin: 0 0 18px; }
+.lp-verdict blockquote { margin: 0; }
+.lp-verdict-text { margin: 0; font-size: 33px; line-height: 1.28; font-weight: bold; color: #fff; letter-spacing: -.015em;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, .4); }
+.lp-verdict-who { margin-top: 14px; font-size: 12px; color: #8ea2b8; }
+.lp-verdict-who b { color: #fff; }
+.lp-verdict-who a, .lp-verdict-who a:visited { color: #9fd0ff; white-space: nowrap; }
+.lp-verdict-who a .f-ic, .lp-slot-src .f-ic { margin-left: 3px; }
+
+.lp-slots { list-style: none; margin: 36px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.lp-slot { display: flex; gap: 16px; align-items: flex-start; padding: 18px 18px 16px; border-radius: 6px;
+  background: linear-gradient(rgba(255, 255, 255, .06), rgba(255, 255, 255, .025)); border: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .25); }
+.lp-slot-box { position: relative; flex: 0 0 auto; width: 58px; height: 58px; border-radius: 5px; display: flex; align-items: center; justify-content: center;
+  color: #a8bbd0; background: #0a1118; border: 2px solid #354253;
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, .75), inset 0 -1px 0 rgba(255, 255, 255, .05), 0 1px 0 rgba(255, 255, 255, .08); }
+.lp-slot-box .f-ic { width: 30px; height: 30px; opacity: .4; }
+.lp-slot-box i::before, .lp-slot-box i::after { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 4px; margin-top: -2px;
+  border-radius: 2px; background: #ff4d3d; box-shadow: 0 0 10px rgba(255, 77, 61, .65); transform: rotate(45deg); }
+.lp-slot-box i::after { transform: rotate(-45deg); }
+.lp-slot-body { min-width: 0; }
+.lp-slot-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 1px 0 8px; }
+.lp-slot-top b { font-size: 17px; color: #fff; letter-spacing: -.01em; }
+.lp-slot-stamp { display: inline-block; padding: 2px 8px 1px; border: 2px solid currentColor; border-radius: 3px; color: #ff6b5b;
+  font-size: 11px; font-weight: bold; letter-spacing: .12em; text-transform: uppercase; transform: rotate(var(--rot, -4deg)); }
+/* each stamped by hand, never quite straight */
+.lp-slot:nth-child(2) { --rot: 3deg; } .lp-slot:nth-child(3) { --rot: -2deg; } .lp-slot:nth-child(4) { --rot: 4deg; }
+.lp-slot-quote { margin: 0 0 9px; font-size: 13px; line-height: 1.55; color: #cfdae6; }
+.lp-slot-src, .lp-slot-src:visited { font-size: 11px; color: #8ea2b8; text-decoration: none; }
+.lp-slot-src:hover { color: #cfe8ff; text-decoration: underline; }
+/* the slot fails: flicker, strike, stamp (and a jolt as the cross lands) */
+.js .lp-slot .lp-slot-box i::before { transform: rotate(45deg) scaleX(0); }
+.js .lp-slot .lp-slot-box i::after { transform: rotate(-45deg) scaleX(0); }
+.js .lp-slot .lp-slot-stamp { opacity: 0; }
+.js .lp-slot.in .lp-slot-box .f-ic { animation: lp-fail .9s steps(1, end) calc(var(--d, 0s) + .35s) both; }
+.js .lp-slot.in .lp-slot-box i::before { animation: lp-strike-a .2s ease-out calc(var(--d, 0s) + 1.2s) both; }
+.js .lp-slot.in .lp-slot-box i::after { animation: lp-strike-b .2s ease-out calc(var(--d, 0s) + 1.36s) both; }
+.js .lp-slot.in .lp-slot-box { animation: lp-jolt .28s ease-out calc(var(--d, 0s) + 1.52s); }
+.js .lp-slot.in .lp-slot-stamp { animation: lp-slam .45s cubic-bezier(.2, 1.5, .4, 1) calc(var(--d, 0s) + 1.62s) both; }
+@keyframes lp-fail { 0% { opacity: 1; } 16% { opacity: .15; } 28% { opacity: .9; } 42% { opacity: .1; } 56% { opacity: .65; } 70% { opacity: .12; } 100% { opacity: .4; } }
+@keyframes lp-strike-a { from { transform: rotate(45deg) scaleX(0); } to { transform: rotate(45deg) scaleX(1); } }
+@keyframes lp-strike-b { from { transform: rotate(-45deg) scaleX(0); } to { transform: rotate(-45deg) scaleX(1); } }
+@keyframes lp-jolt { 30% { transform: translate(2px, 1px); } 60% { transform: translate(-1px, 0); } }
+@keyframes lp-slam { 0% { opacity: 0; transform: scale(1.9) rotate(-14deg); } 55% { opacity: 1; } 100% { opacity: 1; transform: scale(1) rotate(var(--rot, -4deg)); } }
+
 /* "This year alone." -- the headlines, sliding past on a belt */
 .lp-news-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; margin-bottom: 6px; }
 .lp-news-title { margin: 0; font-size: 44px; line-height: 1; color: #fff; letter-spacing: -.03em; text-shadow: 0 3px 0 rgba(0, 0, 0, .45); }
-.lp-tally { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: baseline; justify-content: flex-end; font-size: 12px; font-weight: bold; color: #c7d4e2; }
-.lp-tally b { font-size: 34px; color: #ff6b5b; margin-right: 6px; vertical-align: -4px; text-shadow: 0 2px 0 rgba(0, 0, 0, .4); }
-.lp-tally small { flex-basis: 100%; text-align: right; font-size: 11px; font-weight: normal; color: #8597ab; }
+.lp-tally { display: grid; justify-items: start; gap: 2px; margin-left: auto; font-size: 13px; font-weight: bold; color: #d3deea; }
+.lp-tally span { display: flex; align-items: center; gap: 9px; }
+.lp-tally b { min-width: 22px; font-size: 30px; line-height: 1.1; text-align: right; color: #ff6b5b; text-shadow: 0 2px 0 rgba(0, 0, 0, .4); }
+.lp-tally small { margin-top: 3px; padding-left: 31px; font-size: 11px; font-weight: normal; color: #8597ab; }
 .lp-belt { position: relative; margin: 0 -12px; padding: 18px 0 22px; overflow-x: auto; scrollbar-width: none;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
@@ -243,7 +286,7 @@
 .lp-clip-src { margin-top: auto; display: flex; align-items: center; gap: 5px; font-size: 10px; color: #6d6452; }
 .lp-clip-src .f-ic { margin-left: auto; color: #9a8f74; }
 
-.lp-sources { max-width: 820px; margin: 2px auto 0; font-size: 11px; color: #a9b8c8; }
+.lp-sources { max-width: 820px; margin: 46px auto 0; font-size: 11px; color: #a9b8c8; }
 .lp-sources summary { cursor: pointer; list-style: none; text-align: center; font-weight: bold; color: #9fd0ff; }
 .lp-sources summary::-webkit-details-marker { display: none; }
 .lp-sources summary:hover { color: #cfe8ff; }
@@ -578,7 +621,7 @@ html:not(.js) .lp-steps::after { --road: 1; }
 
 /* ============================================================ responsive */
 @media (max-width: 920px) {
-  .lp-hero-grid, .lp-try-grid, .lp-dash-grid, .lp-fun-grid, .lp-final-grid, .lp-quotes { grid-template-columns: 1fr; }
+  .lp-hero-grid, .lp-try-grid, .lp-dash-grid, .lp-fun-grid, .lp-final-grid, .lp-quotes, .lp-slots { grid-template-columns: 1fr; }
   .lp-hero-art { max-width: 520px; margin: 0 auto; width: 100%; }
   .lp-h1 { font-size: 40px; }
   .lp-try-grid { max-width: 520px; }
@@ -611,8 +654,13 @@ html:not(.js) .lp-steps::after { --road: 1; }
   .lp-quote-text { font-size: 21px; }
   .lp-quote.county .lp-quote-text { font-size: 17px; }
   .lp-news-title { font-size: 32px; }
-  .lp-tally { justify-content: flex-start; }
-  .lp-tally small { text-align: left; }
+  .lp-tools { margin-top: 60px; }
+  .lp-verdict-text { font-size: 23px; }
+  .lp-slot { gap: 13px; padding: 15px 14px 13px; }
+  .lp-slot-box { width: 48px; height: 48px; }
+  .lp-slot-box .f-ic { width: 25px; height: 25px; }
+  .lp-slot-top b { font-size: 16px; }
+  .lp-tally { margin-left: 0; }
   .lp-clip { width: 236px; }
   .lp-bridge .lp-bridge-big { font-size: 30px; }
   .lp-sec { padding: 52px 0; }
@@ -629,11 +677,16 @@ html:not(.js) .lp-steps::after { --road: 1; }
 @media (prefers-reduced-motion: reduce) {
   .js .lp-w, .js .lp-lede, .js .lp-hero .lp-cta-row, .js .lp-hero .lp-assure { animation: none; opacity: 1; transform: none; }
   .lp-cloud, .lp-sun, .lp-hero-art::before, .lp-hero-art::after, .lp-shine::after, .lp-rain, .lp-rain::after, .lp-stars,
-  .lp-textlink .f-ic, .lp-cue i, .lp-live i, .lp-demo-face .eye { animation: none; }
+  .lp-textlink .f-ic, .lp-live i, .lp-demo-face .eye { animation: none; }
   .lp-hero-art::before, .lp-hero-art::after, .lp-rain, .lp-shine::after { display: none; }
   .lp-sky { transform: none; transition: none; }
   .js .lp-wd { opacity: 1; }
-  .lp-quote mark { --mk: 100%; transition: none; }
+  .lp-quote mark, .lp-verdict mark { --mk: 100%; transition: none; }
+  .js .lp-slot .lp-slot-box i::before { transform: rotate(45deg); }
+  .js .lp-slot .lp-slot-box i::after { transform: rotate(-45deg); }
+  .js .lp-slot .lp-slot-stamp { opacity: 1; }
+  .js .lp-slot.in .lp-slot-box, .js .lp-slot.in .lp-slot-box .f-ic, .js .lp-slot.in .lp-slot-box i::before,
+  .js .lp-slot.in .lp-slot-box i::after, .js .lp-slot.in .lp-slot-stamp { animation: none; }
   .lp-belt.is-live { overflow-x: auto; }
   .lp-belt.is-live .lp-belt-track { animation: none; }
   .lp-part { display: none; }
