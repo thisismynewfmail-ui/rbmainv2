@@ -263,8 +263,10 @@
         this.beams[msg.id] = { o: msg.o, e: msg.e, c: msg.c, until: nowSec() + 0.16, m: msg.m || 1 };
         break;
       case 'cone':
-        this.flashes.push({ k: 'cone', o: msg.o, d: msg.d, a: msg.a, r: msg.r, c: msg.c, t: 0, life: 0.35 });
-        this.spray(msg.o, msg.d, msg.a, msg.r, msg.c);
+        // from the nozzle of whoever is spraying, when we can see it
+        var co = c.muzzleFor(msg.id, msg.o);
+        this.flashes.push({ k: 'cone', o: co, d: msg.d, a: msg.a, r: msg.r, c: msg.c, t: 0, life: 0.35 });
+        this.spray(co, msg.d, msg.a, msg.r, msg.c);
         c.audio.play('horn', { volume: c.volumeAt(msg.o) });
         break;
       case 'strike':
@@ -469,7 +471,8 @@
     if (stats.kind === 'beam') {
       var reach = stats.range || 80;
       var d = c.physics ? c.physics.rayDistance(origin, dir, reach) : reach;
-      this.beams[c.myId] = { o: [origin[0] + dir[0] * 1.2, origin[1] - 0.35 + dir[1] * 1.2, origin[2] + dir[2] * 1.2],
+      this.beams[c.myId] = { o: c.muzzleFor(c.myId, [origin[0] + dir[0] * 1.2, origin[1] - 0.35 + dir[1] * 1.2,
+                                                     origin[2] + dir[2] * 1.2]),
                              e: [origin[0] + dir[0] * d, origin[1] + dir[1] * d, origin[2] + dir[2] * d],
                              c: stats.beam || '#ff2bd6', until: nowSec() + 0.18, m: 1 };
       if (Math.random() < 0.3) c.audio.play('buzz', { volume: 0.35 });
@@ -482,7 +485,8 @@
         c.updateAmmoHud();
       }
       c.recoil = Math.min(1.4, c.recoil + (stats.recoil || 2) * 0.16);
-      this.spray(origin, dir, (stats.cone || {}).angle || 0.5, stats.range || 12, (stats.cone || {}).color);
+      this.spray(c.muzzleFor(c.myId, origin), dir, (stats.cone || {}).angle || 0.5, stats.range || 12,
+                 (stats.cone || {}).color);
       c.audio.play(sound === 'ui' ? 'horn' : sound, { volume: 0.9 });
       return;
     }
@@ -692,11 +696,15 @@
     Object.keys(this.beams).forEach(function (id) {
       var b = self.beams[id];
       if (b.until < t) { delete self.beams[id]; return; }
-      var o = b.o;
+      // the beam comes out of the gun's muzzle as the gun is drawn this
+      // frame -- the one in your hand, or the one on their avatar -- so it
+      // follows the shooter round rather than hanging from their chest
+      var fallback = b.o;
       if (parseInt(id, 10) !== c.myId && c.players[id]) {
         var pl = c.players[id];
-        o = [pl.pos[0], pl.pos[1] + 4.4, pl.pos[2]];
+        fallback = [pl.pos[0], pl.pos[1] + 4.4, pl.pos[2]];
       }
+      var o = c.muzzleFor(parseInt(id, 10) === c.myId ? c.myId : id, fallback);
       // a soft glow round a hot core, thicker as it ramps up
       var w = 0.22 + 0.08 * (b.m || 1);
       self.drawLine(renderer, o, b.e, b.c, w * 3.2, 0.22);

@@ -696,9 +696,10 @@
             if (t !== null && t < dist) dist = t;
           });
           var end = [origin[0] + dir[0] * dist, origin[1] + dir[1] * dist, origin[2] + dir[2] * dist];
-          client.tracers.push({ a: origin.slice(), b: end, t: 0, c: rgb(hitProp ? '#ff5a8a' : '#ffd23a') });
+          client.tracers.push({ a: client.muzzleFor ? client.muzzleFor(client.myId, origin) : origin.slice(), b: end, t: 0,
+                                c: rgb(hitProp ? '#ff5a8a' : '#ffd23a') });
           if (client.particles) {
-            client.particles.burst('muzzle', [origin[0] + dir[0] * 1.8, origin[1] + dir[1] * 1.8, origin[2] + dir[2] * 1.8]);
+            client.particles.burst('muzzle', client.muzzleFor ? client.muzzleFor(client.myId, origin) : origin);
             client.particles.burst('impact', end);
           }
           client.audio.play('pp_pop', { volume: 0.7 });

@@ -774,6 +774,10 @@
     net.on('proj', function (msg) {
       self.projectiles[msg.id] = { p: msg.p.slice(), v: msg.v.slice(), k: msg.k || 'rocket',
                                    born: performance.now(), w: msg.w || '', o: msg.o };
+      // the server flies it from the shooter's eye; it is seen to leave
+      // their muzzle and slide onto that path over its first moments
+      var mz = msg.o !== undefined ? self.muzzleFor(msg.o, null) : null;
+      if (mz) self.projectiles[msg.id].off = [mz[0] - msg.p[0], mz[1] - msg.p[1], mz[2] - msg.p[2]];
       var thrown = msg.w && (msg.k !== 'rocket');
       self.audio.play(msg.k === 'pumpkin' || thrown ? 'swing' : 'rocket', { volume: self.volumeAt(msg.p) });
     });
@@ -1093,12 +1097,12 @@
                                         shooter.pos[1] + Avatar.EYE_HEIGHT,
                                         shooter.pos[2]] : null);
       if (!origin) return;
-      this.spawnTracer(origin, msg.d, 400, msg.c);
+      var muzzle = this.muzzleFor(msg.id, [origin[0] + msg.d[0] * 1.6, origin[1] + msg.d[1] * 1.6,
+                                           origin[2] + msg.d[2] * 1.6]);
+      this.spawnTracer(origin, msg.d, 400, msg.c, muzzle);
       if (this.pets) this.pets.notify('shot', { id: msg.id });
       if (this.plugin && this.plugin.notify) this.plugin.notify('shot', { id: msg.id, from: origin });
-      this.particles.burst('muzzle', [origin[0] + msg.d[0] * 1.6,
-                                      origin[1] + msg.d[1] * 1.6,
-                                      origin[2] + msg.d[2] * 1.6]);
+      this.particles.burst('muzzle', muzzle);
       var weapon = msg.w || '';
       var sound = weapon.indexOf('shotgun') >= 0 ? 'shotgun'
         : weapon.indexOf('sniper') >= 0 ? 'sniper'
@@ -1227,10 +1231,10 @@
       this.updateAmmoHud();
       this.recoil = Math.min(1.4, this.recoil + (stats.recoil || 1) * 0.16);
       this.local.pitch = Math.min(1.5, this.local.pitch + (stats.recoil || 1) * 0.006);
-      this.particles.burst('muzzle', [origin[0] + dir[0] * 1.8,
-                                      origin[1] + dir[1] * 1.8,
-                                      origin[2] + dir[2] * 1.8]);
-      if (stats.kind !== 'projectile') this.spawnTracer(origin, dir, stats.range || 200, stats.tracer);
+      var muzzle = this.muzzleFor(this.myId, [origin[0] + dir[0] * 1.8, origin[1] + dir[1] * 1.8,
+                                              origin[2] + dir[2] * 1.8]);
+      this.particles.burst('muzzle', muzzle);
+      if (stats.kind !== 'projectile') this.spawnTracer(origin, dir, stats.range || 200, stats.tracer, muzzle);
       var sound = stats.sound || 'pistol';
       this.audio.play(sound, { volume: 0.85 });
     } else if (melee) {
@@ -1307,9 +1311,10 @@
     var reach = stats.range || 200;
     var distance = this.physics ? this.physics.rayDistance(origin, dir, reach) : reach;
     var at = [origin[0] + dir[0] * distance, origin[1] + dir[1] * distance, origin[2] + dir[2] * distance];
-    var front = [origin[0] + dir[0] * 1.8, origin[1] + dir[1] * 1.8, origin[2] + dir[2] * 1.8];
+    var front = this.muzzleFor(this.myId, [origin[0] + dir[0] * 1.8, origin[1] + dir[1] * 1.8,
+                                           origin[2] + dir[2] * 1.8]);
     if (op === 'smite') {
-      this.spawnTracer(origin, dir, reach, stats.tracer || '#ffd23f');
+      this.spawnTracer(origin, dir, reach, stats.tracer || '#ffd23f', front);
       this.particles.burst('muzzle', front);
       this.recoil = Math.min(1.4, this.recoil + 0.25);
       this.audio.play('bolt', { volume: 0.8 });
@@ -1328,13 +1333,66 @@
     }
   };
 
+  /* One projectile, at ``proj.p``: an event weapon's own model, a pumpkin,
+     or the stock rocket with its smoke. */
+  Client.prototype.drawProjectile = function (proj, renderer, dt) {
+    var self = this;
+    if (self.gear && self.gear.drawProjectile(proj, renderer, dt)) return;
+    if (proj.k === 'pumpkin') {
+      // a grinning pumpkin tumbling end over end, trailing sparks of candy
+      var spin = ((performance.now() - (proj.born || 0)) / 1000) * 9;
+      renderer.pushRaw('pumpkin', proj.p[0], proj.p[1], proj.p[2], spin, spin * 0.6, 0,
+                       1.5, 1.06, 1.5, [1, 0.55, 0.1], 1, 0, 0, 0.15, null);
+      renderer.pushRaw('cyl', proj.p[0], proj.p[1] + 0.6, proj.p[2], spin, spin * 0.6, 0,
+                       0.2, 0.45, 0.2, [0.3, 0.5, 0.15], 1, 0, 0, 0, null);
+      if (Settings.particles && Math.random() < 0.6) {
+        self.particles.spawn({
+          p: proj.p, v: [0, 0.6, 0], life: 0.5, size: 0.35, grow: -0.3,
+          gravity: -6, blend: 'add', shape: 'spark',
+          colors: ['#ffb000', '#ff6a00', '#ffe36b'] });
+      }
+      return;
+    }
+    renderer.pushRaw('cyl', proj.p[0], proj.p[1], proj.p[2], 0, 0, 0,
+                     0.8, 2.2, 0.8, [0.25, 0.25, 0.28], 1, 0, 1, 0, null);
+    renderer.pushRaw('sph', proj.p[0], proj.p[1], proj.p[2], 0, 0, 0,
+                     1.6, 1.6, 1.6, [1, 0.7, 0.2], 0.6, 0, 2, 0.5, null);
+    if (Settings.particles && Math.random() < 0.8) {
+      self.particles.spawn({
+        p: proj.p, v: [0, 0.4, 0], life: 0.45, size: 0.9, grow: 1.4,
+        gravity: 0.6, blend: 'normal', shape: 'puff',
+        colors: ['#f2f2f2', '#9a9a9a'] });
+    }
+  };
+
+  /* Where a shot by ``id`` is seen to leave from: the muzzle of the gun as
+     it was drawn this frame -- the one in your hand in first person, your
+     avatar's in third, another player's on their avatar -- or ``fallback``
+     (the eye the shot is aimed from) when there is no gun drawn to come out
+     of.  Only the picture moves: the aim and what it hits are still worked
+     out along the line from the eye. */
+  Client.prototype.muzzleFor = function (id, fallback) {
+    var m = null, at = 0;
+    if (id === this.myId || String(id) === String(this.myId)) {
+      m = this.localMuzzle; at = this.localMuzzleAt || 0;
+    } else if (this.players[id]) {
+      m = this.players[id].muzzle; at = this.players[id].muzzleAt || 0;
+    }
+    if (!m || performance.now() - at > 500) return fallback;
+    if (fallback && Math.hypot(m[0] - fallback[0], m[1] - fallback[1], m[2] - fallback[2]) > 9) return fallback;
+    return m.slice();
+  };
+
   Client.prototype.lookDirection = function () {
     var cp = Math.cos(this.local.pitch);
     return [Math.sin(this.local.yaw) * cp, Math.sin(this.local.pitch),
             Math.cos(this.local.yaw) * cp];
   };
 
-  Client.prototype.spawnTracer = function (origin, dir, maxRange, colour) {
+  /* A tracer: where it ends is found along the line the shot was aimed
+     on (from ``origin``, the eye); where it starts is ``from`` -- the
+     muzzle -- when there is one. */
+  Client.prototype.spawnTracer = function (origin, dir, maxRange, colour, from) {
     var distance = this.physics
       ? this.physics.rayDistance(origin, dir, maxRange) : maxRange;
     // stop the tracer at the first player it would pass through
@@ -1354,7 +1412,7 @@
     // a tab in the background runs no frames to age these out, so keep only
     // the newest few rather than a pile to work through on the way back
     if (this.tracers.length >= 96) this.tracers.splice(0, this.tracers.length - 95);
-    this.tracers.push({ a: origin.slice(), b: end, t: 0,
+    this.tracers.push({ a: (from || origin).slice(), b: end, t: 0,
                         c: colour ? GLX.mat.hexToRgb(colour) : null });
     if (distance < maxRange - 0.5) {
       this.particles.burst('impact', end);
@@ -1579,6 +1637,9 @@
         pose: Avatar.smoothPose(player, player.anim, time + player.id, 0,
                                 player.avatar, dt)
       });
+      // where their gun's muzzle is this frame: their shots leave from it
+      player.muzzle = parts.muzzle || null;
+      player.muzzleAt = performance.now();
       if (self.survival) parts = self.survival.layDown(parts, player);
       if (self.gear && player.bits) parts = self.gear.avatarParts(player, parts, time);
       if (self.arena) {
@@ -1636,6 +1697,8 @@
           pose: Avatar.smoothPose(this.local, this.local.anim, time, 0,
                                   this.avatar, dt)
         });
+        this.localMuzzle = parts.muzzle || null;
+        this.localMuzzleAt = performance.now();
         if (this.survival && this.survival.me.downed) {
           parts = this.survival.layDown(parts, { id: this.myId, pos: this.local.pos,
                                                  yaw: this.local.yaw }, true);
@@ -1653,6 +1716,9 @@
         }, { x: Math.sin(this.bob) * 0.03, y: Math.abs(Math.cos(this.bob)) * 0.02,
              recoil: this.recoil });
         viewParts.forEach(function (part) { renderer.push(part); });
+        // in first person a shot leaves the gun in your hand, not your eye
+        this.localMuzzle = holdingSelf ? viewParts.muzzle : null;
+        this.localMuzzleAt = performance.now();
       }
       this.drawShadow(this.local.pos);
       var myHat = (this.avatar.items || {}).hat;
@@ -1674,31 +1740,20 @@
     Object.keys(this.projectiles).forEach(function (id) {
       var proj = self.projectiles[id];
       if (!proj.p) return;
-      if (self.gear && self.gear.drawProjectile(proj, renderer, dt)) return;
-      if (proj.k === 'pumpkin') {
-        // a grinning pumpkin tumbling end over end, trailing sparks of candy
-        var spin = ((performance.now() - (proj.born || 0)) / 1000) * 9;
-        renderer.pushRaw('pumpkin', proj.p[0], proj.p[1], proj.p[2], spin, spin * 0.6, 0,
-                         1.5, 1.06, 1.5, [1, 0.55, 0.1], 1, 0, 0, 0.15, null);
-        renderer.pushRaw('cyl', proj.p[0], proj.p[1] + 0.6, proj.p[2], spin, spin * 0.6, 0,
-                         0.2, 0.45, 0.2, [0.3, 0.5, 0.15], 1, 0, 0, 0, null);
-        if (Settings.particles && Math.random() < 0.6) {
-          self.particles.spawn({
-            p: proj.p, v: [0, 0.6, 0], life: 0.5, size: 0.35, grow: -0.3,
-            gravity: -6, blend: 'add', shape: 'spark',
-            colors: ['#ffb000', '#ff6a00', '#ffe36b'] });
+      var real = proj.p;
+      if (proj.off) {
+        var k = 1 - (performance.now() - (proj.born || 0)) / 300;
+        if (k > 0) {
+          k *= k;
+          proj.p = [real[0] + proj.off[0] * k, real[1] + proj.off[1] * k, real[2] + proj.off[2] * k];
+        } else {
+          proj.off = null;
         }
-        return;
       }
-      renderer.pushRaw('cyl', proj.p[0], proj.p[1], proj.p[2], 0, 0, 0,
-                       0.8, 2.2, 0.8, [0.25, 0.25, 0.28], 1, 0, 1, 0, null);
-      renderer.pushRaw('sph', proj.p[0], proj.p[1], proj.p[2], 0, 0, 0,
-                       1.6, 1.6, 1.6, [1, 0.7, 0.2], 0.6, 0, 2, 0.5, null);
-      if (Settings.particles && Math.random() < 0.8) {
-        self.particles.spawn({
-          p: proj.p, v: [0, 0.4, 0], life: 0.45, size: 0.9, grow: 1.4,
-          gravity: 0.6, blend: 'normal', shape: 'puff',
-          colors: ['#f2f2f2', '#9a9a9a'] });
+      try {
+        self.drawProjectile(proj, renderer, dt);
+      } finally {
+        proj.p = real;
       }
     });
 
