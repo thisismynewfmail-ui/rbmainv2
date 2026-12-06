@@ -779,7 +779,13 @@
       }
     }
     // ---- the tail
-    var T0 = child(B, [0, bh * 0.28, -bl * 0.48], 0, 0, 0);
+    // The tail leaves the body at the top of the croup, on the rump's own
+    // surface, so whatever hangs from it starts clear of the hindquarters.
+    // A turn about x swings a hanging part's free end backward when it is
+    // positive: at rest a tail hangs back off the croup, and the faster the
+    // animal goes the further back -- and up -- it streams.  (Taking the
+    // speed off instead swung it forward, into the body.)
+    var T0 = child(B, [0, bh * 0.4, -bl * 0.47], 0, 0, 0);
     var sw = Math.sin(t * (1.1 + S.pant * 2.4) + S.tail) * (0.25 + 0.55 * (h2(S.seed, Math.floor(t / 4)) > 0.55 ? 1 : 0.2));
     var run = clamp(S.speed / Math.max(D.trot, 1), 0, 1.4);
     if (D.tail === 'puff') {
@@ -793,32 +799,40 @@
         pen.part(C0, 'sph', [Math.cos(ca) * 0.16, 0.05 + c * 0.05, -0.1 - Math.sin(ca) * 0.16], [0.13, 0.13, 0.13], A.coat);
       }
     } else if (D.tail === 'tassel') {
-      var seg = bh * 0.38, Tf = child(T0, [0, 0, 0], 0.12 - run * 0.5, sw * 0.6, 0);
+      // the tailhead off the croup, the tail falling behind the hocks to
+      // the switch; lifted and held out behind at a run
+      var seg = bh * 0.38, Tf = child(T0, [0, 0, 0], 0.72 + run * 0.6, sw * 0.6, 0);
       if (far) seg *= 3;
       for (var j = 0; j < (far ? 1 : 3); j++) {
         pen.part(Tf, 'cyl', [0, -seg / 2, 0], [0.18 - j * 0.02, seg, 0.18 - j * 0.02], A.coat);
-        Tf = child(Tf, [0, -seg, 0], 0.08, sw * 0.35, 0);
+        Tf = child(Tf, [0, -seg, 0], -0.2 + run * 0.22, sw * 0.35, 0);
       }
       pen.part(Tf, 'sph', [0, -0.3, 0], [0.32, 0.8, 0.32], A.kind === 'cow' ? shade(A.coat, -0.2) : '#2a2018');
     } else if (D.tail === 'long') {
       // a cat's tail: low, swinging, the end curling up, a tuft on a lion
-      var Lf = child(T0, [0, 0, 0], 0.5 - run * 0.6, sw * 0.5, 0);
+      var Lf = child(T0, [0, 0, 0], 0.78 + run * 0.6, sw * 0.5, 0);
+      var curl = [-0.18, -0.16, -0.08, 0.32, 0.3];
       for (var lt = 0; lt < 5; lt++) {
         pen.part(Lf, 'cyl', [0, -0.42, 0], [0.24 - lt * 0.02, 0.9, 0.24 - lt * 0.02], A.coat);
-        Lf = child(Lf, [0, -0.84, 0], -0.25 - (lt > 2 ? 0.35 : 0), sw * 0.2, 0);
+        Lf = child(Lf, [0, -0.84, 0], curl[lt] + run * 0.12, sw * 0.2, 0);
         if (far) break;
       }
       if (!far) pen.part(Lf, 'sph', [0, -0.2, 0], [0.42, 0.6, 0.42], A.mane || shade(A.coat, -0.35));
     } else if (D.tail === 'hair') {
-      var dock = child(T0, [0, 0.1, 0], 0.25 - run * 0.9, sw * 0.4, 0);
-      pen.part(dock, 'cyl', [0, -0.35, 0], [0.4, 0.8, 0.4], A.coat);
+      // a horse's tail: the dock arches out from the croup and the hair
+      // falls from it behind the quarters; trotting it lifts, galloping it
+      // streams out behind
+      var dockA = 1.1 + run * 0.45 + Math.sin(S.phase * TAU) * 0.04 * run;
+      var dock = child(T0, [0, 0, 0], dockA, sw * 0.4, 0);
+      pen.part(dock, 'cyl', [0, -0.45, 0], [0.42, 1.0, 0.42], A.coat);
       var strands = near ? 5 : (far ? 1 : 3);
       for (var st = 0; st < strands; st++) {
         var sa = (st - (strands - 1) / 2) * 0.12;
-        var Hs = child(dock, [sa * 0.4, -0.6, 0], 0.05 + st * 0.03 - run * 0.2, sw * 0.5 + sa, sa);
+        var hang = 0.26 + st * 0.03 + run * 0.95;
+        var Hs = child(dock, [sa * 0.4, -0.9, 0], hang - dockA, sw * 0.5 + sa, sa);
         var len = 2.4 - Math.abs(sa) * 2;
         pen.part(Hs, 'box', [0, -len / 2, 0], [0.36, len, 0.2], A.mane);
-        var Hs2 = child(Hs, [0, -len * 0.9, 0], 0.1 - run * 0.15, sw * 0.4, 0);
+        var Hs2 = child(Hs, [0, -len * 0.9, 0], 0.12 + run * 0.25, sw * 0.4, 0);
         pen.part(Hs2, 'box', [0, -0.5, 0], [0.3, 1.1, 0.16], A.mane);
       }
     }
