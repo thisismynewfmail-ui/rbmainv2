@@ -1,74 +1,35 @@
 {% include "partials/head.html" %}
-{% if welcome %}
-<div class="notice info">Welcome to {{ SITE_NAME }}! This is your avatar editor &mdash; pick your colours,
-put on a hat, then set up the five hotbar slots you take into a world.</div>
-{% endif %}
-<div class="row avatar-row">
-  <div class="col-side">
-    <div class="panel av-preview">
-      <div class="panel-head">Avatar preview</div>
-      <div class="panel-body">
-        <div class="avatar-view" style="height:340px" id="avatar-preview" data-avatar="{{ to_json(avatar) }}">
-          <span class="hint">drag to rotate &bull; scroll to zoom</span>
-        </div>
-        <div class="spread" style="margin-top:8px">
-          <button class="btn small" id="spin-toggle" type="button">Pause spin</button>
-          <a class="btn small" href="/profile/{{ user.username }}">View profile</a>
-        </div>
-        <!-- Everything in this editor saves as you click it, so this button is
-             the "I am done" full stop.  On a brand new account it finishes the
-             sign-up trip and hands the player their profile; afterwards it is
-             an ordinary Apply that confirms the look is live. -->
-        {% if welcome %}
-        <a class="btn primary big block finish-avatar" href="/profile/{{ user.username }}">
-          Finish &amp; view profile</a>
-        <p class="tiny muted center" style="margin-top:6px">Your changes are already saved.</p>
-        {% else %}
-        <button class="btn primary big block finish-avatar" id="apply-avatar" type="button">
-          Apply</button>
-        <p class="tiny muted center" style="margin-top:6px">Changes save as you make them.</p>
-        {% endif %}
-      </div>
-    </div>
+<!-- Edit Avatar.  Four sections -- Outfit, Body & colours, Chest badge and
+     Hotbar -- picked from the menu on the left and shown one at a time
+     (editor.js; without JavaScript they simply stack), with the character
+     beside them the whole time.  Every control saves the moment it is used. -->
+<div class="ed ed-avatar" id="ed" data-ed-page="avatar" data-ed-default="outfit" data-ed-title="Edit Avatar">
+{% include "partials/editor_top.html" %}
+<div class="ed-shell">
+{% include "partials/editor_menu.html" %}
 
-    <div class="panel av-build">
-      <div class="panel-head">Body type</div>
-      <div class="panel-body">
-        <!-- Two builds, so two buttons: equal halves of one row, each a
-             figure of that build over its own label.  They are sized from
-             the row rather than from a fixed width, so the pair fills the
-             panel on a desktop sidebar and on a phone alike. -->
-        <div class="bodypick" role="group" aria-label="Body type">
-          {% for option in body_type_options %}
-          <button class="bodyopt {{ 'on' if raw.body_type == option.id else '' }}"
-                  type="button" data-body="{{ option.id }}"
-                  aria-pressed="{{ 'true' if raw.body_type == option.id else 'false' }}"
-                  title="{{ option.label }} &mdash; {{ option.hint.lower() }}">
-            <span class="bodyicon {{ option.id }}" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="bodylabel">{{ option.label }}</span>
-            <span class="bodyhint">{{ option.hint }}</span>
-          </button>
-          {% endfor %}
-        </div>
-        <p class="tiny muted" style="margin-top:6px">Both builds share the same head
-          anchor and the same hitbox, so every hat, face and outfit you own fits either
-          of them.</p>
-      </div>
-    </div>
-  </div>
+<div class="ed-main">
+  {% if welcome %}
+  <div class="notice info ed-note"><b>Welcome!</b> This is where you make your character: put on a face and
+    a hat, choose your colours, then fill the five hotbar slots you take into a world. Pick each part from
+    the menu.</div>
+  {% endif %}
+  <div class="ed-avatar-grid">
+    <div class="panel ed-pane">
 
-  <div class="col">
-    <div class="panel av-items">
-      <div class="panel-head">
-        <span>Avatar Editor</span>
-        <span class="head-links"><a href="/market">Explore the market to find more clothes</a></span>
-      </div>
-      <div class="panel-body">
-        <div class="tabs" id="slot-tabs">
+      <!-- ========================================================= Outfit -->
+      <section class="ed-sec" id="ed-outfit" data-ed-section="outfit" data-ed-label="Outfit" aria-labelledby="ed-outfit-title">
+        <div class="ed-sec-head">
+          <h2 id="ed-outfit-title">Outfit</h2>
+          <p>Dress your character in anything you own. Pick a slot, then click an item to put it on;
+            it saves the moment you click.</p>
+          <p class="muted">Everything you own fits both builds. Looking for something new?
+            <a href="/market">Explore the Market</a> for more faces, hats and clothes.</p>
+        </div>
+        <div class="tabs ed-slot-tabs" id="slot-tabs">
           {% for slot in slots %}
           <a data-slot-tab="{{ slot }}" class="{{ 'on' if loop.first else '' }}">{{ slot_labels[slot] }}</a>
           {% endfor %}
-          <a data-slot-tab="badge">&#127894; Badge</a>
         </div>
         {% for slot in slots %}
         <div class="slotpanel {{ '' if loop.first else 'hidden' }}" data-slot-panel="{{ slot }}">
@@ -86,44 +47,101 @@ put on a hat, then set up the five hotbar slots you take into a world.</div>
             {% endfor %}
           </div>
           {% if not by_slot.get(slot, []) %}
-          <p class="muted" style="margin-top:8px">You do not own anything for this slot yet &mdash;
-             <a href="/market?slot={{ slot }}">visit the market</a>.</p>
+          <p class="muted ed-empty">You don't own anything for this slot yet.
+            <a href="/market?slot={{ slot }}">Find one in the Market</a>.</p>
           {% endif %}
         </div>
         {% endfor %}
-        <!-- the badge pinned to the right of the chest: small, but it is the
-             first thing another player's eye goes to after the hat -->
-        <div class="slotpanel hidden" data-slot-panel="badge">
-          <p class="tiny muted" style="margin:0 0 8px">Wear one of your badges on your character's chest.
-            It shows on your profile, in every world, and levels up on you as you play.</p>
-          <div class="bi-grid wear" id="wear-badges">
-            <div class="bi-card none-card {{ 'on' if not worn_badge else '' }}" data-wear-badge="" style="--tier:#9fb0c2;--glow:#9fb0c2">
-              <div class="bt-stage">None</div>
-              <b>No badge</b><span>a clean shirt</span>
-            </div>
-            {% for b in badge_cards %}
-            <div class="bi-card tier-{{ b.tier }} {{ 'on' if b.id == worn_badge else '' }}" data-wear-badge="{{ b.id }}"
-                 data-badge-pop="{{ b.id }}" style="--tier:{{ b.color }};--glow:{{ b.glow }}">
-              <div class="bt-stage"><canvas class="badge-3d" width="160" height="160" data-badge="{{ b.id }}"></canvas></div>
-              <b>{{ b.name }}</b><span>{{ b.tier_label }} &bull; {{ b.rank }}</span>
-            </div>
-            {% endfor %}
-          </div>
-          {% if not badge_cards %}
-          <p class="muted" style="margin-top:8px">No badges yet &mdash; they are earned in
-            <a href="/worlds">Blackout Relay and Last Light</a> and by opening crates.
-            See them all in your <a href="/profile-editor#badges">Badge Inventory</a>.</p>
-          {% endif %}
-        </div>
-        <script type="application/json" class="badge-data">{{& to_json({'cards': badge_cards}) }}</script>
-      </div>
-    </div>
+      </section>
 
-    <div class="panel av-hotbar">
-      <div class="panel-head green">Your Hotbar</div>
-      <div class="panel-body">
-        <p class="muted">These are the items you carry into a world. Press <b>1</b>&ndash;<b>5</b> in game to switch.</p>
-        <div class="hotbar" id="hotbar">
+      <!-- ================================================ Body & colours -->
+      <section class="ed-sec" id="ed-body" data-ed-section="body" data-ed-label="Body &amp; colours" aria-labelledby="ed-body-title">
+        <div class="ed-sec-head">
+          <h2 id="ed-body-title">Body &amp; colours</h2>
+          <p>Choose your build, then colour your character from head to feet. Changes save as you make them.</p>
+        </div>
+
+        <h3 class="ed-group">Build</h3>
+        <!-- Two builds, so two buttons: equal halves of one row, each a figure
+             of that build over its own label. -->
+        <div class="bodypick" role="group" aria-label="Body type">
+          {% for option in body_type_options %}
+          <button class="bodyopt {{ 'on' if raw.body_type == option.id else '' }}"
+                  type="button" data-body="{{ option.id }}"
+                  aria-pressed="{{ 'true' if raw.body_type == option.id else 'false' }}"
+                  title="{{ option.label }} &mdash; {{ option.hint.lower() }}">
+            <span class="bodyicon {{ option.id }}" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="bodylabel">{{ option.label }}</span>
+            <span class="bodyhint">{{ option.hint }}</span>
+          </button>
+          {% endfor %}
+        </div>
+        <p class="ed-hint">Both builds share the same head and the same hitbox, so every hat, face and
+          outfit you own fits either one.</p>
+
+        <h3 class="ed-group">Body colours</h3>
+        <div id="body-colors">
+          {% for part in body_parts %}
+          <div class="field">
+            <div class="spread">
+              <label style="margin:0">{{ part.replace('_', ' ').title() }}</label>
+              <span class="pill" id="hex-{{ part }}">{{ palette_names.get(raw.colors[part].lower(), 'Custom') }}</span>
+            </div>
+            <div class="swatches" data-part="{{ part }}">
+              {% for c in palette %}
+              <span class="swatch {{ 'on' if raw.colors[part] == c.hex else '' }}"
+                    style="background:{{ c.hex }}" title="{{ c.name }}" data-color="{{ c.hex }}"></span>
+              {% endfor %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="ed-status" id="color-status">Changes save automatically.</p>
+      </section>
+
+      <!-- =================================================== Chest badge
+           the badge pinned to the right of the chest: small, but it is the
+           first thing another player's eye goes to after the hat -->
+      <section class="ed-sec" id="ed-badge" data-ed-section="badge" data-ed-label="Chest badge" aria-labelledby="ed-badge-title">
+        <div class="ed-sec-head">
+          <h2 id="ed-badge-title">Chest badge</h2>
+          <p>Wear one of your badges on your character's chest. Other players see it in every world and
+            on your profile, and it levels up on you as you play.</p>
+          <p class="muted">To choose the {{ ed_counts.badge_slots }} badges shown on your profile, open
+            <a href="/profile-editor#badges">Badge showcase</a>.</p>
+        </div>
+        <div class="bi-grid wear" id="wear-badges">
+          <div class="bi-card none-card {{ 'on' if not worn_badge else '' }}" data-wear-badge="" style="--tier:#9fb0c2;--glow:#9fb0c2">
+            <div class="bt-stage">None</div>
+            <b>No badge</b><span>a clean shirt</span>
+          </div>
+          {% for b in badge_cards %}
+          <div class="bi-card tier-{{ b.tier }} {{ 'on' if b.id == worn_badge else '' }}" data-wear-badge="{{ b.id }}"
+               data-badge-pop="{{ b.id }}" style="--tier:{{ b.color }};--glow:{{ b.glow }}">
+            <div class="bt-stage"><canvas class="badge-3d" width="160" height="160" data-badge="{{ b.id }}"></canvas></div>
+            <b>{{ b.name }}</b><span>{{ b.tier_label }} &bull; {{ b.rank }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% if not badge_cards %}
+        <p class="muted ed-empty">No badges yet. They're earned in
+          <a href="/worlds">Blackout Relay and Last Light</a> and by opening crates.</p>
+        {% endif %}
+        <script type="application/json" class="badge-data">{{& to_json({'cards': badge_cards}) }}</script>
+      </section>
+
+      <!-- ======================================================== Hotbar -->
+      <section class="ed-sec" id="ed-hotbar" data-ed-section="hotbar" data-ed-label="Hotbar" aria-labelledby="ed-hotbar-title">
+        <div class="ed-sec-head">
+          <h2 id="ed-hotbar-title">Hotbar</h2>
+          <p>The {{ hotbar_size }} items you carry into a world. Press <b>1</b>&ndash;<b>{{ hotbar_size }}</b>
+            while you play to switch between them.</p>
+          <p class="muted">Drag an item into a slot, drop one slot on another to swap them, or drag a slot
+            back down to empty it. Clicking works too: pick a slot, then pick an item.</p>
+        </div>
+
+        <h3 class="ed-group">Your hotbar</h3>
+        <div class="hotbar" id="hotbar-slots">
           {% for i in range(hotbar_size) %}
           <div class="hotslot {{ 'on' if raw.hotbar[i] else '' }}" data-hotslot="{{ i }}">
             <span class="num">{{ i + 1 }}</span>
@@ -132,8 +150,12 @@ put on a hat, then set up the five hotbar slots you take into a world.</div>
           </div>
           {% endfor %}
         </div>
-        <hr>
-        <h3>Usable items you own</h3>
+        <div class="ed-row">
+          <button class="btn small" id="clear-slot" type="button">Clear selected slot</button>
+          <span id="hotbar-status" class="muted"></span>
+        </div>
+
+        <h3 class="ed-group">Usable items you own</h3>
         <div class="slotpick" id="usable-pool">
           {% for it in by_slot.get('usable', []) %}
           <div class="pick" data-usable="{{ it.inv_id }}" title="{{ it.name }}">
@@ -142,38 +164,43 @@ put on a hat, then set up the five hotbar slots you take into a world.</div>
           </div>
           {% endfor %}
         </div>
-        <p class="tiny muted" style="margin-top:6px">Drag an item into a slot &mdash; or drop one
-           slot on another to swap them, and drag a slot back down here to empty it.
-           Clicking works too: pick a slot, then pick an item.</p>
-        <button class="btn small" id="clear-slot">Clear selected slot</button>
-        <span id="hotbar-status" class="muted"></span>
-      </div>
+        {% if not by_slot.get('usable', []) %}
+        <p class="muted ed-empty">You don't own anything you can carry yet.
+          <a href="/market?slot=usable">Find gear in the Market</a>.</p>
+        {% endif %}
+      </section>
     </div>
 
-    <div class="panel av-colors">
-      <div class="panel-head gold">Body colours</div>
-      <!-- The six parts sit side by side here rather than stacked: this panel
-           is as wide as the editor now, and a swatch stretched across a
-           seventh of that is a slab rather than a chip. -->
-      <div class="panel-body" id="body-colors">
-        {% for part in body_parts %}
-        <div class="field">
-          <div class="spread">
-            <label style="margin:0">{{ part.replace('_', ' ').title() }}</label>
-            <span class="pill" id="hex-{{ part }}">{{ palette_names.get(raw.colors[part].lower(), 'Custom') }}</span>
-          </div>
-          <div class="swatches" data-part="{{ part }}">
-            {% for c in palette %}
-            <span class="swatch {{ 'on' if raw.colors[part] == c.hex else '' }}"
-                  style="background:{{ c.hex }}" title="{{ c.name }}" data-color="{{ c.hex }}"></span>
-            {% endfor %}
-          </div>
+    <!-- The character, beside every section.  Everything in this editor
+         saves as you click it, so the button under it is the "I am done"
+         full stop: on a brand new account it finishes the sign-up trip and
+         hands the player their profile; afterwards it is an ordinary Apply
+         that confirms the look is live. -->
+    <aside class="panel ed-preview av-preview" aria-label="Your character">
+      <div class="panel-head">Your character</div>
+      <div class="panel-body">
+        <div class="avatar-view ed-stage" id="avatar-preview" data-avatar="{{ to_json(avatar) }}">
+          <span class="hint">drag to rotate &bull; scroll to zoom</span>
         </div>
-        {% endfor %}
+        <div class="spread ed-stage-tools">
+          <button class="btn small" id="spin-toggle" type="button">Pause spin</button>
+          <span class="tiny muted">Changes save as you make them.</span>
+        </div>
+        {% if welcome %}
+        <a class="btn primary big block finish-avatar" href="/profile/{{ user.username }}">
+          Finish &amp; view profile</a>
+        <p class="tiny muted center ed-stage-note">Your changes are already saved.</p>
+        {% else %}
+        <button class="btn primary big block finish-avatar" id="apply-avatar" type="button">
+          Apply</button>
+        <p class="tiny muted center ed-stage-note">Takes you to your profile to see it.</p>
+        {% endif %}
       </div>
-      <div class="panel-foot"><span id="color-status" class="muted">Changes save automatically.</span></div>
-    </div>
+    </aside>
   </div>
 </div>
+</div>
+</div>
 {% set page_script = "/static/js/ui/avatar_editor.js" %}
+{% set extra_scripts = ["/static/js/ui/editor.js"] %}
 {% include "partials/foot.html" %}

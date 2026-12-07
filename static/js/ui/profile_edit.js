@@ -260,6 +260,9 @@
       write(list);
     });
 
+    // a save writes back what was kept (editor.js): draw that
+    document.addEventListener('ed:saved', function () { paint(current()); });
+
     paint(current());
   });
 })();
@@ -440,6 +443,9 @@
         });
       });
     }
+
+    // a save writes back what was kept (editor.js): draw that
+    document.addEventListener('ed:saved', function () { paint(current()); });
 
     // the badge cards arrive with the page; draw the slots once they are read
     setTimeout(function () { paint(current()); }, 0);

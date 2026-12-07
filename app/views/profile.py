@@ -6,6 +6,7 @@ from ..http.router import Request
 from ..game import registry as game_registry
 from ..models import avatars, badges, event_worlds, inventory, pets, users, worlds
 from ..social import comments, follows, friends, posts
+from . import editor_nav
 from .base import (api_error, api_ok, flash_redirect, login_required, render,
                    router)
 
@@ -128,8 +129,15 @@ def edit_profile(req: Request):
         if any(shown) or "badge_0" in form or isinstance(form.get("badges"), list):
             badges.set_shown(uid, shown)
         if req.wants_json:
-            return api_ok(pinned=users.pinned_of(users.get_by_id(uid)),
-                          badges=badges.shown_of(users.get_by_id(uid)))
+            # what was actually kept -- a child's About Me can come back with
+            # contact details masked, and privacy can be held to a parent's
+            # rules -- so the editor can show the truth without a reload
+            saved = users.get_by_id(uid)
+            return api_ok(pinned=users.pinned_of(saved),
+                          badges=badges.shown_of(saved),
+                          blurb=saved["blurb"] or "",
+                          location=saved["location"] or "",
+                          privacy=users.privacy_of(saved))
         return flash_redirect("/profile/%s" % req.user["username"],
                               "Profile updated.")
     fresh = users.get_by_id(uid)
@@ -139,10 +147,14 @@ def edit_profile(req: Request):
     games = [("blackout_relay", "Blackout Relay"), ("last_light", "Last Light")] + \
         [(world_id, badges.GAMES.get(world_id, world_id))
          for world_id in event_worlds.ids()] + [("market", "Crates"), ("event", "Events")]
-    return render(req, "profile_edit.html", page_title="Edit profile",
+    return render(req, "profile_edit.html", page_title="Edit Profile",
                   privacy=users.privacy_of(fresh),
                   privacy_labels=users.PRIVACY_LABELS,
+                  privacy_groups=_privacy_groups(),
+                  privacy_floor=_privacy_floor(uid),
+                  privacy_rank=PRIVACY_RANK,
                   visibilities=users.VISIBILITIES,
+                  visibility_labels=VISIBILITY_LABELS,
                   pinned=users.pinned_of(fresh),
                   pin_slots=users.MAX_PINNED,
                   owned=inventory.list_for_user(uid),
@@ -153,7 +165,34 @@ def edit_profile(req: Request):
                   badge_total=len(badges.BADGES),
                   badge_games=[g for g in games
                                if any(b["game"] == g[0] for b in earned_cards)],
-                  worn_badge=badges.worn_of(uid))
+                  worn_badge=badges.worn_of(uid),
+                  **editor_nav.context(req, "profile"))
+
+
+VISIBILITY_LABELS = {"public": "Everyone", "friends": "Friends only", "private": "Only me"}
+PRIVACY_RANK = {"public": 0, "friends": 1, "private": 2}
+# The privacy settings in two groups: what is on the profile itself, and
+# what gives away that you are playing right now.
+_PRIVACY_GROUPS = (("Your profile", ("friends_list", "inventory", "stats", "wall")),
+                   ("When you're playing", ("server", "online")))
+
+
+def _privacy_groups():
+    labels = dict(users.PRIVACY_LABELS)
+    groups = [{"title": title, "fields": [(f, labels[f]) for f in fields if f in labels]}
+              for title, fields in _PRIVACY_GROUPS]
+    placed = {f for _, fields in _PRIVACY_GROUPS for f in fields}
+    # a setting added later still shows up, at the end of the last group
+    groups[-1]["fields"] += [(f, label) for f, label in users.PRIVACY_LABELS if f not in placed]
+    return groups
+
+
+def _privacy_floor(user_id: int):
+    """The least private each setting may be: "public" for everyone except a
+    child, whose parent's rules can hold a setting to friends or to nobody
+    (the same rule the save applies, asked the other way round)."""
+    from ..family import guard as family_guard
+    return family_guard.clamp_privacy(user_id, {f: "public" for f in users.PRIVACY_FIELDS})
 
 
 @router.post("/api/social/friend")

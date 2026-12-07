@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..http import router as R
 from ..http.router import Request
 from ..models import avatars, badges, catalog, inventory
+from . import editor_nav
 from .base import api_error, api_ok, login_required, render, router
 
 
@@ -17,7 +18,7 @@ def avatar_editor(req: Request):
         by_slot.setdefault(item["slot"], []).append(item)
     raw = avatars.raw_avatar(uid)
     return render(
-        req, "avatar.html",
+        req, "avatar.html", page_title="Edit Avatar",
         avatar=avatars.descriptor(uid, req.user["username"]),
         raw=raw,
         owned=owned,
@@ -35,6 +36,7 @@ def avatar_editor(req: Request):
         body_type_options=catalog.BODY_TYPE_OPTIONS,
         badge_cards=[b for b in badges.collection(uid) if b["earned"]],
         worn_badge=badges.worn_of(uid),
+        **editor_nav.context(req, "avatar"),
     )
 
 

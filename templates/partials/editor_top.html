@@ -1,0 +1,13 @@
+{# The title strip across the top of Edit Profile and Edit Avatar: who you
+   are and which editor you are in, with your profile one click away. #}
+<header class="ed-top">
+  <a class="ed-top-face" href="/profile/{{ user.username }}" tabindex="-1" aria-hidden="true">
+    <canvas class="avatar-thumb" width="96" height="96" data-user="{{ user.username }}" id="ed-face"></canvas>
+  </a>
+  <div class="ed-top-title">
+    <a class="ed-top-name" href="/profile/{{ user.username }}">{{ user.username }}</a>
+    <span class="ed-top-sep" aria-hidden="true">&raquo;</span>
+    <h1>{{ 'Edit Profile' if ed_page == 'profile' else 'Edit Avatar' }}</h1>
+  </div>
+  <a class="btn ed-top-view" href="/profile/{{ user.username }}">View my profile</a>
+</header>

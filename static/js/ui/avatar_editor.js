@@ -29,6 +29,8 @@
     if (p && p.setDescriptor) p.setDescriptor(descriptor);
     if (window.Thumbs) Thumbs.avatarCache[BH.user.name] = descriptor;
     refreshHotbar(descriptor);
+    // the editor's portrait and its hotbar count follow (editor.js)
+    document.dispatchEvent(new CustomEvent('bh:avatar', { detail: descriptor }));
   }
 
   function esc(text) {
@@ -76,6 +78,8 @@
         hotbar.indexOf(parseInt(pick.dataset.usable, 10)) >= 0);
     });
     paintSelection();
+    // the editor menu's hotbar count follows the bar (editor.js)
+    document.dispatchEvent(new CustomEvent('bh:hotbar'));
   }
 
   function paintSelection() {
@@ -257,7 +261,6 @@
           panel.classList.toggle('hidden', panel.dataset.slotPanel !== slot);
         });
         if (window.Thumbs) Thumbs.rescan();
-        if (slot === 'badge' && window.Badges) Badges.scan();
       });
     });
 
@@ -322,11 +325,6 @@
         });
       });
     });
-    if (location.hash === '#badge') {
-      var badgeTab = document.querySelector('[data-slot-tab="badge"]');
-      if (badgeTab) badgeTab.click();
-    }
-
     // -------------------------------------------------------------- hotbar
     document.querySelectorAll('[data-hotslot]').forEach(function (slot) {
       slot.addEventListener('click', function () {
