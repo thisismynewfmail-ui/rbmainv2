@@ -11,6 +11,7 @@
       <a data-admin-tab="network">Connections</a>
       <a data-admin-tab="bots" class="bz-tab"><span class="bz-tab-dot" id="bz-tab-dot"></span>Bots Zone</a>
       <a data-admin-tab="instances">Instances</a>
+      <a data-admin-tab="payments" class="pz-tab"><span class="pz-tab-dot" id="pz-tab-dot"></span>Payments</a>
     </div>
   </div>
   <div class="panel-body">
@@ -336,6 +337,161 @@
   </div>
 </div>
 
+<!-- ============================================================= Payments
+     Family memberships through Stripe (app/family/billing.py).  Drawn and
+     driven by static/js/ui/payments_admin.js from /api/admin/payments/*.
+     Keys are never sent back to this page: only masked hints. -->
+<div data-admin-panel="payments" class="hidden">
+  <div class="pz" id="pz">
+    <div class="panel pz-hero">
+      <div class="panel-head green">
+        <span>Payments &middot; family memberships with Stripe</span>
+        <span class="head-links"><span id="pz-state">loading&hellip;</span> <span class="dot" id="pz-state-dot"></span></span>
+      </div>
+      <div class="panel-body">
+        <div class="pz-hero-row">
+          <div class="pz-master">
+            <button class="switch big" id="pz-enabled" type="button" role="switch" aria-checked="false" aria-label="Memberships on or off"><i></i></button>
+            <div><b>Memberships</b><div class="tiny muted" id="pz-enabled-note">Loading&hellip;</div></div>
+          </div>
+          <div class="pz-master">
+            <div class="pz-seg" role="radiogroup" aria-label="Test or live mode">
+              <button type="button" role="radio" data-pz-mode="test" aria-checked="true">Test</button>
+              <button type="button" role="radio" data-pz-mode="live" aria-checked="false">Live</button>
+            </div>
+            <div><b>Mode</b><div class="tiny muted" id="pz-mode-note">Test: Stripe&rsquo;s test cards, nobody is charged.</div></div>
+          </div>
+          <div class="pz-kpis" id="pz-kpis"></div>
+        </div>
+        <div class="notice hidden pz-flash" id="pz-flash" role="status"></div>
+      </div>
+    </div>
+
+    <div class="pz-layout">
+      <div class="pz-steps">
+        <section class="panel pz-step" data-step="keys">
+          <div class="panel-head"><span><i class="pz-light" data-light="keys"></i>1. Connect Stripe</span>
+            <span class="head-links"><a href="https://dashboard.stripe.com/test/apikeys" target="_blank" rel="noopener" id="pz-keys-link">Stripe &rsaquo; API keys &#8599;</a></span></div>
+          <div class="panel-body">
+            <p class="pz-how">In Stripe, open <b>Developers &rsaquo; API keys</b> and copy the <b>Secret key</b>. Test keys start <code>sk_test_</code>, live keys <code>sk_live_</code>. You don&rsquo;t need the publishable key: parents pay on Stripe&rsquo;s own page.</p>
+            <div class="pz-keyrow">
+              <label for="pz-test-key">Test secret key</label>
+              <input type="password" id="pz-test-key" data-pz-field autocomplete="off" spellcheck="false" placeholder="sk_test_&hellip;">
+              <button class="btn small" type="button" data-pz-act="check" data-mode="test">Check</button>
+              <div class="pz-keynote" id="pz-test-keynote"></div>
+            </div>
+            <div class="pz-keyrow">
+              <label for="pz-live-key">Live secret key</label>
+              <input type="password" id="pz-live-key" data-pz-field autocomplete="off" spellcheck="false" placeholder="sk_live_&hellip;">
+              <button class="btn small" type="button" data-pz-act="check" data-mode="live">Check</button>
+              <div class="pz-keynote" id="pz-live-keynote"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel pz-step" data-step="url">
+          <div class="panel-head"><span><i class="pz-light" data-light="url"></i>2. Your site&rsquo;s address</span></div>
+          <div class="panel-body">
+            <p class="pz-how">Where Stripe sends parents back after paying, and where it reports every payment.</p>
+            <div class="pz-inline">
+              <input type="text" inputmode="url" id="pz-url" data-pz-field placeholder="https://yourdomain.com" spellcheck="false" autocomplete="off">
+              <button class="btn small" type="button" id="pz-url-use">Use this site</button>
+            </div>
+            <div class="tiny muted pz-sub">Payment updates arrive at <code id="pz-hook-url">&hellip;/api/stripe/webhook</code>. Live mode needs <b>https</b>, and the address must be reachable from the internet.</div>
+          </div>
+        </section>
+
+        <section class="panel pz-step" data-step="plans">
+          <div class="panel-head"><span><i class="pz-light" data-light="plans"></i>3. Prices and free trial</span></div>
+          <div class="panel-body">
+            <div class="pz-prices">
+              <label>Monthly<span class="pz-money"><i id="pz-sym1">$</i><input type="text" inputmode="decimal" id="pz-monthly" data-pz-field></span></label>
+              <label>Yearly<span class="pz-money"><i id="pz-sym2">$</i><input type="text" inputmode="decimal" id="pz-annual" data-pz-field></span></label>
+              <label>Free trial<span class="pz-money"><input type="number" min="0" max="60" id="pz-trial" data-pz-field><i>days</i></span></label>
+              <label>Currency<select id="pz-currency" data-pz-field></select></label>
+            </div>
+            <div class="pz-math" id="pz-math" aria-live="polite"></div>
+            <div class="pz-checks">
+              <label><input type="checkbox" id="pz-card" data-pz-field> Ask for a card to start the free trial <small>More trials turn into paying families. Off: easier to start, fewer pay.</small></label>
+              <label><input type="checkbox" id="pz-promo" data-pz-field> Let parents enter promo codes <small>Make them in Stripe &rsaquo; Product catalog &rsaquo; Coupons, e.g. for a parents&rsquo; group.</small></label>
+              <label><input type="checkbox" id="pz-tax" data-pz-field> Add sales tax with Stripe Tax <small>Switch on Stripe Tax in your Stripe dashboard first.</small></label>
+              <label><input type="checkbox" id="pz-terms" data-pz-field> Parents must tick &ldquo;I agree to the terms&rdquo; <small>Needs a terms of service URL in Stripe &rsaquo; Settings &rsaquo; Public details.</small></label>
+            </div>
+            <div class="pz-policy">
+              <b>Who needs a membership?</b>
+              <label><input type="radio" name="pz-policy" value="new" data-pz-field> Families who sign up from now on <small>Families already here stay free.</small></label>
+              <label><input type="radio" name="pz-policy" value="all" data-pz-field> Every family <small>The <span id="pz-families">families</span> already here are asked to choose a plan too; their kids&rsquo; games pause until they do.</small></label>
+            </div>
+            <div class="pz-inline pz-prefix"><label for="pz-prefix">Order numbers</label><input type="text" id="pz-prefix" data-pz-field maxlength="6" spellcheck="false"><span class="tiny muted" id="pz-prefix-eg"></span></div>
+          </div>
+        </section>
+
+        <section class="panel pz-step" data-step="setup">
+          <div class="panel-head"><span><i class="pz-light" data-light="setup"></i>4. Create everything in Stripe</span><span class="head-links" id="pz-setup-mode"></span></div>
+          <div class="panel-body">
+            <p class="pz-how">One click makes the membership product, both prices, the webhook (its signing secret is saved for you) and the customer portal, in the mode you&rsquo;re in. Safe to run again any time.</p>
+            <button class="btn go" type="button" data-pz-act="setup">Set up Stripe automatically</button>
+            <ul class="pz-objects" id="pz-objects"></ul>
+            <details class="pz-manual">
+              <summary>Rather do it by hand? <span class="tiny muted" id="pz-manual-mode"></span></summary>
+              <p class="tiny muted">Create a webhook endpoint at the address in step 2 with these events, then paste what Stripe gives you. Leave a box empty to keep what&rsquo;s saved.</p>
+              <code class="pz-events" id="pz-events"></code>
+              <div class="pz-manual-grid">
+                <label>Monthly price id<input type="text" id="pz-m-monthly" data-pz-field placeholder="price_&hellip;" spellcheck="false"></label>
+                <label>Yearly price id<input type="text" id="pz-m-annual" data-pz-field placeholder="price_&hellip;" spellcheck="false"></label>
+                <label>Webhook signing secret<input type="password" id="pz-m-whsec" data-pz-field placeholder="whsec_&hellip;" autocomplete="off"></label>
+                <label>Portal configuration id <small>(optional)</small><input type="text" id="pz-m-portal" data-pz-field placeholder="bpc_&hellip;" spellcheck="false"></label>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <section class="panel pz-step" data-step="test">
+          <div class="panel-head"><span><i class="pz-light" data-light="test"></i>5. Test it</span></div>
+          <div class="panel-body">
+            <div class="pz-testrow">
+              <button class="btn" type="button" data-pz-act="ping">Send a test event</button>
+              <span class="tiny" id="pz-ping">Proves Stripe can reach this site and the signing secret matches.</span>
+            </div>
+            <div class="pz-testrow">
+              <span class="pz-inline"><select id="pz-test-plan" aria-label="Plan for the test checkout"><option value="annual">Yearly</option><option value="monthly">Monthly</option></select>
+              <button class="btn" type="button" data-pz-act="test-checkout">Open a test checkout</button></span>
+              <span class="tiny">Test mode only. Pay with <code>4242 4242 4242 4242</code>, any future date, any CVC. The order shows up under Recent orders.</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel pz-step" data-step="live">
+          <div class="panel-head"><span><i class="pz-light" data-light="live"></i>6. Go live</span>
+            <span class="head-links"><a href="https://dashboard.stripe.com/account/onboarding" target="_blank" rel="noopener">Activate payments &#8599;</a></span></div>
+          <div class="panel-body">
+            <ul class="pz-checklist" id="pz-golive"></ul>
+            <p class="pz-how">Then switch the mode to <b>Live</b> and turn <b>Memberships</b> on. Test orders stay in test mode; live families are never mixed with them.</p>
+          </div>
+        </section>
+      </div>
+
+      <aside class="pz-side">
+        <section class="panel">
+          <div class="panel-head"><span>Webhook health</span></div>
+          <div class="panel-body"><dl class="pz-health" id="pz-health"></dl></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><span>Recent orders</span>
+            <span class="head-links"><button class="btn small" type="button" data-pz-act="sync">Sync with Stripe</button></span></div>
+          <div class="panel-body flush"><div class="tablewrap"><table class="grid pz-orders" id="pz-orders"></table></div></div>
+          <div class="panel-foot tiny muted">Every payment is filed under its order number, which is also on the parent&rsquo;s receipts and in Stripe (search the number there).</div>
+        </section>
+      </aside>
+    </div>
+
+    <div class="pz-savebar" id="pz-savebar">
+      <span id="pz-dirty">All changes saved</span>
+      <button class="btn primary" type="button" id="pz-save">Save changes</button>
+    </div>
+  </div>
+</div>
+
 <div id="admin-modal" class="hidden" style="position:fixed;inset:0;background:rgba(8,16,26,.7);z-index:900;display:flex;align-items:center;justify-content:center">
   <div class="panel" style="width:640px;max-height:86vh;overflow:auto;margin:0">
     <div class="panel-head" id="am-title">Player</div>
@@ -344,5 +500,5 @@
   </div>
 </div>
 {% set page_script = "/static/js/ui/admin.js" %}
-{% set extra_scripts = ["/static/js/ui/bots_admin.js", "/static/js/ui/admin_instances.js"] %}
+{% set extra_scripts = ["/static/js/ui/bots_admin.js", "/static/js/ui/admin_instances.js", "/static/js/ui/payments_admin.js"] %}
 {% include "partials/foot.html" %}

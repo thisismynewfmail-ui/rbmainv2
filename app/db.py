@@ -606,6 +606,10 @@ MIGRATIONS = [
     ("game_stats", "zkills", "INTEGER NOT NULL DEFAULT 0"),
     # The pet who follows the player about: an inventory row, 0 for none.
     ("avatars", "pet", "INTEGER NOT NULL DEFAULT 0"),
+    # A family that signed up while memberships were on (app/family/
+    # billing.py).  The family tables are created after this runs, so a
+    # fresh database gets the column from app/family/store.py instead.
+    ("family_parents", "needs_plan", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 # Data to move when a column first appears.  Until zkills existed every

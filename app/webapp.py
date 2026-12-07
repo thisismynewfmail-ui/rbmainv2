@@ -18,12 +18,18 @@ from .views import (admin, admin_instances, auth, avatar_view, bots_admin, home,
 # Family accounts: the parent landing page, onboarding, dashboards (app/family)
 from .family import guard as family_guard
 from .family import views as family_views
+# ...and their memberships, paid through Stripe (off unless the admin's
+# Payments tab switches them on)
+from .family import membership as family_membership  # noqa: F401
+from .views import payments_admin  # noqa: F401
 
 router = views_base.router
 worlds_view.register_world_routes()
 
 SAFE_METHODS = ("GET", "HEAD")
-CSRF_EXEMPT_PREFIXES = ("/internal/",)
+# /api/stripe/ is Stripe's webhook: no browser, no session, and every
+# delivery is checked against its signature instead (app/family/billing.py).
+CSRF_EXEMPT_PREFIXES = ("/internal/", "/api/stripe/")
 
 
 def _load_session(req: Request) -> None:

@@ -29,6 +29,11 @@
 {% set engine_scripts = [asset('/static/js/engine/gl.js'), asset('/static/js/engine/geometry.js'), asset('/static/js/engine/shapes.js'), asset('/static/js/engine/textures.js'), asset('/static/js/engine/world_emblems.js'), asset('/static/js/engine/renderer.js'), asset('/static/js/engine/avatar.js'), asset('/static/js/engine/pet.js'), asset('/static/js/engine/zombies.js'), asset('/static/js/engine/particles.js'), asset('/static/js/ui/thumbs.js')] %}
 {% set tabs = 'landing' %}
 {% set ext = 'target="_blank" rel="noopener noreferrer nofollow"' %}
+{# Memberships on (billing.pricing): the page names the price plainly and
+   leads with the free trial.  Off: every word below reads as it always has. #}
+{% set paid = pricing and pricing.on %}
+{% set trial = pricing.trial_days if paid else 0 %}
+{% set go_label = (('Start my %d-day free trial' % trial) if trial else 'Join %s Family' % brand) if paid else 'Create my free family account' %}
 {% include "family/partials/pubbar.html" %}
 
 <main id="main" class="lp">
@@ -48,14 +53,23 @@
       </h1>
       <p class="lp-lede">All the building, worlds and friends kids love &mdash; inside a shield that <b>you</b>&nbsp;control.</p>
       <div class="lp-cta-row" id="hero-cta">
-        <a class="f-btn f-btn-sun f-btn-xl lp-shine" href="{{ signup_href }}" data-cta="hero">Create my free family account</a>
+        <a class="f-btn f-btn-sun f-btn-xl lp-shine" href="{{ signup_href }}" data-cta="hero">{{ go_label }}</a>
         <a class="lp-textlink" href="#why">Why parents are switching <svg class="f-ic sm"><use href="#i-down"/></svg></a>
       </div>
+      {% if paid %}
+      <ul class="lp-assure">
+        <li><svg class="f-ic sm"><use href="#i-check"/></svg> {% if trial %}{{ trial }} days free &middot; cancel anytime{% else %}Cancel anytime, online{% endif %}</li>
+        <li><svg class="f-ic sm"><use href="#i-check"/></svg> Nothing for kids to buy</li>
+        <li><svg class="f-ic sm"><use href="#i-check"/></svg> Up to {{ max_children }} kids, one price</li>
+      </ul>
+      <p class="lp-price-hint">{{ 'Then ' if trial else '' }}{{ pricing.monthly.price }}/month or {{ pricing.annual.price }}/year &middot; <a href="#pricing">See the plans</a></p>
+      {% else %}
       <ul class="lp-assure">
         <li><svg class="f-ic sm"><use href="#i-check"/></svg> Free &mdash; no credit card</li>
         <li><svg class="f-ic sm"><use href="#i-check"/></svg> No real-money purchases</li>
         <li><svg class="f-ic sm"><use href="#i-check"/></svg> Up to {{ max_children }} kids</li>
       </ul>
+      {% endif %}
     </div>
     <div class="lp-hero-art">
       <div class="lp-stagebox haven-bubble" role="img" aria-label="A live little {{ brand }} world: kids playing on a floating island under a glass shield that turns away messages from strangers">
@@ -208,7 +222,7 @@
         <li class="lp-beat" data-beat="3" data-light="gold" data-time="5:15" data-ampm="pm" data-label="Before dinner">
           <p class="lp-beat-time"><svg class="f-ic sm"><use href="#i-sun"/></svg> 5:15 pm &middot; Before dinner</p>
           <h3><span class="lp-beat-ic gold"><svg class="f-ic"><use href="#i-coin"/></svg></span> No betting. No real money.</h3>
-          <p>Nothing here costs real money, so there are no card details to hand over. Surprise crates? Your call &mdash; they start switched off for under-13s.</p>
+          {% if paid %}<p>Nothing in the game can be bought with real money, so there&rsquo;s nothing for your child to ask your card for. Surprise crates? Your call &mdash; they start switched off for under-13s.</p>{% else %}<p>Nothing here costs real money, so there are no card details to hand over. Surprise crates? Your call &mdash; they start switched off for under-13s.</p>{% endif %}
         </li>
         <li class="lp-beat" data-beat="4" data-light="dusk" data-time="8:00" data-ampm="pm" data-label="Bedtime">
           <p class="lp-beat-time"><svg class="f-ic sm"><use href="#i-moon"/></svg> 8:00 pm &middot; Bedtime</p>
@@ -219,7 +233,7 @@
     </div>
     <div class="lp-story-end">
       <p class="f-reveal">No filter is perfect &mdash; so your dashboard shows you their conversations, too.</p>
-      <a class="f-btn f-btn-sun f-btn-lg lp-shine f-reveal" style="--d:.1s" href="{{ signup_href }}" data-cta="story">Put the shield up &mdash; it&rsquo;s free</a>
+      <a class="f-btn f-btn-sun f-btn-lg lp-shine f-reveal" style="--d:.1s" href="{{ signup_href }}" data-cta="story">{% if paid %}Put the shield up{{ ' — try it free' if trial else '' }}{% else %}Put the shield up &mdash; it&rsquo;s free{% endif %}</a>
     </div>
   </div>
   <div class="lp-skyline" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -287,7 +301,7 @@
         <li class="f-reveal" style="--d:.12s"><span class="lp-tick-ic"><svg class="f-ic"><use href="#i-bell"/></svg></span> An alert when Safe Chat steps in</li>
         <li class="f-reveal" style="--d:.18s"><span class="lp-tick-ic"><svg class="f-ic"><use href="#i-pause"/></svg></span> Pause it all in one tap</li>
       </ul>
-      <a class="f-btn f-btn-sun f-btn-lg lp-shine" href="{{ signup_href }}" data-cta="dashboard">Get my free dashboard</a>
+      <a class="f-btn f-btn-sun f-btn-lg lp-shine" href="{{ signup_href }}" data-cta="dashboard">{% if paid %}{{ 'Try the dashboard free' if trial else 'Get my dashboard' }}{% else %}Get my free dashboard{% endif %}</a>
     </div>
     <div class="panel lp-demo-panel f-reveal" id="demo" aria-label="An example of the parent dashboard">
       <div class="panel-head">{{ brand }} &middot; Family dashboard <span class="head-links">example</span></div>
@@ -367,8 +381,9 @@
     <ol class="lp-steps" data-steps>
       <li class="lp-step f-reveal">
         <span class="lp-step-n">1</span>
-        <h3>Create your family account</h3>
-        <p>Your name, email and a password. Nothing about your child yet.</p>
+        {% if paid %}<h3>Create your account, choose a plan</h3>
+        <p>Your name, email and a password, then monthly or yearly{{ (' — free for %d days' % trial) if trial else '' }}. Nothing about your child yet.</p>{% else %}<h3>Create your family account</h3>
+        <p>Your name, email and a password. Nothing about your child yet.</p>{% endif %}
       </li>
       <li class="lp-step f-reveal" style="--d:.12s">
         <span class="lp-step-n">2</span>
@@ -381,9 +396,48 @@
         <p>Your dashboard shows what they play, who they talk to and for how long.</p>
       </li>
     </ol>
-    <div class="lp-center"><a class="f-btn f-btn-sun f-btn-lg lp-shine" href="{{ signup_href }}" data-cta="how">Start step 1 &mdash; it&rsquo;s free</a></div>
+    <div class="lp-center"><a class="f-btn f-btn-sun f-btn-lg lp-shine" href="{{ signup_href }}" data-cta="how">{% if paid %}Start step 1{{ (' — %d days free' % trial) if trial else '' }}{% else %}Start step 1 &mdash; it&rsquo;s free{% endif %}</a></div>
   </div>
 </section>
+
+{% if paid %}
+<!-- ============================================================ PRICING
+     Only while memberships are on: the two plans, priced from what Stripe
+     really charges (billing.plans), the yearly one first. -->
+<section class="lp-sec lp-price-sec" id="pricing" data-chapter="pricing" aria-labelledby="pricing-title">
+  <div class="wrap">
+    <header class="lp-head center">
+      <p class="lp-eyebrow green"><svg class="f-ic sm"><use href="#i-shield-check"/></svg> Membership</p>
+      <h2 id="pricing-title" class="f-reveal">One price. Nothing to sell your kids.</h2>
+      <p class="lp-head-sub f-reveal" style="--d:.06s">&ldquo;Free&rdquo; games are paid for by children: ads, loot boxes and coins made to be spent. {{ brand }} is paid for by one flat membership, from you &mdash; so there&rsquo;s nothing to sell your child. Ever.</p>
+    </header>
+    <div class="lp-plans">
+      <article class="lp-plan is-best f-reveal">
+        <p class="lp-plan-flag">Best value{{ (' · save %s' % pricing.annual.save) if pricing.annual.save_cents >= 100 else '' }}</p>
+        <h3>Yearly</h3>
+        <p class="lp-plan-price"><b>{{ pricing.annual.price }}</b><span>/year</span></p>
+        <p class="lp-plan-equiv">That&rsquo;s {{ pricing.annual.per_month }} a month &mdash; less than {{ pricing.annual.weekly }} a week.</p>
+        <a class="f-btn f-btn-sun f-btn-lg f-btn-block lp-shine" href="{{ signup_href }}" data-cta="price-annual">{{ go_label }}</a>
+      </article>
+      <article class="lp-plan f-reveal" style="--d:.08s">
+        <p class="lp-plan-flag is-quiet">Most flexible</p>
+        <h3>Monthly</h3>
+        <p class="lp-plan-price"><b>{{ pricing.monthly.price }}</b><span>/month</span></p>
+        <p class="lp-plan-equiv">Less than {{ pricing.monthly.weekly }} a week. Stop whenever you like.</p>
+        <a class="f-btn f-btn-primary f-btn-lg f-btn-block" href="{{ signup_href }}" data-cta="price-monthly">{{ go_label }}</a>
+      </article>
+    </div>
+    <ul class="lp-plan-incl f-reveal">
+      <li><svg class="f-ic sm"><use href="#i-check"/></svg> Up to {{ max_children }} kids on one membership</li>
+      <li><svg class="f-ic sm"><use href="#i-check"/></svg> Every world and every safety tool</li>
+      <li><svg class="f-ic sm"><use href="#i-check"/></svg> Safe Chat, friend approval, bedtimes</li>
+      <li><svg class="f-ic sm"><use href="#i-check"/></svg> Your live dashboard and alerts</li>
+      <li><svg class="f-ic sm"><use href="#i-check"/></svg> No ads, nothing for kids to buy</li>
+    </ul>
+    <p class="lp-plan-fine f-reveal">{% if trial %}Free for {{ trial }} days, then {{ pricing.annual.price }} a year or {{ pricing.monthly.price }} a month until you cancel. Cancel online before the trial ends and you won&rsquo;t pay a thing{{ '' if pricing.trial_card else '; no card needed to start' }}.{% else %}{{ pricing.annual.price }} a year or {{ pricing.monthly.price }} a month until you cancel; cancel online anytime.{% endif %} Payments are handled by Stripe: we never see your card.{% if pricing.test %} <b>Test mode: no real card is charged.</b>{% endif %}</p>
+  </div>
+</section>
+{% endif %}
 
 <!-- ============================================================== FAQ -->
 <section class="lp-sec lp-faq-sec" id="faq" data-chapter="faq" aria-labelledby="faq-title">
@@ -394,10 +448,25 @@
         <summary>My child already plays another block game. Will they like {{ brand }}?</summary>
         <div class="lp-a"><p>It&rsquo;s the blocky style they already know: design a character, collect hats, faces and pets, earn badges and jump into races, mysteries and team games. What&rsquo;s different is the part you see.</p></div>
       </details>
+      {% if paid %}
+      <details class="lp-q">
+        <summary>What does it cost?</summary>
+        <div class="lp-a"><p>{{ pricing.monthly.price }} a month, or {{ pricing.annual.price }} a year (that&rsquo;s {{ pricing.annual.per_month }} a month), for the whole family: up to {{ max_children }} kids on one membership{{ (', after a %d-day free trial' % trial) if trial else '' }}. Nothing on {{ brand }} can be bought with real money &mdash; Noogets are play money &mdash; so the membership is the only thing you&rsquo;ll ever pay for.</p></div>
+      </details>
+      <details class="lp-q">
+        <summary>Why isn&rsquo;t it free, like other games?</summary>
+        <div class="lp-a"><p>Because &ldquo;free&rdquo; games are paid for by children: ads, loot boxes and coins designed to be spent. We charge one fair price to you instead, so there&rsquo;s nothing to sell your child &mdash; and no reason to keep them playing longer than you want.</p></div>
+      </details>
+      <details class="lp-q">
+        <summary>Can I cancel?</summary>
+        <div class="lp-a"><p>Yes &mdash; online, any time, from your family page: no phone calls, no forms. {% if trial %}Cancel during the free trial and you won&rsquo;t be charged at all. {% endif %}Otherwise everything stays on until the end of the time you&rsquo;ve paid for.</p></div>
+      </details>
+      {% else %}
       <details class="lp-q">
         <summary>Is it really free?</summary>
         <div class="lp-a"><p>Yes. Your account and your children&rsquo;s accounts cost nothing, and nothing on {{ brand }} can be bought with real money &mdash; Noogets are play money. There&rsquo;s no credit card to enter.</p></div>
       </details>
+      {% endif %}
       <details class="lp-q">
         <summary>Can strangers talk to my child?</summary>
         <div class="lp-a"><p>Only in the ways you allow. Private messages are friends-only by default, Safe Chat stops personal details and &ldquo;add me on&hellip;&rdquo; invites in both directions, and you can have every new friend wait for your OK. In a game round, other players see what your child types in that round&rsquo;s chat &mdash; filtered by Safe Chat &mdash; and you can switch in-game chat off completely.</p></div>
@@ -436,15 +505,15 @@
   <div class="wrap lp-final-grid">
     <div class="lp-final-copy">
       <h2 id="start-title" class="f-reveal">Give them a place to play.<span class="lp-gold">Give yourself peace of mind.</span></h2>
-      <p class="f-reveal" style="--d:.08s">Free, and about two minutes. Their adventure starts with you.</p>
+      {% if paid %}<p class="f-reveal" style="--d:.08s">{% if trial %}{{ trial }} days free, then {{ pricing.monthly.price }} a month or {{ pricing.annual.price }} a year. {% endif %}About two minutes to set up. Their adventure starts with you.</p>{% else %}<p class="f-reveal" style="--d:.08s">Free, and about two minutes. Their adventure starts with you.</p>{% endif %}
       <form class="lp-final-form f-reveal" style="--d:.14s" action="/parent-signup" method="get" data-cta-form="final">
         {% for key in utm %}<input type="hidden" name="{{ key }}" value="{{ utm[key] }}">{% endfor %}
         <label class="f-sr" for="final-email">Your email</label>
         <input class="f-input" id="final-email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="Your email address">
-        <button class="f-btn f-btn-sun f-btn-lg lp-shine" type="submit">Get started free</button>
+        <button class="f-btn f-btn-sun f-btn-lg lp-shine" type="submit">{% if paid %}{{ 'Start my free trial' if trial else 'Get started' }}{% else %}Get started free{% endif %}</button>
       </form>
       <ul class="lp-assure">
-        <li><svg class="f-ic sm"><use href="#i-check"/></svg> No credit card</li>
+        <li><svg class="f-ic sm"><use href="#i-check"/></svg> {% if paid %}Cancel anytime, online{% else %}No credit card{% endif %}</li>
         <li><svg class="f-ic sm"><use href="#i-check"/></svg> No real-money purchases</li>
         <li><svg class="f-ic sm"><use href="#i-check"/></svg> Up to {{ max_children }} kids</li>
       </ul>
@@ -460,6 +529,6 @@
 </main>
 
 <div class="lp-sticky" id="lp-sticky" aria-hidden="true">
-  <a class="f-btn f-btn-sun f-btn-lg f-btn-block" href="{{ signup_href }}" data-cta="sticky" tabindex="-1">Create my free family account</a>
+  <a class="f-btn f-btn-sun f-btn-lg f-btn-block" href="{{ signup_href }}" data-cta="sticky" tabindex="-1">{{ go_label }}</a>
 </div>
 {% include "family/partials/foot.html" %}

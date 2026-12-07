@@ -73,6 +73,13 @@ class Directory:
                     " JOIN family_parents p ON p.id=c.parent_id")
             except Exception:
                 rows = []
+            # Families whose membership has run out (app/family/billing.py).
+            # Empty whenever memberships are off, which is the default.
+            try:
+                from . import billing
+                unpaid = billing.locked_parents()
+            except Exception:
+                unpaid = frozenset()
             for row in rows:
                 try:
                     stored = json.loads(row["controls"] or "{}")
@@ -84,6 +91,7 @@ class Directory:
                     "parent_id": int(row["parent_id"]),
                     "controls": rules.clean(stored, rules.defaults(age)),
                     "paused": bool(row["paused"]),
+                    "unpaid": int(row["parent_id"]) in unpaid,
                     "first_name": row["first_name"],
                     "age": age,
                     "tz": accounts.tzinfo_for(row["timezone"], row["tz_offset"]),

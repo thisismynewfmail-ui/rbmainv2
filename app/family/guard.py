@@ -396,6 +396,10 @@ def check_join(uid: int, world_id: str) -> Optional[str]:
     info = child(uid)
     if info is None:
         return None
+    if info.get("unpaid"):
+        # The family needs a membership and doesn't have one.  Only the
+        # child sees this, and it says nothing about money.
+        return "Games are paused for now. Ask your grown-up to check your family's membership."
     from . import activity
     reason, _kind = activity.play_block(info, world_id)
     return reason

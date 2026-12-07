@@ -1,0 +1,199 @@
+{% include "family/partials/head.html" %}
+{% include "family/partials/appbar.html" %}
+{#
+  /parent_<name>/membership -- the family's membership (app/family/
+  membership.py, billing.py).  Picking a plan sends the parent to Stripe's
+  own checkout page; "Manage billing" to Stripe's customer portal.  Card
+  details are never typed into this site.  Only exists while memberships
+  are switched on in the admin dashboard.
+#}
+{% set p = m.pricing %}
+{% set yearly = p.annual %}
+{% set monthly = p.monthly %}
+{% set trial = st.trial_days %}
+<main id="main" class="wrap ob-main mb-main">
+  {% if welcome and not st.has_access %}
+  <ol class="ob-progress mb-progress" aria-label="Step 2 of 3">
+    <li class="done"><b><svg class="f-ic sm"><use href="#i-check"/></svg></b> You</li>
+    <li class="on"><b>2</b> Your plan</li>
+    <li><b>3</b> Your child</li>
+  </ol>
+  {% endif %}
+
+  {% if flash %}<div class="f-notice {{ 'bad' if flash.kind == 'bad' else 'good' }} mb-note" role="alert"><svg class="f-ic sm"><use href="#i-alert"/></svg><span>{{ flash.text }}</span></div>{% endif %}
+  {% if cancelled and not st.has_access %}<div class="f-notice good mb-note"><svg class="f-ic sm"><use href="#i-check"/></svg><span>No problem &mdash; nothing was charged. Pick a plan whenever you&rsquo;re ready.</span></div>{% endif %}
+  {% if need_for_setup and not st.has_access %}<div class="f-notice warn mb-note"><svg class="f-ic sm"><use href="#i-lock"/></svg><span>Start your membership{% if trial %} (your first {{ trial }} days are free){% endif %} to set up your child&rsquo;s account.</span></div>{% endif %}
+
+  {% if st.has_access %}
+  {# ------------------------------------------------------ a member #}
+  {% if started %}
+  <section class="mb-hero f-card" aria-labelledby="mb-yay">
+    <div class="mb-hero-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <span class="mb-hero-badge" aria-hidden="true"><svg class="f-ic"><use href="#i-shield-check"/></svg></span>
+    <h1 id="mb-yay">You&rsquo;re in{% if parent.display_name %}, {{ parent.display_name }}{% endif %}!</h1>
+    {% if st.state == 'trial' %}
+    <p>Your {{ order.trial_days or trial }}-day free trial has started. You won&rsquo;t be charged until <b>{{ m.trial_end }}</b> &mdash; cancel before then and you pay nothing.</p>
+    {% else %}
+    <p>Your {{ m.plan.name.lower() if m.plan else '' }} membership is active. A receipt is on its way to {{ parent.email }}.</p>
+    {% endif %}
+    <p class="mb-hero-order">Order no. <b data-copy="{{ order.order_no }}">{{ order.order_no }}</b></p>
+    {% if kids_count == 0 %}
+    <a class="f-btn f-btn-sun f-btn-xl" href="{{ home }}/setup?welcome=1">Set up your child&rsquo;s account <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg><span class="f-shine"></span></a>
+    <p class="ob-fine"><svg class="f-ic sm"><use href="#i-heart"/></svg> It&rsquo;s best done together &mdash; about three minutes.</p>
+    {% else %}
+    <a class="f-btn f-btn-primary f-btn-lg" href="{{ home }}">Back to your family <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg></a>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <div class="mb-grid">
+    <section class="panel mb-status" aria-labelledby="mb-status-h">
+      <div class="panel-head"><span id="mb-status-h">Your membership</span>
+        <span class="mb-pill is-{{ st.state }}">{{ {'trial': 'Free trial', 'active': 'Active', 'canceling': 'Ending', 'past_due': 'Payment issue'}.get(st.state, st.state) }}</span></div>
+      <div class="panel-body">
+        <div class="mb-plan-line">
+          <span class="mb-plan-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-shield-check"/></svg></span>
+          <div>
+            <b>{{ brand }} Family &middot; {{ m.plan.name if m.plan else '' }}</b>
+            <small>{{ m.plan.charged if m.plan else '' }} {{ 'a year' if order.plan == 'annual' else 'a month' }} &middot; up to {{ p.kids }} kids &middot; {% if kids_count %}{{ kids_count }} set up{% else %}none set up yet{% endif %}</small>
+          </div>
+        </div>
+        <dl class="mb-facts">
+          {% if st.state == 'trial' %}
+          <div><dt>Free trial ends</dt><dd>{{ m.trial_end }}</dd></div>
+          <div><dt>Then</dt><dd>{{ m.plan.charged if m.plan else '' }} {{ 'a year' if order.plan == 'annual' else 'a month' }}, until you cancel</dd></div>
+          {% elif st.state == 'active' %}
+          <div><dt>Renews</dt><dd>{{ m.period_end }} &middot; {{ m.plan.charged if m.plan else '' }}</dd></div>
+          {% elif st.state == 'canceling' %}
+          <div><dt>Ends</dt><dd>{{ m.period_end }}</dd></div>
+          <div><dt>Until then</dt><dd>Everything keeps working. Changed your mind? Renew in Manage billing.</dd></div>
+          {% elif st.state == 'past_due' %}
+          <div class="is-bad"><dt>Payment</dt><dd>Your last payment didn&rsquo;t go through. Stripe will try again &mdash; update your card to keep the games on.</dd></div>
+          {% endif %}
+          <div><dt>Order no.</dt><dd><code class="mb-order" data-copy="{{ order.order_no }}" title="Copy">{{ order.order_no }}</code>{% if p.test %} <span class="mb-test">test mode</span>{% endif %}</dd></div>
+        </dl>
+        <form method="post" action="/parent-membership/portal" class="mb-manage">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="f-btn {{ 'f-btn-sun' if st.state == 'past_due' else 'f-btn-primary' }} f-btn-lg" type="submit">{% if st.state == 'past_due' %}Update your card{% else %}Manage billing{% endif %} <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg></button>
+          <small><svg class="f-ic sm"><use href="#i-lock"/></svg> Change card, switch plan, get receipts or cancel &mdash; on Stripe&rsquo;s secure page.</small>
+        </form>
+      </div>
+    </section>
+
+    <section class="panel mb-history" aria-labelledby="mb-pay-h">
+      <div class="panel-head"><span id="mb-pay-h">Payments</span><span class="head-links">all under {{ order.order_no }}</span></div>
+      <div class="panel-body flush">
+        {% if m.payments %}
+        <table class="mb-pay">
+          {% for row in m.payments %}
+          <tr><td>{{ row.when }}</td><td>{{ row.label }}{% if row.number %} <small>&middot; {{ row.number }}</small>{% endif %}</td><td class="r">{{ row.amount }}</td>
+            <td class="r">{% if row.url %}<a href="{{ row.url }}" target="_blank" rel="noopener">Receipt</a>{% endif %}</td></tr>
+          {% endfor %}
+        </table>
+        {% else %}
+        <p class="mb-empty">Your payments will show up here{% if st.state == 'trial' %}, starting when your free trial ends{% endif %}.</p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  {% elif started %}
+  {# ------------------------------------- back from Stripe, not confirmed yet #}
+  <section class="mb-hero f-card mb-confirming" aria-live="polite">
+    <span class="mb-spin" aria-hidden="true"></span>
+    <h1>Confirming with Stripe&hellip;</h1>
+    <p>This usually takes a few seconds. The page will update by itself.</p>
+    <p class="f-small f-muted" id="mb-slow" hidden>Still waiting? Refresh in a minute &mdash; if you were charged, your membership will be here.</p>
+  </section>
+
+  {% elif st.required or st.state == 'ended' %}
+  {# ------------------------------------------------------ choose a plan #}
+  <section class="mb-choose" aria-labelledby="mb-h">
+    <header class="mb-head">
+      {% if st.state == 'ended' %}
+      <h1 id="mb-h">Welcome back &mdash; pick a plan to switch the games back on</h1>
+      <p>Your membership ended on {{ m.ended }}. Your kids&rsquo; accounts, characters and friends are all still here.</p>
+      {% else %}
+      <h1 id="mb-h">{% if trial %}Try {{ brand }} free for {{ trial }} days{% else %}One membership. Every kid in the house.{% endif %}</h1>
+      <p>One plan covers up to {{ p.kids }} kids &mdash; every world, every safety tool, your parent dashboard. No ads, and nothing for kids to buy.</p>
+      {% endif %}
+    </header>
+
+    <div class="mb-plans">
+      <article class="mb-card is-best" aria-labelledby="plan-annual">
+        <div class="mb-ribbon">Best value &middot; save {{ yearly.save }}</div>
+        <h2 id="plan-annual">Yearly</h2>
+        <p class="mb-price"><b>{{ yearly.price }}</b><span>/year</span></p>
+        <p class="mb-equiv">Just {{ yearly.per_month }} a month &mdash; less than {{ yearly.weekly }} a week</p>
+        <form method="post" action="/parent-membership/checkout" data-plan="annual">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="annual">
+          <button class="f-btn f-btn-sun f-btn-lg f-btn-block" type="submit">{% if trial %}Start my {{ trial }}-day free trial{% else %}Join yearly{% endif %} <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg><span class="f-shine"></span></button>
+        </form>
+        <p class="mb-terms">{% if trial %}Free for {{ trial }} days, then {{ yearly.price }} a year.{% else %}{{ yearly.price }} a year.{% endif %} Cancel anytime.</p>
+      </article>
+
+      <article class="mb-card" aria-labelledby="plan-monthly">
+        <div class="mb-ribbon is-quiet">Flexible</div>
+        <h2 id="plan-monthly">Monthly</h2>
+        <p class="mb-price"><b>{{ monthly.price }}</b><span>/month</span></p>
+        <p class="mb-equiv">Month to month &mdash; stop whenever you like</p>
+        <form method="post" action="/parent-membership/checkout" data-plan="monthly">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="monthly">
+          <button class="f-btn f-btn-primary f-btn-lg f-btn-block" type="submit">{% if trial %}Start my {{ trial }}-day free trial{% else %}Join monthly{% endif %} <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg></button>
+        </form>
+        <p class="mb-terms">{% if trial %}Free for {{ trial }} days, then {{ monthly.price }} a month.{% else %}{{ monthly.price }} a month.{% endif %} Cancel anytime.</p>
+      </article>
+    </div>
+
+    <ul class="mb-trust">
+      <li><svg class="f-ic sm"><use href="#i-lock"/></svg> Secure checkout by Stripe &mdash; we never see your card</li>
+      <li><svg class="f-ic sm"><use href="#i-check"/></svg> {% if trial %}Nothing charged for {{ trial }} days{% else %}Cancel online in a few clicks{% endif %}</li>
+      <li><svg class="f-ic sm"><use href="#i-heart"/></svg> Kids never see prices or pay for anything</li>
+    </ul>
+
+    <div class="mb-more">
+      <section class="panel mb-included" aria-labelledby="mb-inc-h">
+        <div class="panel-head" id="mb-inc-h">Both plans include</div>
+        <div class="panel-body">
+          <ul class="ob-side-ticks">
+            <li><svg class="f-ic sm"><use href="#i-check"/></svg> Up to {{ p.kids }} kids, each with their own rules</li>
+            <li><svg class="f-ic sm"><use href="#i-check"/></svg> Safe Chat on every message, in every world</li>
+            <li><svg class="f-ic sm"><use href="#i-check"/></svg> You approve every new friend</li>
+            <li><svg class="f-ic sm"><use href="#i-check"/></svg> Daily time limits and quiet hours</li>
+            <li><svg class="f-ic sm"><use href="#i-check"/></svg> Your live parent dashboard and alerts</li>
+            <li><svg class="f-ic sm"><use href="#i-check"/></svg> Every world, and every new one we add</li>
+            <li><svg class="f-ic sm"><use href="#i-check"/></svg> No ads. No real-money purchases for kids. Ever.</li>
+          </ul>
+        </div>
+      </section>
+      <section class="panel mb-faq" aria-labelledby="mb-faq-h">
+        <div class="panel-head" id="mb-faq-h">Good questions</div>
+        <div class="panel-body">
+          {% if trial %}
+          <details open><summary>Will I be charged today?</summary>
+            <p>No. {% if p.trial_card %}Stripe checks your card, but nothing is charged for {{ trial }} days. Cancel before then and you pay nothing.{% else %}You don&rsquo;t even need a card to start. Add one before your {{ trial }} days are up to keep going.{% endif %}</p></details>
+          {% endif %}
+          <details{{ '' if trial else ' open' }}><summary>Can I cancel anytime?</summary>
+            <p>Yes &mdash; online, from your family page, in a few clicks. No phone calls. You keep everything until the end of the time you&rsquo;ve paid for.</p></details>
+          <details><summary>What do my kids pay for?</summary>
+            <p>Nothing, ever. Nothing on {{ brand }} can be bought with real money &mdash; Noogets are play money. Your membership is the only price.</p></details>
+          <details><summary>Is my card safe?</summary>
+            <p>Your card details go straight to Stripe, our payment provider. {{ brand }} never sees or stores them.</p></details>
+          <details><summary>Can I switch plans later?</summary>
+            <p>Anytime, in Manage billing. Switching to yearly is the easy way to save {{ yearly.save }} a year.</p></details>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  {% else %}
+  {# --------------------------------- a family that joined while it was free #}
+  <section class="mb-hero f-card">
+    <span class="mb-hero-badge" aria-hidden="true"><svg class="f-ic"><use href="#i-heart"/></svg></span>
+    <h1>There&rsquo;s nothing to pay</h1>
+    <p>Your family joined while {{ brand }} was free, so your account stays free for now.</p>
+    <a class="f-btn f-btn-primary f-btn-lg" href="{{ home }}">Back to your family <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg></a>
+  </section>
+  {% endif %}
+</main>
+{% include "family/partials/foot.html" %}

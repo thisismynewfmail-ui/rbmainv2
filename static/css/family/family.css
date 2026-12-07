@@ -272,3 +272,12 @@ body.fam p { line-height: 1.6; }
   .fam .brand-logo { height: 32px; }
   .fam .topbar .f-btn-sm { padding: 5px 9px; font-size: 11px; }
 }
+
+/* The membership nudge under a parent's tab bar (partials/appbar.html):
+   only when there is something to do -- a trial about to end, a card that
+   didn't go through, a membership that has run out. */
+.mb-banner { border-bottom: 1px solid var(--info-edge); background: var(--info-bg); color: var(--info-ink); font-size: 12px; }
+.mb-banner.is-warn { border-bottom-color: var(--warn-edge); background: var(--warn-bg); color: var(--warn-ink); }
+.mb-banner .wrap { display: flex; align-items: center; gap: 8px; padding-top: 6px; padding-bottom: 6px; }
+.mb-banner span { flex: 1; font-weight: bold; }
+.mb-banner .f-btn { flex: none; }

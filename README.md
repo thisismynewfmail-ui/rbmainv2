@@ -2049,6 +2049,8 @@ they create and watch over. The brand parents see is one setting
 | `/parent_<name>` | The family page: every child at a glance, things waiting for an OK, the account. |
 | `/parent_<name>/setup` | Setting up a child's account, best done with the child sitting alongside. |
 | `/parent_<name>/child/<username>` | One child's dashboard. |
+| `/parent_<name>/membership` | The family's membership: choosing a plan, the order number, every payment, **Manage billing**. Only when memberships are on (see *Memberships* below). |
+| `/parent-membership` | The neutral address Stripe sends parents back to; it forwards a signed-in parent to their own membership page. |
 
 Every `/parent_<name>` page belongs to that parent alone. Anybody else, signed
 in or not, is sent away from it, and none of the pages behind sign-in can be
@@ -2352,11 +2354,171 @@ and gentle warnings about real names, birth years and long numbers), their
 character, a password the two of them can remember, the rules and a review.
 The child's world builds itself in the background as each step is done.
 
+### Memberships (Stripe)
+
+Memberships are **off** until an administrator turns them on in the admin
+dashboard's **Payments** tab, and while they are off every family page reads
+exactly as described above. Switched on, a family pays for one plan that
+covers all of its children:
+
+| Plan | Price | Works out to |
+| --- | --- | --- |
+| **Yearly**, shown first as *Best value · save $54* | $149 a year | $12.42 a month, under $3 a week |
+| **Monthly** | $16.99 a month | under $4 a week |
+
+Both start with a **7-day free trial**, and the card is asked for up front.
+
+**Why these prices.** The parents this is for, mostly mothers who find it on
+Facebook and parenting sites, are choosing a safer place for their children on
+purpose. They weigh it against the family subscriptions they already pay for
+(streaming, kids' learning apps), mostly $8 to $20 a month.
+
+* **$16.99 a month** sits inside the $14 to $19 a parent like this accepts
+  without a second thought, stays under the $20 line, and doesn't look cheap
+  next to what it promises, which is their child's safety.
+* **$149 a year** is the plan most families should take, so it comes first and
+  carries the badge. It saves $54 (26%), works out to $12.42 a month, and
+  settles the question once instead of every month.
+* **Seven days free** covers a full weekend of play with the child.
+* **A card up front** means fewer parents start a trial, but far more of those
+  who do become paying families. It can be switched off.
+* **One price for up to four children, and nothing for children to buy.** The
+  landing page's line, *One price. Nothing to sell your kids.*, is the whole
+  case against "free" games that make their money from children.
+
+Every number is a setting in the Payments tab. Changing one makes new Stripe
+prices; families already paying keep the price they signed up at.
+
+**What changes when memberships are on**
+
+* The landing page gains a **Pricing** chapter (`#pricing`) and a Pricing tab,
+  and its buttons become *Start my 7-day free trial*. The questions *What does
+  it cost?*, *Why isn't it free, like other games?* and *Can I cancel?* replace
+  *Is it really free?*. The sign-up page's steps read *You · Your plan · Your
+  child*.
+* A new family goes from sign-up to choosing a plan, then to Stripe's own
+  checkout page. Card details are typed into Stripe, never into this site, and
+  the renewal terms sit right above the pay button. They come back to *You're
+  in*, with their order number, the day the trial ends and *Set up your child's
+  account*.
+* `/parent_<name>/membership` shows the plan, the next charge and every
+  payment, all under one order number. **Manage billing** opens Stripe's
+  customer portal to change the card, switch plan, download receipts or cancel.
+* A family that needs a membership and has none can't add a child, and its
+  children's games pause: *Games are paused for now. Ask your grown-up to check
+  your family's membership.* A failed payment pauses nothing while Stripe
+  retries the card; the games pause only if the subscription ends.
+* Each family gets one free trial.
+* The administrator chooses who needs a membership: families who sign up from
+  now on (the ones already here stay free), or every family.
+
+**Order numbers.** Every order has a number of the site's own, such as
+`NB-2026-00042` (the prefix is a setting). It is stored in four places in
+Stripe: on the Checkout Session (`client_reference_id` and metadata), on the
+subscription, on the customer, and as a custom field on every invoice and
+receipt. Either side can always find the other, and **Recent orders** in the
+Payments tab links each order to Stripe.
+
+#### Setting it up: Admin dashboard → Payments
+
+The top of the tab holds the two switches, **Memberships** (on or off) and
+**Mode** (test or live), and the live numbers: families on a free trial,
+paying, past due and canceling, revenue a month, and any still choosing a
+plan. Each step has a light (green done, amber still to do, red broken), and
+the tab itself carries a dot of the same colour.
+
+1. **Connect Stripe.** Paste the secret key from Stripe → Developers → API keys
+   (`sk_test_…` to begin) and press **Check**. It shows whose account it is and
+   whether that account can take payments yet.
+2. **Your site's address.** The public address parents use (`https://` for live
+   mode). Stripe sends parents back to it, and posts its events to
+   `<address>/api/stripe/webhook`.
+3. **Prices and free trial.** These are pre-filled with the prices above, and
+   **Use the recommended pricing** puts them back. A preview shows what parents
+   will read.
+   The other settings here are:
+   * a card to start the trial;
+   * promo codes;
+   * Stripe Tax;
+   * an "I agree to the terms" box;
+   * who needs a membership;
+   * the order-number prefix.
+4. **Create everything in Stripe.** One click creates:
+   * the membership product;
+   * both prices (lookup keys `bh_family_monthly` and `bh_family_annual`);
+   * the webhook endpoint, with every event the site listens for (its signing
+     secret is saved for you);
+   * the customer-portal configuration.
+
+   It is safe to run again. **Rather do it by hand?** takes the ids and the
+   signing secret instead.
+5. **Test it.**
+   * **Send a test event** makes a harmless change to the product and times
+     Stripe's webhook on its way back.
+   * **Open a test checkout** opens the real Checkout in test mode. Pay with
+     `4242 4242 4242 4242`, any future date and any CVC, and the order appears
+     under Recent orders.
+6. **Go live.**
+   1. Activate payments on the Stripe account.
+   2. With Memberships off, switch the mode to Live and paste the live key.
+   3. Run step 4 again.
+   4. Turn Memberships on.
+
+   Test and live orders are never mixed.
+
+**Webhook health** shows four things:
+
+* the endpoint address;
+* the last event received;
+* any failures;
+* the last test event's round trip.
+
+The Stripe API version is pinned (`2024-06-20`).
+
+The tab won't turn memberships on while a step is unfinished. If a setup later
+falls short, the site behaves as if memberships were off, so a mistake in the
+settings never locks a child out.
+
+**Worth switching on in Stripe:** receipt emails, failed-payment emails and
+trial-ending reminders. They are under Stripe's settings, in Customer emails and
+in Billing → Subscriptions and emails. Leave Smart Retries on for failed cards.
+Have the terms and refund policy checked before going live, and turn on Stripe
+Tax wherever the business has to collect sales tax.
+
+**What Stripe is told, and what it isn't**
+
+* Stripe gets only the parent's email and the order number. It never gets a
+  child's name, username or age.
+* Stripe only ever sees the neutral `/parent-membership` addresses, never a
+  family's `/parent_<name>` page. That address forwards a signed-in parent to
+  their own membership page.
+* The keys live in `data/billing.json`, with owner-only file permissions. They
+  are never in the database or the repository, and the browser only ever sees
+  masked hints such as `sk_test_…4abc`.
+* Card details never reach this site.
+* Each webhook goes through three checks:
+  * its signature is checked, with five minutes' leeway;
+  * events seen before are ignored;
+  * the object is read back from Stripe before anything is written, so an event
+    that arrives late, twice or out of order can't leave a family in the wrong
+    state.
+* Deleting a family account cancels its subscription first. Changing a
+  parent's email updates their Stripe customer too.
+
+**Testing without Stripe.** `tools/fakestripe.py` stands in for Stripe. It
+covers enough of the API for this code, plus a checkout page with a Pay button,
+a portal, events signed exactly as Stripe signs them, and helpers that move a
+subscription along (end the trial, renew, fail a payment, cancel).
+`python3 tools/billingtests.py` runs the whole path against it, with no keys
+and no network. To point a dev server at it, run
+`python3 tools/fakestripe.py --port 12111` and start the server with
+`BLOCKHAVEN_STRIPE_API_BASE=http://127.0.0.1:12111`.
+
 ---
 
 ## The admin dashboard
 
-`/admin-dashboard` has three tabs. **Overview** is the live numbers: worlds,
+`/admin-dashboard` has five tabs. **Overview** is the live numbers: worlds,
 instances, host processes, player management, the Nooget ledger and the audit
 log, refreshed every three seconds.
 
@@ -2386,6 +2548,13 @@ On a phone the Connections tab is a whole screen away from the numbers, so
 the bottom of the dashboard instead. Bots are drawn in violet on the graph and
 carry a violet **bot** pill in the player table; real people keep the usual
 colours, and when the graph has to be trimmed people are kept first.
+
+**Instances** lists every world and every round in it, live on a host or
+asleep in the bot director, with a **Join** for the admin.
+
+**Payments** sets up and runs family memberships through Stripe, in six
+steps with a light on each. See *Memberships (Stripe)* under Family
+accounts.
 
 **Bots Zone** is the control room for the synthetic players, described next.
 
@@ -2915,6 +3084,8 @@ tools/tlstests.py                       # certificate discovery and chain tests
 tools/install_cert.py                   # with no arguments: check what is installed
 tools/pettests.py                       # pets: shop rules, Edit Pet, the descriptor, Pet Zone care (no server)
 tools/familytests.py                    # family accounts: rules, Safe Chat, privacy, metering, evidence, pages (no server)
+tools/billingtests.py                   # memberships end to end against a fake Stripe (no server, no keys)
+tools/fakestripe.py --port 12111        # the fake Stripe on its own; start the site with BLOCKHAVEN_STRIPE_API_BASE pointing at it
 tools/admintests.py                     # the Admin Tools: who gets them, each tool, never in the store (no server)
 node tools/pettests.js                  # the pet rig, the follower AI and the Pet Zone's acts, headless
 node tools/petsheet.js --scale          # render the pets to a contact sheet
@@ -3042,4 +3213,5 @@ Everything lives in `data/blockhaven.sqlite3` (WAL mode). Delete it, or run
 with `--reset`, to start over. Bots add `data/bots/` (one folder of logs per
 bot and the director's snapshot) and `data/navcache/` (nav grids, rebuilt
 whenever a map changes). `data/secret.key` holds the HMAC secret used for
-sessions and join tickets.
+sessions and join tickets. `data/billing.json` holds the Stripe settings and
+keys (owner-only permissions), written by the admin dashboard's Payments tab.

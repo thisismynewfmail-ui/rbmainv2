@@ -26,7 +26,12 @@ CREATE TABLE IF NOT EXISTS family_parents (
     setup_state     TEXT NOT NULL DEFAULT 'new',
     prefs           TEXT NOT NULL DEFAULT '{}',
     source          TEXT NOT NULL DEFAULT '{}',
-    is_disabled     INTEGER NOT NULL DEFAULT 0
+    is_disabled     INTEGER NOT NULL DEFAULT 0,
+    -- 1 when the family signed up while memberships were switched on
+    -- (billing.py): they need one to set up and keep playing.  Families
+    -- that joined while the site was free keep it free unless the
+    -- administrator chooses "every family".
+    needs_plan      INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_family_parents_email ON family_parents(email_lower);
 
@@ -114,4 +119,69 @@ CREATE TABLE IF NOT EXISTS family_approvals (
     UNIQUE (child_id, other_id)
 );
 CREATE INDEX IF NOT EXISTS idx_family_approvals_waiting ON family_approvals(child_id, status);
+
+-- Memberships (billing.py).  One row per checkout a parent starts.  The
+-- order number is ours (NB-2026-00042) and rides on every Stripe object made
+-- for it -- the Checkout Session, the subscription, the customer's invoices
+-- -- so the two sides can always be matched, from either end.  Stripe is
+-- the record of truth; these rows are kept in step by its webhooks.  They
+-- hold no card details and nothing about the children.
+CREATE TABLE IF NOT EXISTS family_orders (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_no              TEXT NOT NULL UNIQUE,
+    parent_id             INTEGER REFERENCES family_parents(id) ON DELETE SET NULL,
+    livemode              INTEGER NOT NULL DEFAULT 0,
+    plan                  TEXT NOT NULL DEFAULT '',
+    status                TEXT NOT NULL DEFAULT 'pending',
+    amount                INTEGER NOT NULL DEFAULT 0,
+    currency              TEXT NOT NULL DEFAULT 'usd',
+    interval              TEXT NOT NULL DEFAULT '',
+    trial_days            INTEGER NOT NULL DEFAULT 0,
+    checkout_id           TEXT NOT NULL DEFAULT '',
+    customer_id           TEXT NOT NULL DEFAULT '',
+    subscription_id       TEXT NOT NULL DEFAULT '',
+    price_id              TEXT NOT NULL DEFAULT '',
+    trial_end             INTEGER NOT NULL DEFAULT 0,
+    period_end            INTEGER NOT NULL DEFAULT 0,
+    cancel_at_period_end  INTEGER NOT NULL DEFAULT 0,
+    ended_at              INTEGER NOT NULL DEFAULT 0,
+    is_test_run           INTEGER NOT NULL DEFAULT 0,
+    synced_at             INTEGER NOT NULL DEFAULT 0,
+    created_at            INTEGER NOT NULL,
+    updated_at            INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_family_orders_parent ON family_orders(parent_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_family_orders_sub ON family_orders(subscription_id);
+CREATE INDEX IF NOT EXISTS idx_family_orders_checkout ON family_orders(checkout_id);
+
+-- Every invoice of a membership: the first charge and each renewal, filed
+-- under the same order number.
+CREATE TABLE IF NOT EXISTS family_payments (
+    invoice_id       TEXT PRIMARY KEY,
+    order_no         TEXT NOT NULL DEFAULT '',
+    parent_id        INTEGER REFERENCES family_parents(id) ON DELETE SET NULL,
+    livemode         INTEGER NOT NULL DEFAULT 0,
+    number           TEXT NOT NULL DEFAULT '',
+    status           TEXT NOT NULL DEFAULT '',
+    amount_due       INTEGER NOT NULL DEFAULT 0,
+    amount_paid      INTEGER NOT NULL DEFAULT 0,
+    amount_refunded  INTEGER NOT NULL DEFAULT 0,
+    currency         TEXT NOT NULL DEFAULT 'usd',
+    period_start     INTEGER NOT NULL DEFAULT 0,
+    period_end       INTEGER NOT NULL DEFAULT 0,
+    hosted_url       TEXT NOT NULL DEFAULT '',
+    pdf_url          TEXT NOT NULL DEFAULT '',
+    created_at       INTEGER NOT NULL,
+    updated_at       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_family_payments_order ON family_payments(order_no, created_at DESC);
+
+-- Webhook events already handled, so Stripe's retries never apply twice.
+CREATE TABLE IF NOT EXISTS stripe_events (
+    id           TEXT PRIMARY KEY,
+    type         TEXT NOT NULL,
+    livemode     INTEGER NOT NULL DEFAULT 0,
+    received_at  INTEGER NOT NULL,
+    result       TEXT NOT NULL DEFAULT ''
+);
 """
