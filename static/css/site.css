@@ -855,10 +855,10 @@ dl.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* ------------------------------------------------------------------ swatches */
-/* Body colours sits under the hotbar, the full width of the editor, so the
-   six parts flow across it instead of stacking into a very long panel.  Each
-   group keeps its own swatch grid, which is what keeps a swatch a chip rather
-   than a slab stretched across a seventh of the column. */
+/* Body colours: the six parts flow across the section, two or three to a
+   row, instead of stacking into a very long column.  Each group keeps its
+   own swatch grid, which is what keeps a swatch a chip rather than a slab
+   stretched across a seventh of the column. */
 #body-colors {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(212px, 1fr));
   gap: 10px 14px; align-items: start;
@@ -1487,22 +1487,6 @@ dl.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .profile-row .p-fav       { order: 8; }
   .profile-row .p-wall      { order: 10; }
 
-  /* Avatar editor: the character, then the build, then the things you put on
-     it -- the item picker and the hotbar -- and the colour swatches last.
-     Six colour groups is a long scroll to push past on a phone before
-     reaching the wardrobe, and the wardrobe is what people came for.  The
-     panels are in that order in the markup now, so these only pin it. */
-  .avatar-row {
-    display: flex; flex-direction: column; flex-wrap: nowrap;
-    align-items: stretch; gap: 0;
-  }
-  .avatar-row > .col, .avatar-row > .col-side { display: contents; }
-  .avatar-row .av-preview { order: 1; }
-  .avatar-row .av-build   { order: 2; }
-  .avatar-row .av-items   { order: 3; }
-  .avatar-row .av-hotbar  { order: 4; }
-  .avatar-row .av-colors  { order: 5; }
-
   /* Welcome page: the pitch, then the size of the place, then the detail. */
   .landing-row .l-stats   { order: 1; }
   .landing-row .l-worlds  { order: 2; }
@@ -1511,7 +1495,7 @@ dl.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
   /* Signed-in home.  The three columns stop being columns so that every
      panel on the page can be ordered against every other one -- the same
-     display:contents trick as .landing-row and .avatar-row above.  Ordering
+     display:contents trick as .landing-row above.  Ordering
      only within the sidebar would leave "Coming up" stranded at the very
      bottom behind the activity feed, which is a long way
      to scroll for the one panel that is about what happens next.
@@ -2238,6 +2222,206 @@ table.bz-mod-table td, table.bz-mod-table th { font-size: 11px; vertical-align: 
 .bz-line.bot b { color: var(--bz-bot); }
 .bz-line.event { color: var(--ink-soft); font-style: italic; }
 .bz-line.pending { opacity: .7; }
+
+/* ==========================================================================
+   EDITOR -- Edit Profile and Edit Avatar.
+   To a player these are one place: a title strip across the top (whose
+   profile, which editor), a menu down the left with every section of both
+   editors in it, and beside it the section picked -- its own heading, a line
+   or two about what it does, and its settings in small labelled groups.  On
+   a phone the menu folds into a row of tabs that stays at the top of the
+   screen while the section scrolls under it.
+   ========================================================================== */
+.ed { margin-bottom: 4px; }
+
+/* the title strip: your face, your name, the editor you are in */
+.ed-top {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 12px;
+  padding: 8px 12px; border-radius: var(--radius);
+  background: var(--head-blue); border: 1px solid var(--head-blue-edge);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .25) inset, 0 1px 2px var(--shadow);
+  color: var(--head-ink); text-shadow: 0 1px 0 rgba(0, 0, 0, .3);
+}
+.ed-top-face {
+  flex: 0 0 auto; width: 50px; height: 50px; border-radius: 4px; overflow: hidden;
+  background: var(--preview-bg); border: 2px solid rgba(255, 255, 255, .8);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+}
+/* the thumbnail is the whole character; framed in close, it reads as a
+   portrait -- head, hat and shoulders */
+.ed-top-face canvas {
+  display: block; width: 100%; height: 100%;
+  transform: scale(1.75); transform-origin: 50% 24%;
+}
+.ed-top-title {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px;
+}
+.ed-top-name, .ed-top-name:visited { color: #e6f2ff; font-size: 13px; font-weight: bold; }
+.ed-top-name:hover { color: #fff; }
+.ed-top-sep { color: rgba(255, 255, 255, .65); font-size: 15px; }
+.ed-top h1 { margin: 0; color: #fff; font-size: 20px; line-height: 1.2; }
+.ed-top-view { flex: 0 0 auto; text-shadow: none; }
+
+/* ------------------------------------------------------------ the menu */
+.ed-shell {
+  display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 12px; align-items: start;
+}
+.ed-nav { position: sticky; top: 10px; padding: 6px 0 12px; }
+.ed-back, .ed-back:visited {
+  display: block; margin: 0 6px 6px; padding: 5px 8px 9px;
+  font-weight: bold; color: var(--link); border-bottom: 1px dotted var(--line);
+}
+.ed-back span { font-size: 15px; line-height: 1; margin-right: 2px; }
+.ed-nav-group { padding: 2px 0 6px; }
+.ed-nav-label {
+  display: block; padding: 6px 14px 4px; font-size: 9px; font-weight: bold;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft);
+}
+.ed-link, .ed-link:visited {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  margin: 1px 6px; padding: 6px 8px; border-radius: 3px; border: 1px solid transparent;
+  font-size: 11px; font-weight: bold; color: var(--ink-strong); text-decoration: none;
+}
+.ed-link:hover {
+  background: var(--panel-alt); border-color: var(--line-soft);
+  color: var(--link); text-decoration: none;
+}
+.ed-link.on, .ed-link.on:visited, .ed-link.on:hover {
+  background: var(--head-blue); border-color: var(--head-blue-edge); color: #fff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .3); box-shadow: 0 1px 0 rgba(255, 255, 255, .25) inset;
+}
+.ed-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* how full a showcase is: 2/4 badges, 3/3 pinned (green once it is full) */
+.ed-count {
+  flex: 0 0 auto; font-size: 9px; line-height: 15px; padding: 0 6px; border-radius: 8px;
+  color: var(--ink-soft); background: var(--sunken); border: 1px solid var(--line-soft);
+  text-shadow: none; font-variant-numeric: tabular-nums;
+}
+.ed-count.full { color: var(--ok-ink); background: var(--ok-bg); border-color: var(--ok-edge); }
+.ed-link.on .ed-count {
+  color: #fff; background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .4);
+}
+.ed-nav-sep { margin: 4px 12px 6px; }
+.ed-nav-shop { display: block; margin: 10px 12px 0; text-align: center; }
+
+/* -------------------------------------------------------- the sections */
+.ed-main { min-width: 0; margin-bottom: 12px; }
+.ed-main.panel { padding: 16px 18px 0; }
+.ed-pane { padding: 16px 18px 18px; margin-bottom: 12px; }
+.ed-sec-head { margin-bottom: 6px; }
+.ed-sec-head h2 { font-size: 20px; margin: 0 0 8px; }
+.ed-sec-head p { font-size: 12px; line-height: 1.6; margin-bottom: 6px; max-width: 62em; }
+.ed-sec-head p.muted { font-size: 11px; }
+/* without the script every section shows, one under the next */
+.ed:not(.ed-js) .ed-sec + .ed-sec {
+  margin-top: 26px; padding-top: 18px; border-top: 2px solid var(--line-soft);
+}
+/* a group's name over a rule, like the example everyone knows */
+.ed-group {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  margin: 20px 0 10px; padding-bottom: 5px; border-bottom: 1px solid var(--line-soft);
+  font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-label);
+}
+.ed-group-note { font-weight: normal; letter-spacing: 0; text-transform: none; color: var(--ink-soft); }
+
+.ed .field { max-width: 600px; margin-bottom: 14px; }
+.ed .field > label { margin-top: 0; }
+.ed .field input[type=text], .ed .field select, .ed .field textarea { font-size: 12px; padding: 7px 8px; }
+.ed input[readonly] { background: var(--sunken); color: var(--ink-soft); cursor: default; }
+.ed-label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ed-label-row label { margin: 0 0 3px; }
+.ed-counter { font-size: 10px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.ed-counter.near { color: var(--warn-ink); font-weight: bold; }
+.ed-counter.full { color: var(--bad-ink); font-weight: bold; }
+.ed-hint { display: block; margin: 5px 0 0; font-size: 10px; line-height: 1.5; color: var(--ink-soft); }
+.ed-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 600px;
+  padding: 9px 12px; background: var(--panel-alt); border: 1px solid var(--line-soft); border-radius: 3px;
+}
+.ed-toggle b { font-size: 12px; color: var(--ink-strong); }
+.ed-toggle .ed-hint { margin-top: 2px; }
+.ed-status {
+  margin: 8px 0 0; padding: 6px 9px; font-size: 10px; color: var(--ink-soft);
+  background: var(--panel-foot); border: 1px solid var(--line-soft); border-radius: 3px;
+}
+.ed-note { margin: 0 0 12px; font-weight: normal; line-height: 1.5; }
+.ed-empty { margin: 8px 0 0; }
+.ed-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+/* three pinned slots across, but not each the size of a dinner plate */
+.ed .pin-targets { max-width: 540px; }
+
+/* the one Save at the foot of Edit Profile: it stays in reach while a long
+   section scrolls, and turns to the warning colour while something is
+   unsaved */
+.ed-savebar {
+  position: sticky; bottom: 0; z-index: 4;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 22px -18px 0; padding: 10px 18px;
+  background: var(--panel-foot); border-top: 1px solid var(--line-soft);
+  border-radius: 0 0 3px 3px;
+}
+/* the Messages button floats over the bottom right corner of the window,
+   which is right where this bar sits while it is stuck there: keep the
+   bar's words clear of it */
+body.has-dock .ed-savebar { padding-right: 140px; }
+.ed-savebar .btn { min-width: 88px; text-align: center; }
+/* what the last save said, or else (while there is nothing to say) what
+   the button saves */
+.ed-save-state, .ed-save-intro { flex: 1 1 220px; font-size: 10px; color: var(--ink-soft); }
+.ed-save-state:empty, .ed-save-state:not(:empty) + .ed-save-intro { display: none; }
+.ed-savebar.is-dirty {
+  background: var(--warn-bg); border-top-color: var(--warn-edge);
+  box-shadow: 0 -4px 12px var(--shadow);
+}
+.ed-savebar.is-dirty .ed-save-state { color: var(--warn-ink); font-weight: bold; }
+
+/* ---------------------------------------- Edit Avatar: the character */
+.ed-avatar-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: 12px; align-items: start;
+}
+.ed-preview { position: sticky; top: 10px; }
+.ed-stage { height: 330px; }
+.ed-stage-tools { margin-top: 8px; }
+.ed-stage-note { margin: 6px 0 0; }
+.ed-slot-tabs { margin-top: 14px; }
+.ed #body-colors { grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); }
+
+@media (max-width: 860px) {
+  .ed-top { padding: 7px 10px; gap: 10px; }
+  .ed-top-face { width: 42px; height: 42px; }
+  .ed-top h1 { font-size: 17px; }
+  .ed-shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  /* the menu folds into a row of tabs that stays at the top of the screen */
+  .ed-nav {
+    top: 0; z-index: 30; display: flex; gap: 4px; padding: 6px; margin-bottom: 10px;
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ed-nav::-webkit-scrollbar { display: none; }
+  .ed-nav-group { display: contents; }
+  .ed-back, .ed-nav-label, .ed-nav-sep, .ed-nav-shop { display: none; }
+  .ed-link, .ed-link:visited {
+    flex: 0 0 auto; margin: 0; padding: 7px 10px; white-space: nowrap;
+    background: var(--panel-alt); border-color: var(--line-soft);
+  }
+  .ed-main.panel { padding: 14px 12px 0; }
+  .ed-pane { padding: 14px 12px; }
+  .ed-sec-head h2 { font-size: 18px; }
+  .ed-savebar { margin: 18px -12px 0; padding: 10px 12px; }
+  .ed-avatar-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ed-preview { position: static; order: -1; }
+  .ed-stage { height: 270px; }
+}
+
+@media (max-width: 480px) {
+  .ed-top-view, .ed-top-sep { display: none; }
+  .ed-top-title { flex-direction: column; align-items: flex-start; gap: 0; }
+  .ed-top-name { font-size: 11px; }
+  /* Save and Cancel on one line; under them, only what a save has to say */
+  .ed-save-state { flex-basis: 100%; }
+  .ed-save-intro { display: none; }
+}
 
 /* ==========================================================================
    PAYMENTS -- the admin dashboard's family memberships tab (Stripe).

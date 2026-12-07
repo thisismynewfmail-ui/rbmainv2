@@ -1,0 +1,31 @@
+{# The side menu shared by Edit Profile and Edit Avatar.  Every section of
+   both editors is listed; the ones on this page switch in place (editor.js),
+   the others are links to the other page.  On a phone it folds into a row
+   of tabs along the top. #}
+{% set on_profile = ed_page == 'profile' %}
+<nav class="ed-nav panel" id="ed-nav" aria-label="Edit your profile and avatar">
+  <a class="ed-back" href="/profile/{{ user.username }}"><span aria-hidden="true">&lsaquo;</span> Back to your profile</a>
+
+  <div class="ed-nav-group">
+    <span class="ed-nav-label">Your profile</span>
+    <a class="ed-link {{ 'on' if on_profile else '' }}" href="/profile-editor#general" data-ed-link="general"{% if on_profile %} aria-current="page"{% endif %}>General</a>
+    <a class="ed-link" href="/profile-editor#badges" data-ed-link="badges">Badge showcase
+      <span class="ed-count {{ 'full' if ed_counts.badges >= ed_counts.badge_slots else '' }}" data-ed-count="badges" title="Badges shown on your profile">{{ ed_counts.badges }}/{{ ed_counts.badge_slots }}</span></a>
+    <a class="ed-link" href="/profile-editor#pins" data-ed-link="pins">Pinned items
+      <span class="ed-count {{ 'full' if ed_counts.pins >= ed_counts.pin_slots else '' }}" data-ed-count="pins" title="Items pinned to your profile">{{ ed_counts.pins }}/{{ ed_counts.pin_slots }}</span></a>
+    <a class="ed-link" href="/profile-editor#privacy" data-ed-link="privacy">Privacy settings</a>
+  </div>
+
+  <div class="ed-nav-group">
+    <span class="ed-nav-label">Your avatar</span>
+    <a class="ed-link {{ '' if on_profile else 'on' }}" href="/avatar#outfit" data-ed-link="outfit"{% if not on_profile %} aria-current="page"{% endif %}>Outfit</a>
+    <a class="ed-link" href="/avatar#body" data-ed-link="body">Body &amp; colours</a>
+    <a class="ed-link" href="/avatar#badge" data-ed-link="badge">Chest badge</a>
+    <a class="ed-link" href="/avatar#hotbar" data-ed-link="hotbar">Hotbar
+      <span class="ed-count {{ 'full' if ed_counts.hotbar >= ed_counts.hotbar_size else '' }}" data-ed-count="hotbar" title="Hotbar slots filled">{{ ed_counts.hotbar }}/{{ ed_counts.hotbar_size }}</span></a>
+  </div>
+
+  <hr class="ed-nav-sep">
+  <a class="ed-link" href="/settings">Account settings</a>
+  <a class="btn ed-nav-shop" href="/market">Visit the Market</a>
+</nav>

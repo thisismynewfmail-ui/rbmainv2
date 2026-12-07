@@ -1611,10 +1611,10 @@ ribbons and a gem, wings, then a crown and a ring of glowing beads.
   2 for crates and 1 for the Hallowed Harvest.
 * The **profile** shows four. Hover one to see it turning on a stand (drag to
   turn it), with its one-line description, rank and progress.
-* The **Badge Inventory** at the top of Profile Settings shows every badge,
-  locked ones with progress, and four slots for the profile.
-* **Edit Avatar → Badge** pins one to your character's right chest. It shows
-  everywhere your avatar does, in game included.
+* **Edit Profile → Badge showcase** lists every badge you have earned, with
+  four slots for the profile.
+* **Edit Avatar → Chest badge** pins one to your character's right chest. It
+  shows everywhere your avatar does, in game included.
 * Earning or levelling a badge sends a notification: a medal toast on the
   site, and in game a drop-in at the top of the screen plus a chat line.
 
@@ -1943,7 +1943,29 @@ setting, and none of them lives in the server's memory, so restarting the
 process changes nothing. `auto` follows the operating system, and choosing it
 clears the cookie rather than pinning the browser to a stale choice.
 
-The profile editor (`/profile-editor`) carries the description, three **pinned
+**Edit Profile and Edit Avatar** (`/profile-editor`, `/avatar`) share one
+layout: a title strip with your portrait, your name and the editor you are in;
+a menu down the left listing every section of both editors (General, Badge
+showcase, Pinned items and Privacy settings; Outfit, Body & colours, Chest
+badge and Hotbar); and beside it the section picked, with its own heading, a
+line or two about what it does, and its settings in labelled groups. A section
+on the same page switches in place and puts its name in the address
+(`/profile-editor#pins`, `/avatar#hotbar`), so Back, a reload and a shared
+link all land on it, and the counts in the menu (badges shown, items pinned,
+hotbar slots filled) follow along as they change. Edit Profile has one **Save
+profile** for all four of its sections: it saves without leaving the page and
+then shows what the server kept (a child's About Me with contact details
+masked, say), turns amber while something is unsaved, saves on the way when
+you pick a section of Edit Avatar, and asks before you leave any other way.
+**Cancel** throws the changes away. Edit Avatar saves every click as it
+happens, with the character beside every section. On a phone the menu folds
+into a row of tabs that stays at the top of the screen. Without JavaScript the
+sections stack and the form posts the old way. The menu is
+`templates/partials/editor_menu.html` (its counts come from
+`app/views/editor_nav.py`); the switching and the save are
+`static/js/ui/editor.js`.
+
+Edit Profile carries the description, three **pinned
 items** that sit at the top of the profile, and per-field privacy: who can see
 the friends list, the inventory, the deaths/K-D record, the server you are
 currently in, when you are online, and who can leave profile comments. Every
