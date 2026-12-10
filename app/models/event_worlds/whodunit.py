@@ -1,4 +1,4 @@
-"""Whodunit: a murder mystery in four grand old places.
+"""Whodunit: a murder mystery in grand old places, each with a twist.
 
 Every guest arrives the same, and the roles are dealt in secret: a murderer
 with a hidden knife, a detective with a revolver, and everybody else
@@ -6,11 +6,34 @@ innocent.  The murderer wins by leaving nobody standing; the detective wins
 by shooting the murderer (and loses everything by shooting anybody else);
 the innocents win by living out the clock and picking up the clues that
 build the case file.  The rules are in app/game/worlds/whodunit.py and the
-four places in app/game/maps/events/whodunit/.
+places in app/game/maps/events/whodunit/.
 """
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
+
+# every place and its twist in a phrase: the world's description and the
+# language model's picture of it are built from these, so a new place is
+# one line here (and its entry in WORLD["areas"])
+PLACES: List[Tuple[str, str]] = [
+    ("the storm puts the manor's lights out",
+     "Blackwood Manor (a storm puts the lights out)"),
+    ("the train goes through tunnels",
+     "the Midnight Express (a sleeper train that goes through tunnels)"),
+    ("the hotel's masked ball hides every face",
+     "the Grand Meridian (a hotel's masked ball)"),
+    ("the liner sails into the fog",
+     "the SS Aurora (an ocean liner in the fog)"),
+    ("the opera goes dark for the overture, a follow spot picking out one guest after "
+     "another",
+     "the Paragon Opera House (at the overture the house goes dark and a follow spot picks "
+     "guests out: a murder in its light is seen by everybody)"),
+]
+
+
+def _said(items: List[str]) -> str:
+    return ", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 else "".join(items)
+
 
 WORLD: Dict[str, Any] = {
     "id": "whodunit",
@@ -32,9 +55,7 @@ WORLD: Dict[str, Any] = {
         "turn up round the place: every clue goes in the shared case file, and the file "
         "gives up a hint -- where the murderer was seen, their footprints, three suspects, "
         "a glimpse -- each sharper than the last. The dead talk only to the dead. And each "
-        "place has its twist: the storm puts the manor's lights out, the train goes "
-        "through tunnels, the hotel's masked ball hides every face, and the liner sails "
-        "into the fog."),
+        "place has its twist: " + _said([twist for twist, _ in PLACES]) + "."),
     "max_players": 16,
     "team_count": 0,
     "mode": "murder_mystery",
@@ -47,7 +68,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/whodunit.js", "/static/js/worlds/whodunit_rigs.js",
                      "/static/js/worlds/whodunit_twists.js"],
     "features": ["16 players", "Murder mystery", "Secret roles", "Hidden knife",
-                 "Clues and hints", "4 twists", "4 rotating places"],
+                 "Clues and hints", "%d twists" % len(PLACES), "%d rotating places" % len(PLACES)],
     "areas": [
         {"id": "manor", "name": "Blackwood Manor",
          "blurb": "A country house on a stormy night: a library with a secret door, a "
@@ -65,6 +86,13 @@ WORLD: Dict[str, Any] = {
          "blurb": "An ocean liner among the ice: the engine room, the swimming bath, the "
                   "staterooms, the dining saloon, the palm court, the boat deck and the "
                   "bridge -- and nothing but sea over the rail. Fog banks roll in."},
+        {"id": "opera", "name": "The Paragon Opera House",
+         "blurb": "A gilded opera house on a snowy night: the raked stalls and the orchestra "
+                  "pit, eight boxes (Box Five is always kept empty), the dress circle and the "
+                  "gods, the grand staircase, the dressing rooms, the fly galleries, and a lake "
+                  "in the cellar under the stage. At the overture the house goes dark and the "
+                  "follow spot picks out one guest after another.",
+         "script": "/static/js/worlds/whodunit/opera.js"},
     ],
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [
@@ -117,7 +145,8 @@ BADGES: List[Tuple[Any, ...]] = [
      "Killed guests as the murderer.", "em_wd_knife", "murders"),
     ("wd_in_the_shadows", "In the Shadows", "wd_shadow", [1, 5, 20, 60, 150],
      ["Lurker", "Shade", "Phantom", "Unseen", "The Shadow"],
-     "Struck while the lights were out, in a tunnel, behind a mask or in the fog.",
+     "Struck while a place's twist was on: the lights out, a tunnel, a mask, the fog, the "
+     "dark of the overture...",
      "em_wd_shadow", "murders in the dark"),
     ("wd_knife_thrower", "Knife Thrower", "wd_throws", [1, 5, 20, 60, 150],
      ["Lucky Toss", "Dead Eye", "Knife Thrower", "Circus Act", "Never Misses"],
@@ -309,9 +338,7 @@ PROMPT = ("Whodunit is a murder mystery on BLOCKHAVEN: every player is a guest, 
           "killing everybody; the detective wins by shooting the murderer but is disgraced "
           "for shooting an innocent (an innocent can pick the revolver up and be the hero); "
           "the innocents win by surviving the clock. Clues build a shared case file that "
-          "gives hints. The places are Blackwood Manor (a storm puts the lights out), the "
-          "Midnight Express (a sleeper train that goes through tunnels), the Grand Meridian "
-          "(a hotel's masked ball) and the SS Aurora (an ocean liner in the fog). The dead "
+          "gives hints. The places are " + _said([place for _, place in PLACES]) + ". The dead "
           "talk only to the dead. Players talk in short bursts: 'sus', 'its them', 'who has "
           "the gun', 'stick together', 'not me', 'i saw nothing', 'case closed'.")
 HISTORY = {"kills": 0.4, "deaths": 0.7, "round_minutes": 3.2, "win": 0.55}
