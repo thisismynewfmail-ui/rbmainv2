@@ -1063,3 +1063,223 @@ class Gushers(Twist):
     def selftest(self, observations):
         blowouts = max([o.get("blowouts", 0) for o in observations] or [0])
         return [("the wells blow out", blowouts >= 2, blowouts)]
+
+
+# ========================================================== the zig-zags
+POINTS_R = 4.8            # how close to a points lever you work it
+POINTS_HOLD = 1.6         # throwing your own line's points for your cart
+POINTS_BACK = 2.6         # throwing the other company's points back
+POINTS_LOCK = 3.0         # a cart this near the buffer has its points locked under it
+POINTS_PAST = 8.0         # how far past the points a cart leaving them is clear
+
+
+@register
+class ZigZag(Twist):
+    """Cloud Tea Zigzag: the lines climb the hill by zig-zags.
+
+    At every reversal (``extra["zigzag"][lane]``: ``s``, how far along the
+    line the headshunt's buffer is; ``out``, where the line leaves the
+    points again once the cart has backed out over them; ``lever``, where
+    the points lever stands; ``name``) the cart runs on into the headshunt
+    and stops at its buffer until the points are thrown for it -- then it
+    backs out over them onto the next leg, up the hill.
+
+    A company throws its own line's points (hold E at the lever) -- early,
+    if it is smart, so its cart never stops at all -- and the other company
+    can throw them back the other way while the cart has not yet reached
+    the buffer.  Once a cart is backing out over them, they are locked."""
+
+    kind = "zigzag"
+    welcome = ("The lines climb the hill by zig-zags. At every reversal your cart runs into the "
+               "headshunt and waits at the buffer until somebody throws the points for it -- hold E "
+               "at the points lever. The other company can throw them back before your cart gets there.")
+    jobs = ("points", "points_back")
+    award = ("points", "Pointsman", "threw the points %d times")
+    job_lines = {"throw_points": ["throwing our points", "points!!", "on the points lever"],
+                 "points_back": ["throwing their points back lol", "wrong road for them", "their points, on it"]}
+
+    def setup(self, area, extra, points, moment):
+        self.revs: Dict[str, List[Dict[str, Any]]] = {}
+        for lane, rows in (extra.get("zigzag") or {}).items():
+            if lane not in self.w.lanes:
+                continue
+            ordered = sorted(rows, key=lambda row: float(row["s"]))
+            self.revs[lane] = [{"i": i, "s": float(row["s"]), "out": float(row["out"]),
+                                "lever": list(row["lever"]), "name": str(row.get("name") or "the reversal"),
+                                "set": False, "done": False, "back_by": None}
+                               for i, row in enumerate(ordered)]
+        self.thrown = 0
+        self.backs = 0
+        self.reversed = 0
+        self.held_seen = 0
+
+    # ------------------------------------------------------------ helpers
+    def rev(self, lane: str, i: int) -> Optional[Dict[str, Any]]:
+        for row in self.revs.get(lane, []):
+            if row["i"] == i:
+                return row
+        return None
+
+    def ahead(self, cart) -> Optional[Dict[str, Any]]:
+        """The next reversal the cart has still to back out of."""
+        if cart is None:
+            return None
+        for row in self.revs.get(cart.lane, []):
+            if not row["done"] and cart.d <= row["s"] + 0.05:
+                return row
+        return None
+
+    def locked(self, row: Dict[str, Any], cart) -> bool:
+        """Points a cart is arriving on or backing over cannot be thrown back."""
+        return cart is not None and not row["done"] and cart.d >= row["s"] - POINTS_LOCK
+
+    # ------------------------------------------------------------ carts
+    def limit(self, cart, moment):
+        for row in self.revs.get(cart.lane, []):
+            if row["done"] or row["set"]:
+                continue
+            if cart.d <= row["s"] + 0.05:
+                return (row["s"] - 0.4, "points")
+        return None
+
+    def tick(self, playing, dt, moment):
+        for lane, rows in self.revs.items():
+            cart = self.cart_on(lane)
+            if cart is None:
+                continue
+            for row in rows:
+                was = row["done"]
+                row["done"] = cart.d > row["out"] + POINTS_PAST
+                if row["done"] and not was:
+                    self.reversed += 1
+                    self.send({"t": "rrx", "k": "reversed", "lane": lane, "i": row["i"], "team": cart.team})
+                    self.w._broadcast_state()
+            if cart.held != "points":
+                continue
+            self.held_seen += 1
+            # whoever threw these points back is the reason the cart waits
+            row = self.ahead(cart)
+            if row is not None and row["back_by"] is not None and cart.d >= row["s"] - 1.5:
+                pid, team = row["back_by"]
+                row["back_by"] = None
+                thrower = self.w.players.get(pid)
+                if thrower is not None and team != cart.team:
+                    self.score(thrower, 8, "", "rr_points_back")
+
+    # -------------------------------------------------------- holding E
+    def what_here(self, player, moment):
+        if player.extra.get("coal") or self.carrying(player):
+            return None
+        own = self.w.lane_for(player.team)
+        for lane, rows in self.revs.items():
+            cart = self.cart_on(lane)
+            for row in rows:
+                if row["done"] or not self.near(player, row["lever"], POINTS_R, 4.0):
+                    continue
+                if lane == own and not row["set"]:
+                    return ("points", (lane, row["i"]), POINTS_HOLD)
+                if lane != own and row["set"] and not self.locked(row, cart):
+                    return ("points_back", (lane, row["i"]), POINTS_BACK)
+        return None
+
+    def do(self, player, kind, key, moment):
+        if kind not in ("points", "points_back"):
+            return False
+        lane, i = key
+        row = self.rev(lane, i)
+        if row is None or row["done"]:
+            return True
+        cart = self.cart_on(lane)
+        if kind == "points":
+            if row["set"] or lane != self.w.lane_for(player.team):
+                return True
+            row["set"] = True
+            row["back_by"] = None
+            self.thrown += 1
+            waiting = cart is not None and cart.held == "points"
+            self.score(player, 10 if waiting else 6, "points", "rr_points")
+            self.send({"t": "rrx", "k": "points", "lane": lane, "i": i, "set": 1, "by": player.username,
+                       "team": player.team})
+            self.event("rr_points_set", player, self.lane_team(lane), what=row["name"])
+        else:
+            if not row["set"] or self.locked(row, cart) or lane == self.w.lane_for(player.team):
+                return True
+            row["set"] = False
+            row["back_by"] = (player.pid, player.team)
+            self.backs += 1
+            self.score(player, 6, "points_back")
+            self.send({"t": "rrx", "k": "points", "lane": lane, "i": i, "set": 0, "by": player.username,
+                       "team": player.team})
+            self.event("rr_points_back", player, self.lane_team(lane), what=row["name"])
+        self.w._broadcast_state()
+        return True
+
+    # ------------------------------------------------------------ state
+    def state(self, moment):
+        return {"zigzag": {lane: [{"set": 1 if r["set"] else 0, "done": 1 if r["done"] else 0} for r in rows]
+                           for lane, rows in self.revs.items()}}
+
+    def context(self):
+        lines = []
+        for lane in sorted(self.revs):
+            cart = self.cart_on(lane)
+            row = self.ahead(cart)
+            if cart is None or row is None:
+                continue
+            team = self.w.team_name(cart.team)
+            if cart.held == "points":
+                lines.append("%s's cart is waiting in the headshunt at %s for its points to be thrown."
+                             % (team, row["name"]))
+            elif row["set"]:
+                lines.append("The points at %s are thrown for %s's cart." % (row["name"], team))
+            else:
+                lines.append("%s's cart has the reversal at %s ahead of it, its points not yet thrown."
+                             % (team, row["name"]))
+        return lines
+
+    # ------------------------------------------------------------- bots
+    def bot_job(self, brain, own, rival, moment):
+        p = brain.p
+        rng = brain.rng
+        role = brain.role
+        twist = self.w.pct("twist")
+        row = self.ahead(own)
+        if row is not None and not row["set"]:
+            ahead = row["s"] - own.d
+            waiting = own.held == "points"
+            nearest = self.w._nearest_of_team(p.team, row["lever"]) is p
+            keen = (waiting and (nearest or role in ("pusher", "flex")) and rng.random() < 0.45 + twist * 0.55) or \
+                (ahead < 140.0 and role in ("pusher", "flex") and nearest and rng.random() < 0.2 + twist * 0.6)
+            if keen and flat(row["lever"], p.pos) < 220.0:
+                return {"k": "throw_points", "lane": own.lane, "i": row["i"], "at": list(row["lever"]),
+                        "r": POINTS_R - 1.6, "key": "points%s%d" % (own.lane, row["i"]),
+                        "say": "throwing the points for our cart", "for": 30.0}
+        raiding = role == "raider" or (role == "flex" and rival.fraction > own.fraction + 0.05)
+        theirs = self.ahead(rival)
+        if raiding and theirs is not None and theirs["set"] and not self.locked(theirs, rival) and \
+                8.0 < theirs["s"] - rival.d < 170.0 and flat(theirs["lever"], p.pos) < 170.0 and \
+                rng.random() < 0.3 + twist * 0.6:
+            return {"k": "points_back", "lane": rival.lane, "i": theirs["i"], "at": list(theirs["lever"]),
+                    "r": POINTS_R - 1.6, "key": "pointsback%s%d" % (rival.lane, theirs["i"]),
+                    "say": "throwing their points back", "for": 30.0}
+        return None
+
+    def job_valid(self, job, team):
+        if job["k"] == "throw_points":
+            row = self.rev(job["lane"], job["i"])
+            return row is not None and not row["set"] and not row["done"]
+        if job["k"] == "points_back":
+            row = self.rev(job["lane"], job["i"])
+            return row is not None and row["set"] and not self.locked(row, self.cart_on(job["lane"]))
+        return None
+
+    # ------------------------------------------------------------ tests
+    def observe(self):
+        return {"thrown": self.thrown, "backs": self.backs, "reversed": self.reversed, "held": self.held_seen}
+
+    def selftest(self, observations):
+        thrown = max([o.get("thrown", 0) for o in observations] or [0])
+        rev = max([o.get("reversed", 0) for o in observations] or [0])
+        return [("the points are thrown at the zig-zags", thrown > 0, thrown),
+                ("a cart backs up a zig-zag", rev > 0, rev)]
+

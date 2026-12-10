@@ -218,6 +218,14 @@ BADGES: List[Tuple[Any, ...]] = [
     ("rr_roughneck", "Roughneck", "rr_capped", [1, 5, 15, 40, 100],
      ["Swamper", "Tool Dresser", "Roughneck", "Well Capper", "Hellfighter"],
      "Shut a hissing well's valve at Gusher Flats before it blew.", "em_rr_valve", "wells capped"),
+    ("rr_pointsman", "Pointsman", "rr_points", [1, 5, 15, 40, 100],
+     ["Lamp Boy", "Pointsman", "Switch Tender", "Ghat Master", "King of the Zig-Zag"],
+     "Threw the points at a reversal on Cloud Tea Zigzag so your company's cart could back out "
+     "up the hill.", "em_rr_points", "points thrown"),
+    ("rr_wrong_road", "Wrong Road", "rr_points_back", [1, 5, 15, 40, 100],
+     ["Meddler", "Switcher", "Wrong-Roader", "Points Thief", "Master of the Headshunt"],
+     "Threw the other company's points back on Cloud Tea Zigzag -- and their cart sat in the "
+     "headshunt waiting for them.", "em_rr_wrongroad", "carts sent the wrong road"),
     ("rr_four_lines", "Four Lines", "rr_areas", [1, 2, 3, 4],
      ["Day Tripper", "Two-Line Man", "Three-Line Hand", "Master of the Four Lines"],
      "Won a race on each of Rail Rivals' four railroads.", "em_rr_map", "railroads"),
@@ -263,6 +271,11 @@ SPEECH: List[Tuple[str, str, int, str]] = [
      "Gusher Flats: somebody opens a well's valve and it starts hissing beside a line."),
     ("rr_gusher_capped", "Well capped", 35,
      "Gusher Flats: somebody shuts a hissing well's valve before it blows."),
+    ("rr_points_set", "Points thrown", 35,
+     "Cloud Tea Zigzag: a company throws the points at a reversal for its own cart."),
+    ("rr_points_back", "Points thrown back", 40,
+     "Cloud Tea Zigzag: somebody throws the other company's points back, so their cart will "
+     "stop in the headshunt."),
 ]
 
 
@@ -413,6 +426,26 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         if mine:
             return ("%s shut a hissing well's valve in time." % by, "ally")
         return ("%s shut the valve on the well before it could blow." % by, "victim")
+    if kind == "rr_points_set":
+        if me:
+            return ("You threw the points at %s for your company's cart: it can back out up "
+                    "the next leg." % (what or "the reversal"), "actor")
+        if cart:
+            return ("%s threw the points at %s for your cart: it can back out up the hill now."
+                    % (by, what or "the reversal"), "ally")
+        return ("%s threw their points at %s -- throw them back before their cart gets there."
+                % (company, what or "the reversal"), "victim")
+    if kind == "rr_points_back":
+        if me:
+            return ("You threw %s's points back at %s: their cart will sit in the headshunt "
+                    "until they throw them again." % (company, what or "the reversal"), "actor")
+        if cart:
+            return ("%s threw YOUR points back at %s: your cart will stop in the headshunt. "
+                    "Somebody throw them again (hold E at the points lever)." % (by, what or "the reversal"),
+                    "victim")
+        if mine:
+            return ("Your teammate %s threw the other company's points back." % by, "ally")
+        return ("%s threw a set of points back." % by, "neutral")
     if kind == "round_end" and event.get("world") == WORLD["id"]:
         return None
     return None
@@ -468,6 +501,13 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("rr_gusher_capped", "actor"): ["capped it", "valve shut", "not today"],
     ("rr_gusher_capped", "ally"): ["nice save", "ty", "close one"],
     ("rr_gusher_capped", "victim"): ["they capped it", "ugh", "open another"],
+    ("rr_points_set", "actor"): ["points thrown", "were through", "back her up"],
+    ("rr_points_set", "ally"): ["nice points", "ty", "push push"],
+    ("rr_points_set", "victim"): ["their points are set", "throw them back", "points!!"],
+    ("rr_points_back", "actor"): ["wrong road lol", "threw their points", "enjoy the headshunt"],
+    ("rr_points_back", "victim"): ["POINTS", "they threw our points", "someone throw the points", "lever!!"],
+    ("rr_points_back", "ally"): ["nice", "theyre stuck in the headshunt", "push now"],
+    ("rr_points_back", "neutral"): ["points", "zig zag lol"],
 }
 
 # ----------------------------------------------------------------- the bots
@@ -575,7 +615,9 @@ def history_badges(history: Dict[str, Any], traits: Dict[str, float], rng
            ("rr_stampede_calls", int(rounds / 6.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
            ("rr_beat_stampede", int(rounds / 6.0 * rng.uniform(0.0, 0.6) * (0.4 + skill)), "add"),
            ("rr_gushers", int(rounds / 6.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
-           ("rr_capped", int(rounds / 6.0 * rng.uniform(0.0, 0.5) * (0.4 + support)), "add")]
+           ("rr_capped", int(rounds / 6.0 * rng.uniform(0.0, 0.5) * (0.4 + support)), "add"),
+           ("rr_points", int(rounds / 8.0 * rng.uniform(0.0, 1.4) * (0.4 + objective)), "add"),
+           ("rr_points_back", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add")]
     areas = [a["id"] for a in WORLD["areas"]]
     rng.shuffle(areas)
     for area in areas[:min(len(areas), wins // 3)]:

@@ -261,6 +261,33 @@
     inked(ctx, circlePath(64, 50, 8), RR_GOLD, 3);
   });
 
+  emblem('em_rr_points', function (ctx) {
+    // a zig-zag's points: the line splitting in two, the ground-frame lever
+    // thrown over, a prayer flag fluttering off its handle
+    stroked(ctx, function (g) {
+      g.moveTo(12, 108); g.lineTo(58, 74); g.lineTo(116, 74);
+      g.moveTo(58, 74); g.lineTo(108, 108);
+    }, RR_IRON, 7);
+    inked(ctx, function (g) { g.rect(54, 92, 30, 16); }, '#5a4a3e', 5);
+    stroked(ctx, function (g) { g.moveTo(69, 94); g.lineTo(42, 30); }, '#cfd4da', 8);
+    inked(ctx, circlePath(40, 26, 11), RR_RED, 5);
+    inked(ctx, poly([[46, 34], [74, 28], [70, 44], [50, 46]]), '#2f6ad8', 4);
+    inked(ctx, poly([[74, 28], [98, 24], [92, 40], [70, 44]]), '#f2c42a', 4);
+  });
+
+  emblem('em_rr_wrongroad', function (ctx) {
+    // a buffer stop at the end of a headshunt, an arrow bent back on itself
+    stroked(ctx, function (g) { g.moveTo(10, 100); g.lineTo(100, 100); }, RR_IRON, 6);
+    inked(ctx, function (g) { g.rect(92, 70, 20, 34); }, '#6a4a30', 5);
+    inked(ctx, function (g) { g.rect(86, 66, 32, 10); }, RR_RED, 4);
+    inked(ctx, circlePath(102, 56, 7), '#ff5a3a', 4);
+    stroked(ctx, function (g) {
+      g.moveTo(18, 82); g.lineTo(62, 82); g.quadraticCurveTo(84, 82, 84, 60);
+      g.quadraticCurveTo(84, 40, 62, 40); g.lineTo(30, 40);
+    }, RR_GOLD, 8);
+    inked(ctx, poly([[16, 40], [36, 26], [36, 54]]), RR_GOLD, 4);
+  });
+
   // ------------------------------------------------------------- Prop Panic
   var PP_PINK = '#f06a8a', PP_GOLD = '#ffc83a', PP_BLUE = '#5aa0f0', PP_GREEN = '#6ac860';
 

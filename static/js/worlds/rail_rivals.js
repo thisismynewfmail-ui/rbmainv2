@@ -377,6 +377,12 @@
       if (!lane) return;
       var at = lane.at(shown[team]);
       var base = [at[0], at[3] + 0.44, at[1], at[4]], yaw = at[2];
+      // a twist can say the cart is running backwards here (a zig-zag's
+      // middle leg: the engine stays facing up the line and backs uphill)
+      if (tw && tw.backwards && tw.backwards(cart.lane, shown[team])) {
+        yaw += Math.PI;
+        base[3] = -base[3];
+      }
       var colour = TEAM[team];
       var moving = cart.speed > 0.05;
       var stoked = cart.stoke > 0;
