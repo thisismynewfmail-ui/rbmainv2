@@ -1,4 +1,4 @@
-"""Plunder Bay: a treasure haul between two pirate crews, on fourteen islands.
+"""Plunder Bay: a treasure haul between two pirate crews, on fifteen islands.
 
 Two crews -- the Scarlet Corsairs and the Azure Buccaneers -- moor their
 ships at either end of an island and race to haul its treasure aboard:
@@ -38,8 +38,9 @@ WORLD: Dict[str, Any] = {
         "out of Port Royale's fort, Doubloon Isle's volcano erupts in gold, a maelstrom "
         "opens off Whalebone Atoll, lightning hunts the gold carriers on Thunderhead Rock, "
         "the springs blow, the dead crews rise, the Jolly Roger Fair's fireworks barge "
-        "goes up, the T-Rex comes out to hunt on Isla Rex and the red crabs pour across Crab Cay "
-        "-- fourteen islands, and the crews sail on to a new one after every haul."),
+        "goes up, the T-Rex comes out to hunt on Isla Rex, the red crabs pour across Crab "
+        "Cay, the Monkey King's troop robs the carriers -- fifteen islands, and the crews "
+        "sail on to a new one after every haul."),
     "max_players": 16,
     "team_count": 2,
     "mode": "treasure_haul",
@@ -51,7 +52,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
                      "/static/js/worlds/plunder_bay.js", "/static/js/worlds/plunder_bay_twists.js"],
     "features": ["16 players", "Treasure haul", "Pirate crews", "Dig for chests", "Your own weapons",
-                 "Ship cannons", "Raids", "10 twists", "14 rotating islands"],
+                 "Ship cannons", "Raids", "11 twists", "15 rotating islands"],
     # an enemy is just a name on the tag: you read your own crew's health at a
     # glance, never theirs
     "ally_health_only": True,
@@ -117,6 +118,12 @@ WORLD: Dict[str, Any] = {
                   "Crab King's giant shell. Then the migration pours off the plateau -- get up off the "
                   "ground, or the crabs carry your gold out to sea.",
          "script": "/static/js/worlds/plunder_bay/crabcay.js"},
+        {"id": "monkeytemple", "name": "Monkey King's Temple",
+         "blurb": "A lost temple city in the dawn mist: a moat of jade water, causeways between stone "
+                  "serpents, a temple-mountain with the golden Monkey King on its crown and the idol at "
+                  "his feet, his fallen head in the jungle, towers with faces. Then his troop pours out "
+                  "-- and every monkey wants your gold.",
+         "script": "/static/js/worlds/plunder_bay/monkeytemple.js"},
     ],
     "areas_note": "One haul on each island, then the crews sail on to another one.",
     "howto": [
@@ -183,11 +190,12 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Landlubber", "Sea Legs", "Old Salt", "Storm Rider", "Legend of the Deep"],
      "Took on the sea itself: sunken treasure at low tide, blows on the kraken and the T-Rex, "
      "redcoats, marines and ghosts downed, gold thrown up by the eruption, the maelstrom, the "
-     "geysers and the fireworks, the hoard the Rex coughs up and the coins the crabs turn up.",
+     "geysers and the fireworks, the hoard the Rex coughs up, the coins the crabs turn up and "
+     "the loot knocked out of a thieving monkey.",
      "em_pb_anchor", "feats"),
-    ("pb_every_port", "Every Port", "pb_areas", [1, 3, 6, 14],
+    ("pb_every_port", "Every Port", "pb_areas", [1, 3, 6, 15],
      ["Visitor", "Traveller", "Navigator", "Every Port"],
-     "Won a haul on each of Plunder Bay's fourteen islands.", "em_pb_map", "places"),
+     "Won a haul on each of Plunder Bay's fifteen islands.", "em_pb_map", "places"),
 ]
 
 DERIVED = {"pb_areas": "pb_area_"}
@@ -202,7 +210,7 @@ SPEECH: List[Tuple[str, str, int, str]] = [
      "A pirate stole gold out of the other crew's hold."),
     ("pb_twist", "The twist", 40,
      "The place's twist started: low tide, the kraken, the redcoats, the eruption, the maelstrom, "
-     "the storm, the geysers, the ghost crews, the T-Rex, the crab tide."),
+     "the storm, the geysers, the ghost crews, the T-Rex, the crab tide, the monkeys."),
     ("pb_lead", "The lead changes", 30,
      "One crew's hold overtook the other's."),
 ]
@@ -216,7 +224,8 @@ _TWISTS = {"tide": "The tide is going out -- there's treasure on the lagoon floo
            "geysers": "The springs are blowing -- mind the geysers!",
            "ghosts": "The dead crews are climbing out of the wrecks!",
            "rex": "The T-Rex is out of its lair -- it's hunting whoever carries the gold!",
-           "crabs": "The crabs are coming down off the plateau -- get up off the ground!"}
+           "crabs": "The crabs are coming down off the plateau -- get up off the ground!",
+           "monkeys": "The Monkey King's troop is out -- hold on to your gold!"}
 
 
 def describe(kind: str, event: Dict[str, Any], name: str, team: str
@@ -324,7 +333,8 @@ PROMPT = ("Plunder Bay is a pirate treasure haul on BLOCKHAVEN for two crews, th
           "fights with their own weapons, and the ships have cannons. The places are "
           "Skull Cove (the tide goes out), the Coral Reef (a kraken), Port Royale (the redcoats "
           "march out), Doubloon Isle (the volcano erupts gold), Isla Rex (a T-Rex hunts the "
-          "carriers) and Crab Cay (a tide of crabs sweeps the island). Players talk in short bursts, "
+          "carriers), Crab Cay (a tide of crabs sweeps the island) and Monkey King's Temple (a "
+          "troop of monkeys steals the treasure). Players talk in short bursts, "
           "with a bit of pirate: 'yarr', 'got a chest', 'cover me', 'raiders!', 'idol's up', 'gg'.")
 HISTORY = {"kills": 2.5, "deaths": 2.5, "round_minutes": 5.0, "win": 0.5}
 

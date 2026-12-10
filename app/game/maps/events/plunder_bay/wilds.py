@@ -291,6 +291,26 @@ def stilt_hut(isle: Isle, area: Rect, floor: float, door: str, colour: str, roof
 
 
 # =================================================================== props
+def canopy_tree(isle: Isle, x: float, z: float, y: Optional[float], h: float, k: int,
+                leaves: Sequence[str] = ("#2e7a2a", "#3a8a34", "#46963c"),
+                bark: Sequence[str] = ("#a89a7a", "#9a8a6a", "#b0a282")) -> None:
+    """A rainforest tree: a pale trunk on buttress roots (solid), a crown of
+    leaves in two layers high overhead, a liana hanging."""
+    b = isle.b
+    y = isle.top(x, z) if y is None else y
+    b.cyl([x, y + h / 2.0, z], [2.0, h, 2.0], bark[k % len(bark)])
+    for j in range(4):
+        a = j * math.pi / 2.0 + 0.4 + k
+        b.box([x + math.sin(a) * 1.5, y + 0.7, z + math.cos(a) * 1.5],
+              [0.6 if j % 2 else 2.2, 1.4, 2.2 if j % 2 else 0.6], "#8a7a5a")
+    for j in range(3):
+        a = j * math.tau / 3.0 + k
+        b.sphere([x + math.sin(a) * 3.4, y + h + 0.6, z + math.cos(a) * 3.4], [8.0, 3.6, 8.0],
+                 leaves[(j + k) % len(leaves)], collide=False)
+    b.sphere([x, y + h + 2.4, z], [9.0, 4.0, 9.0], leaves[(k + 1) % len(leaves)], collide=False)
+    b.box([x + 1.6, y + h - 5.4, z], [0.24, 10.0, 0.24], "#3a7a2e", collide=False)
+
+
 def fern(isle: Isle, x: float, z: float, y: Optional[float] = None, colour: str = "#4a9a3a",
          n: int = 6, size: float = 1.0) -> None:
     """Fronds lying flat on the ground in a star (nothing to walk into)."""
