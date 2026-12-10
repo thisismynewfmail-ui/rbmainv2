@@ -442,6 +442,20 @@
             '#d8402a', 6);
   });
 
+  emblem('em_pp_bowling', function (ctx) {
+    // a bowling ball and a pin under the blacklight, a glowing footprint
+    inked(ctx, function (g) { g.moveTo(84, 18); g.quadraticCurveTo(96, 18, 94, 40); g.quadraticCurveTo(90, 52, 96, 70);
+                              g.quadraticCurveTo(104, 96, 96, 110); g.lineTo(72, 110); g.quadraticCurveTo(64, 96, 72, 70);
+                              g.quadraticCurveTo(78, 52, 74, 40); g.quadraticCurveTo(72, 18, 84, 18); }, '#f4f4f8', 4);
+    stroked(ctx, function (g) { g.moveTo(76, 50); g.lineTo(92, 50); g.moveTo(75, 56); g.lineTo(93, 56); }, '#ff3a8a', 4);
+    inked(ctx, circlePath(48, 78, 30), '#6a2ad8');
+    inked(ctx, circlePath(40, 68, 4), '#1a0a3a', 2);
+    inked(ctx, circlePath(52, 64, 4), '#1a0a3a', 2);
+    inked(ctx, circlePath(48, 78, 4), '#1a0a3a', 2);
+    inked(ctx, function (g) { g.ellipse(22, 30, 7, 11, -0.3, 0, Math.PI * 2); }, '#7aff4a', 2);
+    inked(ctx, function (g) { g.ellipse(36, 20, 6, 9, -0.3, 0, Math.PI * 2); }, '#7aff4a', 2);
+  });
+
   emblem('em_pp_astronaut', function (ctx) {
     // a space helmet, its gold visor catching a star, floating free
     inked(ctx, circlePath(64, 60, 40), '#eef0f2');

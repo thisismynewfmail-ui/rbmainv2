@@ -237,6 +237,10 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Space Cadet", "Zero-G", "Spacewalker", "Orbiter", "Mission Commander"],
      "In the Starlight Orbital, found a hider who floated up when the gravity failed.",
      "em_pp_astronaut", "floaters"),
+    ("pp_black_light", "Black Light", "pp_cosmic", [1, 5, 15, 40, 100],
+     ["Gutter Ball", "Spare", "Strike", "Turkey", "Perfect Game"],
+     "At Lucky Strike Lanes, found a hider by its glowing trail when the blacklights came on.",
+     "em_pp_bowling", "trails followed"),
     ("pp_every_room", "Every Room", "pp_areas", ROOM_STEPS,
      ["Visitor", "Regular", "Know Every Room", "Owns the Place", "Keeper of Keys",
       "Every Room in Every House"][:len(ROOM_STEPS)],
@@ -247,7 +251,7 @@ BADGES: List[Tuple[Any, ...]] = [
 DERIVED = {"pp_areas": "pp_area_"}
 
 # the stats the newer places' twists keep (a find the twist gave away)
-TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine", "pp_gravity"]
+TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine", "pp_gravity", "pp_cosmic"]
 
 # ------------------------------------------------------------------- speech
 SPEECH: List[Tuple[str, str, int, str]] = [
@@ -281,6 +285,9 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("pp_gravity", "Gravity failure", 35,
      "The Starlight Orbital: the gravity plates fail and every hider with nothing over it "
      "floats up."),
+    ("pp_cosmic", "Cosmic bowling", 35,
+     "Lucky Strike Lanes: the blacklights come on and a hider that moves leaves a glowing "
+     "trail of footprints."),
 ]
 
 
@@ -387,6 +394,12 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
                     "hider.", "ally")
         return ("The klaxon: the gravity plates are failing -- get under something or float "
                 "up for everyone to see.", "victim")
+    if kind == "pp_cosmic":
+        if str(event.get("team") or "") == team:
+            return ("Cosmic bowling: the blacklights are coming on. Follow any glowing "
+                    "footprints.", "ally")
+        return ("Cosmic bowling: the blacklights are coming on -- freeze, or leave a glowing "
+                "trail.", "victim")
     return None
 
 
@@ -419,6 +432,8 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("pp_engine", "victim"): ["move move", "out of the road", "not the engine", "aaa"],
     ("pp_gravity", "ally"): ["zero g!", "look up", "floaters!", "wheee"],
     ("pp_gravity", "victim"): ["under the table", "hold on", "noooo", "im floating lol"],
+    ("pp_cosmic", "ally"): ["cosmic!", "look for footprints", "follow the glow", "strike!"],
+    ("pp_cosmic", "victim"): ["dont move", "freeze", "shhh", "nobody move"],
 }
 
 # ----------------------------------------------------------------- the bots

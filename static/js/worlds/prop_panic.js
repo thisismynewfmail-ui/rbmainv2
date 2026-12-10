@@ -1009,6 +1009,59 @@
       }
     };
 
+    // ---- cosmic bowling (Lucky Strike Lanes): the blacklights, the trails
+    var cosmic = { prints: [], tint: false };
+    function blacklight(on) {
+      var r = client.renderer;
+      if (!r || !r.setAmbient) return;
+      if (on && !cosmic.tint) {
+        if (baseAmbient === null) baseAmbient = (client.map && client.map.ambient) || '#a0a8b8';
+        r.setAmbient('#3a2a6a');
+        cosmic.tint = true;
+      } else if (!on && cosmic.tint) {
+        cosmic.tint = false;
+        if (baseAmbient !== null && !dark) { r.setAmbient(baseAmbient); baseAmbient = null; }
+      }
+    }
+    TWISTS.cosmic = {
+      reset: function () { cosmic.prints = []; blacklight(false); },
+      warn: function () {
+        this.banner('COSMIC BOWLING', 'The blacklights are coming on -- freeze, or leave a trail', 'area', 3200);
+        this.sound2d('pp_cosmic_warn', 0.8);
+        if (this.amProp()) this.toast('Lights down soon -- anything that moves leaves glowing footprints!', 'bad');
+      },
+      on: function () {
+        blacklight(true);
+        this.sound2d('pp_cosmic_on', 0.8);
+        this.flash('#8a4aff', 400);
+      },
+      off: function () { blacklight(false); this.sound2d('pp_powerup', 0.6); },
+      messages: {
+        prints: function (msg) {
+          var now = performance.now() / 1000;
+          (msg.p || []).forEach(function (m) { cosmic.prints.push({ p: m, at: now }); });
+          if (cosmic.prints.length > 300) cosmic.prints.splice(0, cosmic.prints.length - 300);
+        }
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>COSMIC BOWLING</b> in ' + Math.ceil(st.warn || 0) + 's -- freeze, or leave a trail';
+        if (st.phase === 'on') return '<b>COSMIC BOWLING</b> -- follow the glowing footprints (' + Math.ceil(st.left || 0) + 's)';
+        return 'the lanes go cosmic now and then';
+      },
+      draw: function (renderer, dt, time) {
+        var now = performance.now() / 1000;
+        cosmic.prints = cosmic.prints.filter(function (f) { return now - f.at < 12; });
+        cosmic.prints.forEach(function (f, i) {
+          var k = 1 - (now - f.at) / 12, m = f.p, yaw = m[3] || 0;
+          var cs = Math.cos(yaw), sn = Math.sin(yaw), side = i % 2 ? 0.45 : -0.45;
+          var x = m[0] + cs * side, z = m[2] - sn * side;
+          var colour = ['#7aff4a', '#ff4ad8', '#4af0ff'][i % 3];
+          renderer.pushRaw('box', x, m[1] + 0.06, z, 0, yaw, 0, 0.7, 0.05, 1.3, rgb(colour), 0.9 * k, 0, 2, 0, null);
+          renderer.pushRaw('box', x, m[1] + 0.06, z + cs * 0.9, 0, yaw, 0, 0.55, 0.05, 0.45, rgb(colour), 0.9 * k, 0, 2, 0, null);
+        });
+      }
+    };
+
     function drawFx(renderer, dt) {
       notes = notes.filter(function (n) {
         n.t += dt;
@@ -1444,6 +1497,17 @@
     GA.register('pp_powerdown', function (vol) {
       this.tone({ type: 'sawtooth', freq: 420, freqEnd: 60, dur: 1.4, gain: 0.06 * vol });
       this.noise({ filter: 'lowpass', freq: 600, freqEnd: 100, dur: 1.2, gain: 0.06 * vol });
+    });
+    GA.register('pp_cosmic_warn', function (vol) {
+      var notes = [262, 330, 392, 523];
+      for (var i = 0; i < notes.length; i++) {
+        (function (f, k) { this.later(k * 140, function () { this.tone({ type: 'triangle', freq: f, dur: 0.16, gain: 0.06 * vol }); }); }).call(this, notes[i], i);
+      }
+    });
+    GA.register('pp_cosmic_on', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 110, freqEnd: 55, dur: 0.9, gain: 0.05 * vol });
+      this.noise({ filter: 'bandpass', freq: 2400, freqEnd: 600, dur: 0.8, gain: 0.05 * vol });
+      this.later(300, function () { this.tone({ type: 'square', freq: 880, freqEnd: 1760, dur: 0.3, gain: 0.03 * vol }); });
     });
     GA.register('pp_powerup', function (vol) {
       this.tone({ type: 'sawtooth', freq: 80, freqEnd: 440, dur: 0.9, gain: 0.05 * vol });

@@ -57,6 +57,9 @@ named after them:
 ``gravity``   the Starlight Orbital: the gravity plates fail; everybody goes
               light, and a hider with nothing over it floats up off the
               floor and is shown up -- one wedged under something stays put.
+``cosmic``    Lucky Strike Lanes: the house lights go down and the blacklights
+              come on; a hider that moves leaves a trail of glowing footprints
+              behind it, and the seekers follow the trail.
 """
 from __future__ import annotations
 
@@ -115,6 +118,7 @@ LEAD_LINES = {"cat": ["follow the cat", "the cat found one", "cats staring at so
               "sale": ["check the price tags", "sale tag over here", "tagged one"],
               "alarm": ["alarm!", "searchlight got one", "the alarm, go"],
               "taunt": ["heard one", "its close", "taunt over here"],
+              "prints": ["footprints!", "follow the glow", "theres a trail", "it moved, over here"],
               "sniff": ["squeak over here", "sniffer says close"],
               "creak": ["heard a squeak", "something squeaked"],
               "glitter": ["glitter on one", "its sparkly lol"]}
@@ -190,6 +194,19 @@ GRAVITY_LIFT = -0.035      # a floater's pull for the first FLOAT_FOR seconds (u
 GRAVITY_FLOAT_FOR = 4.5
 GRAVITY_COVER = 6.5        # something this close over a hider's top holds it down
 BODY_BOX = (2.6, 5.5, 2.6)  # room enough for a person's body, whichever way it faces
+
+# ``cosmic`` -- Lucky Strike Lanes: cosmic bowling.  The house lights go down
+# and the blacklights come on for a while: everything glows that glows, and
+# a hider that moves leaves glowing footprints behind it (a print every
+# COSMIC_STEP it travels), which every client draws and the seekers' bots
+# follow; a find made on a fresh trail counts for the badge.
+CYCLES["cosmic"] = ((48.0, 62.0), 5.0, 16.0)
+TWIST_TEXT["cosmic"] = (
+    "Cosmic bowling: the lights go down and the blacklights come on -- and a hider that moves "
+    "leaves a trail of glowing footprints. Freeze in the dark, or leave a trail.",
+    "In cosmic bowling, a hider that moves leaves a glowing trail of footprints.")
+COSMIC_STEP = 2.2          # a footprint every this far a hider goes
+COSMIC_LAST = 12.0         # how long a footprint glows
 
 
 def _defaults() -> Dict[str, Any]:
@@ -1531,6 +1548,87 @@ class PropPanicWorld(ArenaWorld):
         self.doing(brain, "getting under something before the gravity goes")
         return True
 
+    # ---- cosmic bowling (Lucky Strike Lanes)
+    def _cosmic_setup(self, props: List[Player], moment: float) -> None:
+        self.tw["prints"] = []
+        self.tw["last"] = {}
+        self.tw["led"] = {}
+
+    def _cosmic_warn(self, props: List[Player], moment: float) -> None:
+        self.tw["data"] = {}
+        self._event("pp_cosmic", None, self.seekers)
+
+    def _cosmic_start(self, props: List[Player], moment: float) -> None:
+        self.tw["last"] = {prop.pid: list(prop.pos) for prop in props}
+
+    def _cosmic_during(self, props: List[Player], moment: float, dt: float) -> None:
+        """A footprint wherever a hider has gone another step; the seekers'
+        bots hear about a fresh trail (not every print of it)."""
+        last = self.tw.setdefault("last", {})
+        led = self.tw.setdefault("led", {})
+        prints = self.tw.setdefault("prints", [])
+        fresh = []
+        for prop in props:
+            was = last.get(prop.pid)
+            if was is None:
+                last[prop.pid] = list(prop.pos)
+                continue
+            dx, dz = prop.pos[0] - was[0], prop.pos[2] - was[2]
+            if math.hypot(dx, dz) < COSMIC_STEP and abs(prop.pos[1] - was[1]) < 3.0:
+                continue
+            mark = [round(prop.pos[0], 2), round(prop.pos[1], 2), round(prop.pos[2], 2),
+                    round(math.atan2(dx, dz), 2)]
+            fresh.append(mark)
+            prints.append(mark + [moment, prop.pid])
+            last[prop.pid] = list(prop.pos)
+            if moment - led.get(prop.pid, -99.0) > 3.0:
+                led[prop.pid] = moment
+                self._lead(prop.pos, 2.5, self.seekers, "prints")
+        if fresh:
+            self.broadcast({"t": "ppx", "k": "prints", "p": fresh})
+        if len(prints) > 300:
+            del prints[:len(prints) - 300]
+
+    def _cosmic_end(self, props: List[Player], moment: float) -> None:
+        self.tw["last"] = {}
+
+    def _trail_of(self, pid: str, moment: float, within: float = COSMIC_LAST) -> bool:
+        for mark in reversed(self.tw.get("prints") or []):
+            if moment - mark[4] >= within:
+                break
+            if mark[5] == pid:
+                return True
+        return False
+
+    def _cosmic_credit(self, props: List[Player], moment: float, prop: Player) -> bool:
+        """A find on a fresh trail is the blacklight's doing."""
+        return self._trail_of(prop.pid, moment)
+
+    def _cosmic_sus(self, props: List[Player], moment: float, prop: Player) -> float:
+        """A thing at the end of a glowing trail looks very odd."""
+        return 0.45 if self._trail_of(prop.pid, moment, 8.0) else 0.0
+
+    def _cosmic_hold(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
+        """On the way to a spot when the blacklights come on: stop dead
+        (unless running for it), rather than leave a trail to it."""
+        if not self.tw_on() or mind.get("fleeing"):
+            return False
+        if brain.rng.random() > self.pct("twist") * (0.6 + brain.skill * 0.4):
+            return False
+        self.doing(brain, "freezing under the blacklights")
+        return True
+
+    def _cosmic_bot(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
+        """Hidden when the blacklights are on: not a twitch, not a turn."""
+        if not self.tw_on():
+            return False
+        self.doing(brain, "keeping still under the blacklights")
+        return True
+
+    def _cosmic_spot(self, props: List[Player], moment: float, spot: Sequence[float]) -> float:
+        """While the lights are down, a spot a long walk away costs a trail."""
+        return 0.0
+
     # ---- walking an NPC about (the inspector; the cat has her own)
     def _walk_to(self, start: Sequence[float], goal: Sequence[float]) -> List[List[float]]:
         nav = getattr(self.host, "nav", None)
@@ -2345,7 +2443,8 @@ class PropPanicWorld(ArenaWorld):
                              "lead" + lead["why"], chance=0.45, every=30.0, team=True)
                 self.doing(brain, "following a %s near %s" % (
                     {"taunt": "taunt", "sniff": "sniff", "creak": "creak", "cat": "staring cat",
-                     "sale": "price tag", "alarm": "alarm", "glitter": "glint"}.get(
+                     "sale": "price tag", "alarm": "alarm", "glitter": "glint",
+                     "prints": "glowing trail"}.get(
                          lead["why"], "noise"), self._place(lead["p"]) or "here"))
                 return
             # at the spot: look round it, guess at what is there, glitter it
