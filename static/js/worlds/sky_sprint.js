@@ -85,6 +85,9 @@
     crescendo: { warn: 'THE ORCHESTRA IS SWELLING', warnSub: 'Louder... faster...',
                  on: 'CRESCENDO!', onSub: 'The notes are called twice as fast and the hammers race',
                  off: 'The music softens', colour: '#ff7ac8', chip: 'CRESCENDO' },
+    swarm: { warn: 'THE HIVE IS HUMMING', warnSub: 'Something has upset the bees...',
+             on: 'THE SWARM!', onSub: 'Bees swarm across the decks -- jump them -- and the honey rises faster',
+             off: 'The bees settle down', colour: '#ffb020', chip: 'THE SWARM' },
     deep_freeze: { warn: 'THE AIR IS GROWING COLD', warnSub: 'The ice queen draws a breath...',
                    on: 'DEEP FREEZE!', onSub: 'Every floor on the course is ice -- you slide everywhere',
                    off: 'The floors thaw', colour: '#5ad8ff', chip: 'DEEP FREEZE' },
@@ -1380,7 +1383,7 @@
         // it smashes at the bottom, so nothing just pops in or out of the air
         var cyc = Math.floor((loc.lc + rl.ph) / rl.period);
         // a gold orb bursts into coins; a pinball just drops out of play
-        var puff = rl.look === 'orb' ? 'coin' : (rl.look === 'pinball' || rl.look === 'ghost' ? '' : 'dust');
+        var puff = rl.look === 'orb' ? 'coin' : (rl.look === 'pinball' || rl.look === 'ghost' || rl.look === 'bee' ? '' : 'dust');
         if (ball && letGo[rl.id] !== cyc) {
           letGo[rl.id] = cyc;
           if (client.particles && puff) client.particles.burst(puff, [rl.a[0], rl.a[1] + 0.4, rl.a[2]], { radius: rl.r * 1.4 });
@@ -1410,6 +1413,20 @@
             var q = onRim(roll + st * Math.PI / 2, 0.02);
             put(r, 'box', q[0], q[1], q[2], 0, yaw + Math.PI / 2, 0, R * (logl ? 3.3 : 2.1), 0.12, 0.25,
                 tank ? '#2a2a32' : (logl ? '#4a2e16' : '#5a3a1a'));
+          }
+          return;
+        }
+        if (look === 'bee') {
+          // a cloud of bees boiling across: a big one in front, the rest
+          // circling it, wings a blur
+          for (var bk = 0; bk < 7; bk++) {
+            var bang = time * 9 + bk * 0.9, brr = bk ? R * 1.1 : 0;
+            var bx = p[0] + Math.cos(bang) * brr - fx * bk * 0.3, by = p[1] + Math.sin(time * 7 + bk) * 0.5 + (bk ? 0.3 : 0);
+            var bz = p[2] + Math.sin(bang) * brr - fz * bk * 0.3, bs = bk ? 0.55 : 1.0;
+            put(r, 'sph', bx, by, bz, 0, yaw, 0, 1.2 * bs, 1.0 * bs, 1.6 * bs, '#ffc820');
+            put(r, 'box', bx, by, bz, 0, yaw, 0, 1.24 * bs, 0.3 * bs, 0.3 * bs, '#1a1a1e');
+            put(r, 'box', bx, by + 0.6 * bs, bz, 0, yaw, Math.sin(time * 60 + bk) * 0.5, 1.8 * bs, 0.05, 0.6 * bs,
+                '#e8f4ff', 0.55, 3, 0.3);
           }
           return;
         }
@@ -2828,6 +2845,16 @@
         this.noise({ filter: 'bandpass', freq: 900, freqEnd: 3200, dur: 0.9, gain: 0.08 * vol });
         this.tone({ type: 'triangle', freq: 1046.5, dur: 1.0, gain: 0.06 * vol });
       });
+    });
+    GA.register('ss_twist_swarm', function (vol) {
+      for (var i = 0; i < 6; i++) {
+        this.later(i * 140, function () {
+          var f = 190 + Math.random() * 40;
+          this.tone({ type: 'sawtooth', freq: f, freqEnd: f * 1.06, dur: 0.6, gain: 0.05 * vol });
+          this.tone({ type: 'square', freq: f * 1.5, dur: 0.4, gain: 0.02 * vol });
+        });
+      }
+      this.noise({ filter: 'bandpass', freq: 400, freqEnd: 900, dur: 1.4, gain: 0.08 * vol });
     });
     GA.register('ss_twist_deep_freeze', function (vol) {
       this.noise({ filter: 'highpass', freq: 2400, freqEnd: 7000, dur: 1.6, gain: 0.12 * vol });

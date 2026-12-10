@@ -660,12 +660,22 @@ class Course:
                 if shape == "hex":
                     b.cyl([(x0 + x1) / 2.0, y - DECK_T / 2.0, (z0 + z1) / 2.0], [x1 - x0, DECK_T, z1 - z0],
                           colours[ci], studs=True)
+                elif shape == "hexprism":
+                    # a true hexagon (flat-topped: its points along x) -- it
+                    # collides as its box, so a honeycomb of them has no gaps
+                    b.add("hexprism", [(x0 + x1) / 2.0, y - DECK_T / 2.0, (z0 + z1) / 2.0],
+                          [x1 - x0, DECK_T, z1 - z0], colours[ci], studs=True)
                 else:
                     b.box([(x0 + x1) / 2.0, y - DECK_T / 2.0, (z0 + z1) / 2.0], [x1 - x0, DECK_T, z1 - z0],
                           colours[ci], studs=True)
-                b.box([(x0 + x1) / 2.0, y - DECK_T - 0.3, (z0 + z1) / 2.0],
-                      [max(0.4, x1 - x0 - 1.0), 0.6, max(0.4, z1 - z0 - 1.0)], under or self.t["under"],
-                      collide=False)
+                if shape == "hexprism":
+                    b.add("hexprism", [(x0 + x1) / 2.0, y - DECK_T - 0.3, (z0 + z1) / 2.0],
+                          [max(0.4, x1 - x0 - 1.0), 0.6, max(0.4, z1 - z0 - 1.0)], under or self.t["under"],
+                          collide=False)
+                else:
+                    b.box([(x0 + x1) / 2.0, y - DECK_T - 0.3, (z0 + z1) / 2.0],
+                          [max(0.4, x1 - x0 - 1.0), 0.6, max(0.4, z1 - z0 - 1.0)], under or self.t["under"],
+                          collide=False)
             b.dynamic(key, parts, on=True, group="cf_" + group)
             lo, hi = b.at(x0, y, z0), b.at(x1, y, z1)
             entries.append([key, ci, round((lo[0] + hi[0]) / 2.0, 2), round((lo[2] + hi[2]) / 2.0, 2),
