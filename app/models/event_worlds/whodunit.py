@@ -45,6 +45,9 @@ PLACES: List[Tuple[str, str]] = [
      "the Hacienda de las Calaveras (an old tequila hacienda in Jalisco on the Day of the Dead, 1895: "
      "when the mariachis strike up everybody puts on a calavera -- the same painted skull on every "
      "face, and no names)"),
+    ("a sandstorm blows in off the desert and blinds the medina",
+     "Dar Zellij (a riad in the medina of Marrakech in 1942: in a sandstorm nobody sees past arm's length, and "
+     "out in the lanes, the square and on the roofs the wind drives everyone before it)"),
 ]
 
 
@@ -154,6 +157,14 @@ WORLD: Dict[str, Any] = {
                   "stables and the hayloft, the corral, the agave fields and the dry arroyo. When the "
                   "mariachis strike up everybody puts on a calavera -- the same skull, no names.",
          "script": "/static/js/worlds/whodunit/hacienda.js"},
+        {"id": "riad", "name": "Dar Zellij",
+         "blurb": "A riad in the medina of Marrakech, 1942, full of people waiting on exit visas: the "
+                  "courtyard and its fountain, the salon, the hammam, the tea room, the radio room upstairs, "
+                  "the Club Sirocco on the roof -- and under the courtyard the old cistern, where the "
+                  "refugees hide. Outside, the souk, the square with its storyteller and snake charmer, the "
+                  "garden and its pool. When the chergui blows, a sandstorm blinds the medina and the wind "
+                  "takes anyone caught in the open.",
+         "script": "/static/js/worlds/whodunit/riad.js"},
     ],
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [
