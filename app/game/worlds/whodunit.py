@@ -1748,7 +1748,13 @@ class WhodunitWorld(ArenaWorld):
                 for node in nav.cols.get((ix + dx) * nav.nz + (iz + dz)) or ():
                     drop = pos[1] - nav.py[node]
                     if 2.5 < drop < 24.0:
-                        d = math.hypot(nav.px[node] - pos[0], nav.pz[node] - pos[2]) + drop * 0.2
+                        across = math.hypot(nav.px[node] - pos[0], nav.pz[node] - pos[2])
+                        # far enough off that the whole body clears the edge
+                        # (a spot right under the perch's corner leaves it
+                        # standing there with a foot still on top)
+                        if across < 2.0:
+                            continue
+                        d = across + drop * 0.2
                         if d < best_d:
                             best, best_d = node, d
         return nav.point(best) if best is not None else None
