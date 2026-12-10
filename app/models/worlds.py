@@ -170,10 +170,11 @@ RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "breakers", "name": "Breaker's Beach", "thumb": "br_breakers",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/breakers.js",
-     "blurb": "A shipbreaking beach at a hazy sunset. Muster in a supertanker cut open on the "
-              "sand, fight through the plate yards and the scrap hills while the torches spark, "
-              "and take the flags from the bows of two beached freighters -- or run the bilge "
-              "tunnel under the beach."},
+     "blurb": "A shipbreaking beach at a hazy sunset, ship after ship run up the sand to be cut "
+              "apart. Muster in the cut ends of a supertanker, cross the dunes, the plate yard and "
+              "the shanty town while the torches spark, and take the flag from the forecastle of a "
+              "freighter's bow -- up the gangway to her stem, out of her hold, or along the bilge "
+              "tunnel under the beach. Mind the goats in the alley."},
 ]
 
 WORLDS: List[Dict[str, Any]] = [
