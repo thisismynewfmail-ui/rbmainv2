@@ -48,6 +48,9 @@ named after them:
               spell turns every hider into the same thing, held for a while
               -- be where that thing belongs, or be the cauldron in the
               library.
+``inspector`` Le Grand Chef: the health inspector tours a few rooms; in each
+              one, a hider who is something that room does not have is
+              written up.
 """
 from __future__ import annotations
 
@@ -132,6 +135,21 @@ TWIST_TEXT["transfig"] = (
     "The headmaster's transfiguration turns every hider into the same thing for a while.")
 TF_MAX_W = 2.9             # a thing every hider can be turned into fits where a person does
 TF_MAX_H = 4.2
+
+# ``inspector`` -- Le Grand Chef: the health inspector arrives and tours a
+# few rooms with his clipboard.  Every room has its inventory -- the things
+# that were put there -- and in each room he stops in, a hider who is
+# something that room does not have is written up (a ticket, a reveal).
+# A whisk in the kitchen passes; a whisk in the wine cellar does not.
+CYCLES["inspector"] = ((50.0, 66.0), 5.0, 60.0)
+TWIST_TEXT["inspector"] = (
+    "The health inspector tours the restaurant: in every room he stops in, anything that "
+    "room does not have gets written up. Be something that belongs where you are.",
+    "The health inspector writes up any hider disguised as something the room it is in "
+    "does not have.")
+INSPECTOR_SPEED = 11.0
+INSPECTOR_LOOK = 4.5       # seconds he stands in a room, writing
+INSPECTOR_STOPS = 4
 
 
 def _defaults() -> Dict[str, Any]:
@@ -1025,9 +1043,160 @@ class PropPanicWorld(ArenaWorld):
                 self.claims.pop(i)
         self.claims[best] = p.pid
         mind.update({"spot": best, "hidden": False, "fleeing": True})
-        self.doing(brain, "running to where the %s belong before the spell lands" %
+        self.doing(brain, "running to where a %s belongs before the spell lands" %
                    self.kinds.get(key, {}).get("name", "thing").lower())
         return True
+
+    # ---- the health inspector (Le Grand Chef)
+    def _inspector_setup(self, props: List[Player], moment: float) -> None:
+        """The place's rooms (extra.rooms) and what was put in each."""
+        rooms = []
+        for room in (self.area.get("extra") or {}).get("rooms") or []:
+            rooms.append({"name": room["name"], "r": list(room["r"]), "y": list(room["y"]),
+                          "stop": list(room.get("stop") or []), "kinds": set()})
+        for entry in self.decor:
+            room = self._room_at(entry["p"], rooms)
+            if room is not None:
+                room["kinds"].add(entry["k"])
+        self.tw["rooms"] = rooms
+        self.tw["door"] = list((self.area.get("extra") or {}).get("inspector_door") or
+                               (rooms[0]["stop"] if rooms else self.area["centre"]))
+        self.tw["insp"] = {}
+
+    def _room_at(self, pos: Sequence[float], rooms: Optional[List[Dict[str, Any]]] = None
+                 ) -> Optional[Dict[str, Any]]:
+        for room in rooms if rooms is not None else self.tw.get("rooms") or []:
+            x0, x1, z0, z1 = room["r"]
+            if x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1 and \
+                    room["y"][0] - 0.6 <= pos[1] <= room["y"][1]:
+                return room
+        return None
+
+    def out_of_place(self, prop: Player) -> bool:
+        """Is this hider something the room it is in does not have?"""
+        room = self._room_at(prop.pos)
+        return room is not None and (prop.extra.get("dis") or self.starter) not in room["kinds"]
+
+    def _inspector_warn(self, props: List[Player], moment: float) -> None:
+        rooms = [r for r in self.tw.get("rooms") or [] if r["stop"] and r["kinds"]]
+        self.rng.shuffle(rooms)
+        tour = rooms[:INSPECTOR_STOPS]
+        self.tw["tour"] = tour
+        self.tw["data"] = {"tour": [r["name"] for r in tour]}
+        self._event("pp_inspector", None, self.seekers,
+                    what=", ".join(r["name"] for r in tour[:2]))
+
+    def _inspector_start(self, props: List[Player], moment: float) -> None:
+        door = self.tw.get("door") or self.area["centre"]
+        insp = {"p": list(door), "yaw": 0.0, "mode": "walk", "i": 0, "until": 0.0,
+                "path": self._walk_to(door, self.tw["tour"][0]["stop"]) if self.tw.get("tour")
+                else []}
+        self.tw["insp"] = insp
+        if not self.tw.get("tour"):
+            self.tw["until"] = moment
+
+    def _inspector_during(self, props: List[Player], moment: float, dt: float) -> None:
+        insp = self.tw.get("insp") or {}
+        if not insp:
+            return
+        tour = self.tw.get("tour") or []
+        if insp["mode"] == "inspect":
+            if moment >= insp["until"]:
+                insp["i"] += 1
+                if insp["i"] < len(tour):
+                    insp["mode"] = "walk"
+                    insp["path"] = self._walk_to(insp["p"], tour[insp["i"]]["stop"])
+                else:
+                    insp["mode"] = "leave"
+                    insp["path"] = self._walk_to(insp["p"], self.tw.get("door") or insp["p"])
+            return
+        self._step_along(insp, INSPECTOR_SPEED * dt)
+        if insp["path"]:
+            return
+        if insp["mode"] == "leave":
+            insp["mode"] = "gone"
+            self.tw["until"] = moment          # the cycle ends: he has left
+            return
+        # arrived in a room: he looks round it and writes up what is wrong
+        room = tour[insp["i"]]
+        insp["mode"] = "inspect"
+        insp["until"] = moment + INSPECTOR_LOOK
+        self.broadcast({"t": "ppx", "k": "insp_room", "room": room["name"]})
+        for prop in props:
+            if self._room_at(prop.pos) is not room or prop.pid in self.reveals:
+                continue
+            if (prop.extra.get("dis") or self.starter) in room["kinds"]:
+                continue
+            self._reveal(prop, "inspector", 6.0)
+            self.broadcast({"t": "ppx", "k": "ticket", "id": prop.pid,
+                            "p": [round(v, 2) for v in prop.pos], "room": room["name"]})
+
+    def _inspector_end(self, props: List[Player], moment: float) -> None:
+        self.tw["insp"] = {}
+
+    def _inspector_snap(self, props: List[Player], moment: float) -> Optional[Dict[str, Any]]:
+        insp = self.tw.get("insp") or {}
+        if not insp or insp.get("mode") == "gone":
+            return None
+        return {"insp": [round(insp["p"][0], 2), round(insp["p"][1], 2), round(insp["p"][2], 2),
+                         round(insp["yaw"], 2), {"walk": 0, "inspect": 1, "leave": 2}.get(
+                             insp["mode"], 0)]}
+
+    def _inspector_sus(self, props: List[Player], moment: float, prop: Player) -> float:
+        return 0.14 if (self.tw_on() and self.out_of_place(prop)) else 0.0
+
+    def _inspector_bot(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
+        """A hider with its wits about it makes sure it is something its room
+        has before the inspector comes through."""
+        if not (self.tw_warning() or self.tw_on()):
+            return False
+        p = brain.p
+        if mind.get("insp_seen") == self.tw.get("at") or self.locked(p):
+            return False
+        mind["insp_seen"] = self.tw.get("at")
+        room = self._room_at(p.pos)
+        if room is None or (p.extra.get("dis") or self.starter) in room["kinds"]:
+            return False
+        if brain.rng.random() > self.pct("twist") * (0.55 + brain.skill * 0.5):
+            return False
+        options = [e for e in self._decor_near(p.pos[0], p.pos[2], 24.0)
+                   if e["k"] in room["kinds"] and abs(e["p"][1] - p.pos[1]) < 3.0]
+        for entry in sorted(options, key=lambda e: math.dist(e["p"], p.pos)):
+            if self.hull_fits(p.pos[0], p.pos[1], p.pos[2],
+                              hull_size(self.kinds, entry["k"], entry["q"])):
+                self._become(p, entry["k"], entry["q"], quiet=True)
+                self.doing(brain, "becoming something the room has before the inspector comes")
+                return True
+        return False
+
+    # ---- walking an NPC about (the inspector; the cat has her own)
+    def _walk_to(self, start: Sequence[float], goal: Sequence[float]) -> List[List[float]]:
+        nav = getattr(self.host, "nav", None)
+        if nav is None or not nav.ready:
+            return [list(goal)]
+        a, b = nav.nearest(start, 3), nav.nearest(goal, 3)
+        if a < 0 or b < 0:
+            return [list(goal)]
+        nodes = nav.astar(a, b, 3000) or []
+        if not nodes:
+            return [list(goal)]
+        return [nav.point(n) for n in nodes] + [list(goal)]
+
+    def _step_along(self, walker: Dict[str, Any], step: float) -> None:
+        while step > 0 and walker["path"]:
+            nxt = walker["path"][0]
+            dx, dy, dz = nxt[0] - walker["p"][0], nxt[1] - walker["p"][1], nxt[2] - walker["p"][2]
+            dist = math.hypot(dx, dz)
+            if dist <= step or dist < 0.05:
+                walker["p"] = list(nxt)
+                walker["path"].pop(0)
+                step -= dist
+                continue
+            walker["p"][0] += dx / dist * step
+            walker["p"][2] += dz / dist * step
+            walker["p"][1] += dy * min(1.0, step / max(dist, 0.01))
+            walker["yaw"] = math.atan2(dx, dz)
+            step = 0.0
 
     def _room_for(self, prop: Player, key: str) -> Optional[Tuple[float, float, int]]:
         """Where (and which way round) a hider can be ``key``: where it
@@ -2229,6 +2398,8 @@ class PropPanicWorld(ArenaWorld):
         twists = {k: counts.get(k, 0) for k in ("cat", "dark", "sale", "alarm") + tuple(CYCLES)}
         seen = {o["area"] for o in obs}
         twisted = {a for a in seen if ((self.areas.get(a) or {}).get("extra") or {}).get("twist")}
+        from ...models.event_worlds import prop_panic as meta
+        from ..maps.events.prop_panic import catalogue
         return [
             ("hiders take disguises from the room they hide in", disguised >= 0.6,
              "%.0f%% at best" % (disguised * 100)),
@@ -2238,6 +2409,8 @@ class PropPanicWorld(ArenaWorld):
              counts.get("wrong", 0) + counts.get("sniffs", 0) + counts.get("glitter", 0) > 0,
              counts),
             ("the areas' twists happen", sum(twists.values()) > 0 or not twisted, twists),
+            ("the world page counts every disguise", meta.DISGUISES == len(catalogue.KINDS),
+             "%d listed, %d in the catalogue" % (meta.DISGUISES, len(catalogue.KINDS))),
         ]
 
 

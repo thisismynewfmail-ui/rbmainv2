@@ -193,6 +193,11 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Apprentice", "Spellbound", "Transfigurer", "Archmage", "Headmaster"],
      "In Hollowmere Academy, found a hider while the transfiguration held it.", "em_pp_wand",
      "spellbound finds"),
+    ("pp_code_violation", "Code Violation", "pp_inspector", [1, 5, 15, 40, 100],
+     ["Hygiene Officer", "Code Violation", "Closed for Business", "Michelin Inspector",
+      "The Critic"],
+     "In Le Grand Chef, found a hider the health inspector had written up.", "em_pp_clipboard",
+     "violations"),
     ("pp_every_room", "Every Room", "pp_areas", ROOM_STEPS,
      ["Visitor", "Regular", "Know Every Room", "Owns the Place", "Keeper of Keys",
       "Every Room in Every House"][:len(ROOM_STEPS)],
@@ -203,7 +208,7 @@ BADGES: List[Tuple[Any, ...]] = [
 DERIVED = {"pp_areas": "pp_area_"}
 
 # the stats the newer places' twists keep (a find the twist gave away)
-TWIST_STATS = ["pp_transfig"]
+TWIST_STATS = ["pp_transfig", "pp_inspector"]
 
 # ------------------------------------------------------------------- speech
 SPEECH: List[Tuple[str, str, int, str]] = [
@@ -228,6 +233,9 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("pp_transfig", "Transfiguration", 35,
      "Hollowmere Academy: the bell tolls and the headmaster's spell turns every hider into "
      "the same thing."),
+    ("pp_inspector", "Health inspector", 35,
+     "Le Grand Chef: the health inspector tours the restaurant and writes up anything out of "
+     "place."),
 ]
 
 
@@ -315,6 +323,13 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
                     "the one where no %s belongs." % (what, what), "ally")
         return ("The headmaster's spell is about to turn you and every hider into a %s -- "
                 "get to where they belong." % what, "victim")
+    if kind == "pp_inspector":
+        rooms = str(event.get("what") or "the restaurant")
+        if str(event.get("team") or "") == team:
+            return ("The health inspector is touring %s: watch what he writes up." % rooms,
+                    "ally")
+        return ("The health inspector is coming through %s -- be something the room "
+                "really has." % rooms, "victim")
     return None
 
 
@@ -341,6 +356,8 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("pp_transfig", "ally"): ["transfiguration!", "look for the odd one out", "everyones a cauldron lol",
                               "check where they dont belong"],
     ("pp_transfig", "victim"): ["noo", "where do these go", "run to the potions room", "not again"],
+    ("pp_inspector", "ally"): ["inspector!", "follow the inspector", "he found one", "violation lol"],
+    ("pp_inspector", "victim"): ["act natural", "quick, be a whisk", "shh inspector", "uh oh"],
 }
 
 # ----------------------------------------------------------------- the bots

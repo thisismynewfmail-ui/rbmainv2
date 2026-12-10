@@ -429,6 +429,19 @@
     inked(ctx, circlePath(108, 88, 7), '#b48aff', 3);
   });
 
+  emblem('em_pp_clipboard', function (ctx) {
+    // the inspector's clipboard, a red cross on the list, a chef's hat behind
+    inked(ctx, function (g) { g.ellipse(84, 30, 22, 16, 0, 0, Math.PI * 2); }, CREAM, 5);
+    inked(ctx, poly([[70, 36], [98, 36], [96, 52], [72, 52]]), CREAM, 5);
+    inked(ctx, poly([[28, 28], [86, 28], [86, 112], [28, 112]]), '#a07a52');
+    inked(ctx, poly([[36, 38], [78, 38], [78, 104], [36, 104]]), CREAM, 3);
+    inked(ctx, poly([[46, 20], [68, 20], [68, 32], [46, 32]]), '#8a8f96', 4);
+    stroked(ctx, function (g) { g.moveTo(44, 54); g.lineTo(70, 54); g.moveTo(44, 70); g.lineTo(70, 70); },
+            '#8a7a6a', 3);
+    stroked(ctx, function (g) { g.moveTo(46, 80); g.lineTo(66, 100); g.moveTo(66, 80); g.lineTo(46, 100); },
+            '#d8402a', 6);
+  });
+
   // --------------------------------------------------------- Calamity Coast
   var CC_RED = '#e8502a', CC_BLUE = '#2a8ad8', CC_GOLD = '#f2c230', CC_SEA = '#3a8ac8', CC_ICE = '#bfe6ff';
 

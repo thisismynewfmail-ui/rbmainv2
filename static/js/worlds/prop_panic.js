@@ -735,6 +735,95 @@
       }
     };
 
+    // ---- the health inspector (Le Grand Chef)
+    var insp = { at: null, shown: null, yaw: 0, mode: 0, room: '' };
+    /* A blocky man in a trench coat and a hat, his clipboard up; ``mode``
+       1 is writing (the magnifying glass out, a question over his head). */
+    function drawInspector(renderer, time) {
+      var s = insp.shown;
+      if (!s) return;
+      var yaw = insp.yaw, cs = Math.cos(yaw), sn = Math.sin(yaw);
+      function at(lx, ly, lz) { return [s[0] + lx * cs + lz * sn, s[1] + ly, s[2] - lx * sn + lz * cs]; }
+      function box(lx, ly, lz, sx, sy, sz, colour, kind, o) {
+        var p = at(lx, ly, lz);
+        renderer.pushRaw(kind || 'box', p[0], p[1], p[2], (o && o.rx) || 0, yaw + ((o && o.ry) || 0), 0, sx, sy, sz,
+                         rgb(colour), 1, 0, (o && o.m) || 0, 0, null);
+      }
+      var walk = insp.mode !== 1, sw = walk ? Math.sin(time * 9) * 0.5 : 0;
+      var coat = '#b89a6a', trouser = '#3a3a42', skin = '#f5cd30';
+      box(-0.5, 1.0, sw * 0.4, 0.95, 2.0, 0.95, trouser);
+      box(0.5, 1.0, -sw * 0.4, 0.95, 2.0, 0.95, trouser);
+      box(0, 2.9, 0, 2.2, 2.6, 1.2, coat);
+      box(0, 1.8, 0, 2.3, 0.9, 1.3, coat);
+      box(0, 3.3, 0.62, 0.5, 1.4, 0.06, '#8a6a3a');
+      box(-1.55, 3.0, walk ? -sw * 0.5 : 0.4, 0.9, 2.0, 0.9, coat);
+      box(1.55, 3.4, 0.6, 0.9, 1.4, 0.9, coat);
+      box(1.3, 3.6, 1.2, 1.2, 1.6, 0.12, '#e8e4d8');
+      box(1.3, 3.6, 1.27, 1.0, 1.3, 0.02, '#c83a2a');
+      box(0, 4.85, 0, 1.2, 1.2, 1.2, skin, 'cyl');
+      box(-0.22, 5.0, 0.6, 0.14, 0.18, 0.04, '#1a1a1a');
+      box(0.22, 5.0, 0.6, 0.14, 0.18, 0.04, '#1a1a1a');
+      box(0, 4.7, 0.62, 0.7, 0.16, 0.06, '#3a2a1a');
+      box(0, 5.55, 0, 1.9, 0.12, 1.9, '#5a3a24', 'cyl');
+      box(0, 5.95, 0, 1.2, 0.7, 1.2, '#5a3a24', 'cyl');
+      if (insp.mode === 1) {
+        // the magnifying glass up at his eye, a question mark over him
+        box(-1.3, 4.9, 1.1, 0.9, 0.9, 0.12, '#cfe8ff', 'cyl', { rx: Math.PI / 2, m: 3 });
+        box(-1.3, 4.2, 1.1, 0.16, 0.8, 0.16, '#5a3a24');
+        var q = at(0, 7.6 + Math.abs(Math.sin(time * 5)) * 0.3, 0);
+        renderer.pushRaw('box', q[0], q[1], q[2], 0, time, 0, 0.3, 0.9, 0.3, rgb('#ffffff'), 1, 0, 2, 0, null);
+        renderer.pushRaw('box', q[0], q[1] - 0.8, q[2], 0, 0, 0, 0.3, 0.3, 0.3, rgb('#ffffff'), 1, 0, 2, 0, null);
+      }
+    }
+
+    TWISTS.inspector = {
+      reset: function () { insp = { at: null, shown: null, yaw: 0, mode: 0, room: '' }; },
+      warn: function (msg) {
+        this.banner('THE HEALTH INSPECTOR!', 'He is touring ' + esc((msg.tour || []).join(', ')), 'area', 3600);
+        this.sound2d('pp_doorbell', 0.9);
+        if (this.amProp()) this.toast('Be something the room you are in actually has!', 'bad');
+      },
+      on: function () { this.sound2d('pp_hmm', 0.8); },
+      off: function () { insp.at = null; insp.shown = null; },
+      messages: {
+        insp_room: function (msg) {
+          insp.room = msg.room || '';
+          this.banner('Inspecting ' + esc(msg.room || 'a room'), '', 'area', 1800);
+        },
+        ticket: function (msg) {
+          popBurst(msg.p, '#ff4a3a', 14);
+          play('pp_stamp', msg.p, 1);
+        }
+      },
+      snapshot: function (ax) {
+        if (!ax.insp) { insp.at = null; return; }
+        insp.at = [ax.insp[0], ax.insp[1], ax.insp[2]];
+        insp.mode = ax.insp[4];
+        var dy = ((ax.insp[3] - insp.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        insp.yaw += dy * 0.5;
+        if (!insp.shown || Math.hypot(insp.shown[0] - insp.at[0], insp.shown[2] - insp.at[2]) > 14) insp.shown = insp.at.slice();
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>The health inspector</b> is at the door (' + Math.ceil(st.warn || 0) + 's)';
+        if (st.phase === 'on') return '<b>INSPECTION</b>' + (insp.room ? ' in ' + esc(insp.room) : '') + ': be what the room has';
+        return 'the inspector calls now and then';
+      },
+      reveal: 'The inspector wrote you up -- you do not belong in here!',
+      mark: function (renderer, pos, sz, top, time) {
+        renderer.pushRaw('box', pos[0], top + 0.5, pos[2], 0, time * 1.2, 0.2, 1.6, 2.0, 0.1, rgb('#f4f0e8'), 1, 0, 0, 0,
+                         global.Textures && Textures.decal ? Textures.decal('t~VIOLATION~#f4f0e8~#c82a2a~0.80') : null);
+        rawBox(renderer, pos[0], top + 1.7, pos[2], 0.4, 0.4, 0.4, '#c83a2a', { m: 2, kind: 'sph' });
+      },
+      draw: function (renderer, dt, time) {
+        if (!insp.at) return;
+        var k = Math.min(1, dt * 8);
+        insp.shown[0] += (insp.at[0] - insp.shown[0]) * k;
+        insp.shown[1] += (insp.at[1] - insp.shown[1]) * k;
+        insp.shown[2] += (insp.at[2] - insp.shown[2]) * k;
+        drawInspector(renderer, time);
+      }
+    };
+
     function drawFx(renderer, dt) {
       notes = notes.filter(function (n) {
         n.t += dt;
@@ -812,6 +901,8 @@
       onState: function (state) { applyState(state.pp); },
       onSnapshot: function (msg) {
         var ax = msg.ax;
+        var own = twistSpec();
+        if (own && own.snapshot) own.snapshot.call(api, ax || {});
         if (!ax) { cat = null; spot = null; return; }
         if (ax.cat) {
           cat = { p: [ax.cat[0], ax.cat[1], ax.cat[2]], yaw: ax.cat[3], mode: ax.cat[4] };
@@ -1157,6 +1248,20 @@
       [880, 1175, 1568, 2093].forEach(function (f, i) {
         this.later(i * 60, function () { this.tone({ type: 'sine', freq: f, dur: 0.3, gain: 0.07 * vol }); });
       }, this);
+    });
+    // the health inspector: the shop bell, his "hmm", the rubber stamp
+    GA.register('pp_doorbell', function (vol) {
+      [1568, 1319].forEach(function (f, i) {
+        this.later(i * 180, function () { this.tone({ type: 'triangle', freq: f, dur: 0.6, gain: 0.08 * vol }); });
+      }, this);
+    });
+    GA.register('pp_hmm', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 130, freqEnd: 110, dur: 0.5, gain: 0.05 * vol });
+      this.later(500, function () { this.tone({ type: 'sawtooth', freq: 115, freqEnd: 150, dur: 0.4, gain: 0.05 * vol }); });
+    });
+    GA.register('pp_stamp', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 600, freqEnd: 120, dur: 0.18, gain: 0.3 * vol });
+      this.tone({ type: 'square', freq: 220, freqEnd: 110, dur: 0.12, gain: 0.08 * vol });
     });
     GA.register('pp_unzap', function (vol) {
       [1568, 1175, 880].forEach(function (f, i) {
