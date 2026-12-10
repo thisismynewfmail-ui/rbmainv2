@@ -205,9 +205,22 @@ WORLD: Dict[str, Any] = {
 }
 
 def _every_place(n: int) -> List[int]:
-    """The Every Scene ladder for ``n`` places: one, a quarter, half, all
-    of them (1, 3, 6, 12 for twelve) -- always rising, however many."""
-    return [1, max(2, round(n / 4.0)), max(3, round(n / 2.0)), n]
+    """The Every Scene ladder for ``n`` places: the four rungs it always had
+    (one, two, three and four places -- nobody who earned one loses it),
+    then half of them and all of them (1, 2, 3, 4, 6, 12 for twelve)."""
+    steps = [1, 2, 3, 4]
+    half = int(round(n / 2.0))
+    if n > 8 and half > 4:
+        steps.append(half)
+    if n > 4:
+        steps.append(n)
+    return steps
+
+
+def _every_place_ranks(k: int) -> List[str]:
+    """A name for each of the ladder's ``k`` rungs, Every Scene at the top."""
+    return ["Visitor", "Traveller", "Globetrotter", "Seasoned Sleuth", "Old Hand"][:k - 1] + \
+        ["Every Scene"]
 
 
 # struck on a magnifying glass, the enamel in its lens and the handle
@@ -280,7 +293,7 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Sand in the Eyes", "Dune Walker", "Sandblind", "Lord of the Chergui"],
      "Caught the murderer in the middle of a sandstorm.", "em_wd_sandstorm", "sandstorm catches"),
     ("wd_every_scene", "Every Scene", "wd_areas", _every_place(len(WORLD["areas"])),
-     ["Visitor", "Traveller", "Globetrotter", "Every Scene"],
+     _every_place_ranks(len(_every_place(len(WORLD["areas"])))),
      "Won a case in every one of Whodunit's places.", "em_wd_map", "places"),
 ]
 
