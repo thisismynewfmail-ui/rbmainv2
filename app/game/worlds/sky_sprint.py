@@ -119,7 +119,8 @@ TWIST_RATES = {"reverse": {"hammer": 1.45}, "drop": {"beat": 2.0, "laser": 1.7},
                # the newest courses
                "broadside": {"laser": 1.3}, "crescendo": {"hammer": 1.5, "beat": 1.8},
                "witching_hour": {"beat": 1.6, "hammer": 1.35}, "deep_freeze": {}, "swarm": {"beat": 1.5},
-               "dice_roll": {"hammer": 1.3, "beat": 1.25}}
+               "dice_roll": {"hammer": 1.3, "beat": 1.25},
+               "fee_fi_fo_fum": {"hammer": 1.35}}
 BUMP_UP = 12.0
 ROLL_KNOCK = 36.0
 ROLL_UP = 14.0
@@ -1754,8 +1755,11 @@ class SkySprintWorld(ArenaWorld):
         detour = mind.get("detour")
         if detour is not None:
             spot = self.spots[detour[0]] if detour[0] < len(self.spots) else None
+            # (and given up once a ride has carried it off -- a cannon, a
+            # swing -- so that it does not walk off its landing back to it)
             if spot is None or not spot["kind"] or moment > detour[1] or \
-                    math.dist(spot["p"], pos) < 1.5:
+                    math.dist(spot["p"], pos) < 1.5 or abs(spot["p"][1] - pos[1]) > 3.0 or \
+                    math.hypot(spot["p"][0] - pos[0], spot["p"][2] - pos[2]) > 20.0:
                 mind["detour"] = None
             else:
                 if not brain.waypoints or brain.waypoints[0] != list(spot["p"]):

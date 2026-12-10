@@ -88,6 +88,9 @@
     swarm: { warn: 'THE HIVE IS HUMMING', warnSub: 'Something has upset the bees...',
              on: 'THE SWARM!', onSub: 'Bees swarm across the decks -- jump them -- and the honey rises faster',
              off: 'The bees settle down', colour: '#ffb020', chip: 'THE SWARM' },
+    fee_fi_fo_fum: { warn: 'FEE... FI... FO...', warnSub: 'The ground is shaking -- the giant is awake...',
+                     on: 'FEE-FI-FO-FUM!', onSub: 'The giant stamps on the clouds -- mind his boots -- and the boots kick faster',
+                     off: 'The giant nods off again', colour: '#8ad84a', chip: 'FEE-FI-FO-FUM' },
     dice_roll: { warn: 'SOMEBODY IS SHAKING THE DICE', warnSub: 'Rattle... rattle... rattle...',
                  on: 'THE DICE ROLL!', onSub: 'Giant dice tumble across the boards -- jump them -- and the rooks charge faster',
                  off: 'The dice settle', colour: '#ffd23a', chip: 'DICE ROLL' },
@@ -1485,10 +1488,11 @@
           }
           return;
         }
-        var body = { pinball: '#e8ecf4', boulder: '#9a8a70', snowball: '#f8fcff', bowling: '#2a1a3a', orb: '#ffd84a' }[look] || '#c8c8d0';
+        var body = { pinball: '#e8ecf4', boulder: '#9a8a70', snowball: '#f8fcff', bowling: '#2a1a3a', orb: '#ffd84a',
+                     pea: '#6ac83a' }[look] || '#c8c8d0';
         put(r, 'sph', p[0], p[1], p[2], roll, yaw, 0, R * 2, R * 2, R * 2, body, 1, look === 'pinball' || look === 'orb' ? 1 : 0,
             look === 'orb' ? 0.4 : 0);
-        var marks = look === 'bowling' ? 3 : (look === 'pinball' ? 0 : 5);
+        var marks = look === 'bowling' ? 3 : (look === 'pinball' || look === 'pea' ? 0 : 5);
         for (var m = 0; m < marks; m++) {
           var qm = onRim(roll + m * 1.3, look === 'bowling' ? -0.12 : -0.2);
           var side = (m % 3 - 1) * 0.35 * R;
@@ -1532,10 +1536,58 @@
 
     var CR_LOOK = { stone: ['#c8a868', '#8a6a3a', '#3ad8a8'], toy: ['#ff5a8a', '#ffd84a', '#3ad8ff'],
                     iron: ['#5a5e66', '#2a2a2e', '#ff6a2a'], ice: ['#bfe4f4', '#7ab8e8', '#ffffff'] };
+    /* A giant's boot coming down out of the sky, his trouser leg going up
+       out of sight; or his fork, held in a fist the size of a cottage. */
+    function drawGiantCrusher(r, cr, h, time) {
+      var x0 = cr.rect[0], x1 = cr.rect[1], z0 = cr.rect[2], z1 = cr.rect[3];
+      var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, bot = cr.y + h, t = cr.t;
+      var alongX = w >= d, L = Math.max(w, d), W = Math.min(w, d);
+      var yaw = alongX ? Math.PI / 2 : 0;
+      if (cr.look === 'boot') {
+        put(r, 'box', cx, bot + 0.4, cz, 0, yaw, 0, W, 0.8, L, '#2a1a10');
+        put(r, 'box', cx, bot + t * 0.45, cz, 0, yaw, 0, W * 0.94, t * 0.7, L * 0.96, '#6a3a1e');
+        var fx = alongX ? 1 : 0, fz = alongX ? 0 : 1;
+        put(r, 'sph', cx + fx * L * 0.38, bot + t * 0.42, cz + fz * L * 0.38, 0, yaw, 0, W * 0.95, t * 0.8, L * 0.35, '#7a4424');
+        put(r, 'box', cx - fx * L * 0.2, bot + t + 4, cz - fz * L * 0.2, 0, yaw, 0, W * 0.9, 8.5, L * 0.5, '#6a3a1e');
+        for (var lc = 0; lc < 4; lc++) {
+          put(r, 'box', cx + fx * (L * 0.08 - lc * 1.0), bot + t * 0.82 + lc * 0.5, cz + fz * (L * 0.08 - lc * 1.0), 0, yaw, 0,
+              W * 0.6, 0.18, 0.3, '#e8d8a8');
+        }
+        var legTop = cr.y + cr.up + t + 60;
+        put(r, 'cyl', cx - fx * L * 0.2, (bot + t + 8 + legTop) / 2, cz - fz * L * 0.2, 0, 0, 0, W * 1.3, legTop - bot - t - 8, W * 1.3, '#3a5a9a');
+        put(r, 'cyl', cx - fx * L * 0.2, bot + t + 8.4, cz - fz * L * 0.2, 0, 0, 0, W * 1.36, 1.2, W * 1.36, '#2a4a7a');
+      } else {
+        // the fork: four tines whose points are what comes down
+        for (var k = 0; k < 4; k++) {
+          var off = (k - 1.5) / 1.5 * (L / 2 - 0.4);
+          put(r, 'box', cx + (alongX ? off : 0), bot + t / 2, cz + (alongX ? 0 : off), 0, 0, 0, 0.5, t, 0.5, '#d8dce4', 1, 1);
+          put(r, 'cone', cx + (alongX ? off : 0), bot - 0.3, cz + (alongX ? 0 : off), Math.PI, 0, 0, 0.5, 0.6, 0.5, '#d8dce4', 1, 1);
+        }
+        put(r, 'box', cx, bot + t + 0.4, cz, 0, yaw, 0, 1.0, 1.2, L, '#d8dce4', 1, 1);
+        put(r, 'box', cx, bot + t + 4.0, cz, 0, yaw, 0, 1.2, 6.0, 2.0, '#d8dce4', 1, 1);
+        put(r, 'cyl', cx, bot + t + 16, cz, 0, 0, 0, 1.6, 18, 1.6, '#c8a040', 1, 1);
+        put(r, 'sph', cx, bot + t + 26, cz, 0, 0, 0, 9, 8, 7, '#f0c8a0');
+        for (var fg = 0; fg < 4; fg++) put(r, 'sph', cx + 3.4, bot + t + 23 + fg * 1.6, cz - 1.5 + fg * 1.0, 0, 0, 0, 3, 2, 2.4, '#e8b890');
+        put(r, 'cyl', cx, bot + t + 40, cz, 0, 0, 0, 8, 22, 8, '#3a5a9a');
+      }
+    }
     function drawCrushers(r, time) {
       (ex.crushers || []).forEach(function (cr) {
         if (!live(cr)) return;
         var h = crusherDrop(cr, loc.hc);
+        if (cr.look === 'boot' || cr.look === 'fork') {
+          drawGiantCrusher(r, cr, h, time);
+          var gcyc = Math.floor((loc.hc + cr.ph) / cr.period);
+          if (h <= 0.02 && landed[cr.id] !== gcyc) {
+            landed[cr.id] = gcyc;
+            var gc = [(cr.rect[0] + cr.rect[1]) / 2, cr.y, (cr.rect[2] + cr.rect[3]) / 2];
+            playAt(cr.look === 'boot' ? 'ss_beanstalk_stomp' : 'ss_squash', gc, 0.8);
+            if (client.particles) client.particles.burst('dust', [gc[0], gc[1] + 0.4, gc[2]], { radius: 4 });
+            var me0 = myPos();
+            if (cr.look === 'boot' && Math.hypot(gc[0] - me0[0], gc[2] - me0[2]) < 40) shakeUntil = Math.max(shakeUntil, now() + 0.4);
+          }
+          return;
+        }
         var x0 = cr.rect[0], x1 = cr.rect[1], z0 = cr.rect[2], z1 = cr.rect[3];
         var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, by = cr.y + h + cr.t / 2;
         var look = CR_LOOK[cr.look] || CR_LOOK.stone;
@@ -1701,11 +1753,43 @@
         }
       }
     }
+    /* A pea pod on its stalk: split along its top, three peas inside; climb
+       in and it snaps shut and flicks you off its tip. */
+    function drawPod(r, c, time, t) {
+      var yaw = cannonYaw(c, loc.hc), p = c.p, L = (c.barrel || 4) * 1.4, cp = Math.cos(c.pitch);
+      var dir = [Math.sin(yaw) * cp, Math.sin(c.pitch), Math.cos(yaw) * cp], base = c.zy;
+      var inside = ride && ride.kind === 'cannon' && ride.spec === c && !ride.fired;
+      var boom = booms[c.id], age = boom ? t - boom : 9, flick = age < 0.4 ? Math.sin(age / 0.4 * Math.PI) * 0.6 : 0;
+      put(r, 'cyl', p[0], (base + p[1]) / 2, p[2], 0, 0, 0.12, 1.4, p[1] - base, 1.4, '#3a8a2a');
+      put(r, 'leaf', p[0] - 1.2, base + 1.2, p[2], 0.6, yaw + 1.2, 0, 3.0, 0.2, 4.4, '#4aa83a');
+      put(r, 'leaf', p[0] + 1.2, base + 0.8, p[2], 0.6, yaw - 1.6, 0, 2.6, 0.2, 4.0, '#5ab84a');
+      var back = [p[0] - dir[0] * L * 0.45, p[1] - dir[1] * L * 0.45 - flick, p[2] - dir[2] * L * 0.45];
+      var tip = [p[0] + dir[0] * L * 0.55, p[1] + dir[1] * L * 0.55 + flick, p[2] + dir[2] * L * 0.55];
+      var pitch = Math.atan2(Math.hypot(dir[0], dir[2]), dir[1]);
+      var open = inside ? 0.05 : 0.6;
+      for (var hs = -1; hs <= 1; hs += 2) {
+        var sx = Math.cos(yaw) * hs * open, sz = -Math.sin(yaw) * hs * open;
+        rod(r, [back[0] + sx, back[1], back[2] + sz], [tip[0] + sx, tip[1], tip[2] + sz], 2.2, hs > 0 ? '#5ac83a' : '#4ab02a', 1, 0);
+      }
+      put(r, 'sph', back[0], back[1], back[2], 0, 0, 0, 2.6, 2.6, 2.6, '#4ab02a');
+      put(r, 'cone', tip[0], tip[1], tip[2], pitch, yaw, 0, 2.2, 2.0, 2.2, '#5ac83a');
+      for (var pk = 0; pk < 3; pk++) {
+        var q = lerp3(back, tip, 0.25 + pk * 0.22);
+        put(r, 'sph', q[0], q[1] + 0.5 + (inside ? Math.abs(Math.sin(time * 20 + pk)) * 0.3 : 0), q[2], 0, 0, 0, 1.6, 1.6, 1.6, '#7ad84a');
+      }
+      if (age < 0.9) {
+        for (var pf = 0; pf < 3; pf++) {
+          var at = cannonRider(c, yaw, age * (0.55 + pf * 0.1)).p;
+          put(r, 'sph', at[0] + (pf - 1) * 1.2, at[1] + 2.0 + pf * 0.5, at[2], 0, 0, 0, 1.4, 1.4, 1.4, '#7ad84a');
+        }
+      }
+    }
     function drawCannons(r, time) {
       var t = now();
       (ex.cannons || []).forEach(function (c) {
         if (c.look === 'cauldron') { drawCauldron(r, c, time, t); return; }
         if (c.look === 'cup') { drawCup(r, c, time, t); return; }
+        if (c.look === 'pod') { drawPod(r, c, time, t); return; }
         var yaw = cannonYaw(c, loc.hc), look = CANNON_LOOK[c.look] || CANNON_LOOK.iron;
         var p = c.p, L = c.barrel || 4, cp = Math.cos(c.pitch), dir = [Math.sin(yaw) * cp, Math.sin(c.pitch), Math.cos(yaw) * cp];
         var base = c.zy;
@@ -2019,6 +2103,8 @@
       rook: ['#f4ecd8', '#e8b830', '#c8c0b0'], rookd: ['#2e2630', '#e8b830', '#4a4048'],
       boot: ['#5a3a1e', '#2a1a10', '#8a8e96'], '': ['#e8b830', '#1e1e22', '#5a5e66']
     };
+    /* The front of a puncher's head: (cx, cz) pushed half its depth along d. */
+    function child3(cx, cz, d, depth) { return [cx + d[0] * depth * 0.4, cz + d[1] * depth * 0.4]; }
     function drawPunchers(r, time) {
       (ex.punchers || []).forEach(function (pu) {
         var e = live(pu) ? puncherExt(pu, loc.hc) : 0, b = puncherBox(pu, e), lo = b[0], hi = b[1];
@@ -2030,6 +2116,22 @@
         // the shaft from the wall to the back of the head
         var front = Math.max(0, e) * pu.reach, backF = front - depth;
         var lk = pu.look || '';
+        if (lk === 'boot') {
+          // a giant's boot, toe first: sole, toecap, laces, its shaft behind
+          var byb = lo[1], bh = pu.h, kick = tell ? Math.sin(time * 28) * 0.08 : 0;
+          var bf = child3(cx, cz, d, depth);
+          put(r, 'box', cx, byb + 0.3, cz, 0, yaw, 0, pu.w, 0.6, depth, '#2a1a10');
+          put(r, 'box', cx - d[0] * depth * 0.05, byb + 0.6 + bh * 0.2, cz - d[1] * depth * 0.05, kick, yaw, 0, pu.w * 0.92, bh * 0.4, depth * 0.9, look[0]);
+          put(r, 'sph', bf[0], byb + 0.6 + bh * 0.2, bf[1], 0, yaw, 0, pu.w * 0.92, bh * 0.45, depth * 0.45, '#7a4424');
+          put(r, 'box', cx - d[0] * depth * 0.28, byb + bh * 0.62, cz - d[1] * depth * 0.28, kick, yaw, 0, pu.w * 0.86, bh * 0.75, depth * 0.42, look[0]);
+          put(r, 'box', cx - d[0] * depth * 0.28, byb + bh - 0.1, cz - d[1] * depth * 0.28, 0, yaw, 0, pu.w * 0.9, 0.4, depth * 0.46, '#2a1a10');
+          for (var lc2 = 0; lc2 < 3; lc2++) {
+            put(r, 'box', cx + d[0] * (0.2 - lc2 * 0.5), byb + bh * 0.42 + lc2 * 0.4, cz + d[1] * (0.2 - lc2 * 0.5), 0, yaw, 0,
+                pu.w * 0.55, 0.14, 0.24, '#e8d8a8');
+          }
+          if (tell) put(r, 'box', o[0] + d[0] * 0.2, byb + bh * 0.5, o[2] + d[1] * 0.2, 0, yaw, 0, pu.w, bh, 0.3, '#ffd23a', 0.5, 2, 1);
+          return;
+        }
         if (lk === 'rook' || lk === 'rookd') {
           // a rook off its square: it rocks back on its base (the tell),
           // charges straight across the file and glides home
@@ -2053,7 +2155,7 @@
           }
           return;
         }
-        if (backF > 0.05 && lk !== 'coffin') {
+        if (backF > 0.05 && lk !== 'coffin' && lk !== 'boot') {
           rod(r, [o[0], cyy, o[2]], [o[0] + d[0] * backF, cyy, o[2] + d[1] * backF], Math.min(pu.h, pu.w) * 0.35, look[2], 1, 1);
         }
         if (lk === 'glove') {
@@ -2138,10 +2240,12 @@
     /* Somebody went off in a cannon: a bang, smoke, the barrel kicks. */
     function fired(c, yaw, who) {
       booms[c.id] = now();
-      var m = cannonMuzzle(c, yaw), witch = c.look === 'cauldron', cup = c.look === 'cup';
-      playAt(witch ? 'ss_spookspire_whoosh' : (cup ? 'ss_gamenight_rattle' : 'ss_cannon'), m, 1.0);
+      var m = cannonMuzzle(c, yaw), witch = c.look === 'cauldron', cup = c.look === 'cup', pod = c.look === 'pod';
+      playAt(witch ? 'ss_spookspire_whoosh' : (cup ? 'ss_gamenight_rattle' : (pod ? 'ss_beanstalk_pop' : 'ss_cannon')), m, 1.0);
       if (client.particles && witch) {
         client.particles.burst('soul', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
+      } else if (client.particles && pod) {
+        client.particles.burst('pickup', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
       } else if (client.particles && cup) {
         client.particles.burst('confetti', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
       } else if (client.particles) {
@@ -2994,6 +3098,16 @@
         this.noise({ filter: 'bandpass', freq: 900, freqEnd: 3200, dur: 0.9, gain: 0.08 * vol });
         this.tone({ type: 'triangle', freq: 1046.5, dur: 1.0, gain: 0.06 * vol });
       });
+    });
+    GA.register('ss_twist_fee_fi_fo_fum', function (vol) {
+      // four great stamps, each lower, and the hall shaking
+      [0, 520, 1040, 1560].forEach(function (ms, i) {
+        this.later(ms, function () {
+          this.tone({ type: 'sine', freq: 70 - i * 6, freqEnd: 32, dur: 0.6, gain: 0.3 * vol });
+          this.noise({ filter: 'lowpass', freq: 380, freqEnd: 90, dur: 0.45, gain: 0.22 * vol });
+          this.tone({ type: 'sawtooth', freq: 140 - i * 12, freqEnd: 110 - i * 12, dur: 0.35, gain: 0.05 * vol });
+        });
+      }, this);
     });
     GA.register('ss_twist_dice_roll', function (vol) {
       // a cup of dice shaken, then thrown and clattering across the board
