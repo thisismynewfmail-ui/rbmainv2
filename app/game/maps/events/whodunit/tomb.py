@@ -606,6 +606,26 @@ def _rigs(b: ArenaArea, wicks: Sequence) -> None:
     rig(b, "wd_walker", 0.0, UG, -16.0, 0.0, look="waiter", carry="lamp", speed=2.6, pause=6.0, seed=3,
         path=[(-12.0, UG, -16.0), (12.0, UG, -16.0)])
     rig(b, "wd_candles", 0.0, 0.0, 0.0, 0.0, pts=list(wicks))
+    # ---- more hands and more light about the dig
+    for x, y, z, rx, rz, seed in ((-22.0, UG + 3.0, -16.4, 4.0, 3.0, 3), (18.0, UG + 3.0, -33.0, 4.0, 5.0, 4),
+                                  (0.0, UG + 3.0, -4.0, 2.0, 5.0, 5)):
+        rig(b, "tomb_dust", x, y, z, 0.0, rx=rx, rz=rz, seed=seed)
+    rig(b, "tomb_lamps", 0.0, 0.0, 0.0, 0.0, pts=[(x, 7.4, -13.6) for x in (34.0, 44.0, 54.0)], seed=2)
+    rig(b, "tomb_lamps", 0.0, 0.0, 0.0, 0.0, pts=[(-36.0, 7.4, 62.0), (40.0, 5.4, 26.0)], seed=3)
+    rig(b, "tomb_lamps", 0.0, 0.0, 0.0, 0.0, pts=[(0.0, 7.0, 6.0)], seed=4)
+    rig(b, "tomb_sieve", -40.0, BASE, 11.6, 3.0, seed=3)
+    rig(b, "tomb_sieve", 34.0, BASE, 11.6, 2.6, seed=4)
+    rig(b, "tomb_scarabs", 18.0, UG, -31.0, 0.0, r=4.0)
+    rig(b, "tomb_flag", 26.0, 8.4, 30.0, 0.5)
+    rig(b, "wd_npc", -36.0, BASE, 59.4, 0.0, act="stir", look="worker", seed=5)
+    rig(b, "wd_npc", -52.0, BASE, 13.2, 0.0, act="sit", look="worker", shirt="#3a5a8a", seed=6)
+    rig(b, "wd_npc", -20.0, UG, -14.0, math.pi / 2.0, act="sweep", look="worker", seed=7)
+    rig(b, "wd_npc", -3.6, UG, -14.0, 0.6, act="read", look="worker", shirt="#e8e0c8", seed=8)
+    rig(b, "wd_smoke", -52.0, 0.6, 16.0, 0.0, n=5, rise=8.0, spread=1.0, size=1.2, colour="#8a8a8a", a=0.3, seed=2)
+    rig(b, "wd_smoke", -30.0, 2.0, 62.0, 0.0, n=4, rise=6.0, spread=1.0, size=1.0, colour="#a8a8a8", a=0.25, seed=3)
+    rig(b, "wd_walker", 20.0, BASE, 60.0, 0.0, look="worker", speed=2.8, pause=6.0, seed=4,
+        path=[(10.0, BASE, 60.0), (30.0, BASE, 54.0), (50.0, BASE, 40.0)])
+    rig(b, "wd_birds", 40.0, 40.0, -50.0, 0.0, n=4, r=24.0, colour="#2a2420", speed=0.3, seed=3)
     rig(b, "wd_smoke", gx + 1.2, 3.8, gz, 0.0, n=6, rise=10.0, spread=1.2, size=1.4, colour="#5a5a5a", a=0.35)
     rig(b, "wd_birds", 0.0, 50.0, 0.0, 0.0, n=6, r=40.0, colour="#2a2420", speed=0.35)
 
