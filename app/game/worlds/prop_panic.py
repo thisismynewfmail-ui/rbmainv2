@@ -39,6 +39,15 @@ worth more.
               store has a price tag over it -- change, or be priced.
 ``alarm``     the Museum after dark: a security searchlight sweeps the halls
               and anything that moves in its beam sets off the alarm.
+
+The newer places' twists all run on one cycle (``CYCLES``: quiet, a warning
+everybody sees coming, then the thing itself) with their moments as methods
+named after them:
+
+``transfig``  Hollowmere Academy: the tower bell tolls and the headmaster's
+              spell turns every hider into the same thing, held for a while
+              -- be where that thing belongs, or be the cauldron in the
+              library.
 """
 from __future__ import annotations
 
@@ -101,6 +110,28 @@ LEAD_LINES = {"cat": ["follow the cat", "the cat found one", "cats staring at so
               "creak": ["heard a squeak", "something squeaked"],
               "glitter": ["glitter on one", "its sparkly lol"]}
 DEFAULTS: Dict[str, Any] = {}
+
+# The newer places' twists all run as one kind of cycle: quiet for a while
+# (``every``, a range), a warning ``warn`` seconds long that everybody sees
+# and hears coming, then ``length`` seconds of the thing itself.  Each one's
+# moments are methods named after it (``_<kind>_warn``, ``_start``,
+# ``_during``, ``_end``, ``_bot``, ``_sus``); see _cycle_tick.
+CYCLES: Dict[str, Tuple[Tuple[float, float], float, float]] = {}
+# what a newcomer is told about the place's twist, and what a bot knows of it
+TWIST_TEXT: Dict[str, Tuple[str, str]] = {}
+
+# ``transfig`` -- Hollowmere Academy: the bell in the clock tower tolls, the
+# headmaster names a thing, and six seconds later every hider *is* one --
+# the same thing for all of them, held for fourteen seconds (no changing
+# back).  A hider who got somewhere that thing belongs is one more of them;
+# one who did not is a cauldron in the library.
+CYCLES["transfig"] = ((55.0, 72.0), 6.0, 14.0)
+TWIST_TEXT["transfig"] = (
+    "When the bell tolls, the headmaster's spell turns every hider into the same thing: "
+    "get to where that thing belongs before it lands.",
+    "The headmaster's transfiguration turns every hider into the same thing for a while.")
+TF_MAX_W = 2.9             # a thing every hider can be turned into fits where a person does
+TF_MAX_H = 4.2
 
 
 def _defaults() -> Dict[str, Any]:
@@ -220,10 +251,14 @@ class PropPanicWorld(ArenaWorld):
         self.dark: Dict[str, Any] = {}
         self.sale: Dict[str, Any] = {}
         self.spot: Dict[str, Any] = {}
+        self.tw: Dict[str, Any] = {"phase": "idle", "next": NEVER, "at": 0.0, "until": 0.0,
+                                   "data": {}}
         self.events_said: Dict[str, float] = {}
         self.counts: Dict[str, int] = {"found": 0, "disguised": 0, "taunts": 0, "decoys": 0,
                                        "cat": 0, "dark": 0, "sale": 0, "alarm": 0,
                                        "wrong": 0, "sniffs": 0, "glitter": 0}
+        for kind in CYCLES:
+            self.counts[kind] = 0
 
     def round_setup(self) -> None:
         area = self.area
@@ -276,6 +311,9 @@ class PropPanicWorld(ArenaWorld):
         self.spot = {}
         if self.twist == "alarm" and len(self.sweep) >= 2:
             self.spot = {"i": 0, "f": 0.0, "p": list(self.sweep[0])}
+        self.tw = {"phase": "idle", "next": NEVER, "at": 0.0, "until": 0.0, "data": {}}
+        if self.twist in CYCLES:
+            self._tw_call("setup", [], moment)
         for player in self.players.values():
             self._clear(player)
 
@@ -343,6 +381,7 @@ class PropPanicWorld(ArenaWorld):
                  "sale": "Listen for the tannoy: a flash sale puts a price tag on everything of "
                          "one kind.",
                  "alarm": "Do not move in the searchlight's beam: it sets off the alarm."}.get(self.twist)
+        twist = twist or TWIST_TEXT.get(self.twist, ("", ""))[0]
         if twist:
             lines.append(twist)
         return lines
@@ -447,6 +486,9 @@ class PropPanicWorld(ArenaWorld):
     # ============================================================== input
     def use(self, player: Player, message: Dict[str, Any]) -> None:
         if not self.is_prop(player):
+            return
+        if self.locked(player):
+            player.send({"t": "ppx", "k": "locked", "why": self.twist})
             return
         index = message.get("i")
         try:
@@ -719,9 +761,16 @@ class PropPanicWorld(ArenaWorld):
             if reveal and moment - reveal["at"] <= REVEAL_FIND + reveal["for"]:
                 stat = {"cat": "pp_cat", "dark": "pp_dark", "sale": "pp_sale",
                         "alarm": "pp_alarm"}.get(reveal["why"])
+                if stat is None and reveal["why"] in CYCLES:
+                    stat = "pp_" + reveal["why"]
                 if stat:
                     self.badge(killer, stat)
                     self._stat(killer, reveal["why"])
+            elif self.twist in CYCLES and self._tw_call("credit", [], moment, victim):
+                # a twist that gives hiders away without a reveal (the
+                # transfiguration) credits a find made while it holds
+                self.badge(killer, "pp_" + self.twist)
+                self._stat(killer, self.twist)
             if self.dark.get("on") and self.twist == "blackout":
                 self.badge(killer, "pp_dark")
             self._event("pp_found", killer, killer.team, victim=victim.username,
@@ -747,6 +796,8 @@ class PropPanicWorld(ArenaWorld):
             self.dark["next"] = moment + self.rng.uniform(*DARK_EVERY) * 0.6
         elif self.twist == "sale":
             self.sale["next"] = moment + self.rng.uniform(*SALE_EVERY) * 0.6
+        elif self.twist in CYCLES:
+            self.tw["next"] = moment + self.rng.uniform(*CYCLES[self.twist][0]) * 0.55
         self.broadcast({"t": "ppx", "k": "release"})
         self.system_message("Ready or not, here they come! %s are out of the pen." %
                             self.team_name(self.seekers))
@@ -843,6 +894,164 @@ class PropPanicWorld(ArenaWorld):
             self._sale_tick(props, moment)
         elif self.twist == "alarm":
             self._spot_tick(props, dt, moment)
+        elif self.twist in CYCLES:
+            self._cycle_tick(props, dt, moment)
+
+    # ---- the cycle the newer twists run on
+    def _tw_call(self, stage: str, props: List[Player], moment: float, *more: Any) -> Any:
+        """The current twist's handler for one of its moments, if it has one."""
+        handler = getattr(self, "_%s_%s" % (self.twist, stage), None)
+        return handler(props, moment, *more) if handler is not None else None
+
+    def _tw_send(self, phase: str, seconds: float) -> None:
+        message = {"t": "ppx", "k": "tw", "kind": self.twist, "phase": phase}
+        if phase == "warn":
+            message["in"] = round(seconds, 1)
+        elif phase == "on":
+            message["for"] = round(seconds, 1)
+        message.update(self.tw.get("data") or {})
+        self.broadcast(message)
+        self._broadcast_state()
+
+    def _cycle_tick(self, props: List[Player], dt: float, moment: float) -> None:
+        tw = self.tw
+        every, warn, length = CYCLES[self.twist]
+        phase = tw.get("phase", "idle")
+        if phase == "idle":
+            if moment >= tw.get("next", NEVER):
+                tw.update(phase="warn", at=moment, until=moment + warn, data={})
+                self._tw_call("warn", props, moment)
+                self._tw_send("warn", warn)
+            return
+        if phase == "warn":
+            self._tw_call("warning", props, moment, dt)
+            if moment >= tw["until"]:
+                length = float(tw.get("length") or length)
+                tw.update(phase="on", at=moment, until=moment + length)
+                self.counts[self.twist] = self.counts.get(self.twist, 0) + 1
+                self._tw_call("start", props, moment)
+                self._tw_send("on", length)
+            return
+        self._tw_call("during", props, moment, dt)
+        if moment >= tw["until"]:
+            tw.update(phase="idle", next=moment + self.rng.uniform(*every), length=0.0)
+            self._tw_call("end", props, moment)
+            self._tw_send("off", 0.0)
+
+    # ---- the transfiguration (Hollowmere Academy)
+    def _transfig_setup(self, props: List[Player], moment: float) -> None:
+        """The things the spell can make of a hider: ones the place has
+        several of, small enough to stand wherever a person can."""
+        counts: Dict[str, int] = {}
+        for entry in self.decor:
+            counts[entry["k"]] = counts.get(entry["k"], 0) + 1
+        pool = []
+        for key, n in counts.items():
+            w, h, d = hull_size(self.kinds, key, 0)
+            if n >= 3 and max(w, d) <= TF_MAX_W and h <= TF_MAX_H:
+                pool.append(key)
+        self.tw["pool"] = sorted(pool) or sorted(counts)[:1]
+        self.tw["last"] = ""
+
+    def _transfig_warn(self, props: List[Player], moment: float) -> None:
+        pool = [k for k in self.tw.get("pool") or [] if k != self.tw.get("last")] or \
+            list(self.tw.get("pool") or [self.starter])
+        key = self.rng.choice(pool)
+        self.tw["last"] = key
+        self.tw["data"] = {"what": key, "name": self.kinds.get(key, {}).get("name", "thing")}
+        self._event("pp_transfig", None, self.seekers, what=self.tw["data"]["name"])
+
+    def _transfig_start(self, props: List[Player], moment: float) -> None:
+        key = (self.tw.get("data") or {}).get("what") or self.starter
+        changed = []
+        for prop in props:
+            spot = self._room_for(prop, key)
+            if spot is None:
+                continue           # the spell glances off a hider wedged in tight
+            x, z, q = spot
+            if abs(x - prop.pos[0]) > 1e-3 or abs(z - prop.pos[2]) > 1e-3:
+                prop.pos[0], prop.pos[2] = x, z
+                if prop.brain is None:
+                    self.correct(prop)
+            self._become(prop, key, q, quiet=True)
+            prop.extra["dis_at"] = self.tw["until"]
+            changed.append(prop.pid)
+        self.broadcast({"t": "ppx", "k": "tf_zap", "ids": changed, "what": key})
+
+    def _transfig_end(self, props: List[Player], moment: float) -> None:
+        for prop in props:
+            if float(prop.extra.get("dis_at", 0.0)) > moment:
+                prop.extra["dis_at"] = moment
+
+    def _transfig_credit(self, props: List[Player], moment: float, victim: Player) -> bool:
+        return self.tw_on() and victim.extra.get("dis") == (self.tw.get("data") or {}).get("what")
+
+    def _transfig_sus(self, props: List[Player], moment: float, prop: Player) -> float:
+        key = (self.tw.get("data") or {}).get("what")
+        if not self.tw_on() or prop.extra.get("dis") != key:
+            return 0.0
+        return 0.05 if self._fits_in(prop) else 0.3
+
+    def _transfig_bot(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
+        """Told what the spell will make of it, a hider with its wits about
+        it heads for somewhere that thing belongs."""
+        if not self.tw_warning():
+            return False
+        p = brain.p
+        key = (self.tw.get("data") or {}).get("what")
+        if not key or mind.get("tf_seen") == self.tw.get("at"):
+            return False
+        mind["tf_seen"] = self.tw.get("at")
+        if brain.rng.random() > self.pct("twist") * (0.55 + brain.skill * 0.5):
+            return False
+        if any(e["k"] == key for e in self._decor_near(p.pos[0], p.pos[2], 16.0)
+               if abs(e["p"][1] - p.pos[1]) < 3.0):
+            return False
+        best, best_d = None, 85.0
+        taken = {i for i, pid in self.claims.items() if pid != p.pid}
+        for i, h in enumerate(self.hides):
+            if i in taken:
+                continue
+            d = math.dist(h, p.pos)
+            if d >= best_d:
+                continue
+            if any(e["k"] == key for e in self._decor_near(h[0], h[2], 14.0)
+                   if abs(e["p"][1] - h[1]) < 3.0):
+                best, best_d = i, d
+        if best is None:
+            return False
+        for i, pid in list(self.claims.items()):
+            if pid == p.pid:
+                self.claims.pop(i)
+        self.claims[best] = p.pid
+        mind.update({"spot": best, "hidden": False, "fleeing": True})
+        self.doing(brain, "running to where the %s belong before the spell lands" %
+                   self.kinds.get(key, {}).get("name", "thing").lower())
+        return True
+
+    def _room_for(self, prop: Player, key: str) -> Optional[Tuple[float, float, int]]:
+        """Where (and which way round) a hider can be ``key``: where it
+        stands, turned if need be, or a short step aside."""
+        q0 = int(prop.extra.get("q", 0))
+        x, y, z = prop.pos
+        for dist in (0.0, 0.7, 1.4, 2.1):
+            for k in range(8 if dist else 1):
+                a = k * math.pi / 4.0
+                px, pz = x + math.cos(a) * dist, z + math.sin(a) * dist
+                for q in (q0, (q0 + 1) % 4):
+                    if self.hull_fits(px, y, pz, hull_size(self.kinds, key, q)):
+                        return (px, pz, q)
+        return None
+
+    def locked(self, player: Player) -> bool:
+        """Held in a shape by a twist (the transfiguration): no changing."""
+        return self.tw_on() and float(player.extra.get("dis_at", 0.0)) > engine.now()
+
+    def tw_on(self) -> bool:
+        return self.twist in CYCLES and self.tw.get("phase") == "on"
+
+    def tw_warning(self) -> bool:
+        return self.twist in CYCLES and self.tw.get("phase") == "warn"
 
     def _reveal(self, prop: Player, why: str, seconds: float) -> None:
         moment = engine.now()
@@ -1188,6 +1397,14 @@ class PropPanicWorld(ArenaWorld):
                           if self.sale.get("warn") else 0,
                           "left": round(max(0.0, self.sale.get("until", 0) - moment), 1)
                           if self.sale.get("until") else 0})
+        elif self.twist in CYCLES:
+            phase = self.tw.get("phase", "idle")
+            twist.update({"phase": phase,
+                          "warn": round(max(0.0, self.tw.get("until", 0) - moment), 1)
+                          if phase == "warn" else 0,
+                          "left": round(max(0.0, self.tw.get("until", 0) - moment), 1)
+                          if phase == "on" else 0})
+            twist.update(self.tw.get("data") or {})
         reveals = {str(pid): [r["why"], round(max(0.0, r["until"] - moment), 1)]
                    for pid, r in self.reveals.items() if r["until"] > moment}
         return {"pp": {"hiders": self.hiders, "seekers": self.seekers,
@@ -1206,6 +1423,10 @@ class PropPanicWorld(ArenaWorld):
         if self.spot:
             out["spot"] = [round(self.spot["p"][0], 2), round(self.spot["p"][1], 2),
                            round(self.spot["p"][2], 2), SPOT_R]
+        if self.twist in CYCLES:
+            more = self._tw_call("snap", [], engine.now())
+            if more:
+                out.update(more)
         return out or None
 
     def me_state(self, player: Player) -> Dict[str, Any]:
@@ -1343,6 +1564,9 @@ class PropPanicWorld(ArenaWorld):
                     brain.waypoints = []
                     self.doing(brain, "standing still while the searchlight passes")
                     return
+                if self.twist in CYCLES and self._tw_call("hold", [], moment, brain, mind):
+                    brain.waypoints = []
+                    return
                 brain.go(target, "hide%d" % spot)
                 if mind.get("fleeing") and moment >= float(p.extra.get("scurry_at", 0.0)) \
                         and self.phase == "active":
@@ -1367,6 +1591,8 @@ class PropPanicWorld(ArenaWorld):
             self._bot_flee(brain, mind)
             return
         self._bot_dodge_sale(brain, mind, moment)
+        if self.twist in CYCLES and self._tw_call("bot", [], moment, brain, mind):
+            return
         # settling in: a fidgety hider gives its prop a quarter turn or two to
         # sit right, while nobody is close enough to see it
         if not mind.get("settled") and moment - mind.get("since", moment) > 1.5:
@@ -1438,6 +1664,8 @@ class PropPanicWorld(ArenaWorld):
     def _bot_pick_disguise(self, brain, mind: Dict[str, Any]) -> None:
         """Become something that belongs here and fits here."""
         p = brain.p
+        if self.locked(p):
+            return
         smart = self.pct("hide_smart") * (0.5 + brain.skill * 0.8)
         near = [e for e in self._decor_near(p.pos[0], p.pos[2], 22.0)
                 if abs(e["p"][1] - p.pos[1]) < 1.6]
@@ -1523,6 +1751,8 @@ class PropPanicWorld(ArenaWorld):
             return
         p = brain.p
         if p.extra.get("dis") != self.sale.get("kind") or mind.get("dodged") == self.sale["warn"]:
+            return
+        if self.locked(p):
             return
         mind["dodged"] = self.sale["warn"]
         if brain.rng.random() > self.pct("twist") * (0.5 + brain.skill * 0.6):
@@ -1843,6 +2073,8 @@ class PropPanicWorld(ArenaWorld):
                 chance += 0.12
             if prop.extra.get("dis") == self.starter:
                 chance += 0.06
+            if self.twist in CYCLES:
+                chance += float(self._tw_call("sus", [], moment, prop) or 0.0)
             chance *= eyes * max(0.15, 1.0 - d / 60.0)
             if dark:
                 chance *= 0.25
@@ -1934,8 +2166,13 @@ class PropPanicWorld(ArenaWorld):
                  "blackout": "The lights keep going out in the toy shop.",
                  "sale": "Flash sales put price tags on every hider of one kind.",
                  "alarm": "A searchlight sets off the alarm on hiders who move in it."}.get(self.twist)
+        twist = twist or TWIST_TEXT.get(self.twist, ("", ""))[1]
         if twist:
             lines.append(twist)
+        if self.tw_warning():
+            lines.append("The place's twist is about to happen.")
+        elif self.tw_on():
+            lines.append("The place's twist is happening right now.")
         return lines
 
     def bot_me(self, brain) -> Dict[str, Any]:
@@ -1989,8 +2226,9 @@ class PropPanicWorld(ArenaWorld):
         live = [o for o in obs if o["phase"] == "active" and o["alive"]]
         disguised = max((o["disguised"] / max(1, o["alive"]) for o in live), default=0.0)
         counts = self.counts
-        twists = {k: counts.get(k, 0) for k in ("cat", "dark", "sale", "alarm")}
+        twists = {k: counts.get(k, 0) for k in ("cat", "dark", "sale", "alarm") + tuple(CYCLES)}
         seen = {o["area"] for o in obs}
+        twisted = {a for a in seen if ((self.areas.get(a) or {}).get("extra") or {}).get("twist")}
         return [
             ("hiders take disguises from the room they hide in", disguised >= 0.6,
              "%.0f%% at best" % (disguised * 100)),
@@ -1999,8 +2237,7 @@ class PropPanicWorld(ArenaWorld):
             ("seekers guess, sniff and glitter",
              counts.get("wrong", 0) + counts.get("sniffs", 0) + counts.get("glitter", 0) > 0,
              counts),
-            ("the areas' twists happen", sum(twists.values()) > 0 or not seen & {
-                "grandma", "toyshop", "megamart", "museum"}, twists),
+            ("the areas' twists happen", sum(twists.values()) > 0 or not twisted, twists),
         ]
 
 

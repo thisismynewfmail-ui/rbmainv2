@@ -37,6 +37,10 @@ WORLD: Dict[str, Any] = {
     "round_label": "Hide and seek",
     "colors": ["#e85a7a", "#3a8ad8", "#f2c230"],
     "thumb": "prop_panic",
+    # the places' shared moving scenery first, then the plugin; a place with
+    # a script of its own (static/js/worlds/prop_panic/<area>.js) is loaded
+    # after these (event_worlds.world_defs)
+    "game_scripts": ["/static/js/worlds/prop_panic_rigs.js", "/static/js/worlds/prop_panic.js"],
     "features": ["16 players", "Prop hunt", "Swap sides every round", "78 disguises",
                  "Taunts, decoys and glitter", "4 rotating places", "A twist in every place"],
     "areas": [
@@ -137,12 +141,19 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Night Guard", "Alarm Bells", "Security", "Head of Security", "The Curator"],
      "In the museum, found a hider who set off the searchlight alarm.", "em_pp_alarm",
      "alarms answered"),
+    ("pp_spellbound", "Spellbound", "pp_transfig", [1, 5, 15, 40, 100],
+     ["Apprentice", "Spellbound", "Transfigurer", "Archmage", "Headmaster"],
+     "In Hollowmere Academy, found a hider while the transfiguration held it.", "em_pp_wand",
+     "spellbound finds"),
     ("pp_every_room", "Every Room", "pp_areas", [1, 2, 3, 4],
      ["Visitor", "Regular", "Know Every Room", "Owns the Place"],
      "Won a round in each of Prop Panic's four places.", "em_pp_map", "places"),
 ]
 
 DERIVED = {"pp_areas": "pp_area_"}
+
+# the stats the newer places' twists keep (a find the twist gave away)
+TWIST_STATS = ["pp_transfig"]
 
 # ------------------------------------------------------------------- speech
 SPEECH: List[Tuple[str, str, int, str]] = [
@@ -164,6 +175,9 @@ SPEECH: List[Tuple[str, str, int, str]] = [
      "MegaMart: a flash sale tags every hider disguised as one kind of thing."),
     ("pp_alarm", "Alarm", 40,
      "The museum: a hider moved in the searchlight and set off the alarm."),
+    ("pp_transfig", "Transfiguration", 35,
+     "Hollowmere Academy: the bell tolls and the headmaster's spell turns every hider into "
+     "the same thing."),
 ]
 
 
@@ -244,6 +258,13 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
             return ("%s set off the museum alarm near %s." % (by, where or "here"), "victim")
         return ("The alarm went off near %s: a hider moved in the searchlight." % (
             where or "here"), "ally")
+    if kind == "pp_transfig":
+        what = str(event.get("what") or "something").lower()
+        if str(event.get("team") or "") == team:
+            return ("The bell tolled: every hider is about to be turned into a %s. Look for "
+                    "the one where no %s belongs." % (what, what), "ally")
+        return ("The headmaster's spell is about to turn you and every hider into a %s -- "
+                "get to where they belong." % what, "victim")
     return None
 
 
@@ -267,6 +288,9 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("pp_sale", "neutral"): ["sale lol", "check the tags", "change change", "bargain"],
     ("pp_alarm", "victim"): ["oops", "ALARM", "run"],
     ("pp_alarm", "ally"): ["alarm!", "over there", "follow the alarm"],
+    ("pp_transfig", "ally"): ["transfiguration!", "look for the odd one out", "everyones a cauldron lol",
+                              "check where they dont belong"],
+    ("pp_transfig", "victim"): ["noo", "where do these go", "run to the potions room", "not again"],
 }
 
 # ----------------------------------------------------------------- the bots
@@ -368,6 +392,9 @@ def history_badges(history: Dict[str, Any], traits: Dict[str, float], rng
            ("pp_dark", int(rounds / 8.0 * rng.uniform(0.0, 0.6)), "add"),
            ("pp_sale", int(rounds / 8.0 * rng.uniform(0.0, 0.7)), "add"),
            ("pp_alarm", int(rounds / 8.0 * rng.uniform(0.0, 0.7)), "add")]
+    # the newer places' twists: a find or two now and then in each
+    for stat in TWIST_STATS:
+        out.append((stat, int(rounds / 16.0 * rng.uniform(0.0, 0.7)), "add"))
     areas = [a["id"] for a in WORLD["areas"]]
     rng.shuffle(areas)
     for area in areas[:min(len(areas), wins // 3)]:

@@ -86,6 +86,53 @@
     var dark = 0, flicker = 0, sale = { kind: '', name: '', warn: 0, left: 0 };
     var pick = null, lastPick = 0, myQ = 0, myDis = '', sniffText = '', sniffUntil = 0;
     var veil = null, baseAmbient = null;
+    // the place's moving scenery (prop_panic_rigs.js and each place's own
+    // script, static/js/worlds/prop_panic/<area>.js): built from the map's
+    // extra.rigs, told about the round's moments (every ppx message reaches
+    // them as 'pp_<kind>', and 'phase' when the round moves on) and drawn
+    // every frame
+    var rigs = [];
+    var rigCtx = {
+      players: function () {
+        var out = [];
+        if (client.myId && client.local && client.local.alive !== false) {
+          out.push({ id: client.myId, pos: client.local.pos, team: client.myTeam, me: true,
+                     hider: amHider() && !arena.me.out, dis: dis[client.myId] || null });
+        }
+        Object.keys(client.players || {}).forEach(function (id) {
+          var pl = client.players[id];
+          if (pl && pl.pos && pl.alive !== false && String(id) !== String(client.myId)) {
+            out.push({ id: id, pos: pl.pos, team: pl.team, hider: pl.team === hiders, dis: dis[id] || null });
+          }
+        });
+        return out;
+      },
+      viewer: function () {
+        var cam = client.cameraPosition ? client.cameraPosition() : null;
+        var at = cam && cam.eye ? cam.eye : client.local.pos;
+        var yaw = client.local.yaw || 0, pitch = client.local.pitch || 0, cp = Math.cos(pitch);
+        return { eye: at, dir: [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp] };
+      },
+      sound: function (name, at, volume) {
+        if (!client.audio || !at) return;
+        play(name, at, volume || 1);
+      },
+      sound2d: function (name, volume) {
+        if (client.audio) client.audio.play(name, { volume: volume === undefined ? 1 : volume });
+      },
+      physics: function () { return client.physics || null; },
+      // the place's twist as the HUD has it: {kind, phase: idle|warn|on, warn, left, ...}
+      twist: function () { return twist; },
+      round: function () { return { phase: arena.phase, hiders: hiders, alive: alive, started: started }; },
+      dark: function () { return dark > 0; }
+    };
+    function notifyRigs(kind, msg) {
+      if (rigs.length && global.Rigs) global.Rigs.notify(rigs, kind, msg || {}, rigCtx);
+    }
+    function rigEye() {
+      var cam = client.cameraPosition ? client.cameraPosition() : null;
+      return cam && cam.eye ? cam.eye : client.local.pos;
+    }
 
     function kindName(k) { return (kinds[k] && kinds[k].name) || 'prop'; }
     function size(k, q) {
@@ -180,7 +227,11 @@
       cat = null; catShown = null; spot = null; dark = 0; flicker = 0;
       sale = { kind: '', name: '', warn: 0, left: 0 };
       setDark(false);
+      tw = { kind: twistKind, phase: 'idle', at: 0, until: 0, msg: {} };
+      twistAmbient = null;
+      if (TWISTS[twistKind] && TWISTS[twistKind].reset) TWISTS[twistKind].reset.call(api);
       applySize();
+      rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
     }
 
     function applyState(pp) {
@@ -278,6 +329,8 @@
       ppx: function (msg) {
         var k = msg.k;
         var me = client.myId;
+        notifyRigs('pp_' + k, msg);
+        if (twistMessage(msg)) return;
         if (k === 'shot') {
           var colour = msg.h === 'prop' ? '#ff5a8a' : '#ffd23a';
           client.tracers.push({ a: msg.a, b: msg.b, t: 0, c: rgb(colour) });
@@ -343,7 +396,8 @@
           reveals[msg.id] = { why: msg.why, left: msg['for'] || 5 };
           if (msg.id === me) {
             var text = { glitter: "You've been glittered!", cat: 'The cat is staring at you!',
-                         sale: "You've got a price tag on you!", alarm: 'You set off the alarm!' }[msg.why];
+                         sale: "You've got a price tag on you!", alarm: 'You set off the alarm!' }[msg.why] ||
+              (TWISTS[msg.why] && TWISTS[msg.why].reveal);
             if (text) client.hud.toast(text, 'bad');
           }
         } else if (k === 'cat') {
@@ -373,6 +427,8 @@
         } else if (k === 'alarm') {
           play('pp_alarm', msg.p, 1);
           arena.flashScreen('rgba(255,30,30,0.25)', 400);
+        } else if (k === 'locked') {
+          client.hud.toast('The spell holds you -- no changing until it wears off', 'bad');
         }
       }
     };
@@ -508,6 +564,8 @@
       } else if (r.why === 'cat') {
         rawBox(renderer, pos[0], top + 0.4, pos[2], 0.3, 1.0, 0.3, '#ffd23a', { m: 2 });
         rawBox(renderer, pos[0], top - 0.4, pos[2], 0.3, 0.3, 0.3, '#ffd23a', { m: 2 });
+      } else if (TWISTS[r.why] && TWISTS[r.why].mark) {
+        TWISTS[r.why].mark.call(api, renderer, pos, sz, top, time, id);
       }
     }
 
@@ -519,6 +577,163 @@
       renderer.pushRaw('cyl', spot[0], spot[1] + 0.08, spot[2], 0, 0, 0, spot[3] * 2, 0.06, spot[3] * 2,
                        rgb('#fff6c8'), 0.35, 0, 2, 0, null);
     }
+
+    // ------------------------------------------- the newer places' twists
+    /* Each of the newer twists is a cycle the server runs -- a warning, a
+       spell of it, quiet again -- told as ppx {k: 'tw', kind, phase: 'warn'
+       | 'on' | 'off', in, for, ...}; its own moments come as ppx kinds of
+       its own.  TWISTS (filled in below the plugin's helpers) says how each
+       one looks and sounds here: warn/on/off(msg), messages {kind: fn},
+       draw(renderer, dt, time), hud(state) -> text, reveal: the toast a
+       hider gets, mark(renderer, pos, size, time): what floats over a hider
+       it gave away, gravity() -> scale, ambient() -> colour. */
+    var TWISTS = {};
+    var tw = { kind: '', phase: 'idle', at: 0, until: 0, msg: {} };
+    function nowS() { return performance.now() / 1000; }
+
+    function twistSpec() { return TWISTS[twistKind] || null; }
+
+    function twistMessage(msg) {
+      if (msg.k === 'tw') {
+        var spec = TWISTS[msg.kind] || {};
+        var phase = msg.phase === 'off' ? 'idle' : msg.phase;
+        tw = { kind: msg.kind, phase: phase, at: nowS(), msg: msg,
+               until: nowS() + (phase === 'warn' ? (msg['in'] || 0) : (msg['for'] || 0)) };
+        twist.phase = phase;
+        if (spec[msg.phase]) spec[msg.phase].call(api, msg);
+        if (spec.ambient) applyTwistAmbient();
+        return true;
+      }
+      var own = twistSpec();
+      if (own && own.messages && own.messages[msg.k]) {
+        own.messages[msg.k].call(api, msg);
+        return true;
+      }
+      return false;
+    }
+
+    /* A twist that dims the place (cosmic bowling's black light) says what
+       the ambient light is while it is on. */
+    var twistAmbient = null;
+    function applyTwistAmbient() {
+      var own = twistSpec(), r = client.renderer;
+      if (!own || !own.ambient || !r || !r.setAmbient) return;
+      var want = own.ambient.call(api, tw);
+      if (want === twistAmbient) return;
+      twistAmbient = want;
+      r.setAmbient(want || (client.map && client.map.ambient) || '#a0a8b8');
+    }
+
+    function drawTwist(renderer, dt, time) {
+      var own = twistSpec();
+      if (!own) return;
+      if (own.ambient) applyTwistAmbient();
+      if (own.draw) own.draw.call(api, renderer, dt, time);
+    }
+
+    /* What the twist plugins may use of the plugin's own. */
+    var api = {
+      client: client, arena: arena,
+      tw: function () { return tw; },
+      state: function () { return twist; },
+      kinds: function () { return kinds; },
+      kindName: function (k) { return kindName(k); },
+      size: function (k, q) { return size(k, q); },
+      partsOf: function (k, q) { return partsOf(k, q); },
+      dis: function () { return dis; },
+      decor: function () { return decor; },
+      reveals: function () { return reveals; },
+      amHider: function () { return amHider(); },
+      amProp: function () { return amProp(); },
+      play: function (name, p, vol) { play(name, p, vol); },
+      sound2d: function (name, vol) { client.audio.play(name, { volume: vol === undefined ? 1 : vol }); },
+      banner: function (title, sub, kind, ms) { arena.banner(title, sub || '', kind || 'area', ms || 2600); },
+      toast: function (text, kind) { client.hud.toast(text, kind); },
+      flash: function (colour, ms) { arena.flashScreen(colour, ms); },
+      burst: function (p, colour, n) { popBurst(p, colour, n); },
+      notes: function (p, colour) { noteBurst(p, colour); },
+      rawBox: function (renderer, x, y, z, sx, sy, sz, colour, o) { rawBox(renderer, x, y, z, sx, sy, sz, colour, o); },
+      pushParts: function (renderer, parts, base, bob, alpha) { pushParts(renderer, parts, base, bob, alpha); },
+      posOf: function (id) {
+        if (String(id) === String(client.myId)) return client.local.pos;
+        var p = client.players[id];
+        return p ? p.pos : null;
+      },
+      rgb: rgb, esc: esc
+    };
+
+    function article(name) {
+      name = String(name || 'thing').toLowerCase();
+      return (/^[aeiou]/.test(name) ? 'an ' : 'a ') + esc(name);
+    }
+
+    /* Within ``far`` of the eye: the places' real props of ``key`` and the
+       hiders wearing it, nearest first (a twist marks both alike). */
+    function lookalikes(key, far, limit) {
+      var eye = rigEye(), out = [];
+      for (var i = 0; i < decor.length; i++) {
+        var d = decor[i];
+        if (d.k !== key) continue;
+        var dd = Math.hypot(d.p[0] - eye[0], d.p[2] - eye[2]);
+        if (dd < far) out.push({ p: d.p, h: d.hi[1] - d.lo[1], d: dd, id: 'd' + i });
+      }
+      Object.keys(dis).forEach(function (id) {
+        if (dis[id][0] !== key) return;
+        var p = api.posOf(id);
+        if (!p) return;
+        var dd = Math.hypot(p[0] - eye[0], p[2] - eye[2]);
+        if (dd < far) out.push({ p: p, h: size(key, dis[id][1]).h, d: dd, id: 'p' + id });
+      });
+      out.sort(function (a, b) { return a.d - b.d; });
+      return out.slice(0, limit || 60);
+    }
+
+    // ---- the transfiguration (Hollowmere Academy)
+    TWISTS.transfig = {
+      warn: function (msg) {
+        this.banner('TRANSFIGURATION!', 'Every hider becomes ' + article(msg.name) + ' in ' +
+                    Math.ceil(msg['in'] || 6) + 's', 'area', 3400);
+        this.sound2d('pp_toll', 0.9);
+        if (this.amProp()) this.toast('The spell will make you ' + article(msg.name) + ' -- get to where they belong!', 'bad');
+      },
+      on: function (msg) {
+        this.flash('rgba(150,90,255,0.35)', 600);
+        this.sound2d('pp_zap', 0.9);
+        if (this.amProp()) this.toast('You are ' + article(msg.name) + ' now -- the spell holds for ' + Math.ceil(msg['for'] || 14) + 's', 'bad');
+      },
+      off: function () { this.sound2d('pp_unzap', 0.6); },
+      messages: {
+        tf_zap: function (msg) {
+          if (!amHider()) return;
+          (msg.ids || []).forEach(function (id) {
+            var p = api.posOf(id);
+            if (p) popBurst(p, '#b48aff', 10);
+          });
+        }
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>Transfiguration</b> in ' + Math.ceil(st.warn || 0) + 's: every hider becomes ' + article(st.name);
+        if (st.phase === 'on') return '<b>TRANSFIGURED</b>: every hider is ' + article(st.name) + ' (' + Math.ceil(st.left || 0) + 's)';
+        return 'when the bell tolls, the spell lands';
+      },
+      /* While it holds, every one of the thing glimmers alike -- the real
+         ones and the hiders -- so the sparkle gives nobody away; being
+         where they do not belong does. */
+      draw: function (renderer, dt, time) {
+        if (tw.phase !== 'on' && twist.phase !== 'on') return;
+        var key = (tw.msg && tw.msg.what) || twist.what;
+        if (!key) return;
+        lookalikes(key, 110, 50).forEach(function (o, n) {
+          for (var i = 0; i < 3; i++) {
+            var a = time * 1.6 + i * 2.09 + n;
+            var y = o.p[1] + o.h * (0.3 + 0.35 * ((i + Math.sin(time * 2 + n)) % 2)) + 0.4;
+            var s = 0.22 + 0.12 * Math.sin(time * 6 + i + n);
+            rawBox(renderer, o.p[0] + Math.cos(a) * 1.3, y, o.p[2] + Math.sin(a) * 1.3, s, s, s,
+                   i % 2 ? '#c8a8ff' : '#fff2b0', { m: 2, kind: 'sph' });
+          }
+        });
+      }
+    };
 
     function drawFx(renderer, dt) {
       notes = notes.filter(function (n) {
@@ -573,6 +788,10 @@
         sub += sale.warn > 0 ? ' &bull; <b>Flash sale</b> on ' + esc(sale.name) + ' in ' + Math.ceil(sale.warn) + 's'
           : (sale.left > 0 ? ' &bull; <b>SALE ON ' + esc(String(sale.name).toUpperCase()) + '</b>' : '');
       } else if (twist.kind === 'alarm') sub += ' &bull; mind the searchlight';
+      else if (TWISTS[twist.kind] && TWISTS[twist.kind].hud) {
+        var line = TWISTS[twist.kind].hud.call(api, twist);
+        if (line) sub += ' &bull; ' + line;
+      }
       if (sniffText && performance.now() / 1000 < sniffUntil) sub += '<br>' + sniffText;
       if (creak > 0 && creak < 20 && arena.phase === 'active') sub += ' &bull; the house creaks in ' + Math.ceil(creak) + 's';
       return {
@@ -608,7 +827,7 @@
         applySize();
         roleChip();
       },
-      onPhase: function () { roleChip(); },
+      onPhase: function () { roleChip(); notifyRigs('phase', { phase: arena.phase }); },
       messages: messages,
       hud: hud,
       prompt: function () {
@@ -674,6 +893,10 @@
         var s = k ? (k.speed || 1) : 1;
         if ((arena.me.fast || 0) > 0) s *= 1.6;
         return s;
+      },
+      gravityScale: function () {
+        var own = twistSpec();
+        return own && own.gravity ? own.gravity.call(api) : 1;
       },
       canFire: function () { return arena.phase === 'active'; },
       isCustom: function (stats) { return !!(stats && String(stats.kind || '').indexOf('pp_') === 0); },
@@ -750,7 +973,11 @@
           drawCat(renderer, time);
         }
         drawSpot(renderer, time);
+        drawTwist(renderer, dt, time);
         drawFx(renderer, dt);
+        if (rigs.length && global.Rigs) {
+          global.Rigs.draw(rigs, renderer, dt, rigEye(), rigCtx, (client.map && client.map.fog) || 900);
+        }
         // the outline of what E would turn you into
         if (amProp() && pick && pick.k !== myDis) {
           var lo = pick.lo, hi = pick.hi;
@@ -766,8 +993,11 @@
         var moving = self ? Math.hypot(client.local.vel[0], client.local.vel[2]) > 2
           : (player.anim === 'walk' || player.anim === 'run');
         var bob = moving ? Math.abs(Math.sin(performance.now() / 1000 * 11 + id)) * 0.35 : 0;
+        var own = twistSpec();
         var out = [];
         pushParts({ push: function (p) { out.push(p); } }, partsOf(mine[0], mine[1]), player.pos, bob);
+        // a twist may move what it caught (gravity lifts a hider off the floor)
+        if (own && own.pose) return own.pose.call(api, id, out, player.pos) || out;
         return out;
       },
       disguised: function (player) { return isHider(player) && !!dis[player.id]; },
@@ -911,6 +1141,27 @@
     });
     GA.register('pp_whoosh', function (vol) {
       this.noise({ filter: 'bandpass', freq: 400, freqEnd: 2400, dur: 0.35, gain: 0.18 * vol });
+    });
+    // the transfiguration: the tower bell tolls three times, the spell lands
+    GA.register('pp_toll', function (vol) {
+      for (var i = 0; i < 3; i++) {
+        this.later(i * 700, function () {
+          this.tone({ type: 'sine', freq: 196, dur: 1.4, gain: 0.16 * vol });
+          this.tone({ type: 'triangle', freq: 392, freqEnd: 388, dur: 1.0, gain: 0.07 * vol });
+          this.tone({ type: 'sine', freq: 523, dur: 0.6, gain: 0.04 * vol });
+        });
+      }
+    });
+    GA.register('pp_zap', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 600, freqEnd: 4200, dur: 0.5, gain: 0.16 * vol });
+      [880, 1175, 1568, 2093].forEach(function (f, i) {
+        this.later(i * 60, function () { this.tone({ type: 'sine', freq: f, dur: 0.3, gain: 0.07 * vol }); });
+      }, this);
+    });
+    GA.register('pp_unzap', function (vol) {
+      [1568, 1175, 880].forEach(function (f, i) {
+        this.later(i * 80, function () { this.tone({ type: 'triangle', freq: f, dur: 0.22, gain: 0.06 * vol }); });
+      }, this);
     });
   }
 

@@ -417,6 +417,18 @@
     });
   });
 
+  // (the newer places' twists, one emblem each)
+  emblem('em_pp_wand', function (ctx) {
+    // a wand with a star at its tip and a teapot-shaped puff of magic
+    stroked(ctx, function (g) { g.moveTo(22, 108); g.lineTo(78, 52); }, '#5a3a24', 9);
+    stroked(ctx, function (g) { g.moveTo(66, 64); g.lineTo(78, 52); }, CREAM, 9);
+    inked(ctx, poly([[88, 14], [95, 32], [114, 33], [99, 45], [104, 64], [88, 53], [72, 64], [77, 45],
+                     [62, 33], [81, 32]]), PP_GOLD, 4);
+    inked(ctx, circlePath(40, 44, 9), '#b48aff', 4);
+    inked(ctx, circlePath(28, 66, 6), '#b48aff', 3);
+    inked(ctx, circlePath(108, 88, 7), '#b48aff', 3);
+  });
+
   // --------------------------------------------------------- Calamity Coast
   var CC_RED = '#e8502a', CC_BLUE = '#2a8ad8', CC_GOLD = '#f2c230', CC_SEA = '#3a8ac8', CC_ICE = '#bfe6ff';
 
