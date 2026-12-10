@@ -82,7 +82,10 @@ and throws up a pearl; **the typhoon** of Typhoon Stilts, gusts from a
 quarter called just before each that shove everybody in the open -- nothing
 solid close upwind -- tear chests out of carriers' hands and skitter loose
 treasure downwind, with a calm in the eye and the wind coming back from
-the other side.
+the other side; **the meteor shower** of Starfall Key, shooting stars
+coming down in rings on whoever is in the open and on the old craters,
+each leaving a lump of star-gold that has to be picked up before it cools
+into rock.
 
 The tentacles and the redcoats are the world's own creatures (:class:`Npc`):
 ``hostiles_for`` lists them and ``entity`` resolves them, so the bots see,
@@ -1306,7 +1309,6 @@ class PlunderBayWorld(ArenaWorld):
         tw["next_bomb"] = moment + 1.0
         tw["next_gold"] = moment + 0.6
         self.counts["twists"] += 1
-        self.twist_runs[kind] = self.twist_runs.get(kind, 0) + 1
         tw["next_bolt"] = moment + 0.8
         tw["next_geyser"] = moment + 0.6
         tw["next_throw"] = moment + 1.4
@@ -1383,6 +1385,9 @@ class PlunderBayWorld(ArenaWorld):
         tw = self.twist
         kind = tw["kind"]
         tw["on"] = False
+        # (a twist counts for the tests once it has run its course: one
+        # that came on as a run was ending has had no time to do anything)
+        self.twist_runs[kind] = self.twist_runs.get(kind, 0) + 1
         lo, hi = self.extra.get(kind + "_every") or (55.0, 75.0)
         tw["next"] = moment + self.rng.uniform(lo, hi)
         if kind == "tide":

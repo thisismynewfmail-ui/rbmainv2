@@ -1814,3 +1814,152 @@ class Typhoon(Twist):
 
 def clamp01(v: float) -> float:
     return 0.0 if v < 0.0 else (1.0 if v > 1.0 else v)
+
+
+# ====================================================================== the meteors
+# Starfall Key: a meteor shower.  Shooting stars come down out of the
+# radiant (``extra["radiant"]``: the point in the sky they all seem to come
+# from) onto the island -- each a ring to get out of, at whoever is out in
+# the open (a carrier sooner than anybody) or on one of the island's old
+# craters (``crater`` marks) -- and where one strikes it leaves a lump of
+# star-gold glowing in the hole.  Star-gold is treasure like any other, and
+# a feat to carry off, but only while it is hot: left lying it cools into a
+# lump of black rock and is gone.
+METEOR_EVERY = (0.7, 1.25)
+METEOR_WARN = 1.8
+METEOR_R = 6.0
+METEOR_DMG = 34.0
+METEOR_KNOCK = 22.0
+STAR_COOL = (13.0, 17.0)     # how long star-gold stays hot
+STAR_KINDS = (("pouch", 0.55), ("bar", 0.3), ("gem", 0.15))
+
+
+def _meteors_ok(c: Dict[str, int]) -> bool:
+    return c.get("meteor_falls", 0) >= 3 and c.get("meteor_gold", 0) >= 1
+
+
+@register
+class Meteors(Twist):
+    kind = "meteors"
+    title = "the meteor shower"
+    tests = (("the meteors fall and leave star-gold", _meteors_ok,
+              lambda c: "%d falls, %d hits, %d star-gold, %d carried off hot, %d cooled to rock" % (
+                  c.get("meteor_falls", 0), c.get("meteor_hits", 0), c.get("meteor_gold", 0),
+                  c.get("meteor_grabbed", 0), c.get("meteor_cooled", 0))),)
+
+    def setup(self, area, extra, points) -> None:
+        super().setup(area, extra, points)
+        self.craters = self.marks("crater")
+        r = extra.get("radiant") or [0.0, 160.0, -300.0]
+        centre = area.get("centre") or [0.0, 0.0, 0.0]
+        cx, cz = centre[0], centre[2]
+        self.radiant = [r[0] + cx, r[1], r[2] + cz]
+        self.next_fall = 0.0
+        self.hot: Dict[int, float] = {}               # star-gold -> when it cools
+
+    def on(self, moment: float) -> None:
+        self.next_fall = moment + 0.4
+        self.say("meteors", s="on")
+
+    def off(self, moment: float) -> None:
+        self.say("meteors", s="off")
+
+    def run(self, dt: float, moment: float) -> None:
+        if moment >= self.next_fall:
+            self.next_fall = moment + self.w.rng.uniform(*METEOR_EVERY)
+            self.fall(moment)
+
+    def tick(self, dt: float, moment: float) -> None:
+        super().tick(dt, moment)
+        if not self.hot:
+            return
+        w = self.w
+        for iid, until in list(self.hot.items()):
+            item = w.items.get(iid)
+            if item is None:
+                self.hot.pop(iid, None)
+                continue
+            if item["state"] in ("carried", "monkey"):
+                self.hot.pop(iid, None)
+                self.count("meteor_grabbed")
+                continue
+            if moment >= until and item["state"] == "ground":
+                self.hot.pop(iid, None)
+                self.count("meteor_cooled")
+                self.say("meteors", s="cool", id=iid, p=r2(item["p"]))
+                w._lose(item, moment)
+
+    def fall(self, moment: float) -> None:
+        """A shooting star on its way down: at somebody out in the open (a
+        carrier sooner than anybody), or on an old crater."""
+        w = self.w
+        rng = w.rng
+        at = None
+        people = [p for p in w.playing() if p.alive]
+        if people and rng.random() < 0.55:
+            weights = [2.5 if w._carried(p) is not None else 1.0 for p in people]
+            who = rng.choices(people, weights=weights)[0]
+            at = [who.pos[0] + rng.uniform(-6.0, 6.0), 0.0, who.pos[2] + rng.uniform(-6.0, 6.0)]
+        elif self.craters:
+            spot = rng.choice(self.craters)
+            at = [spot[0] + rng.uniform(-4.0, 4.0), 0.0, spot[2] + rng.uniform(-4.0, 4.0)]
+        if at is None:
+            return
+        at[1] = w._ground_at(at[0], at[2], 60.0)
+        origin = [self.radiant[0] + rng.uniform(-70.0, 70.0), self.radiant[1] + rng.uniform(-20.0, 20.0),
+                  self.radiant[2] + rng.uniform(-40.0, 40.0)]
+        w.hazards.append({"k": "meteor", "at": at, "when": moment + METEOR_WARN, "r": METEOR_R,
+                          "dmg": METEOR_DMG, "knock": METEOR_KNOCK, "team": "", "by": 0,
+                          "weapon": "a falling star", "up": 16.0})
+        self.count("meteor_falls")
+        self.say("meteor", s="fall", a=r2(origin), at=r2(at), r=METEOR_R, **{"in": METEOR_WARN})
+
+    def after_blast(self, h: Dict[str, Any], hits: int, moment: float) -> None:
+        if h.get("k") != "meteor":
+            return
+        w = self.w
+        self.count("meteor_hits", hits)
+        at = h["at"]
+        if at[1] < w.water_y - 0.4:
+            # into the water: it hisses and sinks
+            self.say("meteors", s="hiss", p=r2(at))
+            return
+        if w._loose() >= LOOSE_CAP_STAR:
+            return
+        roll = w.rng.random()
+        kind = "pouch"
+        for k, share in STAR_KINDS:
+            roll -= share
+            if roll <= 0.0:
+                kind = k
+                break
+        item = w._new_item(kind, [at[0], at[1], at[2]], "spew")
+        item["feat"] = True
+        item["star"] = True
+        self.hot[item["id"]] = moment + w.rng.uniform(*STAR_COOL)
+        self.count("meteor_gold")
+
+    # ---------------------------------------------------------------- the bots
+    def haul_weight(self, pos: Sequence[float], p) -> float:
+        """Star-gold is worth running for while it is hot."""
+        if not self.hot:
+            return 1.0
+        for iid in self.hot:
+            item = self.w.items.get(iid)
+            if item is not None and flat(item["p"], pos) < 1.5:
+                return 2.2
+        return 1.0
+
+    # -------------------------------------------------------------- the client
+    def snapshot(self) -> Any:
+        if not self.hot:
+            return None
+        moment = engine.now()
+        return {"hot": [[iid, round(max(0.0, until - moment), 1)] for iid, until in self.hot.items()]}
+
+    def join(self, player) -> None:
+        if self.on_now:
+            player.send({"t": "pbx", "k": "tw_meteors", "s": "on", "quiet": 1})
+
+
+LOOSE_CAP_STAR = 60

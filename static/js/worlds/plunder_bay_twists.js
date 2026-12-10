@@ -940,5 +940,115 @@
     });
   }
 
+  // ============================================================= the meteors
+  /* Starfall Key: each shooting star comes as a 'tw_meteor' (where from,
+     where to, how long): a ring where it will strike and the star itself
+     streaking down out of the radiant, brightening, its tail behind it;
+     the strike is a blast of the world's ('meteor'): a flash, sparks of
+     blue and gold, a thump you feel.  The star-gold it leaves is treasure
+     like any other -- tw.hot says how long each piece stays hot: it glows
+     white-gold, then orange, then dull red, smoking, and is gone. */
+  var streaks = [];
+
+  EXT.register('meteors', {
+    text: { warn: 'THE SKY IS FALLING', warnSub: 'Shooting stars over the crater...',
+            on: 'METEOR SHOWER!', onSub: 'Dodge the rings -- grab the star-gold while it is still hot',
+            off: 'The shower passes', colour: '#9ad8ff', chip: 'METEORS' },
+    startShake: true,
+    reset: function () { streaks = []; },
+    message: function (msg, api) {
+      var t = api.now();
+      if (msg.k === 'tw_meteor' && msg.s === 'fall') {
+        api.ring({ at: msg.at, r: msg.r || 6, until: t + (msg['in'] || 1.8), kind: 'meteor', colour: '#9ad8ff' });
+        streaks.push({ a: msg.a, b: msg.at, t0: t, dur: msg['in'] || 1.8 });
+        var me = api.myPos();
+        if (Math.hypot(me[0] - msg.at[0], me[2] - msg.at[2]) < 40) api.playAt('pb_meteor_whistle', msg.at, 0.8);
+      } else if (msg.k === 'tw_meteors') {
+        if (msg.s === 'on' && !msg.quiet) api.client.audio.play('pb_meteor_whistle', { volume: 0.7 });
+        if (msg.s === 'cool' && msg.p) {
+          var parts = api.particles();
+          if (parts) parts.burst('dust', [msg.p[0], msg.p[1] + 0.4, msg.p[2]], { radius: 1.4 });
+        }
+        if (msg.s === 'hiss' && msg.p) api.playAt('pb_meteor_hiss', msg.p, 0.8);
+      }
+    },
+    blast: function (msg, api) {
+      if (msg.w !== 'meteor') return false;
+      var p = msg.p, parts = api.particles();
+      api.playAt('pb_meteor_boom', p, 1);
+      var me = api.myPos(), d = Math.hypot(me[0] - p[0], me[2] - p[2]);
+      if (d < 50) api.shake(0.9 * (1 - d / 50), 0.45);
+      if (d < 14) api.flash('rgba(200,230,255,0.35)', 220);
+      if (parts) {
+        parts.burst('explosion', [p[0], p[1] + 1, p[2]], { radius: 3.5 });
+        for (var i = 0; i < 24; i++) {
+          parts.spawn({ p: [p[0], p[1] + 1, p[2]], v: [(Math.random() - 0.5) * 22, 8 + Math.random() * 14, (Math.random() - 0.5) * 22],
+            life: 1.1, size: 0.7, grow: -0.4, gravity: -34, spin: 5, blend: 'add', shape: 'spark',
+            colors: ['#ffffff', '#9ad8ff', '#ffd27a', '#c8a0ff'] });
+        }
+      }
+      return true;
+    },
+    draw: function (r, dt, time, api) {
+      var t = api.now();
+      // the stars on their way down: a head and a tail, brightening
+      streaks = streaks.filter(function (s) { return t - s.t0 < s.dur + 0.1; });
+      streaks.forEach(function (s, i) {
+        var u = clamp((t - s.t0) / s.dur, 0, 1), k = u * u;
+        var hx = lerp(s.a[0], s.b[0], k), hy = lerp(s.a[1], s.b[1], k), hz = lerp(s.a[2], s.b[2], k);
+        var dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], dz = s.b[2] - s.a[2], L = Math.hypot(dx, dy, dz) || 1;
+        api.put(r, 'sph', hx, hy, hz, 0, 0, 0, 2.2 + u * 1.6, 2.2 + u * 1.6, 2.2 + u * 1.6, '#ffffff', 0.95, 2, 1);
+        api.put(r, 'sph', hx, hy, hz, 0, 0, 0, 4.4 + u * 3, 4.4 + u * 3, 4.4 + u * 3, '#9ad8ff', 0.35, 2, 1);
+        for (var j = 1; j < 9; j++) {
+          var back = j * (2.6 + u * 3);
+          var tx = hx - dx / L * back, ty = hy - dy / L * back, tz = hz - dz / L * back;
+          var sz = (2.0 - j * 0.18) * (0.7 + u * 0.5);
+          api.put(r, 'box', tx, ty, tz, 0, 0, 0, sz, sz, sz, j < 3 ? '#e8f4ff' : (j < 6 ? '#9ad8ff' : '#c8a0ff'),
+                  0.7 * (1 - j / 9), 2, 1);
+        }
+      });
+      // star-gold, hot: a glow on it and steam off it, dimming as it cools
+      var tw = (api.ax() || {}).tw || {}, hot = tw.hot || [], items = api.items();
+      hot.forEach(function (h) {
+        var it = items[h[0]];
+        if (!it) return;
+        var left = h[1], f = clamp(left / 15, 0, 1);
+        var col = f > 0.6 ? '#fff2c0' : (f > 0.3 ? '#ffa040' : '#c8402a');
+        var pulse = 0.6 + 0.4 * Math.sin(t * (4 + (1 - f) * 8) + h[0]);
+        api.put(r, 'cyl', it.p[0], it.p[1] + 0.06, it.p[2], 0, 0, 0, 4.4, 0.06, 4.4, col, 0.35 * pulse + 0.15, 2, 1);
+        for (var s = 0; s < 3; s++) {
+          var u = ((t * 0.6 + s / 3 + h[0] * 0.1) % 1);
+          api.put(r, 'sph', it.p[0] + Math.sin(s * 2 + t) * 0.4, it.p[1] + 1 + u * 4, it.p[2] + Math.cos(s * 2 + t) * 0.4,
+                  0, 0, 0, 0.8 + u * 1.6, 0.8 + u * 1.6, 0.8 + u * 1.6, '#d8d8d0', 0.35 * (1 - u) * (1.2 - f), 0, 0);
+        }
+        if (left < 3 && r.queueTag) r.queueTag('pb_star_' + h[0], 'COOLING', '#ffa040', 'grab it!', [it.p[0], it.p[1] + 3.2, it.p[2]], 0.8);
+      });
+    },
+    prompt: function (api) {
+      var tw = (api.ax() || {}).tw || {}, hot = tw.hot || [];
+      if (!hot.length || api.carrying()) return '';
+      return 'STAR-GOLD IS COOLING -- grab it before it turns to rock';
+    }
+  });
+
+  if (GA && GA.register) {
+    GA.register('pb_twist_meteors', function (vol) {
+      this.tone({ type: 'sine', freq: 1800, freqEnd: 300, dur: 1.6, gain: 0.06 * vol });
+      this.later(600, function () { this.tone({ type: 'sine', freq: 2200, freqEnd: 400, dur: 1.4, gain: 0.05 * vol }); });
+      this.later(1200, function () { this.noise({ filter: 'lowpass', freq: 500, freqEnd: 80, dur: 1.2, gain: 0.4 * vol }); });
+    });
+    GA.register('pb_meteor_whistle', function (vol) {
+      this.tone({ type: 'sine', freq: 2400, freqEnd: 500, dur: 1.6, gain: 0.05 * vol });
+      this.noise({ filter: 'bandpass', freq: 2600, freqEnd: 900, dur: 1.6, gain: 0.08 * vol });
+    });
+    GA.register('pb_meteor_boom', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 900, freqEnd: 60, dur: 1.2, gain: 0.7 * vol });
+      this.tone({ type: 'sine', freq: 90, freqEnd: 40, dur: 0.8, gain: 0.18 * vol });
+    });
+    GA.register('pb_meteor_hiss', function (vol) {
+      this.noise({ filter: 'highpass', freq: 2000, freqEnd: 4000, dur: 1.2, gain: 0.25 * vol });
+    });
+  }
+
   void TAU; void hash; void clamp; void lerp;
 })(window);
