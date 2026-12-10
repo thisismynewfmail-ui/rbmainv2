@@ -461,5 +461,119 @@
     });
   }
 
+  // ============================================================== the monkeys
+  /* Monkey King's Temple: the troop are creatures of the snapshots (code
+     4).  Each is a little brown monkey -- tan face and belly, a long tail
+     curling -- scampering on all fours, or upright with what it stole held
+     over its head (tw.mk: who holds what), the idol still shining. */
+  var MKINDS = ['pouch', 'bar', 'gem', 'chest', 'idol'];
+
+  function drawMonkey(api, r, n, id, time, t, held) {
+    var fade = n.state === 'gone' ? Math.max(0, 1 - (t - (n.goneAt = n.goneAt || t)) / 0.5) : 1;
+    if (fade <= 0) return;
+    var p = n.p, yaw = n.yaw || 0;
+    var last = n.mLast || p.slice(), dt = Math.max(1e-3, t - (n.mT || t - 0.016));
+    var sp = Math.hypot(p[0] - last[0], p[2] - last[2]) / dt;
+    n.mLast = p.slice(); n.mT = t;
+    n.mSpeed = (n.mSpeed || 0) + (Math.min(30, sp) - (n.mSpeed || 0)) * Math.min(1, dt * 8);
+    n.gait = (n.gait || 0) + dt * (4 + n.mSpeed * 0.7);
+    var run = Math.min(1, n.mSpeed / 10), g = n.gait;
+    var F = framer(api, r, p[0], p[1], p[2], yaw, fade);
+    var fur = '#7a5a3a', dark = '#5a3e26', tan = '#d8b888';
+    var upright = !!held;
+    var bound = run * Math.abs(Math.sin(g)) * 0.6;
+    if (upright) {
+      // on its hind legs, the loot held up over its head
+      F.part('box', -0.35, 0.7 + bound, 0, 0.45, 1.4, 0.5, dark, Math.sin(g) * 0.7 * run);
+      F.part('box', 0.35, 0.7 + bound, 0, 0.45, 1.4, 0.5, dark, -Math.sin(g) * 0.7 * run);
+      F.part('box', 0, 2.0 + bound, 0, 1.2, 1.4, 0.9, fur);
+      F.part('box', 0, 1.9 + bound, 0.46, 0.8, 1.0, 0.06, tan);
+      F.part('box', -0.75, 3.0 + bound, 0, 0.35, 1.4, 0.35, fur, 0, 0, 0.3);
+      F.part('box', 0.75, 3.0 + bound, 0, 0.35, 1.4, 0.35, fur, 0, 0, -0.3);
+      var hq = F.at(0, 3.0 + bound, 0.1);
+      F.part('box', 0, 3.1 + bound, 0.1, 0.9, 0.9, 0.85, fur);
+      F.part('box', 0, 3.0 + bound, 0.56, 0.6, 0.5, 0.1, tan);
+      api.drawLoot(r, MKINDS[held] || 'pouch', hq[0], hq[1] + 1.2, hq[2], time * 2, held >= 3 ? 0.7 : 0.6, id, time);
+      if (held === 4) api.put(r, 'cyl', p[0], p[1] + 46, p[2], 0, 0, 0, 2.2, 80, 2.2, '#ffcf30', 0.2, 2, 1);
+    } else {
+      // on all fours, bounding
+      F.part('box', 0, 1.3 + bound, 0, 1.0, 0.9, 1.7, fur, -0.15 + Math.sin(g) * 0.1 * run);
+      F.part('box', 0, 1.05 + bound, 0.1, 0.7, 0.3, 1.2, tan);
+      [[-0.4, 0.6], [0.4, 0.6], [-0.4, -0.6], [0.4, -0.6]].forEach(function (l, k) {
+        var sw = Math.sin(g + (k < 2 ? 0 : Math.PI) + (k % 2) * 0.4) * 0.9 * run;
+        F.part('box', l[0], 0.55 + bound * 0.5, l[1], 0.32, 1.1, 0.32, dark, sw);
+      });
+      F.part('box', 0, 1.8 + bound, 1.0, 0.85, 0.85, 0.8, fur);
+      F.part('box', 0, 1.7 + bound, 1.42, 0.55, 0.45, 0.1, tan);
+      F.part('box', -0.5, 1.95 + bound, 1.0, 0.2, 0.35, 0.3, tan);
+      F.part('box', 0.5, 1.95 + bound, 1.0, 0.2, 0.35, 0.3, tan);
+      F.part('box', -0.18, 1.95 + bound, 1.43, 0.12, 0.12, 0.05, '#1a1a1a');
+      F.part('box', 0.18, 1.95 + bound, 1.43, 0.12, 0.12, 0.05, '#1a1a1a');
+    }
+    // the tail, curling
+    var tx = 0, ty = upright ? 1.4 : 1.5, tz = upright ? -0.5 : -0.9;
+    for (var k = 0; k < 5; k++) {
+      var curl = Math.sin(time * 3 + id + k * 0.6) * 0.25;
+      ty += 0.32 + k * 0.05;
+      tz -= 0.3 - k * 0.07;
+      tx += curl * 0.3;
+      F.part('box', tx, ty, tz, 0.2, 0.42, 0.2, fur, 0.6 - k * 0.3);
+    }
+  }
+
+  EXT.register('monkeys', {
+    text: { warn: 'THE MONKEYS ARE CHATTERING', warnSub: 'Something is stirring in the temple...',
+            on: 'THE MONKEYS!', onSub: 'They snatch your treasure and run it up to their hiding places -- hit one and it drops it',
+            off: 'The troop scampers back into the temple', colour: '#e8b830', chip: 'MONKEYS' },
+    npcKinds: { 4: 'monkey' },
+    message: function (msg, api) {
+      if (msg.k !== 'tw_monkeys') return;
+      var me = api.client.myId, n = api.npcs()[msg.id];
+      if (msg.s === 'out') {
+        if (!msg.quiet) { api.client.audio.play('pb_monkey_chatter', { volume: 0.9 }); api.shake(0.2, 0.6); }
+      } else if (msg.s === 'grab') {
+        if (n) api.playAt('pb_monkey_screech', n.p, 1);
+        if (msg.by === me) {
+          api.banner('A MONKEY SNATCHED IT!', 'Hit it -- anything will do -- and it drops it', 'bad', 2400);
+        }
+      } else if (msg.s === 'hoard') {
+        var what = { pouch: 'a pouch of doubloons', bar: 'a gold bar', gem: 'a jewel', chest: 'a chest', idol: 'THE IDOL' }[msg.kind] || 'treasure';
+        api.toast('A monkey stashed ' + what + (msg.name ? ' -- ' + api.esc(msg.name) : ''));
+      } else if (msg.s === 'hit') {
+        if (n) api.playAt('pb_monkey_yelp', n.p, 0.9);
+        if (msg.by === me && msg.had) api.banner('IT DROPPED IT!', 'Catch it before somebody else does', 'good', 1800);
+      } else if (msg.s === 'home') {
+        api.toast('The troop scampers back into the temple');
+      }
+    },
+    drawNpc: function (r, n, id, time, t, api) {
+      if (n.kind !== 'monkey') return false;
+      var held = null, mk = ((api.ax() || {}).tw || {}).mk || [];
+      for (var i = 0; i < mk.length; i++) if (mk[i][0] === id) held = mk[i][1];
+      drawMonkey(api, r, n, id, time, t, held);
+      return true;
+    }
+  });
+
+  if (GA && GA.register) {
+    var ooh = function (vol, at, f) {
+      this.later(at, function () { this.tone({ type: 'triangle', freq: f, freqEnd: f * 1.5, dur: 0.12, gain: 0.07 * vol }); });
+    };
+    GA.register('pb_twist_monkeys', function (vol) {
+      for (var i = 0; i < 14; i++) ooh.call(this, vol, i * 95 + (i * 31) % 40, 520 + (i % 4) * 120);
+      this.noise({ filter: 'bandpass', freq: 1400, dur: 1.4, gain: 0.08 * vol });
+    });
+    GA.register('pb_monkey_chatter', function (vol) {
+      for (var i = 0; i < 8; i++) ooh.call(this, vol, i * 90, 600 + (i % 3) * 160);
+    });
+    GA.register('pb_monkey_screech', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 1300, freqEnd: 1900, dur: 0.25, gain: 0.05 * vol });
+      this.later(200, function () { this.tone({ type: 'sawtooth', freq: 1600, freqEnd: 1100, dur: 0.2, gain: 0.04 * vol }); });
+    });
+    GA.register('pb_monkey_yelp', function (vol) {
+      this.tone({ type: 'square', freq: 900, freqEnd: 1500, dur: 0.12, gain: 0.05 * vol });
+    });
+  }
+
   void TAU; void hash; void clamp; void lerp;
 })(window);

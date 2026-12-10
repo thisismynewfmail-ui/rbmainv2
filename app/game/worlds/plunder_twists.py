@@ -844,3 +844,343 @@ class CrabTide(Twist):
             player.send({"t": "pbx", "k": "tw_crabs", "s": "go", "z": round(self.front, 2), "v": CRAB_SPEED,
                          "d": CRAB_DEPTH, "x": [round(self.x0, 2), round(self.x1, 2)], "top": self.top})
 
+# ===================================================================== the monkeys
+# Monkey King's Temple: a troop of monkeys pours out of the temple's gates
+# (``monkey_den`` marks) and goes for the treasure -- snatching it out of a
+# carrier's hands, or off the ground -- and runs it up to one of their
+# hiding places (``monkey_hoard`` marks: high in the ruins, up in the trees)
+# where they leave it for whoever will climb for it.  Hit a monkey --
+# anything will do -- and it drops what it has (in the air: anybody can
+# catch it) and bolts for home.  They find their way about with the bots'
+# own map of the place, and they are quicker than anybody.
+creature("monkey", 4, half=0.9, height=3.2, head=2.2, name="a monkey", aim=(1.2, 2.6))
+
+MONKEYS = 8
+MONKEY_RUN = 24.0
+MONKEY_GRAB = 2.8
+MONKEY_SIGHT = 80.0
+MONKEY_KINDS = ("pouch", "bar", "gem", "chest", "idol")     # (as the world's KINDS)
+
+
+def _monkeys_ok(c: Dict[str, int]) -> bool:
+    return c.get("monkey_out", 0) >= 1 and c.get("monkey_grabs", 0) + c.get("monkey_hits", 0) >= 1
+
+
+@register
+class Monkeys(Twist):
+    kind = "monkeys"
+    title = "the monkeys"
+    npc_kinds = ("monkey",)
+    tests = (("the monkeys come out and steal", _monkeys_ok,
+              lambda c: "%d troops, %d grabs (%d from carriers), %d stashed, %d hit and dropped it" % (
+                  c.get("monkey_out", 0), c.get("monkey_grabs", 0), c.get("monkey_snatches", 0),
+                  c.get("monkey_hoards", 0), c.get("monkey_hits", 0))),)
+
+    def setup(self, area, extra, points) -> None:
+        super().setup(area, extra, points)
+        self.dens = self.marks("monkey_den")
+        self.hoards = self.marks("monkey_hoard")
+        self.names = [m.get("name", "") for m in points.get("monkey_hoard") or []]
+        self.hoarded: Dict[int, float] = {}         # item -> when it was stashed (left alone a while)
+        self.claims: Dict[int, int] = {}            # monkey -> what it is after
+
+    def troop(self):
+        return [n for n in self.w.npcs.values() if n.alive and n.kind == "monkey"]
+
+    def nav(self):
+        nav = getattr(self.w.host, "nav", None)
+        return nav if nav is not None and getattr(nav, "ready", False) else None
+
+    # -------------------------------------------------------------- the round
+    def on(self, moment: float) -> None:
+        if not self.dens:
+            return
+        w = self.w
+        for k in range(MONKEYS):
+            den = self.dens[k % len(self.dens)]
+            npc = w._new_npc("monkey", [den[0] + w.rng.uniform(-1.5, 1.5), den[1], den[2] + w.rng.uniform(-1.5, 1.5)],
+                             20.0)
+            npc.state = "run"
+            npc.data.update({"wait": moment + 0.25 * k, "path": [], "plan": 0.0, "item": 0, "target": None,
+                             "goal": None, "think": 0.0, "hit": False})
+        self.claims = {}
+        self.count("monkey_out")
+        self.say("monkeys", s="out")
+
+    def off(self, moment: float) -> None:
+        for npc in self.troop():
+            self.let_go(npc, moment, toss=False)
+            self.go_home(npc, moment)
+        self.say("monkeys", s="home")
+
+    def go_home(self, npc, moment: float) -> None:
+        npc.state = "away"
+        d = npc.data
+        home = min(self.dens, key=lambda q: flat(q, npc.pos)) if self.dens else npc.pos
+        d["goal"] = list(home)
+        d["path"] = []
+        d["plan"] = 0.0
+        d["vanish"] = moment + 8.0
+
+    def let_go(self, npc, moment: float, toss: bool = True) -> None:
+        """Whatever it holds, it drops -- flung up in the air if it was hit."""
+        w = self.w
+        item = w.items.get(npc.data.get("item") or 0)
+        npc.data["item"] = 0
+        if item is None or item["state"] != "monkey":
+            return
+        origin = [npc.pos[0], npc.pos[1] + 2.6, npc.pos[2]]
+        item["state"] = "ground"
+        item["thrown"] = (0, "")
+        if toss:
+            a = w.rng.uniform(0.0, math.tau)
+            w._launch(item, origin, [math.sin(a) * 4.0, 11.0, math.cos(a) * 4.0], moment)
+        else:
+            floor = w._floor_under(npc.pos[0], npc.pos[1] + 1.0, npc.pos[2])
+            w._settle(item, [npc.pos[0], floor if floor is not None else npc.pos[1], npc.pos[2]], moment)
+
+    # -------------------------------------------------------------- a monkey
+    def npc_tick(self, npc, dt: float, moment: float) -> None:
+        w = self.w
+        d = npc.data
+        if moment < d.get("wait", 0.0):
+            return
+        if npc.state == "away":
+            if self.move(npc, d, dt, moment, MONKEY_RUN) or moment >= d.get("vanish", 0.0):
+                npc.alive = False
+                npc.state = "gone"
+                d["gone_at"] = moment + 0.3
+            return
+        item = w.items.get(d.get("item") or 0)
+        if item is not None and item["state"] == "monkey":
+            item["p"] = [npc.pos[0], npc.pos[1] + 2.6, npc.pos[2]]
+            if self.move(npc, d, dt, moment, MONKEY_RUN):
+                # up at its hiding place: it leaves the loot there
+                d["item"] = 0
+                item["state"] = "ground"
+                item["thrown"] = (0, "")
+                w._settle(item, list(d["goal"]), moment)
+                self.hoarded[item["id"]] = moment
+                self.count("monkey_hoards")
+                k = d.get("hoard", -1)
+                self.say("monkeys", s="hoard", id=npc.pid, kind=item["kind"],
+                         name=self.names[k] if 0 <= k < len(self.names) else "")
+                d["target"] = None
+                d["think"] = moment + 1.5
+            return
+        d["item"] = 0
+        if moment >= d.get("think", 0.0):
+            d["think"] = moment + 0.6
+            self.choose(npc, d, moment)
+        target = d.get("target")
+        if target is None:
+            # nothing worth stealing in sight: mill about the den, chattering
+            if not d.get("path") and self.dens:
+                den = self.dens[npc.pid % len(self.dens)]
+                d["goal"] = [den[0] + w.rng.uniform(-8.0, 8.0), den[1], den[2] + w.rng.uniform(-8.0, 8.0)]
+                d["plan"] = 0.0
+            self.move(npc, d, dt, moment, MONKEY_RUN * 0.5)
+            npc.state = "run"
+            return
+        kind, ident = target
+        if kind == "p":
+            who = w.players.get(ident)
+            if who is None or not w.in_play(who) or w._carried(who) is None:
+                d["target"] = None
+                return
+            goal, reach = who.pos, MONKEY_GRAB
+        else:
+            it = w.items.get(ident)
+            if it is None or it["state"] != "ground":
+                d["target"] = None
+                return
+            goal, reach = it["p"], MONKEY_GRAB
+        npc.state = "grab"
+        if d.get("goal") is None or flat(d["goal"], goal) > 3.0:
+            d["goal"] = list(goal)
+            d["plan"] = 0.0
+        if flat(npc.pos, goal) < reach and abs(npc.pos[1] - goal[1]) < 3.5:
+            self.grab(npc, d, target, moment)
+            return
+        self.move(npc, d, dt, moment, MONKEY_RUN)
+
+    def choose(self, npc, d: Dict[str, Any], moment: float) -> None:
+        """What it goes for: a carrier close by first (gold in hand is what
+        it likes best), else the nearest treasure lying about that no other
+        monkey is after and that is not already stashed away."""
+        w = self.w
+        taken = {v for k, v in self.claims.items() if k != npc.pid}
+        best, best_s = None, 1e9
+        for p in w.playing():
+            item = w._carried(p)
+            if item is None or not p.alive:
+                continue
+            dist = flat(p.pos, npc.pos)
+            if dist > MONKEY_SIGHT or ("p", p.pid) in taken:
+                continue
+            score = dist - 14.0 - (10.0 if item["kind"] in ("chest", "idol") else 0.0)
+            if score < best_s:
+                best, best_s = ("p", p.pid), score
+        for item in w.items.values():
+            if item["state"] != "ground" or ("i", item["id"]) in taken:
+                continue
+            if moment - self.hoarded.get(item["id"], -99.0) < 25.0:
+                continue
+            if item["kind"] == "idol" and w.idol_state == "altar":
+                continue
+            dist = flat(item["p"], npc.pos)
+            if dist > MONKEY_SIGHT:
+                continue
+            if dist < best_s:
+                best, best_s = ("i", item["id"]), dist
+        d["target"] = best
+        if best is not None:
+            self.claims[npc.pid] = best
+        else:
+            self.claims.pop(npc.pid, None)
+
+    def grab(self, npc, d: Dict[str, Any], target, moment: float) -> None:
+        w = self.w
+        kind, ident = target
+        who = None
+        if kind == "p":
+            who = w.players.get(ident)
+            item = w._carried(who) if who is not None else None
+            if item is None:
+                d["target"] = None
+                return
+            w._release(who, item)
+            item["lock"] = (who.pid, moment + 1.0)
+            self.count("monkey_snatches")
+            w.broadcast({"t": "pbx", "k": "drop", "id": item["id"], "by": who.pid, "why": "monkey"})
+        else:
+            item = w.items.get(ident)
+            if item is None or item["state"] != "ground":
+                d["target"] = None
+                return
+            self.unspot(item, moment)
+        item["state"] = "monkey"
+        item["fly"] = None
+        item["by"] = 0
+        item["p"] = [npc.pos[0], npc.pos[1] + 2.6, npc.pos[2]]
+        w.items_dirty = True
+        d["item"] = item["id"]
+        d["target"] = None
+        self.claims.pop(npc.pid, None)
+        # off to the hiding place furthest from whoever is nearest
+        if self.hoards:
+            options = sorted(range(len(self.hoards)), key=lambda k: flat(self.hoards[k], npc.pos))[:3]
+            k = w.rng.choice(options)
+            d["hoard"] = k
+            d["goal"] = list(self.hoards[k])
+            d["plan"] = 0.0
+            d["path"] = []
+        npc.state = "run"
+        self.count("monkey_grabs")
+        self.say("monkeys", s="grab", id=npc.pid, by=who.pid if who is not None else 0, kind=item["kind"])
+
+    def unspot(self, item: Dict[str, Any], moment: float) -> None:
+        k = item.get("spot", -1)
+        if k is None or k < 0:
+            return
+        spot = self.w.spots[k]
+        if spot["item"] == item["id"]:
+            spot["item"] = 0
+            spot["back"] = moment + self.w.rng.uniform(*LOOT_AGAIN)
+        item["spot"] = -1
+
+    def move(self, npc, d: Dict[str, Any], dt: float, moment: float, speed: float) -> bool:
+        """Along the bots' map towards d["goal"]; True once it is there."""
+        goal = d.get("goal")
+        if goal is None:
+            return True
+        if flat(npc.pos, goal) < 1.2 and abs(npc.pos[1] - goal[1]) < 2.6:
+            return True
+        nav = self.nav()
+        if moment >= d.get("plan", 0.0) or not d.get("path"):
+            d["plan"] = moment + 1.2
+            d["path"] = []
+            if nav is not None:
+                a, b = nav.nearest(npc.pos, standing=True), nav.nearest(goal)
+                nodes = nav.astar(a, b, budget=900) if a >= 0 and b >= 0 else None
+                if nodes:
+                    d["path"] = [nav.point(n) for n in nodes] + [list(goal)]
+            if not d["path"]:
+                d["path"] = [list(goal)]
+        step = speed * dt
+        while d["path"] and step > 0.0:
+            q = d["path"][0]
+            dx, dy, dz = q[0] - npc.pos[0], q[1] - npc.pos[1], q[2] - npc.pos[2]
+            dist = math.hypot(dx, dz)
+            if dist <= step:
+                npc.pos = [q[0], q[1], q[2]]
+                d["path"].pop(0)
+                step -= dist
+                continue
+            k = step / dist
+            npc.yaw = math.atan2(dx, dz)
+            npc.pos = [npc.pos[0] + dx * k, npc.pos[1] + dy * min(1.0, k * 1.5), npc.pos[2] + dz * k]
+            step = 0.0
+        npc.vel = [math.sin(npc.yaw) * speed, 0.0, math.cos(npc.yaw) * speed]
+        return not d["path"] and flat(npc.pos, goal) < 1.5
+
+    def npc_hurt(self, npc, attacker, amount: float, weapon: str) -> float:
+        """One hit and it lets go of what it has and bolts home."""
+        if npc.state == "away":
+            return 0.0
+        self.count("monkey_hits")
+        had = bool(npc.data.get("item"))
+        self.let_go(npc, engine.now())
+        self.claims.pop(npc.pid, None)
+        self.go_home(npc, engine.now())
+        if attacker is not None:
+            attacker.score += 2
+            if had:
+                self.w._feat(attacker)
+        self.say("monkeys", s="hit", id=npc.pid, by=attacker.pid if attacker is not None else 0, had=1 if had else 0)
+        return 0.0
+
+    # ---------------------------------------------------------------- the bots
+    def bot_job(self, brain, mind: Dict[str, Any], moment: float, item) -> bool:
+        if not self.on_now:
+            return False
+        w = self.w
+        p = brain.p
+        thieves = [n for n in self.troop() if n.state != "away" and n.data.get("item")]
+        if item is None and thieves:
+            npc = min(thieves, key=lambda n: flat(n.pos, p.pos))
+            dist = flat(npc.pos, p.pos)
+            if dist < 46.0:
+                if brain.target != npc.pid and brain._sees(npc):
+                    brain.target = npc.pid
+                    brain.target_since = moment
+                if dist > 10.0:
+                    brain.go([npc.pos[0], npc.pos[1], npc.pos[2]], "pb_monkey%d" % npc.pid)
+                w.doing(brain, "chasing a monkey that stole the gold")
+                w.callout(brain, ["MONKEY", "it took the gold", "get that monkey", "thief!", "shoot the monkey"],
+                          "pb_monkey", chance=0.4, every=25.0)
+                return True
+        if item is not None:
+            # a monkey coming for me: shoot it if I can, toss it on if I cannot
+            near = [n for n in self.troop() if n.state == "grab" and n.data.get("target") == ("p", p.pid)
+                    and flat(n.pos, p.pos) < 16.0]
+            if near and moment >= mind.get("monkey_toss", 0.0):
+                mind["monkey_toss"] = moment + 1.5
+                if item["kind"] in ("chest", "idol"):
+                    return self.toss_to_mate(brain, item, moment, away=near[0].pos)
+        return False
+
+    # -------------------------------------------------------------- the client
+    def snapshot(self) -> Any:
+        if not self.on_now and not self.troop():
+            return None
+        held = []
+        for npc in self.troop():
+            item = self.w.items.get(npc.data.get("item") or 0)
+            if item is not None and item["state"] == "monkey":
+                held.append([npc.pid, MONKEY_KINDS.index(item["kind"])])
+        return {"mk": held}
+
+    def join(self, player) -> None:
+        if self.on_now:
+            player.send({"t": "pbx", "k": "tw_monkeys", "s": "out", "quiet": 1})
