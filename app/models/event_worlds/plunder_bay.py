@@ -231,8 +231,8 @@ BADGES: List[Tuple[Any, ...]] = [
      "waterspout threw about (or the waterspout itself, broken with a cannonball) and the gold "
      "the launch swept down the slip.",
      "em_pb_anchor", "feats"),
-    ("pb_every_port", "Every Port", "pb_areas", [1, 5, 10, 20],
-     ["Visitor", "Traveller", "Navigator", "Every Port"],
+    ("pb_every_port", "Every Port", "pb_areas", [1, 3, 6, 12, 20],
+     ["Visitor", "Traveller", "Navigator", "Seafarer", "Every Port"],
      "Won a haul on each of Plunder Bay's twenty islands.", "em_pb_map", "places"),
 ]
 
