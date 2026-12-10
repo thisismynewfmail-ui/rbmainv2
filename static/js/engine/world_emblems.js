@@ -417,6 +417,107 @@
     });
   });
 
+  // (the newer places' twists, one emblem each)
+  emblem('em_pp_wand', function (ctx) {
+    // a wand with a star at its tip and a teapot-shaped puff of magic
+    stroked(ctx, function (g) { g.moveTo(22, 108); g.lineTo(78, 52); }, '#5a3a24', 9);
+    stroked(ctx, function (g) { g.moveTo(66, 64); g.lineTo(78, 52); }, CREAM, 9);
+    inked(ctx, poly([[88, 14], [95, 32], [114, 33], [99, 45], [104, 64], [88, 53], [72, 64], [77, 45],
+                     [62, 33], [81, 32]]), PP_GOLD, 4);
+    inked(ctx, circlePath(40, 44, 9), '#b48aff', 4);
+    inked(ctx, circlePath(28, 66, 6), '#b48aff', 3);
+    inked(ctx, circlePath(108, 88, 7), '#b48aff', 3);
+  });
+
+  emblem('em_pp_clipboard', function (ctx) {
+    // the inspector's clipboard, a red cross on the list, a chef's hat behind
+    inked(ctx, function (g) { g.ellipse(84, 30, 22, 16, 0, 0, Math.PI * 2); }, CREAM, 5);
+    inked(ctx, poly([[70, 36], [98, 36], [96, 52], [72, 52]]), CREAM, 5);
+    inked(ctx, poly([[28, 28], [86, 28], [86, 112], [28, 112]]), '#a07a52');
+    inked(ctx, poly([[36, 38], [78, 38], [78, 104], [36, 104]]), CREAM, 3);
+    inked(ctx, poly([[46, 20], [68, 20], [68, 32], [46, 32]]), '#8a8f96', 4);
+    stroked(ctx, function (g) { g.moveTo(44, 54); g.lineTo(70, 54); g.moveTo(44, 70); g.lineTo(70, 70); },
+            '#8a7a6a', 3);
+    stroked(ctx, function (g) { g.moveTo(46, 80); g.lineTo(66, 100); g.moveTo(66, 80); g.lineTo(46, 100); },
+            '#d8402a', 6);
+  });
+
+  emblem('em_pp_tornado', function (ctx) {
+    // a twister over a red barn
+    inked(ctx, function (g) { g.moveTo(22, 108); g.lineTo(22, 84); g.lineTo(44, 70); g.lineTo(66, 84); g.lineTo(66, 108); g.closePath(); }, '#c8343a', 4);
+    stroked(ctx, function (g) { g.moveTo(32, 108); g.lineTo(32, 92); g.lineTo(56, 92); g.lineTo(56, 108); }, '#f4f0e8', 3);
+    inked(ctx, function (g) { g.moveTo(70, 18); g.lineTo(118, 18); g.lineTo(104, 44); g.lineTo(96, 70); g.lineTo(90, 100); g.lineTo(84, 70); g.lineTo(76, 44); g.closePath(); }, '#8a8a92', 4);
+    stroked(ctx, function (g) { g.moveTo(74, 28); g.lineTo(114, 28); g.moveTo(80, 44); g.lineTo(104, 44); g.moveTo(84, 60); g.lineTo(98, 60); }, '#5a5a62', 3);
+    inked(ctx, circlePath(104, 84, 5), '#c8a048', 2);
+  });
+
+  emblem('em_pp_masks', function (ctx) {
+    // comedy and tragedy, gilt ribbons
+    inked(ctx, function (g) { g.ellipse(48, 56, 26, 32, -0.2, 0, Math.PI * 2); }, '#f4ecd8', 4);
+    inked(ctx, function (g) { g.ellipse(84, 70, 24, 30, 0.25, 0, Math.PI * 2); }, '#c8243a', 4);
+    stroked(ctx, function (g) { g.moveTo(34, 66); g.quadraticCurveTo(48, 80, 62, 64); }, '#1a1a1a', 4);
+    inked(ctx, circlePath(38, 48, 4), '#1a1a1a', 2);
+    inked(ctx, circlePath(58, 46, 4), '#1a1a1a', 2);
+    stroked(ctx, function (g) { g.moveTo(72, 86); g.quadraticCurveTo(84, 74, 96, 86); }, '#1a1a1a', 4);
+    inked(ctx, circlePath(76, 62, 4), '#1a1a1a', 2);
+    inked(ctx, circlePath(94, 66, 4), '#1a1a1a', 2);
+    stroked(ctx, function (g) { g.moveTo(20, 100); g.quadraticCurveTo(64, 116, 108, 100); }, '#e0b040', 5);
+  });
+
+  emblem('em_pp_cuckoo', function (ctx) {
+    // a cuckoo clock, its little door open and the bird out, pointing
+    inked(ctx, poly([[64, 12], [108, 46], [96, 46], [96, 104], [32, 104], [32, 46], [20, 46]]), '#7a4a2a', 4);
+    inked(ctx, circlePath(64, 66, 18), '#f4ecd8', 3);
+    stroked(ctx, function (g) { g.moveTo(64, 66); g.lineTo(64, 54); g.moveTo(64, 66); g.lineTo(72, 70); }, '#2a1a0a', 3);
+    inked(ctx, poly([[56, 26], [72, 26], [72, 40], [56, 40]]), '#2a1a0a', 2);
+    inked(ctx, function (g) { g.ellipse(70, 33, 10, 6, 0, 0, Math.PI * 2); }, '#f2c230', 2);
+    inked(ctx, poly([[80, 31], [92, 33], [80, 36]]), '#f08a2a', 2);
+    stroked(ctx, function (g) { g.moveTo(52, 104); g.lineTo(52, 120); g.moveTo(76, 104); g.lineTo(76, 116); }, '#c8a040', 3);
+    inked(ctx, circlePath(52, 121, 4), '#c8a040', 2);
+  });
+
+  emblem('em_pp_bowling', function (ctx) {
+    // a bowling ball and a pin under the blacklight, a glowing footprint
+    inked(ctx, function (g) { g.moveTo(84, 18); g.quadraticCurveTo(96, 18, 94, 40); g.quadraticCurveTo(90, 52, 96, 70);
+                              g.quadraticCurveTo(104, 96, 96, 110); g.lineTo(72, 110); g.quadraticCurveTo(64, 96, 72, 70);
+                              g.quadraticCurveTo(78, 52, 74, 40); g.quadraticCurveTo(72, 18, 84, 18); }, '#f4f4f8', 4);
+    stroked(ctx, function (g) { g.moveTo(76, 50); g.lineTo(92, 50); g.moveTo(75, 56); g.lineTo(93, 56); }, '#ff3a8a', 4);
+    inked(ctx, circlePath(48, 78, 30), '#6a2ad8');
+    inked(ctx, circlePath(40, 68, 4), '#1a0a3a', 2);
+    inked(ctx, circlePath(52, 64, 4), '#1a0a3a', 2);
+    inked(ctx, circlePath(48, 78, 4), '#1a0a3a', 2);
+    inked(ctx, function (g) { g.ellipse(22, 30, 7, 11, -0.3, 0, Math.PI * 2); }, '#7aff4a', 2);
+    inked(ctx, function (g) { g.ellipse(36, 20, 6, 9, -0.3, 0, Math.PI * 2); }, '#7aff4a', 2);
+  });
+
+  emblem('em_pp_astronaut', function (ctx) {
+    // a space helmet, its gold visor catching a star, floating free
+    inked(ctx, circlePath(64, 60, 40), '#eef0f2');
+    inked(ctx, function (g) { g.ellipse(64, 64, 28, 22, 0, 0, Math.PI * 2); }, '#c89a2a', 4);
+    stroked(ctx, function (g) { g.moveTo(48, 54); g.quadraticCurveTo(56, 46, 66, 48); }, '#fff4c8', 4);
+    inked(ctx, poly([[40, 96], [88, 96], [92, 108], [36, 108]]), '#a8acb2', 4);
+    inked(ctx, circlePath(98, 26, 6), '#f08a2a', 3);
+    stroked(ctx, function (g) { g.moveTo(18, 30); g.lineTo(26, 30); g.moveTo(22, 26); g.lineTo(22, 34);
+                                g.moveTo(104, 100); g.lineTo(112, 100); g.moveTo(108, 96); g.lineTo(108, 104); }, '#fff4c8', 3);
+  });
+
+  emblem('em_pp_helmet', function (ctx) {
+    // a fireman's helmet, its long back brim and the brass shield with a 9
+    inked(ctx, function (g) {
+      g.moveTo(14, 84); g.quadraticCurveTo(40, 92, 64, 88); g.quadraticCurveTo(96, 84, 116, 96);
+      g.quadraticCurveTo(100, 104, 64, 100); g.quadraticCurveTo(30, 100, 14, 84); g.closePath();
+    }, '#1a1a1a');
+    inked(ctx, function (g) {
+      g.moveTo(26, 86); g.quadraticCurveTo(28, 34, 64, 30); g.quadraticCurveTo(98, 34, 100, 88); g.closePath();
+    }, '#c8241e');
+    stroked(ctx, function (g) { g.moveTo(64, 32); g.lineTo(64, 86); g.moveTo(46, 38); g.lineTo(42, 86);
+                                g.moveTo(82, 38); g.lineTo(86, 86); }, '#8a1410', 3);
+    inked(ctx, poly([[22, 50], [44, 46], [48, 80], [26, 84]]), '#d8b048', 4);
+    inked(ctx, circlePath(35, 65, 8), '#f4ecd8', 3);
+    stroked(ctx, function (g) { g.arc(35, 62, 3, 0, Math.PI * 2); g.moveTo(38, 62); g.lineTo(36, 71); },
+            '#1a1a1a', 2);
+  });
+
   // --------------------------------------------------------- Calamity Coast
   var CC_RED = '#e8502a', CC_BLUE = '#2a8ad8', CC_GOLD = '#f2c230', CC_SEA = '#3a8ac8', CC_ICE = '#bfe6ff';
 
