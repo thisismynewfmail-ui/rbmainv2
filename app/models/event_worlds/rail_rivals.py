@@ -250,6 +250,14 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Matchstick", "Firebug", "Backburner", "Firestarter", "Lord of the Burn"],
      "Lit a backburn with a drip torch on Red Centre -- and the fire held the other company's cart "
      "short of the flames.", "em_rr_backburn", "carts held by the fire"),
+    ("rr_ferryman", "Ferryman", "rr_ferries", [1, 5, 15, 40, 100],
+     ["Deckhand", "Ferryman", "Bosun", "Ferry Captain", "Master of the Crossing"],
+     "Wound the winch on Bayou Fifolet that hauled your company's cart over the bayou on its ferry.",
+     "em_rr_ferry", "carts hauled over"),
+    ("rr_cast_off", "Cast Off", "rr_cast_offs", [1, 5, 15, 40, 100],
+     ["Line Cutter", "Saboteur", "Shore Pirate", "Bayou Pirate", "Lafitte's Heir"],
+     "Sent the other company's ferry off before their cart reached the slip, or wound their loaded "
+     "ferry back across the bayou.", "em_rr_castoff", "ferries cast off"),
     # (the id is the old "Four Lines" badge's: it counts every railroad now)
     ("rr_four_lines", "Every Line", "rr_areas", [1, 3, 7, 13],
      ["Day Tripper", "Branch Liner", "Main Liner", "Master of Every Line"],
@@ -307,6 +315,11 @@ SPEECH: List[Tuple[str, str, int, str]] = [
      "Red Centre: somebody lights a backburn with a drip torch, ahead of the other company's cart."),
     ("rr_firebreak", "Firebreak drenched", 30,
      "Red Centre: a company hoses down its firebreak, so its crossing will not burn for a while."),
+    ("rr_ferry_landed", "Across the bayou", 35,
+     "Bayou Fifolet: a ferry docks at the far bank with a company's cart on it."),
+    ("rr_ferry_away", "Ferry cast off", 40,
+     "Bayou Fifolet: somebody winds the other company's empty ferry away from its slip before "
+     "their cart gets there."),
 ]
 
 
@@ -499,6 +512,21 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
             return ("%s drenched your firebreak at %s: the fire will not stop your cart there for a while."
                     % (by, what or "the zone"), "ally")
         return ("%s drenched their firebreak at %s." % (company, what or "the zone"), "victim")
+    if kind == "rr_ferry_landed":
+        if cart:
+            return ("Your company's cart is across the bayou on %s: push it off the far slip." % (what or "the ferry"),
+                    "ally")
+        return ("%s's cart is across the bayou now." % company, "victim")
+    if kind == "rr_ferry_away":
+        if me:
+            return ("You wound %s's empty ferry away from its slip: their cart will wait there until they wind "
+                    "it back." % company, "actor")
+        if cart:
+            return ("%s sent YOUR ferry off across the bayou: your cart will wait at the slip. Somebody wind it "
+                    "back (hold E at the near winch)." % by, "victim")
+        if mine:
+            return ("Your teammate %s cast the other company's ferry off." % by, "ally")
+        return ("%s cast a ferry off." % by, "neutral")
     if kind == "round_end" and event.get("world") == WORLD["id"]:
         return None
     return None
@@ -569,6 +597,12 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("rr_firebreak", "actor"): ["firebreak wet", "drenched", "hosed it"],
     ("rr_firebreak", "ally"): ["ty", "nice hose", "push through"],
     ("rr_firebreak", "victim"): ["they hosed it", "damn", "fire wont stop them"],
+    ("rr_ferry_landed", "ally"): ["across!", "push her off", "nice winding"],
+    ("rr_ferry_landed", "victim"): ["theyre across", "stop their cart", "ugh the ferry"],
+    ("rr_ferry_away", "actor"): ["cast off lol", "enjoy the swim", "their ferry is gone"],
+    ("rr_ferry_away", "victim"): ["FERRY", "they took our ferry", "wind it back!!", "near winch"],
+    ("rr_ferry_away", "ally"): ["nice", "lol their ferry", "gj"],
+    ("rr_ferry_away", "neutral"): ["ferry", "bayou lol"],
 }
 
 # ----------------------------------------------------------------- the bots
@@ -683,7 +717,9 @@ def history_badges(history: Dict[str, Any], traits: Dict[str, float], rng
            ("rr_points", int(rounds / 8.0 * rng.uniform(0.0, 1.4) * (0.4 + objective)), "add"),
            ("rr_points_back", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
            ("rr_firebreaks", int(rounds / 8.0 * rng.uniform(0.0, 0.8) * (0.4 + support)), "add"),
-           ("rr_backburns", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add")]
+           ("rr_backburns", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
+           ("rr_ferries", int(rounds / 8.0 * rng.uniform(0.0, 1.0) * (0.4 + objective)), "add"),
+           ("rr_cast_offs", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add")]
     areas = [a["id"] for a in WORLD["areas"]]
     rng.shuffle(areas)
     for area in areas[:min(len(areas), wins // 3)]:

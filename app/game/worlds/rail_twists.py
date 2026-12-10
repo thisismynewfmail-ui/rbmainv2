@@ -1682,3 +1682,318 @@ class Bushfire(Twist):
                 ("a firebreak is drenched, a backburn lit or a cart held by the fire",
                  drenches > 0 or held > 0 or backburns > 0,
                  {"drenches": drenches, "backburns": backburns, "held": held})]
+
+
+# ================================================================ the ferry
+FERRY_PULL = 3.4               # how fast one winder hauls a ferry along its chain
+FERRY_CREW = (0.0, 1.0, 1.45, 1.75, 2.0, 2.2)
+FERRY_DRIFT = 0.8              # a loaded ferry nobody winds drifts on across with the current
+FERRY_R = 4.6                  # how close to a winch you have to be to wind it
+FERRY_SLIP = 7.0               # half the deck: the slip is this far from the deck's middle
+FERRY_WAIT = 3.0               # how far short of the slip a cart waits for a ferry that is away
+FERRY_DOCK = 0.5               # within this of a bank the ferry is docked there
+FERRY_ROLL = 4.0               # how fast a cart rolls on and off a docked ferry by itself
+FERRY_BACK = 12.0              # winding their loaded ferry back this far counts
+FERRY_TELL = 0.5               # how often a moving ferry's position goes out
+
+
+@register
+class Ferry(Twist):
+    """Bayou Fifolet: each line crosses the bayou on a chain ferry
+    (``extra["ferry"][lane]``: where the cart sits on the deck when the
+    ferry is docked at the near bank, ``on``, and at the far bank,
+    ``off`` -- distances along the lane -- the two winch houses' handles,
+    ``near`` and ``far``, a spot on the far landing, ``landing``, and the
+    ferry's ``name``).  A cart rolls onto its ferry when it is docked at
+    the near slip, waits short of the slip when it is not, rides it across
+    and rolls off at the far slip.
+
+    The ferry goes where it is wound: hold E at a winch and you haul it
+    toward that bank, faster with more of you on it, and the two winches
+    of one ferry pull against each other -- a tug of war across the
+    water.  Anybody can wind either.  Send their empty ferry off to the
+    far bank before their cart gets to the slip, or wind their loaded one
+    back; keep your own coming.  Left alone, a loaded ferry drifts slowly
+    on across with the current."""
+
+    kind = "ferry"
+    welcome = ("Each line crosses the bayou on a chain ferry. Your cart rolls on when the ferry is at the "
+               "near slip -- then hold E at the winch on the far bank to haul it across. They can wind it "
+               "back from the near winch, or send it off before your cart gets there.")
+    continuous = ("crank",)
+    jobs = ("crank",)
+    award = ("crank", "Ferryman", "wound the ferry for %d seconds")
+    job_lines = {"crank": ["winding the ferry", "on the winch", "hauling it over"],
+                 "wait": ["waiting at the landing", "see you on the other side"]}
+
+    def setup(self, area, extra, points, moment):
+        self.ferries: Dict[str, Dict[str, Any]] = {}
+        for lane, row in (extra.get("ferry") or {}).items():
+            on, off = float(row["on"]), float(row["off"])
+            self.ferries[lane] = {"lane": lane, "on": on, "off": off, "len": max(1.0, off - on), "pos": 0.0,
+                                  "near": list(row["near"]), "far": list(row["far"]),
+                                  "landing": list(row.get("landing") or row["far"]),
+                                  "name": str(row.get("name") or "the ferry"), "sig": 0, "told": 0.0,
+                                  "credit": {}, "sent": {}, "back_by": {}, "landed": False}
+        self.crossings = 0
+        self.held_seen = 0
+        self.cranked = 0.0
+        self.sent = 0
+
+    # ------------------------------------------------------------ helpers
+    def on_water(self, f: Dict[str, Any], cart) -> bool:
+        """The cart is on the ferry's deck (out over the water, or docked)."""
+        return cart is not None and f["on"] - 0.05 <= cart.d < f["off"] - 0.05
+
+    def docked_near(self, f: Dict[str, Any]) -> bool:
+        return f["pos"] <= FERRY_DOCK
+
+    def docked_far(self, f: Dict[str, Any]) -> bool:
+        return f["pos"] >= f["len"] - FERRY_DOCK
+
+    # ------------------------------------------------------------ carts
+    def limit(self, cart, moment):
+        f = self.ferries.get(cart.lane)
+        if f is None:
+            return None
+        if cart.d < f["on"] - 0.05:
+            if not self.docked_near(f):
+                stop = f["on"] - FERRY_SLIP - FERRY_WAIT
+                # (a cart already past the waiting spot stays where it is)
+                stop = max(stop, min(cart.d, f["on"] - FERRY_SLIP))
+                if cart.d <= stop + 0.05:
+                    return (stop, "ferry_away")
+            return None
+        if cart.d < f["off"] - 0.05 and not self.docked_far(f):
+            return (f["on"] + f["pos"], "ferry")
+        return None
+
+    def drive(self, cart, pushers, contested, braked, dt, moment):
+        f = self.ferries.get(cart.lane)
+        if f is None:
+            return None
+        d = cart.d
+        if f["on"] - FERRY_SLIP - FERRY_WAIT - 0.6 <= d < f["on"] - 0.02 and self.docked_near(f):
+            return None if braked else FERRY_ROLL        # rolls itself onto the deck
+        if f["on"] - 0.02 <= d < f["off"] + FERRY_SLIP + 3.0:
+            if self.docked_far(f) and d >= f["on"] + f["pos"] - 0.5:
+                return None if braked else FERRY_ROLL    # and off it at the far slip
+            if d >= f["off"] - 0.05:
+                return None
+            return (f["on"] + f["pos"] - d) / max(dt, 1e-3)
+        return None
+
+    def floor(self, cart):
+        f = self.ferries.get(cart.lane)
+        return f["on"] if f is not None and cart.d >= f["on"] - 0.05 else 0.0
+
+    # ------------------------------------------------------------ ferries
+    def tick(self, playing, dt, moment):
+        winders: Dict[Tuple[str, str], List[Any]] = {}
+        for player in playing:
+            act = player.extra.get("act")
+            if not act or act.get("k") != "crank":
+                continue
+            lane, side = act["key"]
+            f = self.ferries.get(lane)
+            if f is None or not self.near(player, f[side], FERRY_R + 0.6, 4.0):
+                continue
+            winders.setdefault((lane, side), []).append(player)
+        for lane, f in self.ferries.items():
+            near = winders.get((lane, "near"), [])
+            far = winders.get((lane, "far"), [])
+            team = self.lane_team(lane)
+            cart = self.cart_on(lane)
+            d = cart.d if cart is not None else -1e9
+            loaded = self.on_water(f, cart)
+            boarding = f["on"] - FERRY_SLIP - FERRY_WAIT - 0.6 <= d < f["on"] - 0.05 and self.docked_near(f)
+            landing = f["off"] - 0.6 <= d < f["off"] + FERRY_SLIP + 3.0 and self.docked_far(f)
+            pull = FERRY_PULL * (FERRY_CREW[min(len(far), 5)] - FERRY_CREW[min(len(near), 5)])
+            if not near and not far and loaded:
+                pull = FERRY_DRIFT
+            if boarding:
+                pull = min(pull, 0.0)                   # (it cannot leave with a cart half on)
+            if landing:
+                pull = max(pull, 0.0)
+            old = f["pos"]
+            f["pos"] = max(0.0, min(f["len"], f["pos"] + pull * dt))
+            moved = f["pos"] - old
+            for player in near + far:
+                self.stat(player, "crank", dt)
+                self.cranked += dt
+            for player in far:
+                if loaded and player.team == team:
+                    f["credit"][player.pid] = f["credit"].get(player.pid, 0.0) + dt
+                if not loaded and player.team != team and moved > 0:
+                    f["sent"][player.pid] = moment          # sending their empty ferry away
+            for player in near:
+                if loaded and player.team != team and moved < 0 and f["back_by"].get(player.pid, 0.0) >= 0:
+                    f["back_by"][player.pid] = f["back_by"].get(player.pid, 0.0) - moved
+            # a loaded ferry docks at the far bank: the crossing is made
+            if loaded and self.docked_far(f) and not f["landed"]:
+                f["landed"] = True
+                self.crossings += 1
+                for pid, secs in f["credit"].items():
+                    pl = self.w.players.get(pid)
+                    if pl is not None and secs >= 2.0:
+                        self.score(pl, 10, "", "rr_ferries")
+                self.send({"t": "rrx", "k": "ferry", "lane": lane, "state": "landed", "team": team})
+                self.event("rr_ferry_landed", None, team, what=f["name"])
+            # their cart waits at the slip for a ferry somebody sent away
+            if cart is not None and cart.held == "ferry_away":
+                self.held_seen += 1
+                for pid, when in list(f["sent"].items()):
+                    pl = self.w.players.get(pid)
+                    if pl is not None and moment - when < 90.0:
+                        self.score(pl, 8, "", "rr_cast_offs")
+                    del f["sent"][pid]
+            # their loaded ferry wound well back toward the slip it left
+            for pid, back in list(f["back_by"].items()):
+                if back >= FERRY_BACK:
+                    pl = self.w.players.get(pid)
+                    if pl is not None:
+                        self.score(pl, 6, "", "rr_cast_offs")
+                    f["back_by"][pid] = -1e9               # (once a crossing)
+            # telling: the way it is being wound, and where it is while it moves
+            sig = 1 if pull > 0.05 else (-1 if pull < -0.05 else 0)
+            if sig != f["sig"]:
+                if sig > 0 and not loaded and old <= FERRY_DOCK + 0.2 and far \
+                        and all(p.team != team for p in far):
+                    self.sent += 1
+                    self.send({"t": "rrx", "k": "ferry", "lane": lane, "state": "sent", "by": far[0].username,
+                               "team": far[0].team})
+                    self.event("rr_ferry_away", far[0], team, what=f["name"])
+                f["sig"] = sig
+                f["told"] = moment
+                self.w._broadcast_state()
+            elif sig and moment - f["told"] >= FERRY_TELL:
+                f["told"] = moment
+                self.w._broadcast_state()
+
+    # -------------------------------------------------------- holding E
+    def what_here(self, player, moment):
+        if player.extra.get("coal") or self.carrying(player):
+            return None
+        for lane, f in self.ferries.items():
+            for side in ("near", "far"):
+                if not self.near(player, f[side], FERRY_R, 4.0):
+                    continue
+                if (side == "far" and f["pos"] >= f["len"] - 0.01) or (side == "near" and f["pos"] <= 0.01):
+                    return None
+                return ("crank", (lane, side), 1.0)
+        return None
+
+    def act_progress(self, player, act):
+        lane, side = act.get("key") or ("", "")
+        f = self.ferries.get(lane)
+        if f is None:
+            return None
+        k = f["pos"] / f["len"]
+        return k if side == "far" else 1.0 - k
+
+    def drown_what(self, player):
+        return "the gators"
+
+    # ------------------------------------------------------------ state
+    def state(self, moment):
+        return {"ferry": {lane: {"pos": round(f["pos"], 2), "len": round(f["len"], 2), "pull": f["sig"]}
+                          for lane, f in self.ferries.items()}}
+
+    def context(self):
+        lines = []
+        for lane, f in self.ferries.items():
+            cart = self.cart_on(lane)
+            who = self.w.team_name(self.lane_team(lane))
+            if self.on_water(f, cart):
+                lines.append("%s's cart is out on %s: hold E at the far winch to haul it over." % (who, f["name"]))
+            elif not self.docked_near(f) and cart is not None and cart.d < f["on"]:
+                lines.append("%s's ferry is away from its slip: wind it back at the near winch." % who)
+        return lines
+
+    # ------------------------------------------------------------- bots
+    def _crank_job(self, lane: str, side: str, say: str) -> Dict[str, Any]:
+        f = self.ferries[lane]
+        return {"k": "crank", "lane": lane, "side": side, "at": list(f[side]), "r": FERRY_R - 1.6,
+                "key": "ferry%s%s" % (lane, side), "say": say, "for": 45.0}
+
+    def _wait_job(self, lane: str, say: str) -> Dict[str, Any]:
+        f = self.ferries[lane]
+        return {"k": "wait", "lane": lane, "at": list(f["landing"]), "r": 4.0, "hold": False,
+                "key": "landing%s" % lane, "say": say, "for": 30.0}
+
+    def _winding(self, team: str, key: str) -> int:
+        return sum(1 for q in self.w.players.values()
+                   if q.team == team and (q.extra.get("rr_job") or {}).get("key") == key)
+
+    def zone(self, f: Dict[str, Any], cart) -> bool:
+        """The cart is at the slip, on the deck or rolling off it: anybody
+        walking up beside it there walks into the bayou."""
+        return cart is not None and f["on"] - FERRY_SLIP - FERRY_WAIT - 3.0 <= cart.d < f["off"] + FERRY_SLIP + 3.0
+
+    def bot_job(self, brain, own, rival, moment):
+        p = brain.p
+        team = p.team
+        rng = brain.rng
+        twist = self.w.pct("twist")
+        fo = self.ferries.get(own.lane)
+        if fo is not None:
+            near_key, far_key = "ferry%snear" % own.lane, "ferry%sfar" % own.lane
+            coming = fo["on"] - 160.0 < own.d < fo["on"] - 0.05
+            if coming and not self.docked_near(fo):
+                # our ferry is away from the slip: wind it back
+                if self.w._nearest_of_team(team, fo["near"]) is p or self._winding(team, near_key) < 2 or \
+                        rng.random() < 0.25 + twist * 0.4:
+                    return self._crank_job(own.lane, "near", "winding our ferry back to the slip")
+            elif self.zone(fo, own):
+                # our cart is going over: wind it, or go and wait for it on the far bank
+                if not self.docked_far(fo) and (self._winding(team, far_key) < 2 or rng.random() < 0.25):
+                    return self._crank_job(own.lane, "far", "winding our ferry across")
+                return self._wait_job(own.lane, "waiting at the far landing")
+        fr = self.ferries.get(rival.lane)
+        if fr is not None:
+            raider = brain.role in ("raider", "flex")
+            if self.zone(fr, rival) and (raider or rng.random() < 0.2):
+                if self.on_water(fr, rival) and not self.docked_far(fr) and rng.random() < 0.4 + twist * 0.5:
+                    return self._crank_job(rival.lane, "near", "winding their ferry back")
+                return self._wait_job(rival.lane, "waiting for their cart at the landing")
+            coming = fr["on"] - 130.0 < rival.d < fr["on"] - FERRY_SLIP - FERRY_WAIT - 4.0
+            if coming and self.docked_near(fr) and raider and rng.random() < 0.2 + twist * 0.5 and \
+                    flat(fr["far"], p.pos) < 220.0:
+                return self._crank_job(rival.lane, "far", "sending their ferry off")
+        return None
+
+    def flee(self, brain):
+        """A bot with a sack of coal for a cart that is out on the ferry
+        takes it round to the far landing instead of into the bayou."""
+        p = brain.p
+        if not p.extra.get("coal"):
+            return None
+        cart = self.w.carts.get(p.team)
+        f = self.ferries.get(cart.lane) if cart is not None else None
+        if f is None or not self.zone(f, cart) or cart.d < f["on"] - 0.05:
+            return None
+        if flat(f["landing"], p.pos) < 4.0:
+            return None if cart.d >= f["off"] + FERRY_SLIP + 3.0 else list(p.pos)
+        self.w.doing(brain, "taking the coal round to the far landing")
+        return list(f["landing"])
+
+    def job_valid(self, job, team):
+        f = self.ferries.get(job.get("lane", ""))
+        if job["k"] == "crank":
+            if f is None:
+                return False
+            return f["pos"] < f["len"] - 0.05 if job["side"] == "far" else f["pos"] > 0.05
+        if job["k"] == "wait":
+            return f is not None and self.zone(f, self.cart_on(job["lane"]))
+        return None
+
+    # ------------------------------------------------------------ tests
+    def observe(self):
+        return {"crossings": self.crossings, "cranked": round(self.cranked, 1), "held": self.held_seen,
+                "sent": self.sent}
+
+    def selftest(self, observations):
+        crossings = max([o.get("crossings", 0) for o in observations] or [0])
+        cranked = max([o.get("cranked", 0) for o in observations] or [0])
+        return [("a ferry carries a cart across the bayou", crossings >= 1, crossings),
+                ("somebody winds a ferry", cranked > 0, cranked)]

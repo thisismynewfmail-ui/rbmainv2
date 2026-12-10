@@ -317,6 +317,31 @@
     stroked(ctx, function (g) { g.moveTo(10, 108); g.lineTo(118, 108); }, '#c8b04a', 6);
   });
 
+  emblem('em_rr_ferry', function (ctx) {
+    // a chain ferry on dark water, the cart on its deck, the chain running
+    // bank to bank
+    inked(ctx, function (g) { g.rect(8, 86, 112, 30); }, '#2e5a5e', 4);
+    stroked(ctx, function (g) { g.moveTo(6, 78); g.quadraticCurveTo(64, 96, 122, 78); }, '#2a2a2a', 4);
+    inked(ctx, poly([[22, 76], [106, 76], [98, 94], [30, 94]]), '#5a4a3a', 5);
+    inked(ctx, function (g) { g.rect(46, 44, 36, 26); }, RR_RED, 5);
+    inked(ctx, function (g) { g.rect(52, 34, 24, 10); }, RR_GOLD, 4);
+    inked(ctx, circlePath(52, 72, 5), RR_IRON, 3);
+    inked(ctx, circlePath(76, 72, 5), RR_IRON, 3);
+  });
+
+  emblem('em_rr_castoff', function (ctx) {
+    // a winch's capstan with its bars, the chain paying out, an arrow off
+    // across the water
+    inked(ctx, circlePath(40, 64, 20), '#6a5038', 5);
+    stroked(ctx, function (g) {
+      g.moveTo(14, 64); g.lineTo(66, 64); g.moveTo(40, 38); g.lineTo(40, 90);
+    }, '#c8a070', 6);
+    inked(ctx, function (g) { g.rect(10, 96, 108, 18); }, '#2e5a5e', 4);
+    stroked(ctx, function (g) { g.moveTo(58, 72); g.quadraticCurveTo(80, 92, 104, 72); }, '#2a2a2a', 4);
+    inked(ctx, poly([[92, 50], [118, 62], [92, 74]]), RR_GOLD, 4);
+    stroked(ctx, function (g) { g.moveTo(70, 62); g.lineTo(96, 62); }, RR_GOLD, 7);
+  });
+
   // ------------------------------------------------------------- Prop Panic
   var PP_PINK = '#f06a8a', PP_GOLD = '#ffc83a', PP_BLUE = '#5aa0f0', PP_GREEN = '#6ac860';
 
