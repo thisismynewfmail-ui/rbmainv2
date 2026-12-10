@@ -464,6 +464,9 @@ class SkySprintWorld(ArenaWorld):
         self.landmarks: List[Tuple[List[float], str]] = []
         self.next_progress = 0.0
         self.areas_played: set = set()
+        # the areas somebody finished a race on: every machine on the line
+        # there has had a racer get past it
+        self.areas_finished: set = set()
 
     def round_setup(self) -> None:
         area = self.area
@@ -971,6 +974,7 @@ class SkySprintWorld(ArenaWorld):
             player.extra["ss_place"] = place
             gain += PLACE_POINTS[place - 1] if place <= len(PLACE_POINTS) else 0
             self.counts["finishes"] += 1
+            self.areas_finished.add(self.area_id)
             self._stat(player, "finished")
             self.badge(player, "ss_finishes")
             if place == 1:
@@ -2495,7 +2499,9 @@ class SkySprintWorld(ArenaWorld):
         """The newer machinery, wherever the courses played have it."""
         c, out, seen = self.counts, [], set()
         kinds = set()
-        for area_id in self.areas_played:
+        # (an area somebody finished on: one the rotation has only just
+        # moved to when the run stops has had nobody near its machinery yet)
+        for area_id in (self.areas_finished or self.areas_played):
             extra = (self.areas.get(area_id) or {}).get("extra") or {}
             kinds.update(k for k in ("turntables", "updrafts", "bumpers", "rollers", "crushers",
                                      "flames", "zips", "cannons", "carriers", "portals", "colours",
