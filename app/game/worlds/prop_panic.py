@@ -1079,8 +1079,14 @@ class PropPanicWorld(ArenaWorld):
 
     def _inspector_warn(self, props: List[Player], moment: float) -> None:
         rooms = [r for r in self.tw.get("rooms") or [] if r["stop"] and r["kinds"]]
-        self.rng.shuffle(rooms)
-        tour = rooms[:INSPECTOR_STOPS]
+        # a room to start in, then the ones nearest it: a tour, not a dash
+        # from one end of the place to the other
+        tour = []
+        if rooms:
+            first = self.rng.choice(rooms)
+            rest = sorted((r for r in rooms if r is not first),
+                          key=lambda r: math.dist(r["stop"], first["stop"]))
+            tour = [first] + rest[:INSPECTOR_STOPS - 1]
         self.tw["tour"] = tour
         self.tw["data"] = {"tour": [r["name"] for r in tour]}
         self._event("pp_inspector", None, self.seekers,

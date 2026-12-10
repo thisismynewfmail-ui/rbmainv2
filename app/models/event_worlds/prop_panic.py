@@ -66,6 +66,13 @@ WORLD: Dict[str, Any] = {
                   "house tables, owls in the owlery, a chess lawn and a broom pitch. When "
                   "the bell tolls, the headmaster's spell turns every hider into the same "
                   "thing -- be somewhere it belongs."},
+        {"id": "chef", "name": "Le Grand Chef",
+         "script": "/static/js/worlds/prop_panic/chef.js",
+         "blurb": "A three-star restaurant in a Paris townhouse on a wet evening: copper "
+                  "pans on the line, a pastry kitchen of macarons and gateaux, a wine cellar "
+                  "under the terrace, a roof garden of beehives, the market hall and the "
+                  "quay below, with a barge at its moorings. The health inspector calls "
+                  "unannounced -- and writes up anything in a room that doesn't belong there."},
     ],
     "areas_note": "Two rounds in each place -- one hiding, one seeking -- then the server "
                   "moves on somewhere else.",
@@ -87,7 +94,9 @@ WORLD: Dict[str, Any] = {
          "text": "Mittens the cat stares at hiders in Grandma's Cottage; the toy shop's "
                  "power cuts out; MegaMart's flash sales put price tags on one kind of "
                  "thing; the museum's searchlight sets off the alarm on anything moving; "
-                 "when Hollowmere Academy's bell tolls, every hider becomes the same thing."},
+                 "when Hollowmere Academy's bell tolls, every hider becomes the same thing; Le Grand "
+                 "Chef's health inspector writes up anything in a room that doesn't belong "
+                 "there."},
     ],
     "howto_note": "Seekers win by finding every hider before the clock runs out. One hider "
                   "left standing wins it for the hiders. In the last minute the house "
@@ -106,6 +115,8 @@ MINDS = {
                "a searchlight sets off the alarm"),
     "academy": ("Hollowmere Academy", "mind the bell",
                 "the headmaster's spell turns every hider into the same thing"),
+    "chef": ("Le Grand Chef", "mind the inspector",
+             "the health inspector writes up anything in a room that doesn't belong there"),
 }
 _WORDS = {4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
           11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
@@ -122,7 +133,7 @@ def _places(which: str) -> str:
 # how many things a hider can be across the places: len(catalogue.KINDS) in
 # app/game/maps/events/prop_panic/catalogue.py (kept here as a number, so the
 # web side never imports game code; tools/eventtests.py's selftest checks it)
-DISGUISES = 108
+DISGUISES = 136
 
 
 def _kinds() -> int:

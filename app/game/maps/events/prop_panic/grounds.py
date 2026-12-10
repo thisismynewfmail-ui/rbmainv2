@@ -173,6 +173,62 @@ def flowers(b, rng: random.Random, area: Rect, y: float, n: int,
         b.sphere([x, y + s * 0.3, z], [s, s * 0.6, s], rng.choice(list(colours)), collide=False)
 
 
+def wall_with(b, axis: str, at: float, t: float, lo: float, hi: float, y0: float, y1: float,
+              colour: str, doors: Sequence[Tuple[float, float, float, float]] = (),
+              windows: Sequence[Tuple[float, float, float, float]] = (), frame: str = "#e8e4dc",
+              out: int = 1, glass: bool = True, trims: bool = True,
+              glass_colour: str = "#9ab8d8") -> None:
+    """A wall with doorways (start, end, bottom, top) and windows (start,
+    end, sill, top), glazed and framed; the doorways trimmed."""
+    from .rooms import openings, trim, window
+    openings(b, axis, at, t, lo, hi, y0, y1, colour, list(doors) + list(windows))
+    for a, c, sill, top in windows:
+        if glass:
+            if axis == "z":
+                b.box([at, (sill + top) / 2.0, (a + c) / 2.0], [t * 0.3, top - sill, c - a],
+                      glass_colour, material="glass", alpha=0.42)
+            else:
+                b.box([(a + c) / 2.0, (sill + top) / 2.0, at], [c - a, top - sill, t * 0.3],
+                      glass_colour, material="glass", alpha=0.42)
+        if frame:
+            window(b, axis, at, t, a, c, sill, top, frame, out=out)
+    if trims and frame:
+        for a, c, bottom, top in doors:
+            if top < y1 - 0.8:
+                trim(b, axis, at, t, a, c, max(y0, bottom), top, frame)
+
+
+def flat(b, x: float, y: float, z: float, w: float, h: float, colour: str, decal: str,
+         facing: str, depth: float = 0.2, collide: bool = True) -> None:
+    """Something flat hung on a wall -- a banner, a board, an awning's
+    valance -- printed on the side that faces ``facing``, its back on the
+    plane through (x, z)."""
+    turn = {"z+": 0.0, "z-": math.pi, "x+": math.pi / 2.0, "x-": -math.pi / 2.0}[facing]
+    out = {"z+": (0.0, 1.0), "z-": (0.0, -1.0), "x+": (1.0, 0.0), "x-": (-1.0, 0.0)}[facing]
+    b.box([x + out[0] * depth / 2.0, y, z + out[1] * depth / 2.0], [w, h, depth], colour,
+          r=[0.0, turn, 0.0], decal=decal, collide=collide)
+
+
+def water(b, area: Rect, bed: float, surface: float, colour: str, bed_colour: str,
+          shelf: float = 5.0, shelf_side: str = "z-") -> None:
+    """A body of water dug into the ground (``area`` must be a hole in the
+    ground plate): a bed ``bed`` deep, a shelf at -1.5 along one side to
+    climb out by, the surface a hair under the ground."""
+    x0, x1, z0, z1 = area
+    if shelf_side == "z-":
+        main, edge = rect(x0, x1, z0 + shelf, z1), rect(x0, x1, z0, z0 + shelf)
+    else:
+        main, edge = rect(x0, x1, z0, z1 - shelf), rect(x0, x1, z1 - shelf, z1)
+    slab(b, main, bed, 4.0, bed_colour)
+    slab(b, edge, -1.5, 5.5, "#5a5048")
+    mx0, mx1, mz0, mz1 = main
+    b.box([(mx0 + mx1) / 2.0, surface - 0.05, (mz0 + mz1) / 2.0], [mx1 - mx0, 0.1, mz1 - mz0],
+          colour, material="glass", alpha=0.86, collide=False)
+    ex0, ex1, ez0, ez1 = edge
+    b.box([(ex0 + ex1) / 2.0, -1.5 + 0.45, (ez0 + ez1) / 2.0], [ex1 - ex0, 0.1, ez1 - ez0], colour,
+          material="glass", alpha=0.55, collide=False)
+
+
 def skirt_ring(b, colour: str, reach: float = 220.0) -> None:
     """Ground beyond the edge of the world (under the backdrop), as a ring
     round the area rather than a plate under all of it -- so a lake or a
@@ -200,7 +256,7 @@ def rig(b, kind: str, x: float, y: float, z: float, yaw: float = 0.0, **params: 
             value = [round(value[0] + b.ox, 2), round(value[1] + b.ox, 2),
                      round(value[2] + b.oz, 2), round(value[3] + b.oz, 2)]
         elif key.endswith("_xz"):
-            value = [[round(pt[0] + b.ox, 2), round(pt[1] + b.oz, 2)] for pt in value]
+            value = [[round(pt[0] + b.ox, 2), round(pt[1] + b.oz, 2)] + list(pt[2:]) for pt in value]
         out[key] = value
     b.rig(kind, x, y, z, yaw=yaw, **out)
 
@@ -224,7 +280,24 @@ class Spots:
         return self._boxes
 
     def floor(self, x: float, z: float, level: float) -> float:
-        return self.b.surface(x, z, level + 1.0)
+        """The highest solid top under (x, z) at or below ``level`` + 1 --
+        like Area.surface, but a cellar dug under the ground counts."""
+        b = self.b
+        wx, wz = x + b.ox, z + b.oz
+        below, best = level + 1.0, None
+        for part in b.parts[b.start:]:
+            if not part.get("col") or "r" in part:
+                continue
+            px, py, pz = part["p"]
+            sx, sy, sz = part["s"]
+            if part.get("t") == "cyl":
+                sx, sz = sx * 0.86, sz * 0.86
+            if abs(wx - px) > sx / 2.0 or abs(wz - pz) > sz / 2.0:
+                continue
+            top = py + sy / 2.0
+            if top <= below and (best is None or top > best):
+                best = top
+        return best if best is not None else 0.0
 
     def free(self, x: float, y: float, z: float, pad: float = 0.9) -> bool:
         hw, hd = BODY_W / 2.0 + pad, BODY_D / 2.0 + pad

@@ -1017,6 +1017,7 @@
             client.particles.burst('impact', end);
           }
           client.audio.play('pp_pop', { volume: 0.7 });
+          notifyRigs('pp_shot', { a: origin.slice(), b: end, h: hitProp ? 'prop' : '' });
           client.recoil = Math.min(1.4, (client.recoil || 0) + 0.12);
         } else if (kind === 'pp_sniff') {
           if ((arena.me.sniff || 0) > 0) client.hud.toast('The sniffer needs ' + Math.ceil(arena.me.sniff) + 's');
