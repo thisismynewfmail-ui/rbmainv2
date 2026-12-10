@@ -14,3 +14,7 @@ certs/*
 *.pfx
 *.p12
 *-ssl-bundle.zip
+
+# Parallel builders work in git worktrees of their own under here; each is a
+# separate checkout, merged back by branch, never committed as files.
+.claude/worktrees/
