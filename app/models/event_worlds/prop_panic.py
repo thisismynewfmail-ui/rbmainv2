@@ -101,6 +101,14 @@ WORLD: Dict[str, Any] = {
                   "parlour and study upstairs, an attic behind the tower clock, the Crooked Spoon "
                   "over the cobbles. When the cuckoo clocks strike, each cuckoo points out the "
                   "nearest hider."},
+        {"id": "theatre", "name": "The Theatre Royal",
+         "script": "/static/js/worlds/prop_panic/theatre.js",
+         "blurb": "An old variety theatre on the first night of Hamlet: the battlements of "
+                  "Elsinore on the stage, the wings and the star trap, the fly galleries, the "
+                  "orchestra pit and the dark under the stage, raked stalls, the dress circle "
+                  "and the boxes, the foyer bars and the box office, the dressing rooms and the "
+                  "wardrobe. At every scene change each hider must change costume before the "
+                  "curtain rises."},
     ],
     "areas_note": "Two rounds in each place -- one hiding, one seeking -- then the server "
                   "moves on somewhere else.",
@@ -128,7 +136,8 @@ WORLD: Dict[str, Any] = {
                  "it rolls out on a call; when the Starlight Orbital's gravity fails, any hider "
                  "with nothing over it floats up; under Lucky Strike Lanes' blacklights a hider "
                  "that moves leaves glowing footprints; at Tock & Sons the cuckoo clocks point "
-                 "out whoever is nearest when they strike."},
+                 "out whoever is nearest when they strike; at the Theatre Royal's scene changes every "
+                 "hider must become something else before the curtain goes up."},
     ],
     "howto_note": "Seekers win by finding every hider before the clock runs out. One hider "
                   "left standing wins it for the hiders. In the last minute the house "
@@ -157,6 +166,9 @@ MINDS = {
               "the blacklights come on and a hider that moves leaves glowing footprints"),
     "curio": ("Tock & Sons Curiosities", "keep clear of the clocks",
               "the cuckoo clocks strike and each cuckoo points out the nearest hider"),
+    "theatre": ("The Theatre Royal", "change costume at the call",
+                "the stage manager calls a scene change: any hider still in the same costume "
+                "when the curtain rises is shown up"),
 }
 _WORDS = {4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
           11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
@@ -173,7 +185,7 @@ def _places(which: str) -> str:
 # how many things a hider can be across the places: len(catalogue.KINDS) in
 # app/game/maps/events/prop_panic/catalogue.py (kept here as a number, so the
 # web side never imports game code; tools/eventtests.py's selftest checks it)
-DISGUISES = 204
+DISGUISES = 212
 
 
 def _kinds() -> int:
