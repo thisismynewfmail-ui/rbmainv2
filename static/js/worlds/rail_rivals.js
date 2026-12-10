@@ -212,8 +212,8 @@
     // script can dress a style of its own in Twists.driftLooks[style] =
     // { text: { ahead, out, held, hint, on, sound }, draw(renderer, time, dt,
     //   api), arrive(api), gone(api), weather: false } (api: lane, d, at, path,
-    //   k, mine, R -- draw is called once more with no api each frame, for
-    //   whatever is still wandering off)
+    //   k, mine, R, ctx -- draw is called once more with no api each frame,
+    //   for whatever is still wandering off)
     var DRIFT_WORDS = {
       snow: { ahead: 'SNOWDRIFT AHEAD', out: 'DUG OUT!', held: 'SNOWED IN', hint: 'Hold <b>E</b> to dig the drift',
               on: 'Drift on', sound: 'rr_wind' },
@@ -230,7 +230,7 @@
       var drift = drifts[lane], path = lanes[lane];
       if (!drift || !path) return null;
       return { lane: lane, d: drift.d, at: path.at(drift.d), path: path, mine: lane === myLane, R: DRIFT_R,
-               k: Math.max(0.25, drift.left === undefined ? 1 : drift.left) };
+               k: Math.max(0.25, drift.left === undefined ? 1 : drift.left), ctx: ctx };
     }
 
     function applyState(rr) {
