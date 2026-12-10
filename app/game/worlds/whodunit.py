@@ -77,11 +77,12 @@ RAID_SPEED = 15.0          # how fast he swings it
 RAID_COLLAR = 0.9          # seconds in the light before he has you
 RAID_HOLD = 2.4            # cuffed where you stand, then off to the wagon
 QUAKE_LINES = ["get inside the station!", "hold on", "its a quake", "the hull is groaning", "away from the trench"]
+SAND_LINES = ["get inside!", "the chergui!", "i cant see a thing", "sand in my eyes", "find a wall"]
 STATUE_SPEED = 2.4         # faster than this (a second) is moving, in the statues' hour
 STATUE_SHOWN = 1.8         # how long a guest seen moving stays shown after stopping
 HINTS = ("seen", "trail", "suspects", "glimpse")
 # the twists that put the lights out (or the fog in): nobody sees far
-DARK_TWISTS = ("storm", "tunnel", "fog", "overture", "raid", "statues")
+DARK_TWISTS = ("storm", "tunnel", "fog", "overture", "raid", "statues", "sandstorm")
 DEFAULTS: Dict[str, Any] = {}
 # what a witness says, and what a bot that has worked it out says
 SEEN_LINES = ["its {name}!", "{name} has a knife", "{name} is the murderer", "RUN its {name}",
@@ -1146,6 +1147,36 @@ class WhodunitWorld(ArenaWorld):
     def _tw_quake_bot(self, brain, role: str) -> bool:
         return self._tw_turbulence_bot(brain, role)
 
+    # --------------------------------------------------------- the sandstorm
+    # Dar Zellij.  The chergui blows a wall of sand in off the desert: the
+    # medina goes brown and blind (a dark twist -- nobody sees far), and out
+    # in the open the gusts drive everyone before them down the lanes, over
+    # the roofs, across the square.  Indoors (the ``shelter`` boxes) you are
+    # out of it.  Bots get indoors; the nervous keep their heads down.
+    def _tw_sandstorm_start(self, moment: float) -> None:
+        self.tws.update({"next": moment + 0.8, "wind": self.rng.uniform(0.0, math.tau)})
+
+    def _tw_sandstorm_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        if moment < self.tws.get("next", NEVER):
+            return
+        self.tws["next"] = moment + self.rng.uniform(1.2, 2.2)
+        wind = self.tws.get("wind", 0.0) + self.rng.uniform(-0.45, 0.45)
+        ax, az = math.cos(wind), math.sin(wind)
+        power = self.rng.uniform(0.7, 1.1)
+        for player in playing:
+            if self._sheltered(player.pos):
+                continue
+            v = TURBULENCE_SHOVE * 0.8 * power
+            self.push(player, ax * v, az * v, vy=(3.0 if player.brain is None else 0.0), hold=0.3)
+        self.broadcast({"t": "wdx", "k": "tw", "what": "lurch", "x": round(ax, 2), "z": round(az, 2),
+                        "p": round(power, 2)})
+
+    def _tw_sandstorm_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_sandstorm")
+
+    def _tw_sandstorm_bot(self, brain, role: str) -> bool:
+        return self._tw_turbulence_bot(brain, role)
+
     def _tw_turbulence_bot(self, brain, role: str) -> bool:
         """Rough air: whoever is out on the catwalks or the top of the hull
         comes in (a murderer might stay out there with somebody...), and
@@ -1165,7 +1196,8 @@ class WhodunitWorld(ArenaWorld):
                     mind["in_from"] = (list(q), self.counts["twists"])
                 self._go(brain, mind["in_from"][0], "inside")
                 self.doing(brain, "getting in out of the rough air")
-                self.callout(brain, QUAKE_LINES if self.twist["kind"] == "quake" else
+                kind = self.twist["kind"]
+                self.callout(brain, QUAKE_LINES if kind == "quake" else SAND_LINES if kind == "sandstorm" else
                              ["get inside!", "hold on to something", "whoa", "this ship is shaking"],
                              "rough", chance=0.3, every=60.0)
                 return True

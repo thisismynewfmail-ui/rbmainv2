@@ -783,6 +783,21 @@
     stroked(ctx, function (g) { g.moveTo(52, 50); g.lineTo(76, 50); g.moveTo(64, 38); g.lineTo(64, 62); }, '#c89a3a', 3);
   });
 
+  emblem('em_wd_sandstorm', function (ctx) {
+    // a pierced brass lantern in the teeth of the wind, dunes, a crescent moon
+    inked(ctx, function (g) { g.arc(96, 26, 14, 0, Math.PI * 2); }, '#f2e8c8', 2);
+    inked(ctx, function (g) { g.arc(102, 22, 12, 0, Math.PI * 2); }, '#1e2a4a', 0);
+    inked(ctx, poly([[6, 116], [34, 96], [62, 112], [92, 92], [122, 110], [122, 122], [6, 122]]), '#d8a868', 3);
+    stroked(ctx, function (g) {
+      [[10, 40], [8, 60], [14, 78]].forEach(function (q, i) {
+        g.moveTo(q[0], q[1]); g.quadraticCurveTo(q[0] + 24, q[1] - 10 + i * 3, q[0] + 48 + i * 6, q[1] + 2);
+      });
+    }, '#e8b870', 4);
+    inked(ctx, poly([[56, 30], [80, 30], [86, 44], [86, 76], [78, 86], [58, 86], [50, 76], [50, 44]]), '#c89a3a', 3);
+    inked(ctx, function (g) { g.rect(60, 46, 16, 26); }, '#ffd27a', 2);
+    stroked(ctx, function (g) { g.moveTo(68, 16); g.lineTo(68, 30); }, '#8a6a24', 3);
+  });
+
   emblem('em_wd_map', function (ctx) {
     // four case files stacked, each stamped
     [[22, 24, WD_RED], [58, 30, WD_BLUE], [22, 68, WD_GOLD], [58, 74, '#5ad06a']].forEach(function (f) {

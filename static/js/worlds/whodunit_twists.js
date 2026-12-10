@@ -150,6 +150,55 @@
   /* Thalassa Deep: the seismograph jumps, the alarm whoops, and the station
      lurches (the server's shoves, the same as the airship's rough air);
      the lights flicker, red; the hull groans. */
+  /* Dar Zellij: the chergui.  The medina goes the colour of the desert and
+     nobody sees past arm's length; in the open the gusts shove (the server
+     says which way: ``lurch``), and sand streams past the eye. */
+  WdTwists.register('sandstorm', function (api) {
+    var on = false, kick = null, wind = [1, 0];
+    var grains = [];
+    for (var i = 0; i < 70; i++) grains.push([Math.random(), Math.random(), Math.random(), Math.random()]);
+    return {
+      text: { warn: 'THE CHERGUI IS RISING', warnSub: 'A wall of sand is coming in off the desert -- get indoors',
+              on: 'SANDSTORM', onSub: 'Nobody can see who is who -- and out in the open the wind takes you',
+              off: 'The wind drops', colour: '#e8b870', chip: 'SANDSTORM',
+              warnSound: 'wd_sand_warn', onSound: 'wd_sand_gust', offSound: 'wd_sand_calm' },
+      reset: function () { on = false; kick = null; },
+      start: function () { on = true; },
+      end: function () { on = false; },
+      message: function (msg) {
+        if (msg.what !== 'lurch') return;
+        kick = { at: api.now(), x: msg.x || 0, z: msg.z || 0, p: msg.p || 1 };
+        wind = [msg.x || 1, msg.z || 0];
+        api.play('wd_sand_gust', null, 0.4 * (msg.p || 1));
+      },
+      step: function (dt, time) {
+        if (!on) return null;
+        return { fog: 1, fogColor: [0.74, 0.56, 0.36], fogFar: 30, dark: 0.3,
+                 veil: 'radial-gradient(ellipse at center, rgba(210,160,100,0.08) 15%, rgba(160,100,45,0.75) 100%)',
+                 veilAlpha: 0.85 + 0.1 * Math.sin(time * 3) };
+      },
+      draw: function (renderer, dt, time) {
+        if (!on) return;
+        var eye = api.eye();
+        if (!eye) return;
+        var sand = api.rgb('#e8c08a');
+        grains.forEach(function (g) {
+          var u = (g[0] + time * (0.5 + g[3] * 0.6)) % 1;
+          var along = (u - 0.5) * 30, side = (g[1] - 0.5) * 24, up = (g[2] - 0.3) * 10;
+          var x = eye[0] + wind[0] * along - wind[1] * side, z = eye[2] + wind[1] * along + wind[0] * side;
+          renderer.pushRaw('box', x, eye[1] + up, z, 0, Math.atan2(wind[0], wind[1]), 0, 0.08, 0.08, 1.6, sand, 0.55, 0, 0, 0, null);
+        });
+      },
+      jolt: function () {
+        if (!kick) return null;
+        var k = api.now() - kick.at;
+        if (k > 0.9) { kick = null; return null; }
+        var swing = Math.exp(-4 * k) * Math.sin(k * 11) * kick.p * 0.6;
+        return [kick.x * swing, 0, kick.z * swing, (kick.z - kick.x) * swing * 0.03];
+      }
+    };
+  });
+
   WdTwists.register('quake', function (api) {
     var on = false, kick = null, flick = 0;
     return {
@@ -331,6 +380,20 @@
       // stone grinding on stone
       this.noise({ filter: 'lowpass', freq: 500, freqEnd: 220, dur: 0.8, gain: 0.16 * vol });
       this.tone({ type: 'sawtooth', freq: 60, freqEnd: 48, dur: 0.7, gain: 0.03 * vol });
+    });
+    GA.register('wd_sand_warn', function (vol) {
+      // the wind getting up: a rising moan, the shutters rattling
+      this.noise({ filter: 'bandpass', freq: 300, freqEnd: 900, dur: 2.4, gain: 0.12 * vol });
+      [600, 900, 1150].forEach(function (d) {
+        this.later(d, function () { this.noise({ filter: 'highpass', freq: 1800, dur: 0.06, gain: 0.08 * vol }); });
+      }, this);
+    });
+    GA.register('wd_sand_gust', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 700, freqEnd: 300, dur: 1.4, gain: 0.16 * vol });
+      this.noise({ filter: 'highpass', freq: 3000, dur: 1.0, gain: 0.04 * vol });
+    });
+    GA.register('wd_sand_calm', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 400, freqEnd: 120, dur: 1.6, gain: 0.08 * vol });
     });
     GA.register('wd_sonar_alarm', function (vol) {
       // the station's alarm: a whoop, three times
