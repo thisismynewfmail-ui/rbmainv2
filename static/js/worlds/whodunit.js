@@ -205,7 +205,9 @@
       round: function () { return { phase: arena.phase, twist: tw.kind, on: tw.on }; },
       dark: function () { return dark; },
       bodies: function () { return (ax.bd || []).map(function (b) { return [b[1], b[2], b[3]]; }); },
-      extra: function () { return extra; }
+      extra: function () { return extra; },
+      // the round's snapshot extras (a follow spot's circle: ``sp``)
+      snap: function () { return ax; }
     };
     function eye() {
       var cam = client.cameraPosition ? client.cameraPosition() : null;

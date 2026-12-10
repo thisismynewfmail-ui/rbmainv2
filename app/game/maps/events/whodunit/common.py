@@ -26,14 +26,101 @@ Hole = Tuple[float, float, float, float, str]
 
 
 def room(b: ArenaArea, name: str, x: float, y: float, z: float,
-         clues: Sequence[Tuple[float, float]] = (), roam: bool = True) -> None:
+         clues: Sequence[Tuple[float, float]] = (), roam: bool = True, snap: bool = False) -> None:
     """A named room: its landmark at (x, y, z), a ``roam`` mark there, and a
-    ``clue`` mark at each (x, z) given, on the same floor."""
+    ``clue`` mark at each (x, z) given, on the same floor.  ``snap`` moves
+    each mark to the nearest spot a guest fits with room to spare (the
+    furniture is wherever the room wants it; the marks find their way
+    round it)."""
     b.landmarks.append({"p": b.at(x, y, z), "name": name})
     if roam:
+        if snap:
+            x, z = clear_spot(b, x, y, z)
         b.mark("roam", x, y, z)
     for cx, cz in clues:
+        if snap:
+            cx, cz = clear_spot(b, cx, y, cz)
         b.mark("clue", cx, y, cz)
+
+
+class _Solids:
+    """The place's solid boxes in its own coordinates, bucketed, for the
+    marks' clearance (what tools/mapcheck.py tests every mark against)."""
+
+    CELL = 16.0
+
+    def __init__(self, b: ArenaArea) -> None:
+        import math
+        self.boxes: List[Tuple[List[float], List[float]]] = []
+        for part in b.parts[b.start:]:
+            if not part.get("col"):
+                continue
+            r = part.get("r")
+            size = list(part["s"])
+            if r:
+                if abs(r[0]) > 1e-3 or abs(r[2]) > 1e-3:
+                    continue
+                turns = r[1] / (math.pi / 2.0)
+                if abs(turns - round(turns)) > 1e-3:
+                    continue
+                if int(round(turns)) % 2:
+                    size = [size[2], size[1], size[0]]
+            if part.get("t") == "cyl":
+                size = [size[0] * 0.86, size[1], size[2] * 0.86]
+            elif part.get("t") == "sph":
+                size = [v * 0.78 for v in size]
+            px, py, pz = part["p"][0] - b.ox, part["p"][1], part["p"][2] - b.oz
+            self.boxes.append(([px - size[0] / 2.0, py - size[1] / 2.0, pz - size[2] / 2.0],
+                               [px + size[0] / 2.0, py + size[1] / 2.0, pz + size[2] / 2.0]))
+        self.grid: Dict[Tuple[int, int], List[int]] = {}
+        for i, (lo, hi) in enumerate(self.boxes):
+            for cx in range(int(lo[0] // self.CELL), int(hi[0] // self.CELL) + 1):
+                for cz in range(int(lo[2] // self.CELL), int(hi[2] // self.CELL) + 1):
+                    self.grid.setdefault((cx, cz), []).append(i)
+
+    def near(self, x0: float, x1: float, z0: float, z1: float):
+        seen = set()
+        for cx in range(int(x0 // self.CELL), int(x1 // self.CELL) + 1):
+            for cz in range(int(z0 // self.CELL), int(z1 // self.CELL) + 1):
+                for i in self.grid.get((cx, cz), ()):
+                    if i not in seen:
+                        seen.add(i)
+                        yield self.boxes[i]
+
+    def fits(self, x: float, y: float, z: float, margin: float = 1.35) -> bool:
+        hw, hd = 1.6 + margin, 1.0 + margin
+        ground = None
+        for lo, hi in self.near(x - hw, x + hw, z - hd, z + hd):
+            if hi[0] > x - hw and lo[0] < x + hw and hi[2] > z - hd and lo[2] < z + hd and \
+                    hi[1] > y + 0.05 and lo[1] < y + 5.4:
+                return False
+            if hi[0] > x - 1.6 and lo[0] < x + 1.6 and hi[2] > z - 1.0 and lo[2] < z + 1.0 and \
+                    hi[1] <= y + 0.25 and (ground is None or hi[1] > ground):
+                ground = hi[1]
+        return ground is not None and y - ground <= 2.5
+
+
+def clear_spot(b: ArenaArea, x: float, y: float, z: float, reach: float = 9.0) -> Tuple[float, float]:
+    """(x, z) if a guest stands there at ``y`` with clearance all round and
+    a floor under them, else the nearest spot that does."""
+    import math
+    solids = getattr(b, "_wd_solids", None)
+    if solids is None or solids[0] != len(b.parts):
+        solids = (len(b.parts), _Solids(b))
+        b._wd_solids = solids
+    grid = solids[1]
+    if grid.fits(x, y, z):
+        return x, z
+    r = 0.5
+    while r <= reach:
+        n = max(8, int(2 * math.pi * r / 0.8))
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            nx, nz = round(x + math.cos(a) * r, 2), round(z + math.sin(a) * r, 2)
+            if grid.fits(nx, y, nz):
+                return nx, nz
+        r += 0.5
+    return x, z
 
 
 def stair(b: ArenaArea, low: Tuple[float, float, float], high: Tuple[float, float, float]) -> None:

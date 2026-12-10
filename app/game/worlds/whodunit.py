@@ -928,8 +928,10 @@ class WhodunitWorld(ArenaWorld):
     # done in it is seen by everyone with a view of the stage.  The spot is
     # worked from the gods: it picks a guest out and follows them, then
     # another, and sweeps the boards between.  ``spot_area`` [x0, x1, z0,
-    # z1] (world) is where it can reach, ``spot_from`` the lamp, and
-    # ``spot_floors`` the floors it lights ([y, ...]: a guest lit is on one).
+    # z1] (world) and ``spot_y`` [lo, hi] are where it can reach (the house:
+    # the stalls, the boards, the boxes, the circle, the gods), ``spot_from``
+    # the lamp, ``spot_floors`` where it rests between guests (the first).
+    # When the overture is called, plenty of guests go in and take a seat.
     def _tw_overture_reset(self) -> None:
         self.tws = {"spot": None, "lit": set(), "lit_seen": {}}
 
@@ -945,11 +947,14 @@ class WhodunitWorld(ArenaWorld):
                          "lit": set()})
 
     def _spot_inside(self, pos: Sequence[float]) -> bool:
+        """In the house: where the follow spot can reach (``spot_area``, and
+        between the heights ``spot_y``)."""
         ex = self.area.get("extra") or {}
         x0, x1, z0, z1 = ex.get("spot_area") or [-20.0, 20.0, -20.0, 20.0]
         if not (x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1):
             return False
-        return any(abs(pos[1] - y) < 4.0 for y in ex.get("spot_floors") or [0.0])
+        lo, hi = ex.get("spot_y") or [-1e9, 1e9]
+        return lo <= pos[1] <= hi
 
     def _tw_overture_tick(self, playing: List[Player], moment: float, dt: float) -> None:
         spot = self.tws.get("spot")
@@ -1020,16 +1025,42 @@ class WhodunitWorld(ArenaWorld):
         # the house is dark; the one in the light is seen from the gods
         return SIGHT_LIT if self._lit_pos(b) else SIGHT_DIM
 
+    def _tw_overture_warn(self, moment: float) -> None:
+        for player in self.players.values():
+            if player.brain is not None:
+                mind = self._mind(player)
+                mind.pop("to_light", None)
+                mind.pop("to_house", None)
+
     def _tw_overture_bot(self, brain, role: str) -> bool:
-        """In the dark house the timid make for the light -- nobody is
-        murdered in the spotlight -- and say so."""
+        """The overture is called: plenty of guests go in and take a seat
+        (the murderer among them); in the dark house the timid make for the
+        light -- nobody is murdered in the spotlight -- and say so."""
+        p = brain.p
+        mind = self._mind(p)
+        if not self.twist["on"] and not self.twist_warning():
+            return False
+        if not self._spot_inside(p.pos) and role != "detective":
+            if "to_house" not in mind:
+                keen = 0.55 if role != "murderer" else 0.35
+                mind["to_house"] = None
+                if brain.rng.random() < keen:
+                    seats = [m["p"] for m in self.marks.get("roam") or () if self._spot_inside(m["p"])
+                             and self._reachable(m["p"])]
+                    if seats:
+                        mind["to_house"] = list(brain.rng.choice(seats))
+            seat = mind.get("to_house")
+            if seat is not None and (self.twist["on"] or self.twist_warning()):
+                self._go(brain, seat, "house")
+                self.doing(brain, "taking a seat for the overture")
+                self.callout(brain, ["overture's starting", "take your seats", "shh its starting"],
+                             "seats", chance=0.15, every=90.0)
+                return True
         if not self.twist["on"] or role == "murderer":
             return False
         spot = self.tws.get("spot")
         if spot is None:
             return False
-        p = brain.p
-        mind = self._mind(p)
         if "to_light" not in mind:
             keen = {"wallflower": 0.75, "buddy": 0.55, "collector": 0.35, "sleuth": 0.15,
                     "wanderer": 0.3, "detective": 0.0}.get(mind.get("style", ""), 0.3)
