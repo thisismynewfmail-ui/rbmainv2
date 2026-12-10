@@ -10,7 +10,7 @@ from typing import Any, Dict
 
 from ..kit import build_world
 from . import (dustbowl, goldspike, gusher, lantern, longhorn, pelican, redrock, sidewinder, silverpine,
-               thunder, union)
+               thunder, union, zigzag)
 
 AREAS = [
     ("dustbowl", dustbowl, "Dustbowl Gulch"),
@@ -25,6 +25,9 @@ AREAS = [
     ("gusher", gusher, "Gusher Flats"),
     ("pelican", pelican, "Pelican Wharf"),
     ("longhorn", longhorn, "Longhorn Stockyards"),
+    # the eight built after it (each with a client script of its own,
+    # static/js/worlds/rail_rivals/<id>.js)
+    ("zigzag", zigzag, "Cloud Tea Zigzag"),
 ]
 
 

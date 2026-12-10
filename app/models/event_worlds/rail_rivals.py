@@ -33,7 +33,8 @@ WORLD: Dict[str, Any] = {
         "twist of its own: the signal tower over Dustbowl Gulch, snowdrifts "
         "on Silverpine Pass, the lift bridges over Redrock Mesa's gorge, the "
         "firedamp in Lantern Deep, the unfinished rails of Golden Spike "
-        "Summit, the through freight at Thunder Junction and more."),
+        "Summit, the through freight at Thunder Junction, the zig-zag points "
+        "of Cloud Tea Zigzag and more."),
     "max_players": 16,
     "team_count": 2,
     "mode": "payload_race",
@@ -44,7 +45,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/rail_rivals.js",
                      "/static/js/worlds/rail_rivals_lines.js"],
     "features": ["16 players", "Payload race", "Brake levers", "Coal boosts",
-                 "Depot respawns", "11 rotating railroads", "A twist on every line"],
+                 "Depot respawns", "12 rotating railroads", "A twist on every line"],
     "areas": [
         {"id": "dustbowl", "name": "Dustbowl Gulch",
          "blurb": "A gold town at the mouth of a red canyon. The lines cross "
@@ -108,6 +109,13 @@ WORLD: Dict[str, Any] = {
                   "breaks and stampedes down the trail across both lines -- the stock gates "
                   "swing shut and your cart waits. Open a corral gate to turn the herd loose on "
                   "their cart, and keep off the trail when it comes."},
+        {"id": "zigzag", "name": "Cloud Tea Zigzag",
+         "script": "/static/js/worlds/rail_rivals/zigzag.js",
+         "blurb": "A hill railway climbing out of the tea gardens into the clouds at dawn, the snows "
+                  "blushing pink over the monastery. Each line climbs its spur by a zig-zag: at every "
+                  "reversal your cart waits in the headshunt until somebody throws the points -- and "
+                  "the other company can throw them back. The lines cross in the bazaar town under "
+                  "the clock tower, then race for Sunrise Point and Monastery Hill."},
     ],
     "areas_note": "Two races on each line -- the teams swap tracks for the second -- "
                   "then the server moves on to another railroad.",
@@ -226,9 +234,10 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Meddler", "Switcher", "Wrong-Roader", "Points Thief", "Master of the Headshunt"],
      "Threw the other company's points back on Cloud Tea Zigzag -- and their cart sat in the "
      "headshunt waiting for them.", "em_rr_wrongroad", "carts sent the wrong road"),
-    ("rr_four_lines", "Four Lines", "rr_areas", [1, 2, 3, 4],
-     ["Day Tripper", "Two-Line Man", "Three-Line Hand", "Master of the Four Lines"],
-     "Won a race on each of Rail Rivals' four railroads.", "em_rr_map", "railroads"),
+    # (the id is the old "Four Lines" badge's: it counts every railroad now)
+    ("rr_four_lines", "Every Line", "rr_areas", [1, 3, 6, 12],
+     ["Day Tripper", "Branch Liner", "Main Liner", "Master of Every Line"],
+     "Won a race on each of Rail Rivals' twelve railroads.", "em_rr_map", "railroads"),
 ]
 
 DERIVED = {"rr_areas": "rr_area_"}
@@ -578,10 +587,12 @@ PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, 
           "there wins. Standing next to your cart pushes it; an enemy next to it stops "
           "it (contested). Brake levers beside the tracks lock a cart until its own "
           "team releases them; coal from the heaps makes a cart run fast; every depot "
-          "a cart passes moves its team's respawn up the line. There are four "
+          "a cart passes moves its team's respawn up the line. There are a dozen "
           "railroads and each has a twist: Dustbowl Gulch's signal tower, Silverpine "
-          "Pass's snowdrifts, Redrock Mesa's lift bridges over the gorge and Lantern "
-          "Deep's firedamp. Players talk in short bursts: 'push', 'on the cart', "
+          "Pass's snowdrifts, Redrock Mesa's lift bridges over the gorge, Lantern "
+          "Deep's firedamp, the freight, the stampede, the gushers, the unfinished rails, "
+          "and Cloud Tea Zigzag's points, thrown at the zig-zags (or thrown back on the "
+          "other lot). Players talk in short bursts: 'push', 'on the cart', "
           "'contest', 'brakes!', 'release it', 'coal', 'bridge up', 'gas'.")
 HISTORY = {"kills": 0.85, "deaths": 0.85, "round_minutes": 5.5, "win": 0.48}
 
