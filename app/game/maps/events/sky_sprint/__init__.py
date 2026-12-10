@@ -1,4 +1,4 @@
-"""Sky Sprint -- an obstacle-course race in four places in the sky.
+"""Sky Sprint -- an obstacle-course race in twenty places in the sky.
 
 Each area is one course (app/game/maps/events/sky_sprint/common.py): a
 start deck with a gate for each team, checkpoints (``cp`` marks, in order,
@@ -13,7 +13,8 @@ from typing import Any, Dict
 
 from ..kit import build_world
 from . import (airships, balloons, beanstalk, candy, clockwork, dragonroost, foundry, gamenight, honeycomb,
-               icepalace, jade, moonbase, musicbox, neon, pinball, snowball, spookspire, suntemple, timberfalls)
+               icepalace, jade, moonbase, musicbox, neon, pinball, snowball, spookspire, suntemple, timberfalls,
+               weatherworks)
 
 AREAS = [
     ("foundry", foundry, "The Foundry"),
@@ -36,6 +37,7 @@ AREAS = [
     ("honeycomb", honeycomb, "Honeycomb Meadow"),
     ("gamenight", gamenight, "Game Night"),
     ("beanstalk", beanstalk, "The Giant's Beanstalk"),
+    ("weatherworks", weatherworks, "The Weatherworks"),
 ]
 
 

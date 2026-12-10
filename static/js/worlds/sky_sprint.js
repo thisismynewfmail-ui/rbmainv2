@@ -88,6 +88,9 @@
     swarm: { warn: 'THE HIVE IS HUMMING', warnSub: 'Something has upset the bees...',
              on: 'THE SWARM!', onSub: 'Bees swarm across the decks -- jump them -- and the honey rises faster',
              off: 'The bees settle down', colour: '#ffb020', chip: 'THE SWARM' },
+    storm: { warn: 'THE BAROMETER IS FALLING', warnSub: 'Somebody has left the storm valve open...',
+             on: 'THE STORM!', onSub: 'Hail bounces across the decks -- jump it -- and the rain tank fills faster',
+             off: 'The storm blows over', colour: '#5a7ad8', chip: 'THE STORM' },
     fee_fi_fo_fum: { warn: 'FEE... FI... FO...', warnSub: 'The ground is shaking -- the giant is awake...',
                      on: 'FEE-FI-FO-FUM!', onSub: 'The giant stamps on the clouds -- mind his boots -- and the boots kick faster',
                      off: 'The giant nods off again', colour: '#8ad84a', chip: 'FEE-FI-FO-FUM' },
@@ -1476,6 +1479,16 @@
         }
         if (look === 'dice') {
           drawDie(r, p, R, fx, fz, roll, rl.id);
+          return;
+        }
+        if (look === 'hail') {
+          var hb = Math.abs(Math.sin(ball.u * Math.PI * 5)) * R * 1.2;
+          put(r, 'sph', p[0], p[1] + hb, p[2], roll, yaw, 0, R * 2, R * 2, R * 2, '#e8f8ff', 0.92, 3, 0.15);
+          for (var kn = 0; kn < 6; kn++) {
+            var qa = onRim(roll + kn * 1.05, -0.25);
+            put(r, 'sph', qa[0] + Math.cos(kn * 2.1) * R * 0.3, qa[1] + hb, qa[2] + Math.sin(kn * 2.1) * R * 0.3, 0, 0, 0,
+                R * 0.8, R * 0.7, R * 0.8, '#cfeefc', 0.9, 3, 0.1);
+          }
           return;
         }
         if (look === 'cannonball') {
@@ -3098,6 +3111,15 @@
         this.noise({ filter: 'bandpass', freq: 900, freqEnd: 3200, dur: 0.9, gain: 0.08 * vol });
         this.tone({ type: 'triangle', freq: 1046.5, dur: 1.0, gain: 0.06 * vol });
       });
+    });
+    GA.register('ss_twist_storm', function (vol) {
+      // a crack of lightning, the thunder rolling after it, rain coming on
+      this.noise({ filter: 'highpass', freq: 2000, freqEnd: 600, dur: 0.25, gain: 0.2 * vol });
+      this.later(180, function () {
+        this.noise({ filter: 'lowpass', freq: 260, freqEnd: 60, dur: 1.8, gain: 0.3 * vol });
+        this.tone({ type: 'sine', freq: 50, freqEnd: 32, dur: 1.6, gain: 0.2 * vol });
+      });
+      this.later(900, function () { this.noise({ filter: 'bandpass', freq: 3000, freqEnd: 2600, dur: 1.4, gain: 0.08 * vol }); });
     });
     GA.register('ss_twist_fee_fi_fo_fum', function (vol) {
       // four great stamps, each lower, and the hall shaking

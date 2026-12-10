@@ -120,7 +120,8 @@ TWIST_RATES = {"reverse": {"hammer": 1.45}, "drop": {"beat": 2.0, "laser": 1.7},
                "broadside": {"laser": 1.3}, "crescendo": {"hammer": 1.5, "beat": 1.8},
                "witching_hour": {"beat": 1.6, "hammer": 1.35}, "deep_freeze": {}, "swarm": {"beat": 1.5},
                "dice_roll": {"hammer": 1.3, "beat": 1.25},
-               "fee_fi_fo_fum": {"hammer": 1.35}}
+               "fee_fi_fo_fum": {"hammer": 1.35},
+               "storm": {"beat": 1.5, "laser": 1.3}}
 BUMP_UP = 12.0
 ROLL_KNOCK = 36.0
 ROLL_UP = 14.0
