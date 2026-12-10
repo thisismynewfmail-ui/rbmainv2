@@ -162,10 +162,11 @@ RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "canopy", "name": "Kapok Canopy", "thumb": "br_canopy",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/canopy.js",
-     "blurb": "Dawn in the rainforest, a hundred units up. Muster in the research station round "
-              "the giant kapok, cross the rope walkways or the river far below, and take the "
-              "flags from the treehouse lodges -- or go behind the waterfall and up the hollow "
-              "trees."},
+     "blurb": "Dawn in the rainforest, on its floor and up in its trees. Muster in the research "
+              "station built round the giant kapok, run the rope walkways eighteen up or the "
+              "forest floor and the river below them, and take the flag from the treehouse lodge "
+              "in a hollow giant -- or go behind the waterfall, through the cave and up inside the "
+              "trunk. Mind the jaguar on the bough: it watches whoever carries a flag."},
     {"id": "breakers", "name": "Breaker's Beach", "thumb": "br_breakers",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/breakers.js",
