@@ -29,6 +29,7 @@ ORDER = [
     ("caverns", "Lumen Caverns", "#4a4640", 460.0),
     ("riverboat", "The Delta Belle", "#5a7a3a", 640.0),
     ("renfaire", "Harrowshire Faire", "#6a9a3a", 680.0),
+    ("tvstation", "WHRW Channel 6", "#3e5a34", 560.0),
 ]
 
 # where each new place sits, in units of the spacing, in the order above

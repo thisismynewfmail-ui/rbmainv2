@@ -249,6 +249,15 @@ AREA_SPOTS: Dict[str, Dict[str, str]] = {
         "the carousel": "e", "the tiltyard": "e", "the hay maze": "rc", "the pumpkin patch": "e",
         "Mother Grimm's": "e", "the windmill": "pe", "the Black Knight's bridge": "e", "the barrow": "e",
     },
+    "tvstation": {
+        "master control": "shp", "the lobby": "he", "the newsroom": "e", "Studio A": "e", "the north steps": "r",
+        "the mast": "c", "the mast deck": "sp", "the dish farm": "c", "the helipad": "he", "the car park": "h",
+        "the stair-road": "r", "the old studio": "e", "the water tower": "e", "the east terrace": "h",
+        "the west terrace": "h", "the hillside letters": "c", "the creek bridge": "r", "the news van": "er",
+        "the Six O'Clock Diner": "he", "the highway": "r", "the substation": "e", "the Starlight Motel": "e",
+        "the generator shed": "e", "the weather mast": "e", "the relay hut": "e", "the lookout": "pe",
+        "the roof": "sp",
+    },
 }
 
 # How a special gets called out, before the "by the diner" goes on the end.

@@ -669,6 +669,45 @@
       { shirt: shirt('#3a6a2a', '#3a6a2a', { weave: 'linen', sleeves: 1.0 }), pants: pants('#5a4a2a'),
         hat: hat([{ t: 'cone', p: [0, 0.3, -0.15], s: [1.9, 0.8, 2.1], c: '#2a5a22', r: [-0.15, 0, 0] },
                   { t: 'box', p: [0.6, 0.65, -0.45], s: [0.1, 0.24, 1.6], c: '#c42b2a', r: [0.5, 0, 0] }]) }
+    ],
+    tvstation: [
+      CLASSIC,
+      // the anchor: the navy suit, the red tie, the hair that does not move
+      { shirt: shirt('#1e2a4a', '#1e2a4a', { decal: 'tux' }), pants: pants('#1e2a4a'),
+        hair: hair([{ p: [0, 0.22, 0.05], s: [1.8, 0.5, 1.8], c: '#5a3a22' },
+                    { p: [0.3, 0.34, 0.55], s: [1.0, 0.4, 0.8], c: '#5a3a22' }]) },
+      // the weatherman: the loud check jacket, the bow tie, the pointer
+      { shirt: shirt('#c8742a', '#c8742a', { weave: 'flannel' }), pants: pants('#5a4a3a'),
+        hat: hat([{ t: 'box', p: [0, -0.95, 0.92], s: [0.8, 0.3, 0.12], c: '#2a5ac8' }]) },
+      // a cameraman: the black tee, the cargo pants, the headset
+      { shirt: shirt('#1e1e22', '#1e1e22', { sleeves: 0.4 }), pants: pants('#5a5a3e', { weave: 'canvas' }),
+        hat: hat([{ t: 'box', p: [0, 0.12, 0], s: [1.9, 0.2, 0.3], c: '#2a2a2e' },
+                  { t: 'box', p: [-0.92, -0.55, 0], s: [0.24, 0.8, 0.7], c: '#2a2a2e' },
+                  { t: 'box', p: [0.92, -0.55, 0], s: [0.24, 0.8, 0.7], c: '#2a2a2e' },
+                  { t: 'box', p: [-0.7, -0.9, 0.6], s: [0.08, 0.08, 0.7], c: '#2a2a2e', r: [0, 0.5, 0] }]) },
+      // Captain Cosmo himself: the silver suit, the bubble helmet, the antenna
+      { shirt: shirt('#e8e8ee', '#e8e8ee', { decal: 'chevron' }), pants: pants('#e8e8ee', { weave: 'rivets' }),
+        hat: hat([{ t: 'sph', p: [0, -0.5, 0], s: [2.5, 2.5, 2.5], c: '#cfe6ff', a: 0.4 },
+                  { t: 'cyl', p: [0, 0.9, 0], s: [0.12, 1.0, 0.12], c: '#8a8a8a' },
+                  { t: 'sph', p: [0, 1.45, 0], s: [0.4, 0.4, 0.4], c: '#ff3a3a' }]) },
+      // the transmitter engineer: hi-vis over coveralls, the hard hat
+      { shirt: shirt('#e8d02a', '#3a4a6a', { weave: 'hivis' }), pants: pants('#3a4a6a', { weave: 'denim' }),
+        hat: hat([{ t: 'sph', p: [0, 0.25, 0], s: [1.86, 1.0, 1.86], c: '#f2f2ee' },
+                  { t: 'cyl', p: [0, 0.05, 0.1], s: [2.1, 0.1, 2.3], c: '#f2f2ee' }]) },
+      // the intern: the cardigan, the lanyard, the glasses
+      { shirt: shirt('#8a6a9a', '#8a6a9a', { weave: 'knit' }), pants: pants('#3a3a44'),
+        hat: hat([{ t: 'box', p: [0, -0.45, 0.9], s: [1.3, 0.3, 0.06], c: '#1a1a1a' },
+                  { t: 'box', p: [0, -2.4, 0.62], s: [0.6, 0.8, 0.06], c: '#f2f2ee' }]) },
+      // a waitress from the Six O'Clock Diner: pink, the apron, the paper cap
+      { shirt: shirt('#f2a8c0', '#f2a8c0', { sleeves: 0.3 }), pants: pants('#f2a8c0', { length: 0.7 }),
+        hat: hat([{ t: 'box', p: [0, 0.2, 0], s: [1.4, 0.4, 0.9], c: '#f2f2ee' },
+                  { t: 'box', p: [0, -2.7, 0.62], s: [1.5, 1.6, 0.06], c: '#f2f2ee' }]),
+        hair: hair([{ p: [0, -0.4, -0.66], s: [1.4, 1.2, 0.4], c: '#c8a050' }]) },
+      // station security: the grey shirt with the patch, the peaked cap
+      { shirt: shirt('#8a8e94', '#8a8e94', { decal: 'chevron' }), pants: pants('#2a2e36'),
+        hat: hat([{ t: 'cyl', p: [0, 0.24, 0], s: [1.84, 0.44, 1.84], c: '#2a2e36' },
+                  { t: 'box', p: [0, 0.02, 0.9], s: [1.3, 0.1, 0.6], c: '#1a1a1e' },
+                  { t: 'box', p: [0, 0.26, 0.92], s: [0.4, 0.3, 0.06], c: '#c8c8cc', m: 'metal' }]) }
     ]
   };
 
