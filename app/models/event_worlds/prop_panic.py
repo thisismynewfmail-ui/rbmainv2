@@ -1,4 +1,4 @@
-"""Prop Panic: prop hunt in four places full of things.
+"""Prop Panic: prop hunt in a rotation of places full of things.
 
 Each round one team hides as the furniture -- a teapot, a teddy bear, a
 cereal box, a suit of armour -- and the other team seeks with poppers that
@@ -27,10 +27,8 @@ WORLD: Dict[str, Any] = {
         "with their eyes shut, then come out with prop poppers: pop a hider and you "
         "heal, pop a real lamp and it hurts. Hiders can taunt for points, leave "
         "decoys and scurry when they are rumbled; seekers sniff, glitter-bomb and "
-        "listen. The teams swap every round, and there are four places to play: "
-        "Grandma's Cottage (mind the cat), Tinker's Toy Emporium (mind the power "
-        "cuts), the MegaMart (mind the flash sales) and the Museum after dark (mind "
-        "the searchlight)."),
+        "listen. The teams swap every round, and there are %(n)s places to play: "
+        "%(places)s."),
     "max_players": 16,
     "team_count": 2,
     "mode": "prop_hunt",
@@ -41,8 +39,8 @@ WORLD: Dict[str, Any] = {
     # a script of its own (static/js/worlds/prop_panic/<area>.js) is loaded
     # after these (event_worlds.world_defs)
     "game_scripts": ["/static/js/worlds/prop_panic_rigs.js", "/static/js/worlds/prop_panic.js"],
-    "features": ["16 players", "Prop hunt", "Swap sides every round", "78 disguises",
-                 "Taunts, decoys and glitter", "4 rotating places", "A twist in every place"],
+    "features": ["16 players", "Prop hunt", "Swap sides every round", "%(kinds)d disguises",
+                 "Taunts, decoys and glitter", "%(count)d rotating places", "A twist in every place"],
     "areas": [
         {"id": "grandma", "name": "Grandma's Cottage",
          "blurb": "Two floors of armchairs, teapots and grandfather clocks, a garden "
@@ -61,6 +59,13 @@ WORLD: Dict[str, Any] = {
                   "rockets, vases and clocks on two floors round the great hall, and a "
                   "hedge maze outside. The night watchman's searchlight sweeps the "
                   "great hall: move in its beam and the alarm goes off."},
+        {"id": "academy", "name": "Hollowmere Academy",
+         "script": "/static/js/worlds/prop_panic/academy.js",
+         "blurb": "A school of wizardry in a grey castle on a crag over a misty loch: "
+                  "cauldrons in the potions room, floating candles over the great hall's "
+                  "house tables, owls in the owlery, a chess lawn and a broom pitch. When "
+                  "the bell tolls, the headmaster's spell turns every hider into the same "
+                  "thing -- be somewhere it belongs."},
     ],
     "areas_note": "Two rounds in each place -- one hiding, one seeking -- then the server "
                   "moves on somewhere else.",
@@ -81,13 +86,56 @@ WORLD: Dict[str, Any] = {
         {"title": "Every place has a twist",
          "text": "Mittens the cat stares at hiders in Grandma's Cottage; the toy shop's "
                  "power cuts out; MegaMart's flash sales put price tags on one kind of "
-                 "thing; the museum's searchlight sets off the alarm on anything moving."},
+                 "thing; the museum's searchlight sets off the alarm on anything moving; "
+                 "when Hollowmere Academy's bell tolls, every hider becomes the same thing."},
     ],
     "howto_note": "Seekers win by finding every hider before the clock runs out. One hider "
                   "left standing wins it for the hiders. In the last minute the house "
                   "creaks and every hider squeaks.",
     "team_names": {"red": "Dust Bunnies", "blue": "Feather Dusters"},
 }
+
+# Every place as the texts name it, what to mind there and what happens
+# there (the description and the language model's prompt are built from
+# this, so a new place needs a line here and its entry in WORLD["areas"])
+MINDS = {
+    "grandma": ("Grandma's Cottage", "mind the cat", "her cat Mittens stares at hiders"),
+    "toyshop": ("Tinker's Toy Emporium", "mind the power cuts", "the power cuts out"),
+    "megamart": ("the MegaMart", "mind the flash sales", "flash sales tag hiders"),
+    "museum": ("the Museum after dark", "mind the searchlight",
+               "a searchlight sets off the alarm"),
+    "academy": ("Hollowmere Academy", "mind the bell",
+                "the headmaster's spell turns every hider into the same thing"),
+}
+_WORDS = {4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
+          11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
+
+
+def _places(which: str) -> str:
+    names = []
+    for area in WORLD["areas"]:
+        name, mind, says = MINDS[area["id"]]
+        names.append("%s (%s)" % (name, mind if which == "description" else says))
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+# how many things a hider can be across the places: len(catalogue.KINDS) in
+# app/game/maps/events/prop_panic/catalogue.py (kept here as a number, so the
+# web side never imports game code; tools/eventtests.py's selftest checks it)
+DISGUISES = 108
+
+
+def _kinds() -> int:
+    return DISGUISES
+
+
+WORLD["description"] = WORLD["description"] % {"n": _WORDS[len(WORLD["areas"])],
+                                               "places": _places("description")}
+WORLD["features"] = [f % {"kinds": _kinds(), "count": len(WORLD["areas"])} if "%" in f else f
+                     for f in WORLD["features"]]
+# the Every Room badge's ladder: the first four places as before, then on to all of them
+ROOM_STEPS = [1, 2, 3, 4] + ([8] if len(WORLD["areas"]) > 9 else []) + \
+    ([len(WORLD["areas"])] if len(WORLD["areas"]) > 4 else [])
 
 FAMILY = ("mask", {
     "mesh": "mask", "face": "#2a163a", "ribbon": "#e85a7a", "wing": "#f2c230",
@@ -145,9 +193,11 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Apprentice", "Spellbound", "Transfigurer", "Archmage", "Headmaster"],
      "In Hollowmere Academy, found a hider while the transfiguration held it.", "em_pp_wand",
      "spellbound finds"),
-    ("pp_every_room", "Every Room", "pp_areas", [1, 2, 3, 4],
-     ["Visitor", "Regular", "Know Every Room", "Owns the Place"],
-     "Won a round in each of Prop Panic's four places.", "em_pp_map", "places"),
+    ("pp_every_room", "Every Room", "pp_areas", ROOM_STEPS,
+     ["Visitor", "Regular", "Know Every Room", "Owns the Place", "Keeper of Keys",
+      "Every Room in Every House"][:len(ROOM_STEPS)],
+     "Won a round in each of Prop Panic's %s places." % _WORDS[len(WORLD["areas"])], "em_pp_map",
+     "places"),
 ]
 
 DERIVED = {"pp_areas": "pp_area_"}
@@ -360,11 +410,9 @@ PROMPT = ("Prop Panic is prop hunt on BLOCKHAVEN: each round one team hides by t
           "team seeks with prop poppers -- popping a real prop by mistake hurts the seeker. "
           "The teams are the Dust Bunnies (red) and the Feather Dusters (blue) and they "
           "swap every round. Hiders taunt, leave decoys and scurry; seekers sniff and "
-          "throw glitter bombs. There are four places: Grandma's Cottage (her cat Mittens "
-          "stares at hiders), Tinker's Toy Emporium (the power cuts out), MegaMart "
-          "(flash sales tag hiders) and the Museum After Dark (a searchlight sets off "
-          "the alarm). Players talk in short bursts: 'found one', 'that lamp moved', "
-          "'sus teapot', 'its close', 'follow the cat', 'one left'.")
+          "throw glitter bombs. There are %(n)s places: %(places)s. Players talk in short bursts: 'found one', 'that lamp moved', "
+          "'sus teapot', 'its close', 'follow the cat', 'one left'.") % {
+              "n": _WORDS[len(WORLD["areas"])], "places": _places("prompt")}
 HISTORY = {"kills": 0.5, "deaths": 0.45, "round_minutes": 4.5, "win": 0.5}
 
 
