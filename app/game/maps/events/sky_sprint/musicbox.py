@@ -443,7 +443,8 @@ def _works(c: Course) -> None:
         b.box([-60.9 + k * 2.1, 28.3, -15.0], [1.4, 0.6, 9.0], STEEL, collide=False, material="metal")
     b.rig("musicbox_comb", -60.9, 28.6, -19.5, n=18, pitch=2.1)
     # the works down in the pit: the spring barrel, the gear train, the fan
-    b.cyl([-43.0, 12.0, -50.0], [10.0, 36.0, 10.0], BRASS, r=[0.0, 0.0, math.pi / 2.0], material="metal")
+    b.cyl([-43.0, 12.0, -50.0], [10.0, 36.0, 10.0], BRASS, r=[0.0, 0.0, math.pi / 2.0], material="metal",
+          collide=False)
     for x in (-58.0, -28.0):
         b.cyl([x, 12.0, -50.0], [11.0, 0.8, 11.0], GOLD, collide=False, r=[0.0, 0.0, math.pi / 2.0],
               material="metal")
@@ -513,7 +514,9 @@ def _west_end(c: Course) -> None:
     barrel and the stop lever, and a couple dancing."""
     b = c.b
     y = 36.0
-    b.cyl([-80.0, y + 5.0, -58.0], [10.0, 22.0, 10.0], BRASS, r=[0.0, 0.0, math.pi / 2.0], material="metal")
+    b.cyl([-80.0, y + 5.0, -58.0], [10.0, 22.0, 10.0], BRASS, r=[0.0, 0.0, math.pi / 2.0], material="metal",
+          collide=False)
+    b.box([-80.0, y + 5.0, -58.0], [22.0, 7.0, 7.0], BRASS, material="metal")    # (what you bump into)
     for x in (-91.2, -68.8):
         b.cyl([x, y + 5.0, -58.0], [11.0, 0.6, 11.0], GOLD, collide=False, r=[0.0, 0.0, math.pi / 2.0],
               material="metal")
@@ -531,7 +534,7 @@ def _west_end(c: Course) -> None:
     # a stack of music books
     for k, (w, d, col) in enumerate(((7.0, 9.0, "#2a4ab8"), (6.4, 8.6, COVER), (6.8, 8.8, "#2a8a5a"),
                                      (6.0, 8.0, "#e8c060"))):
-        b.box([-88.0, y + 0.6 + k * 1.2, -60.0 + k * 0.2], [w, 1.2, d], col)
+        b.box([-88.0, y + 0.6 + k * 1.2, -48.0 + k * 0.2], [w, 1.2, d], col)
 
 
 # ========================================================= the note floor
@@ -623,7 +626,8 @@ def _drums(c: Course) -> None:
     c.checkpoint(110.0, y, -31.0, "the ballerina", yaw=math.pi / 2.0, r=6.0)
     c.power(106.0, y, -26.0)
     # the bass drum standing on its rim, its head to the course
-    b.cyl([116.0, y + 4.0, -39.0], [8.0, 3.0, 8.0], "#2a4ab8", r=[math.pi / 2.0, 0.0, 0.0])
+    b.cyl([116.0, y + 4.0, -39.0], [8.0, 3.0, 8.0], "#2a4ab8", r=[math.pi / 2.0, 0.0, 0.0], collide=False)
+    b.box([116.0, y + 4.0, -39.0], [5.6, 5.6, 3.0], "#2a4ab8")
     for dz in (-1.6, 1.6):
         b.cyl([116.0, y + 4.0, -39.0 + dz], [8.4, 0.4, 8.4], GOLD, collide=False, r=[math.pi / 2.0, 0.0, 0.0],
               material="metal")
