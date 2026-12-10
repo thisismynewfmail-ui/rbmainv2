@@ -116,9 +116,10 @@ RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "stepwells", "name": "Patang Stepwells", "thumb": "br_stepwells",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/stepwells.js",
-     "blurb": "Kite day in a desert town of blue houses. Muster in the Palace of Winds, fight "
-              "across the rooftops and the bazaar under a sky full of kites, and go down the "
-              "stepwells for the flags -- or come up the old water channel at the bottom."},
+     "blurb": "Kite day over a desert town of blue houses, the sky so full of kites you could "
+              "walk on them. Muster in the pink Palace of Winds, fight down the bazaar or across "
+              "its flat roofs, and go down the criss-cross steps of the great stepwells for the "
+              "flags on their islands -- or come up the old qanat under the pavilion gallery."},
     {"id": "shellback", "name": "Shellback", "thumb": "br_shellback",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/shellback.js",
