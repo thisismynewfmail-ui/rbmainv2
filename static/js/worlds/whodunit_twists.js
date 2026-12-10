@@ -146,6 +146,41 @@
     };
   });
 
+  // ============================================================ the quake
+  /* Thalassa Deep: the seismograph jumps, the alarm whoops, and the station
+     lurches (the server's shoves, the same as the airship's rough air);
+     the lights flicker, red; the hull groans. */
+  WdTwists.register('quake', function (api) {
+    var on = false, kick = null, flick = 0;
+    return {
+      text: { warn: 'SEAQUAKE WARNING', warnSub: 'The seismograph is jumping -- get inside the station',
+              on: 'SEAQUAKE', onSub: 'The station shakes -- out on the seabed the current takes you',
+              off: 'The sea is calm again', colour: '#6ad8ff', chip: 'SEAQUAKE',
+              warnSound: 'wd_sonar_alarm', onSound: 'wd_quake_rumble', offSound: 'wd_sonar_ping' },
+      reset: function () { on = false; kick = null; },
+      start: function () { on = true; },
+      end: function () { on = false; },
+      message: function (msg) {
+        if (msg.what !== 'lurch') return;
+        kick = { at: api.now(), x: msg.x || 0, z: msg.z || 0, p: msg.p || 1 };
+        api.play('wd_quake_rumble', null, 0.5 * (msg.p || 1));
+        api.play('wd_creak', null, 0.6);
+      },
+      step: function (dt, time) {
+        if (!on) return null;
+        flick = Math.sin(time * 19) * Math.sin(time * 6.1) > 0.5 ? 0.45 : 0.15;
+        return { dark: flick, veil: '#5a0a0a', veilAlpha: 0.08 + 0.08 * Math.max(0, Math.sin(time * 6)) };
+      },
+      jolt: function () {
+        if (!kick) return null;
+        var k = api.now() - kick.at;
+        if (k > 1.2) { kick = null; return null; }
+        var swing = Math.exp(-3.2 * k) * Math.sin(k * 13) * kick.p;
+        return [kick.x * swing * 1.2, Math.abs(swing) * -0.5, kick.z * swing * 1.2, (kick.z - kick.x) * swing * 0.05];
+      }
+    };
+  });
+
   // ============================================================ the raid
   /* The Blue Parrot: the lookout's whistle, the band stopping dead, the
      lights out and the coppers' flashlights coming through the rooms (the
@@ -296,6 +331,19 @@
       // stone grinding on stone
       this.noise({ filter: 'lowpass', freq: 500, freqEnd: 220, dur: 0.8, gain: 0.16 * vol });
       this.tone({ type: 'sawtooth', freq: 60, freqEnd: 48, dur: 0.7, gain: 0.03 * vol });
+    });
+    GA.register('wd_sonar_alarm', function (vol) {
+      // the station's alarm: a whoop, three times
+      [0, 520, 1040].forEach(function (d) {
+        this.later(d, function () { this.tone({ type: 'square', freq: 320, freqEnd: 760, dur: 0.42, gain: 0.04 * vol }); });
+      }, this);
+    });
+    GA.register('wd_quake_rumble', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 160, freqEnd: 60, dur: 1.6, gain: 0.3 * vol });
+      this.tone({ type: 'sawtooth', freq: 42, freqEnd: 30, dur: 1.4, gain: 0.06 * vol });
+    });
+    GA.register('wd_sonar_ping', function (vol) {
+      this.tone({ type: 'sine', freq: 1240, freqEnd: 1180, dur: 0.9, gain: 0.05 * vol });
     });
     GA.register('wd_whistle', function (vol) {
       // the lookout's police whistle, trilling

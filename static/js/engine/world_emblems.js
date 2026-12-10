@@ -770,6 +770,19 @@
     inked(ctx, poly([[84, 104], [118, 104], [118, 110], [98, 110], [96, 120], [88, 120]]), '#5a5e66', 2);
   });
 
+  emblem('em_wd_quake', function (ctx) {
+    // a diving helmet over a seismograph's jagged line
+    stroked(ctx, function (g) {
+      [[6, 100], [24, 100], [32, 80], [42, 118], [54, 88], [62, 104], [122, 104]].forEach(function (q, i) {
+        if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]);
+      });
+    }, '#6ad8ff', 5);
+    inked(ctx, function (g) { g.arc(64, 50, 34, 0, Math.PI * 2); }, '#c89a3a', 4);
+    inked(ctx, function (g) { g.arc(64, 50, 16, 0, Math.PI * 2); }, '#1e4a6a', 3);
+    inked(ctx, function (g) { g.rect(34, 80, 60, 12); }, '#8a6a2a', 3);
+    stroked(ctx, function (g) { g.moveTo(52, 50); g.lineTo(76, 50); g.moveTo(64, 38); g.lineTo(64, 62); }, '#c89a3a', 3);
+  });
+
   emblem('em_wd_map', function (ctx) {
     // four case files stacked, each stamped
     [[22, 24, WD_RED], [58, 30, WD_BLUE], [22, 68, WD_GOLD], [58, 74, '#5ad06a']].forEach(function (f) {

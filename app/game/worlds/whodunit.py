@@ -76,6 +76,7 @@ RAID_R = 6.0               # a copper's flashlight on the floor
 RAID_SPEED = 15.0          # how fast he swings it
 RAID_COLLAR = 0.9          # seconds in the light before he has you
 RAID_HOLD = 2.4            # cuffed where you stand, then off to the wagon
+QUAKE_LINES = ["get inside the station!", "hold on", "its a quake", "the hull is groaning", "away from the trench"]
 STATUE_SPEED = 2.4         # faster than this (a second) is moving, in the statues' hour
 STATUE_SHOWN = 1.8         # how long a guest seen moving stays shown after stopping
 HINTS = ("seen", "trail", "suspects", "glimpse")
@@ -1128,6 +1129,23 @@ class WhodunitWorld(ArenaWorld):
     def _tw_turbulence_caught(self, shooter: Player, murderer: Player) -> None:
         self.badge(shooter, "wd_steady")
 
+    # ------------------------------------------------------------- the quake
+    # Thalassa Deep.  A seaquake: the station lurches the way the airship
+    # does in rough air (the same shoves, softened in the modules -- the
+    # ``shelter`` boxes), and out on the seabed the current takes you,
+    # towards the trench.  Bots get inside; the station's lights flicker.
+    def _tw_quake_start(self, moment: float) -> None:
+        self._tw_turbulence_start(moment)
+
+    def _tw_quake_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        self._tw_turbulence_tick(playing, moment, dt)
+
+    def _tw_quake_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_quake")
+
+    def _tw_quake_bot(self, brain, role: str) -> bool:
+        return self._tw_turbulence_bot(brain, role)
+
     def _tw_turbulence_bot(self, brain, role: str) -> bool:
         """Rough air: whoever is out on the catwalks or the top of the hull
         comes in (a murderer might stay out there with somebody...), and
@@ -1147,7 +1165,8 @@ class WhodunitWorld(ArenaWorld):
                     mind["in_from"] = (list(q), self.counts["twists"])
                 self._go(brain, mind["in_from"][0], "inside")
                 self.doing(brain, "getting in out of the rough air")
-                self.callout(brain, ["get inside!", "hold on to something", "whoa", "this ship is shaking"],
+                self.callout(brain, QUAKE_LINES if self.twist["kind"] == "quake" else
+                             ["get inside!", "hold on to something", "whoa", "this ship is shaking"],
                              "rough", chance=0.3, every=60.0)
                 return True
             return False
