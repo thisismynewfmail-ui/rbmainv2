@@ -288,6 +288,35 @@
     inked(ctx, poly([[16, 40], [36, 26], [36, 54]]), RR_GOLD, 4);
   });
 
+  emblem('em_rr_firebreak', function (ctx) {
+    // a corrugated firebreak tank on its stand, the hose throwing an arc of
+    // water down onto the line, flames dying in front of it
+    inked(ctx, function (g) { g.rect(14, 30, 34, 38); }, '#aab0b2', 5);
+    stroked(ctx, function (g) {
+      for (var y = 40; y < 68; y += 9) { g.moveTo(16, y); g.lineTo(46, y); }
+    }, '#80878a', 3);
+    stroked(ctx, function (g) { g.moveTo(20, 68); g.lineTo(18, 100); g.moveTo(42, 68); g.lineTo(44, 100); },
+            '#543923', 6);
+    stroked(ctx, function (g) { g.moveTo(48, 52); g.quadraticCurveTo(86, 26, 104, 76); }, '#5ab4f0', 8);
+    stroked(ctx, function (g) { g.moveTo(10, 104); g.lineTo(118, 104); }, RR_IRON, 6);
+    inked(ctx, poly([[92, 102], [98, 84], [104, 96], [110, 80], [116, 102]]), '#ff8a2a', 4);
+    inked(ctx, circlePath(100, 88, 5), '#cfe8ff', 3);
+  });
+
+  emblem('em_rr_backburn', function (ctx) {
+    // a drip torch tipped over the spinifex, a line of fire running off
+    stroked(ctx, function (g) { g.moveTo(26, 30); g.lineTo(58, 62); }, '#7a7a7a', 6);
+    inked(ctx, function (g) { g.moveTo(14, 18); g.lineTo(40, 10); g.lineTo(48, 34); g.lineTo(22, 42); g.closePath(); },
+          RR_RED, 5);
+    inked(ctx, circlePath(62, 66, 7), '#ffd23a', 4);
+    [[54, 104], [76, 104], [98, 104]].forEach(function (p, i) {
+      var h = 30 - i * 6;
+      inked(ctx, poly([[p[0] - 10, p[1]], [p[0] - 4, p[1] - h * 0.6], [p[0], p[1] - h], [p[0] + 5, p[1] - h * 0.5],
+                       [p[0] + 10, p[1]]]), i === 0 ? '#ff5a1e' : '#ff9a2a', 4);
+    });
+    stroked(ctx, function (g) { g.moveTo(10, 108); g.lineTo(118, 108); }, '#c8b04a', 6);
+  });
+
   // ------------------------------------------------------------- Prop Panic
   var PP_PINK = '#f06a8a', PP_GOLD = '#ffc83a', PP_BLUE = '#5aa0f0', PP_GREEN = '#6ac860';
 

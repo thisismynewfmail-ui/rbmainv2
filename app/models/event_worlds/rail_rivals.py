@@ -234,6 +234,14 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Meddler", "Switcher", "Wrong-Roader", "Points Thief", "Master of the Headshunt"],
      "Threw the other company's points back on Cloud Tea Zigzag -- and their cart sat in the "
      "headshunt waiting for them.", "em_rr_wrongroad", "carts sent the wrong road"),
+    ("rr_fire_warden", "Fire Warden", "rr_firebreaks", [1, 5, 15, 40, 100],
+     ["Bucket Boy", "Fire Watcher", "Fire Warden", "Fire Captain", "Master of the Firebreak"],
+     "Drenched your company's firebreak on Red Centre -- and the fire front died on the wet ground "
+     "in front of your cart.", "em_rr_firebreak", "fronts stopped"),
+    ("rr_backburner", "Backburner", "rr_backburns", [1, 5, 15, 40, 100],
+     ["Matchstick", "Firebug", "Backburner", "Firestarter", "Lord of the Burn"],
+     "Lit a backburn with a drip torch on Red Centre -- and the fire held the other company's cart "
+     "short of the flames.", "em_rr_backburn", "carts held by the fire"),
     # (the id is the old "Four Lines" badge's: it counts every railroad now)
     ("rr_four_lines", "Every Line", "rr_areas", [1, 3, 6, 12],
      ["Day Tripper", "Branch Liner", "Main Liner", "Master of Every Line"],
@@ -285,6 +293,12 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("rr_points_back", "Points thrown back", 40,
      "Cloud Tea Zigzag: somebody throws the other company's points back, so their cart will "
      "stop in the headshunt."),
+    ("rr_bushfire", "Bushfire!", 40,
+     "Red Centre: a fire front catches in one of the fire zones and starts running across the lines."),
+    ("rr_backburn", "Backburn lit", 40,
+     "Red Centre: somebody lights a backburn with a drip torch, ahead of the other company's cart."),
+    ("rr_firebreak", "Firebreak drenched", 30,
+     "Red Centre: a company hoses down its firebreak, so its crossing will not burn for a while."),
 ]
 
 
@@ -455,6 +469,28 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         if mine:
             return ("Your teammate %s threw the other company's points back." % by, "ally")
         return ("%s threw a set of points back." % by, "neutral")
+    if kind == "rr_bushfire":
+        return ("A bushfire front has caught in %s and is running across both lines. A cart short of "
+                "a burning crossing waits; anyone in the flames burns. Drench your firebreak (hold E at "
+                "the tank by your line) if your cart is heading that way." % (what or "the scrub"), "neutral")
+    if kind == "rr_backburn":
+        if me:
+            return ("You lit a backburn in %s: the fire front is running at %s's crossing." % (
+                what or "the scrub", company), "actor")
+        if cart:
+            return ("%s lit a backburn in %s ahead of YOUR cart. Drench your firebreak (hold E at the tank "
+                    "by your line) before the front gets to the crossing." % (by, what or "the scrub"), "victim")
+        if mine:
+            return ("Your teammate %s lit a backburn ahead of the other cart." % by, "ally")
+        return ("%s lit a backburn in %s. Keep out of the flames." % (by, what or "the scrub"), "neutral")
+    if kind == "rr_firebreak":
+        if me:
+            return ("You drenched your company's firebreak at %s: your crossing will not burn for half a "
+                    "minute." % (what or "the zone"), "actor")
+        if cart:
+            return ("%s drenched your firebreak at %s: the fire will not stop your cart there for a while."
+                    % (by, what or "the zone"), "ally")
+        return ("%s drenched their firebreak at %s." % (company, what or "the zone"), "victim")
     if kind == "round_end" and event.get("world") == WORLD["id"]:
         return None
     return None
@@ -517,6 +553,14 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("rr_points_back", "victim"): ["POINTS", "they threw our points", "someone throw the points", "lever!!"],
     ("rr_points_back", "ally"): ["nice", "theyre stuck in the headshunt", "push now"],
     ("rr_points_back", "neutral"): ["points", "zig zag lol"],
+    ("rr_bushfire", "neutral"): ["FIRE", "fire front!!", "bushfire", "drench the firebreak", "its coming our way"],
+    ("rr_backburn", "actor"): ["backburn lol", "fire in the hole", "enjoy the smoke"],
+    ("rr_backburn", "victim"): ["they lit it", "FIRE", "hose the firebreak!!", "drench it", "fire on our line"],
+    ("rr_backburn", "ally"): ["burn baby", "nice", "lol their cart"],
+    ("rr_backburn", "neutral"): ["fire", "smoke"],
+    ("rr_firebreak", "actor"): ["firebreak wet", "drenched", "hosed it"],
+    ("rr_firebreak", "ally"): ["ty", "nice hose", "push through"],
+    ("rr_firebreak", "victim"): ["they hosed it", "damn", "fire wont stop them"],
 }
 
 # ----------------------------------------------------------------- the bots
@@ -628,7 +672,9 @@ def history_badges(history: Dict[str, Any], traits: Dict[str, float], rng
            ("rr_gushers", int(rounds / 6.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
            ("rr_capped", int(rounds / 6.0 * rng.uniform(0.0, 0.5) * (0.4 + support)), "add"),
            ("rr_points", int(rounds / 8.0 * rng.uniform(0.0, 1.4) * (0.4 + objective)), "add"),
-           ("rr_points_back", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add")]
+           ("rr_points_back", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
+           ("rr_firebreaks", int(rounds / 8.0 * rng.uniform(0.0, 0.8) * (0.4 + support)), "add"),
+           ("rr_backburns", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add")]
     areas = [a["id"] for a in WORLD["areas"]]
     rng.shuffle(areas)
     for area in areas[:min(len(areas), wins // 3)]:

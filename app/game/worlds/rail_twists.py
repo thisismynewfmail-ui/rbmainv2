@@ -1283,3 +1283,402 @@ class ZigZag(Twist):
         return [("the points are thrown at the zig-zags", thrown > 0, thrown),
                 ("a cart backs up a zig-zag", rev > 0, rev)]
 
+
+# ============================================================ the bushfire
+FIRE_EVERY = (40.0, 58.0)     # between one zone burning out and the next catching, left alone
+FIRE_WARN = 5.0               # the smoke before the front sets off
+FRONT_SPEED = 10.0            # how fast a front runs along its zone
+FRONT_BURN = 13.0             # how long a spot burns once the front has passed it
+FRONT_HOLD = 6.0              # how far short of a burning crossing a cart stops (past the band's edge)
+FRONT_HEAT = 60.0             # damage a second in the front itself
+FIRE_HEAT = 18.0              # and in the flames behind it
+WET_SECONDS = 30.0            # a drenched firebreak stays wet this long
+TANK_R = 4.6
+DRENCH_HOLD = 1.8
+TORCH_R = 4.6
+TORCH_HOLD = 2.4
+ZONE_REST = 20.0              # a zone that has burned will not take a torch for this long
+
+
+@register
+class Bushfire(Twist):
+    """Red Centre: the spinifex is tinder-dry and a dry storm is walking the
+    horizon.  The area names its fire zones (``extra["bushfire"]["zones"]``:
+    each a band of scrub across both lines -- its middle line ``path`` from
+    one end to the other in world coordinates, its ``half`` width, a
+    ``name``).  Every minute or so one of them catches at one end and the
+    fire front runs the length of the band, the scrub burning behind it a
+    while; where it crosses a line, a cart short of the flames waits, and a
+    cart caught in them sits there until they pass.  Anybody in the front
+    is badly burned, and the flames behind it burn too.
+
+    Each company has a firebreak tank by its own line at every zone
+    (``points["tank"]``, with ``zone`` and ``lane``): hold E and its hose
+    drenches the firebreak, and the line's crossing will not burn for half
+    a minute (or stops burning).  And each zone has drip torches standing in
+    it (``points["torch"]``, with its ``zone``): hold E to light a backburn
+    -- the scrub goes up now, where the torch stands, and the front runs on
+    from there to the zone's far end: ahead of their cart if you time it."""
+
+    kind = "bushfire"
+    welcome = ("The scrub is tinder-dry: every so often a fire front runs across the lines through one of the "
+               "fire zones, and a cart short of the flames waits. Hold E at your line's firebreak tank to drench "
+               "your crossing before it gets there -- or light a backburn with a drip torch ahead of theirs.")
+    jobs = ("drench", "backburn")
+    award = ("drench", "Fire Warden", "drenched %d firebreaks")
+    job_lines = {"drench": ["drenching our firebreak", "water on the firebreak", "hosing the crossing"],
+                 "backburn": ["lighting a backburn on them lol", "fire in the hole", "backburn time"]}
+
+    def setup(self, area, extra, points, moment):
+        from .rail_rivals import Lane, _crossing
+        spec = extra.get("bushfire") or {}
+        self.zones: List[Dict[str, Any]] = []
+        for i, z in enumerate(spec.get("zones") or []):
+            band = Lane(z["path"])
+            half = float(z.get("half", 9.0))
+            cross = {}
+            for lane, path in self.w.lanes.items():
+                d, s = _crossing(path, band)
+                x, zz, _ = path.at(d)
+                if band.project(x, zz)[1] <= half + 1.0:        # (it really does cross this line)
+                    cross[lane] = (d, s)
+            self.zones.append({"i": i, "band": band, "half": half, "cross": cross,
+                               "name": str(z.get("name") or "the scrub"), "phase": "idle", "t0": 0.0,
+                               "dir": 1, "s0": 0.0, "warn": 0.0, "rest": 0.0, "wet": {}, "by": None,
+                               "credited": set()})
+        self.tanks = [{"p": list(m["p"]), "zone": int(m.get("zone", 0)), "lane": str(m.get("lane") or "a")}
+                      for m in points.get("tank", [])]
+        # a drip torch lights the scrub where it stands, and the fire runs on
+        # from there towards the zone's far end
+        self.torches = []
+        for m in points.get("torch", []):
+            zi = int(m.get("zone", 0))
+            if zi >= len(self.zones):
+                continue
+            band = self.zones[zi]["band"]
+            s = band.project(m["p"][0], m["p"][2])[0]
+            self.torches.append({"p": list(m["p"]), "zone": zi, "s": s,
+                                 "dir": 1 if s < band.length / 2.0 else -1})
+        self.next_at = moment + 1e9
+        self.last = -1
+        self.fronts = 0
+        self.drenches = 0
+        self.backburns = 0
+        self.held_seen = 0
+        self.burned = 0
+
+    def on_live(self, moment):
+        self.next_at = moment + self.w.rng.uniform(*FIRE_EVERY) * 0.45
+
+    # ------------------------------------------------------------ fronts
+    def front(self, z: Dict[str, Any], moment: float) -> float:
+        """How far the front has run along its band, from its own end."""
+        return (moment - z["t0"]) * FRONT_SPEED if z["phase"] == "burn" else -1e9
+
+    def along(self, z: Dict[str, Any], s: float) -> float:
+        """A distance along the band counted from where the fire started
+        (negative behind it: that scrub never catches)."""
+        return s - z["s0"] if z["dir"] > 0 else z["s0"] - s
+
+    def run(self, z: Dict[str, Any]) -> float:
+        """How far the front has to run, from where it started to the end."""
+        return z["band"].length - z["s0"] if z["dir"] > 0 else z["s0"]
+
+    def wet(self, z: Dict[str, Any], lane: str, moment: float) -> bool:
+        return moment < z["wet"].get(lane, 0.0)
+
+    def burning_at(self, z: Dict[str, Any], s: float, moment: float) -> bool:
+        if z["phase"] != "burn":
+            return False
+        u, f = self.along(z, s), self.front(z, moment)
+        return u >= -1.0 and f - FRONT_SPEED * FRONT_BURN <= u <= f
+
+    def crossing_burns(self, z: Dict[str, Any], lane: str, moment: float, soon: float = 0.0) -> bool:
+        """Is (or within ``soon`` seconds will be) the line's crossing alight?"""
+        if lane not in z["cross"] or self.wet(z, lane, moment):
+            return False
+        s = z["cross"][lane][1]
+        if self.burning_at(z, s, moment):
+            return True
+        if soon and z["phase"] in ("burn", "warn"):
+            u = self.along(z, s)
+            f = self.front(z, moment) if z["phase"] == "burn" else -FRONT_SPEED * max(0.0, z["warn"] - moment)
+            return u >= 0.0 and 0.0 <= u - f <= FRONT_SPEED * soon + z["half"]
+        return False
+
+    def ignite(self, z: Dict[str, Any], moment: float, by=None, torch=None) -> None:
+        z["phase"] = "warn"
+        z["warn"] = moment + (FIRE_WARN if by is None else 2.0)
+        if torch is not None:
+            z["dir"], z["s0"] = torch["dir"], torch["s"]
+        else:                                   # (a wild fire comes in from one end or the other)
+            z["dir"] = 1 if self.w.rng.random() < 0.5 else -1
+            z["s0"] = 0.0 if z["dir"] > 0 else z["band"].length
+        z["by"] = (by.pid, by.team) if by is not None else None
+        z["credited"] = set()
+        self.last = z["i"]
+        self.send({"t": "rrx", "k": "fire", "zone": z["i"], "state": "warn", "dir": z["dir"],
+                   "s0": round(z["s0"], 1), "in": round(z["warn"] - moment, 1),
+                   "by": by.username if by is not None else "", "team": by.team if by is not None else ""})
+        if by is not None:
+            self.event("rr_backburn", by, self.w.rival(by.team), what=z["name"])
+        else:
+            self.event("rr_bushfire", None, "", what=z["name"])
+        self.w._broadcast_state()
+
+    def tick(self, playing, dt, moment):
+        if not self.zones:
+            return
+        if moment >= self.next_at and not any(z["phase"] != "idle" for z in self.zones):
+            quiet = [z for z in self.zones if z["i"] != self.last] or self.zones
+            self.ignite(self.w.rng.choice(quiet), moment)
+        for z in self.zones:
+            if z["phase"] == "warn" and moment >= z["warn"]:
+                z["phase"] = "burn"
+                z["t0"] = moment
+                self.fronts += 1
+                self.send({"t": "rrx", "k": "fire", "zone": z["i"], "state": "burn", "dir": z["dir"],
+                           "s0": round(z["s0"], 1)})
+                self.w._broadcast_state()
+            if z["phase"] != "burn":
+                continue
+            f = self.front(z, moment)
+            if f - FRONT_SPEED * FRONT_BURN > self.run(z) + 2.0:
+                z["phase"] = "idle"
+                z["rest"] = moment + ZONE_REST
+                self.next_at = moment + self.w.rng.uniform(*FIRE_EVERY)
+                self.send({"t": "rrx", "k": "fire", "zone": z["i"], "state": "out"})
+                self.w._broadcast_state()
+                continue
+            # the people in it
+            for player in playing:
+                s, off = z["band"].project(player.pos[0], player.pos[2])
+                if off > z["half"] or abs(player.pos[1] - z["band"].height(s)) > 6.0:
+                    continue
+                if any(abs(s - c[1]) < z["half"] and self.wet(z, lane, moment) for lane, c in z["cross"].items()):
+                    continue                                   # (standing in a drenched firebreak)
+                u = self.along(z, s)
+                if u < -4.0:
+                    continue                                   # (behind where it was lit)
+                if f - 4.0 <= u <= f + 2.0:
+                    self.burned += 1
+                    self.w.apply_damage(player, None, FRONT_HEAT * dt, "the bushfire")
+                elif max(-1.0, f - FRONT_SPEED * FRONT_BURN) <= u < f - 4.0:
+                    self.w.apply_damage(player, None, FIRE_HEAT * dt, "the bushfire")
+            # the carts it holds: credit whoever lit it, once per cart
+            for lane in z["cross"]:
+                cart = self.cart_on(lane)
+                if cart is None or cart.held != "fire" or not self.crossing_burns(z, lane, moment):
+                    continue
+                self.held_seen += 1
+                if z["by"] is not None and lane not in z["credited"]:
+                    pid, team = z["by"]
+                    lighter = self.w.players.get(pid)
+                    if lighter is not None and team != cart.team:
+                        z["credited"].add(lane)
+                        self.score(lighter, 10, "", "rr_backburns")
+            # a wet firebreak the front has just reached holds it off: credit
+            for lane, (d, s) in z["cross"].items():
+                key = "held" + lane
+                if self.wet(z, lane, moment) and key not in z["credited"] and \
+                        abs(self.along(z, s) - f) < FRONT_SPEED * dt + 1.0:
+                    z["credited"].add(key)
+                    who = z["wet"].get("by" + lane)
+                    drencher = self.w.players.get(who) if who is not None else None
+                    if drencher is not None:
+                        self.score(drencher, 8, "", "rr_firebreaks")
+                        self.send({"t": "rrx", "k": "firebreak", "zone": z["i"], "lane": lane})
+
+    # ------------------------------------------------------------ carts
+    def limit(self, cart, moment):
+        stops = []
+        for z in self.zones:
+            if cart.lane not in z["cross"] or not self.crossing_burns(z, cart.lane, moment, soon=1.5):
+                continue
+            d = z["cross"][cart.lane][0]
+            stop = d - z["half"] - FRONT_HOLD
+            if cart.d <= stop + 0.05:
+                stops.append((stop, "fire"))
+        return min(stops) if stops else None
+
+    def drive(self, cart, pushers, contested, braked, dt, moment):
+        # a cart caught on the crossing when the fire comes sits in the flames
+        for z in self.zones:
+            if cart.lane not in z["cross"] or not self.crossing_burns(z, cart.lane, moment):
+                continue
+            d = z["cross"][cart.lane][0]
+            if d - z["half"] - FRONT_HOLD + 0.05 < cart.d < d + z["half"] + 2.0:
+                return 0.0
+        return None
+
+    # -------------------------------------------------------- holding E
+    def what_here(self, player, moment):
+        if player.extra.get("coal") or self.carrying(player):
+            return None
+        own = self.w.lane_for(player.team)
+        for i, tank in enumerate(self.tanks):
+            if tank["lane"] != own or not self.near(player, tank["p"], TANK_R, 4.0):
+                continue
+            z = self.zones[tank["zone"]] if tank["zone"] < len(self.zones) else None
+            if z is not None and not self.wet(z, own, moment):
+                return ("drench", i, DRENCH_HOLD)
+        for i, torch in enumerate(self.torches):
+            if not self.near(player, torch["p"], TORCH_R, 4.0):
+                continue
+            z = self.zones[torch["zone"]] if torch["zone"] < len(self.zones) else None
+            if z is not None and z["phase"] == "idle" and moment >= z["rest"] and \
+                    not any(o["phase"] != "idle" for o in self.zones):
+                return ("backburn", i, TORCH_HOLD)
+        return None
+
+    def do(self, player, kind, key, moment):
+        if kind == "drench":
+            tank = self.tanks[key]
+            z = self.zones[tank["zone"]]
+            lane = tank["lane"]
+            if lane != self.w.lane_for(player.team) or self.wet(z, lane, moment):
+                return True
+            out = self.crossing_burns(z, lane, moment)
+            z["wet"][lane] = moment + WET_SECONDS
+            z["wet"]["by" + lane] = player.pid
+            self.drenches += 1
+            self.score(player, 10 if out else 6, "drench")
+            self.send({"t": "rrx", "k": "drench", "zone": z["i"], "lane": lane, "by": player.username,
+                       "team": player.team, "out": 1 if out else 0})
+            self.event("rr_firebreak", player, player.team, what=z["name"])
+            self.w._broadcast_state()
+            return True
+        if kind == "backburn":
+            torch = self.torches[key]
+            z = self.zones[torch["zone"]]
+            if z["phase"] != "idle" or moment < z["rest"] or any(o["phase"] != "idle" for o in self.zones):
+                return True
+            self.backburns += 1
+            self.score(player, 4, "backburn")
+            self.ignite(z, moment, player, torch=torch)
+            return True
+        return False
+
+    # ------------------------------------------------------------ state
+    def state(self, moment):
+        out = []
+        for z in self.zones:
+            row: Dict[str, Any] = {"s": z["phase"], "dir": z["dir"], "s0": round(z["s0"], 1),
+                                   "wet": {lane: round(max(0.0, z["wet"].get(lane, 0.0) - moment), 1)
+                                           for lane in z["cross"]}}
+            if z["phase"] == "warn":
+                row["left"] = round(max(0.0, z["warn"] - moment), 1)
+            elif z["phase"] == "burn":
+                row["front"] = round(self.front(z, moment), 1)
+            elif moment < z["rest"]:
+                row["rest"] = round(z["rest"] - moment, 1)
+            out.append(row)
+        return {"fire": out, "next": round(max(0.0, self.next_at - moment), 1)}
+
+    def context(self):
+        moment = now()
+        lines = []
+        for z in self.zones:
+            if z["phase"] == "idle":
+                continue
+            lines.append("A bushfire front is %s %s; a cart short of a burning crossing waits."
+                         % ("about to run through" if z["phase"] == "warn" else "running through", z["name"]))
+            for lane in z["cross"]:
+                if self.wet(z, lane, moment):
+                    lines.append("%s's firebreak there is drenched." % self.w.team_name(self.lane_team(lane)))
+        return lines
+
+    # ------------------------------------------------------------- bots
+    def _danger(self, pos, moment: float) -> Optional[Tuple[Dict[str, Any], float]]:
+        """(zone, distance along its band) if this spot is in the fire or in
+        the front's way in the next few seconds."""
+        for z in self.zones:
+            if z["phase"] == "idle":
+                continue
+            s, off = z["band"].project(pos[0], pos[2])
+            if off > z["half"] + 4.0:
+                continue
+            u = self.along(z, s)
+            f = self.front(z, moment) if z["phase"] == "burn" else -FRONT_SPEED * max(0.0, z["warn"] - moment)
+            if max(-4.0, f - FRONT_SPEED * FRONT_BURN - 2.0) <= u <= f + FRONT_SPEED * 4.0:
+                return z, s
+        return None
+
+    def urgent(self, brain):
+        return self._danger(brain.p.pos, now()) is not None
+
+    def flee(self, brain):
+        p = brain.p
+        danger = self._danger(p.pos, now())
+        if danger is None:
+            return None
+        job = p.extra.get("rr_job") or {}
+        if job.get("k") == "drench" and flat(p.pos, job["at"]) < TANK_R:
+            return None                     # (holding the hose: the firebreak's wet round them)
+        z, s = danger
+        x, zz, yaw = z["band"].at(s)
+        rx, rz = math.cos(yaw), -math.sin(yaw)
+        side = 1.0 if (p.pos[0] - x) * rx + (p.pos[2] - zz) * rz >= 0 else -1.0
+        self.w.doing(brain, "getting clear of the bushfire")
+        out = z["half"] + 9.0
+        return [x + rx * side * out, p.pos[1], zz + rz * side * out]
+
+    def bot_job(self, brain, own, rival, moment):
+        p = brain.p
+        rng = brain.rng
+        twist = self.w.pct("twist")
+        # a front coming at our crossing ahead of our cart: drench our firebreak
+        for z in self.zones:
+            if z["phase"] == "idle" or own.lane not in z["cross"] or self.wet(z, own.lane, moment):
+                continue
+            d = z["cross"][own.lane][0]
+            if not (-z["half"] < d - own.d < 170.0):
+                continue
+            tank = next((t for t in self.tanks if t["zone"] == z["i"] and t["lane"] == own.lane), None)
+            if tank is None or flat(tank["p"], p.pos) > 120.0:
+                continue
+            nearest = self.w._nearest_of_team(p.team, tank["p"]) is p
+            if (nearest or brain.role in ("flex", "pusher")) and rng.random() < 0.35 + twist * 0.6:
+                return {"k": "drench", "zone": z["i"], "lane": own.lane, "at": list(tank["p"]), "r": TANK_R - 1.6,
+                        "key": "tank%d%s" % (z["i"], own.lane), "say": "drenching our firebreak", "for": 20.0}
+        # a quiet zone just ahead of their cart: light a backburn
+        if brain.role not in ("raider", "flex") or any(z["phase"] != "idle" for z in self.zones):
+            return None
+        if rng.random() > 0.2 + twist * 0.5:
+            return None
+        for i, torch in enumerate(self.torches):
+            z = self.zones[torch["zone"]]
+            if z["phase"] != "idle" or moment < z["rest"] or rival.lane not in z["cross"]:
+                continue
+            ahead = z["cross"][rival.lane][0] - z["half"] - rival.d
+            mine = z["cross"][own.lane][0] - own.d if own.lane in z["cross"] else -1.0
+            if 25.0 < ahead < 110.0 and not (0.0 < mine < 60.0) and flat(torch["p"], p.pos) < 150.0:
+                return {"k": "backburn", "torch": i, "at": list(torch["p"]), "r": TORCH_R - 1.6,
+                        "key": "torch%d" % i, "say": "lighting a backburn ahead of their cart", "for": 30.0}
+        return None
+
+    def job_valid(self, job, team):
+        moment = now()
+        if job["k"] == "drench":
+            z = self.zones[job["zone"]]
+            return z["phase"] != "idle" and not self.wet(z, job["lane"], moment)
+        if job["k"] == "backburn":
+            torch = self.torches[job["torch"]]
+            z = self.zones[torch["zone"]]
+            return z["phase"] == "idle" and moment >= z["rest"] and not any(o["phase"] != "idle" for o in self.zones)
+        return None
+
+    # ------------------------------------------------------------ tests
+    def observe(self):
+        return {"fronts": self.fronts, "drenches": self.drenches, "backburns": self.backburns,
+                "held": self.held_seen, "burned": self.burned}
+
+    def selftest(self, observations):
+        fronts = max([o.get("fronts", 0) for o in observations] or [0])
+        drenches = max([o.get("drenches", 0) for o in observations] or [0])
+        held = max([o.get("held", 0) for o in observations] or [0])
+        backburns = max([o.get("backburns", 0) for o in observations] or [0])
+        return [("fire fronts run through the zones", fronts >= 1, fronts),
+                ("a firebreak is drenched, a backburn lit or a cart held by the fire",
+                 drenches > 0 or held > 0 or backburns > 0,
+                 {"drenches": drenches, "backburns": backburns, "held": held})]
