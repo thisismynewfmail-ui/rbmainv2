@@ -85,6 +85,9 @@
     crescendo: { warn: 'THE ORCHESTRA IS SWELLING', warnSub: 'Louder... faster...',
                  on: 'CRESCENDO!', onSub: 'The notes are called twice as fast and the hammers race',
                  off: 'The music softens', colour: '#ff7ac8', chip: 'CRESCENDO' },
+    deep_freeze: { warn: 'THE AIR IS GROWING COLD', warnSub: 'The ice queen draws a breath...',
+                   on: 'DEEP FREEZE!', onSub: 'Every floor on the course is ice -- you slide everywhere',
+                   off: 'The floors thaw', colour: '#5ad8ff', chip: 'DEEP FREEZE' },
     witching_hour: { warn: 'THE CLOCK IS STRIKING TWELVE', warnSub: 'Something is stirring in the crypt...',
                      on: 'THE WITCHING HOUR!', onSub: 'Ghosts swoop across the bridges and the mirrors lie more often',
                      off: 'The ghosts fade away', colour: '#8a5ad8', chip: 'WITCHING HOUR' },
@@ -1923,6 +1926,29 @@
 
     var TIDE_LOOK = { water: ['#3a9ae8', '#e8f8ff'], honey: ['#f0a020', '#ffe08a'], ecto: ['#4aff8a', '#d8ffe8'],
                       rain: ['#5a8ac8', '#e8f4ff'], '': ['#3a9ae8', '#e8f8ff'] };
+    /* Ice: a sheen sliding across it and frost glinting; in the deep
+       freeze, frost creeping round whoever is standing near. */
+    function drawIce(r, time) {
+      (ex.ice || []).forEach(function (z, i) {
+        var x0 = z.rect[0], x1 = z.rect[1], z0 = z.rect[2], z1 = z.rect[3], w = x1 - x0, d = z1 - z0;
+        var u = ((time * 0.1 + i * 0.37) % 1.5) - 0.25;
+        if (u > 0 && u < 1) put(r, 'box', x0 + u * w, z.y + 0.03, (z0 + z1) / 2, 0, 0, 0, 1.4, 0.02, d, '#ffffff', 0.2, 2, 0.6);
+        for (var k = 0; k < 8; k++) {
+          var tw = Math.sin(time * 2 + k * 1.7 + i);
+          if (tw < 0.6) continue;
+          put(r, 'box', x0 + hash(k * 3.1 + i) * w, z.y + 0.06, z0 + hash(k * 7.7 + i) * d, 0, time + k, 0,
+              0.7 * tw, 0.04, 0.14, '#ffffff', tw, 2, 1);
+        }
+      });
+      if (twistOn('deep_freeze')) {
+        var me = myPos();
+        for (var f = 0; f < 10; f++) {
+          var fa = f / 10 * Math.PI * 2 + time * 0.2, fr = 3 + (f % 3) * 1.6;
+          put(r, 'box', me[0] + Math.cos(fa) * fr, me[1] + 0.05, me[2] + Math.sin(fa) * fr, 0, fa, 0, 1.6, 0.04, 0.2,
+              '#e8f8ff', 0.5, 2, 0.6);
+        }
+      }
+    }
     function drawTides(r, time) {
       (ex.tides || []).forEach(function (td, ti) {
         var lvl = tideLevel(td, loc.bt), look = TIDE_LOOK[td.look] || TIDE_LOOK[''];
@@ -2583,6 +2609,7 @@
         drawColours(renderer, time);
         drawPunchers(renderer, time);
         drawTides(renderer, time);
+        drawIce(renderer, time);
         drawBeacon(renderer, time);
         drawRacers(renderer, time);
         if (rigs.length && global.Rigs) {
@@ -2801,6 +2828,13 @@
         this.noise({ filter: 'bandpass', freq: 900, freqEnd: 3200, dur: 0.9, gain: 0.08 * vol });
         this.tone({ type: 'triangle', freq: 1046.5, dur: 1.0, gain: 0.06 * vol });
       });
+    });
+    GA.register('ss_twist_deep_freeze', function (vol) {
+      this.noise({ filter: 'highpass', freq: 2400, freqEnd: 7000, dur: 1.6, gain: 0.12 * vol });
+      [1318.5, 1567.98, 1975.5, 2637.0].forEach(function (f, i) {
+        this.later(i * 140, function () { this.tone({ type: 'sine', freq: f, dur: 1.2, gain: 0.05 * vol }); });
+      }, this);
+      this.later(700, function () { this.tone({ type: 'triangle', freq: 220, freqEnd: 110, dur: 1.4, gain: 0.08 * vol }); });
     });
     GA.register('ss_twist_witching_hour', function (vol) {
       [0, 560, 1120].forEach(function (ms) {
