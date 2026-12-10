@@ -116,57 +116,65 @@ RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "stepwells", "name": "Patang Stepwells", "thumb": "br_stepwells",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/stepwells.js",
-     "blurb": "Kite day in a desert town of blue houses. Muster in the Palace of Winds, fight "
-              "across the rooftops and the bazaar under a sky full of kites, and go down the "
-              "stepwells for the flags -- or come up the old water channel at the bottom."},
+     "blurb": "Kite day over a desert town of blue houses, the sky so full of kites you could "
+              "walk on them. Muster in the pink Palace of Winds, fight down the bazaar or across "
+              "its flat roofs, and go down the criss-cross steps of the great stepwells for the "
+              "flags on their islands -- or come up the old qanat under the pavilion gallery."},
     {"id": "shellback", "name": "Shellback", "thumb": "br_shellback",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/shellback.js",
-     "blurb": "A fishing town built on the back of a sea turtle the size of a mountain, "
-              "swimming the open ocean. Muster in the lantern temple on the summit of its shell "
-              "and fight down the scutes to the harbours on its flanks -- or take the Hollow, "
-              "inside the shell."},
+     "blurb": "A fishing town on the back of a sea turtle the size of a mountain, swimming "
+              "the open ocean -- its head comes up past the north rim to watch whoever has a "
+              "flag. Muster in the Lantern Temple on the summit, fight down the terraces of its "
+              "scutes to the harbour halls on its flanks, or take the Hollow inside the shell."},
     {"id": "corniche", "name": "Corniche Grand Prix", "thumb": "br_corniche",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/corniche.js",
-     "blurb": "Race day on the Riviera. Muster in the pit garages, fight over the grandstands, "
-              "the yachts and the hairpins while the cars scream overhead, and take the flags "
-              "from the grand hotels -- or run the circuit's tunnel under the town."},
+     "blurb": "Race day on the Riviera, the cars screaming along the mountain and over the "
+              "bridge above town. Muster in the pit garages on the straight, fight up the "
+              "terraced pastel streets, over the footbridges and the yachts, and take the flags "
+              "from the ballrooms of the hotels on their garden headlands -- or run the tunnel."},
     {"id": "lavande", "name": "Sainte-Lavande", "thumb": "br_lavande",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/lavande.js",
-     "blurb": "Provence at golden hour: hills striped purple with lavender, sunflowers and the "
-              "mistral. Muster in the distillery under its copper stills, cross the rows or "
-              "walk the old aqueduct, and take the flags from the abbey cloisters -- or come up "
+     "blurb": "Provence at the golden end of a summer's day, the hills striped purple and the "
+              "sunflowers taller than you. Muster in the distillery among its copper stills, "
+              "cross the rows, the riverbed or the perched village -- or walk the Roman aqueduct "
+              "high over it all -- and take the flags from the abbey cloisters, or come up "
               "through the crypt."},
     {"id": "claylegion", "name": "The Clay Legion", "thumb": "br_claylegion",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/claylegion.js",
-     "blurb": "Dawn in the dig hall over a buried clay army. Muster in the conservation lab on "
-              "the bridge over the pits, fight down among the ranks of terracotta soldiers, and "
-              "take the flags from beside the generals' chariots -- or crawl the tomb drain "
-              "under it all. One of them is watching you."},
+     "blurb": "Dawn in the great dig hall over a buried clay army. Muster in the conservation lab "
+              "under the visitors' gallery, fight down the trenches among the ranks of terracotta "
+              "soldiers or round the walks and out through the great doors, and take the flags "
+              "from beside the generals' chariots -- or crawl the tomb drain under it all. One of "
+              "them is watching you."},
     {"id": "tomorrow", "name": "The Tomorrow Fair", "thumb": "br_tomorrow",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/tomorrow.js",
-     "blurb": "A world's fair of the future, the way 1964 saw it, at night. Muster in the "
-              "flying saucer, run the Avenue of Nations under the monorail and the jetpack man, "
-              "and take the flags from the Mars and Neptune pavilions -- or ride the dark "
-              "ride's tunnel under the fair."},
+     "blurb": "A world's fair of the future, the way 1964 saw it, at night: neon on everything, "
+              "the monorail looping overhead, fireworks and searchlights over the lagoon. "
+              "Muster under the flying saucer, run the Avenue of Nations or the people mover's "
+              "walk above it, and take the flag from under the planet over the Pavilion of Mars "
+              "or Neptune -- or ride the dark ride's tunnel up through its floor. Tomo the robot "
+              "salutes every capture."},
     {"id": "canopy", "name": "Kapok Canopy", "thumb": "br_canopy",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/canopy.js",
-     "blurb": "Dawn in the rainforest, a hundred units up. Muster in the research station round "
-              "the giant kapok, cross the rope walkways or the river far below, and take the "
-              "flags from the treehouse lodges -- or go behind the waterfall and up the hollow "
-              "trees."},
+     "blurb": "Dawn in the rainforest, on its floor and up in its trees. Muster in the research "
+              "station built round the giant kapok, run the rope walkways eighteen up or the "
+              "forest floor and the river below them, and take the flag from the treehouse lodge "
+              "in a hollow giant -- or go behind the waterfall, through the cave and up inside the "
+              "trunk. Mind the jaguar on the bough: it watches whoever carries a flag."},
     {"id": "breakers", "name": "Breaker's Beach", "thumb": "br_breakers",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/breakers.js",
-     "blurb": "A shipbreaking beach at a hazy sunset. Muster in a supertanker cut open on the "
-              "sand, fight through the plate yards and the scrap hills while the torches spark, "
-              "and take the flags from the bows of two beached freighters -- or run the bilge "
-              "tunnel under the beach."},
+     "blurb": "A shipbreaking beach at a hazy sunset, ship after ship run up the sand to be cut "
+              "apart. Muster in the cut ends of a supertanker, cross the dunes, the plate yard and "
+              "the shanty town while the torches spark, and take the flag from the forecastle of a "
+              "freighter's bow -- up the gangway to her stem, out of her hold, or along the bilge "
+              "tunnel under the beach. Mind the goats in the alley."},
 ]
 
 WORLDS: List[Dict[str, Any]] = [
