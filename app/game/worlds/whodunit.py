@@ -1560,18 +1560,41 @@ class WhodunitWorld(ArenaWorld):
         since = mind.setdefault("perch_since", moment)
         if moment - since < 2.0:
             return False
-        below = [m["p"] for kind in ("roam", "stair") for m in self.marks.get(kind) or ()
-                 if m["p"][1] < p.pos[1] - 2.5 and
-                 math.hypot(m["p"][0] - p.pos[0], m["p"][2] - p.pos[2]) > 6.0]
-        if not below:
-            return False
-        q = min(below, key=lambda q: math.hypot(q[0] - p.pos[0], q[2] - p.pos[2]) +
-                abs(q[1] - p.pos[1]))
-        to = [q[0], p.pos[1], q[2]]
+        # the floor right beside the perch, if the graph has one: step off
+        # towards it (a waypoint below is what lets a body walk off an edge)
+        to = self._floor_beside(p.pos)
+        if to is None:
+            below = [m["p"] for kind in ("roam", "stair") for m in self.marks.get(kind) or ()
+                     if m["p"][1] < p.pos[1] - 2.5 and
+                     math.hypot(m["p"][0] - p.pos[0], m["p"][2] - p.pos[2]) > 6.0]
+            if not below:
+                return False
+            q = min(below, key=lambda q: math.hypot(q[0] - p.pos[0], q[2] - p.pos[2]) +
+                    abs(q[1] - p.pos[1]))
+            to = [q[0], p.pos[1], q[2]]
         mind.update({"unperch_until": moment + 3.0, "perch_y": p.pos[1], "perch_to": to})
         brain.waypoints = [to]
         self.doing(brain, "climbing down")
         return True
+
+    def _floor_beside(self, pos: Sequence[float]) -> Optional[List[float]]:
+        """The nearest standing spot in the bots' graph a short drop below
+        ``pos`` and a few strides from it (the floor beside a rail, a
+        counter, a bunk), or None."""
+        nav = getattr(self.host, "nav", None)
+        if nav is None or not getattr(nav, "ready", False):
+            return None
+        ix, iz = nav.column(pos[0], pos[2])
+        best, best_d = None, 1e9
+        for dx in range(-3, 4):
+            for dz in range(-3, 4):
+                for node in nav.cols.get((ix + dx) * nav.nz + (iz + dz)) or ():
+                    drop = pos[1] - nav.py[node]
+                    if 2.5 < drop < 24.0:
+                        d = math.hypot(nav.px[node] - pos[0], nav.pz[node] - pos[2]) + drop * 0.2
+                        if d < best_d:
+                            best, best_d = node, d
+        return nav.point(best) if best is not None else None
 
     def _via(self, p: Player, point: Sequence[float]) -> Optional[List[float]]:
         """Bound for another floor: the staircase to take first (the maps

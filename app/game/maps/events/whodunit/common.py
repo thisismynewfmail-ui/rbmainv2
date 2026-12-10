@@ -217,6 +217,10 @@ class Walls:
     def __init__(self, trim: str, frame: str) -> None:
         self.trim = trim
         self.frame = frame
+        # how far a door's architrave stands off the wall (a place whose
+        # doors are only a little wider than a body keeps it slim, so the
+        # bots' graph still finds its way through them)
+        self.proud = 0.15
         self.walls: List[Dict[str, Any]] = []
 
     def add(self, axis: str, at: float, lo: float, hi: float, y0: float, y1: float, colour: str,
@@ -236,7 +240,7 @@ class Walls:
                      [h[:4] for h in w["holes"]])
             for a, c, bottom, top, kind in w["holes"]:
                 if kind == "door":
-                    trim(b, axis, at, t, a, c, w["floor"], top, self.trim)
+                    trim(b, axis, at, t, a, c, w["floor"], top, self.trim, proud=self.proud)
                 elif kind == "win" and bottom > w["y0"] + 1e-6:
                     if axis == "z":
                         b.box([at, (bottom + top) / 2.0, (a + c) / 2.0], [t * 0.3, top - bottom, c - a],
