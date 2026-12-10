@@ -123,10 +123,10 @@ RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "shellback", "name": "Shellback", "thumb": "br_shellback",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/shellback.js",
-     "blurb": "A fishing town built on the back of a sea turtle the size of a mountain, "
-              "swimming the open ocean. Muster in the lantern temple on the summit of its shell "
-              "and fight down the scutes to the harbours on its flanks -- or take the Hollow, "
-              "inside the shell."},
+     "blurb": "A fishing town on the back of a sea turtle the size of a mountain, swimming "
+              "the open ocean -- its head comes up past the north rim to watch whoever has a "
+              "flag. Muster in the Lantern Temple on the summit, fight down the terraces of its "
+              "scutes to the harbour halls on its flanks, or take the Hollow inside the shell."},
     {"id": "corniche", "name": "Corniche Grand Prix", "thumb": "br_corniche",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/corniche.js",
