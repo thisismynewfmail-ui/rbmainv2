@@ -251,6 +251,9 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Gutter Ball", "Spare", "Strike", "Turkey", "Perfect Game"],
      "At Lucky Strike Lanes, found a hider by its glowing trail when the blacklights came on.",
      "em_pp_bowling", "trails followed"),
+    ("pp_cuckoo_call", "Cuckoo", "pp_cuckoo", [1, 5, 15, 40, 100],
+     ["Tick", "Tock", "Quarter Past", "Half Past", "Thirteen O'Clock"],
+     "At Tock & Sons Curiosities, found a hider a cuckoo pointed out.", "em_pp_cuckoo", "cuckoo calls"),
     ("pp_every_room", "Every Room", "pp_areas", ROOM_STEPS,
      ["Visitor", "Regular", "Know Every Room", "Owns the Place", "Keeper of Keys",
       "Every Room in Every House"][:len(ROOM_STEPS)],
@@ -261,7 +264,7 @@ BADGES: List[Tuple[Any, ...]] = [
 DERIVED = {"pp_areas": "pp_area_"}
 
 # the stats the newer places' twists keep (a find the twist gave away)
-TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine", "pp_gravity", "pp_cosmic"]
+TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine", "pp_gravity", "pp_cosmic", "pp_cuckoo"]
 
 # ------------------------------------------------------------------- speech
 SPEECH: List[Tuple[str, str, int, str]] = [
@@ -298,6 +301,9 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("pp_cosmic", "Cosmic bowling", 35,
      "Lucky Strike Lanes: the blacklights come on and a hider that moves leaves a glowing "
      "trail of footprints."),
+    ("pp_cuckoo", "The clocks strike", 35,
+     "Tock & Sons Curiosities: every cuckoo clock strikes and each cuckoo points out the nearest "
+     "hider."),
 ]
 
 
@@ -410,6 +416,12 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
                     "footprints.", "ally")
         return ("Cosmic bowling: the blacklights are coming on -- freeze, or leave a glowing "
                 "trail.", "victim")
+    if kind == "pp_cuckoo":
+        if str(event.get("team") or "") == team:
+            return ("The clocks are about to strike: every cuckoo will point at the nearest "
+                    "hider.", "ally")
+        return ("The clocks are about to strike -- get away from them before the cuckoos come "
+                "out.", "victim")
     return None
 
 
@@ -444,6 +456,8 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("pp_gravity", "victim"): ["under the table", "hold on", "noooo", "im floating lol"],
     ("pp_cosmic", "ally"): ["cosmic!", "look for footprints", "follow the glow", "strike!"],
     ("pp_cosmic", "victim"): ["dont move", "freeze", "shhh", "nobody move"],
+    ("pp_cuckoo", "ally"): ["cuckoo!", "watch the clocks", "follow the birds", "tick tock"],
+    ("pp_cuckoo", "victim"): ["away from the clocks", "run", "not the cuckoo", "tick tock"],
 }
 
 # ----------------------------------------------------------------- the bots

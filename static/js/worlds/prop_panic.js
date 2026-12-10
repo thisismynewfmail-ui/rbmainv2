@@ -1062,6 +1062,55 @@
       }
     };
 
+    // ---- the cuckoo clocks (Tock & Sons Curiosities)
+    var cuckoo = { lines: [] };
+    TWISTS.cuckoo = {
+      reset: function () { cuckoo.lines = []; },
+      warn: function () {
+        this.banner('THE CLOCKS ARE STRIKING', 'Every cuckoo points at the nearest hider -- get clear of the clocks', 'area', 3200);
+        this.sound2d('pp_ticktock', 0.8);
+        if (this.amProp()) this.toast('Get away from the cuckoo clocks before they strike!', 'bad');
+      },
+      on: function () { this.sound2d('pp_cuckoo', 0.9); },
+      off: function () { cuckoo.lines = []; },
+      messages: {
+        cuckoo: function (msg) {
+          var now = performance.now() / 1000;
+          cuckoo.lines = (msg.at || []).map(function (a) { return { c: [a[0], a[1], a[2]], id: a[3], at: now }; });
+          cuckoo.lines.forEach(function (l) {
+            var p = api.posOf(l.id);
+            if (p) popBurst([p[0], p[1] + 1.5, p[2]], '#ffd23a', 12);
+          });
+          if (cuckoo.lines.some(function (l) { return String(l.id) === String(client.myId); }) && this.amProp()) {
+            this.toast('A cuckoo is pointing at you!', 'bad');
+          }
+        }
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>THE CLOCKS</b> strike in ' + Math.ceil(st.warn || 0) + 's -- keep clear of them';
+        if (st.phase === 'on') return '<b>CUCKOO!</b> -- each cuckoo points at the nearest hider';
+        return 'the clocks strike the hour now and then';
+      },
+      reveal: 'A cuckoo pointed you out!',
+      draw: function (renderer, dt, time) {
+        var now = performance.now() / 1000;
+        cuckoo.lines = cuckoo.lines.filter(function (l) { return now - l.at < 6; });
+        cuckoo.lines.forEach(function (l) {
+          var p = api.posOf(l.id);
+          if (!p) return;
+          var k = 1 - (now - l.at) / 6, top = [p[0], p[1] + 3.0, p[2]];
+          for (var i = 1; i < 14; i++) {
+            var u = i / 14, bob = Math.sin(u * Math.PI) * 2.0;
+            var x = l.c[0] + (top[0] - l.c[0]) * u, y = l.c[1] + (top[1] - l.c[1]) * u + bob, z = l.c[2] + (top[2] - l.c[2]) * u;
+            if ((i + Math.floor(time * 10)) % 3 === 0) continue;
+            renderer.pushRaw('sph', x, y, z, 0, 0, 0, 0.35, 0.35, 0.35, rgb('#ffd23a'), 0.9 * k, 0, 2, 0, null);
+          }
+          renderer.pushRaw('cone', top[0], top[1] + 1.2 + Math.sin(time * 6) * 0.3, top[2], Math.PI, 0, 0, 1.0, 1.4, 1.0,
+                           rgb('#ffd23a'), k, 0, 2, 0, null);
+        });
+      }
+    };
+
     function drawFx(renderer, dt) {
       notes = notes.filter(function (n) {
         n.t += dt;
@@ -1508,6 +1557,19 @@
       this.tone({ type: 'sawtooth', freq: 110, freqEnd: 55, dur: 0.9, gain: 0.05 * vol });
       this.noise({ filter: 'bandpass', freq: 2400, freqEnd: 600, dur: 0.8, gain: 0.05 * vol });
       this.later(300, function () { this.tone({ type: 'square', freq: 880, freqEnd: 1760, dur: 0.3, gain: 0.03 * vol }); });
+    });
+    GA.register('pp_ticktock', function (vol) {
+      for (var i = 0; i < 8; i++) {
+        (function (k) { this.later(k * 300, function () { this.noise({ filter: 'bandpass', freq: k % 2 ? 1800 : 1300, dur: 0.04, gain: 0.12 * vol }); }); }).call(this, i);
+      }
+    });
+    GA.register('pp_cuckoo', function (vol) {
+      for (var i = 0; i < 3; i++) {
+        this.later(i * 500, function () {
+          this.tone({ type: 'sine', freq: 784, dur: 0.16, gain: 0.08 * vol });
+          this.later(180, function () { this.tone({ type: 'sine', freq: 622, dur: 0.24, gain: 0.08 * vol }); });
+        });
+      }
     });
     GA.register('pp_powerup', function (vol) {
       this.tone({ type: 'sawtooth', freq: 80, freqEnd: 440, dur: 0.9, gain: 0.05 * vol });

@@ -60,6 +60,9 @@ named after them:
 ``cosmic``    Lucky Strike Lanes: the house lights go down and the blacklights
               come on; a hider that moves leaves a trail of glowing footprints
               behind it, and the seekers follow the trail.
+``cuckoo``    Tock & Sons Curiosities: every cuckoo clock in the shop strikes the
+              hour, and each cuckoo points out the nearest hider within reach
+              of its clock.
 """
 from __future__ import annotations
 
@@ -207,6 +210,17 @@ TWIST_TEXT["cosmic"] = (
     "In cosmic bowling, a hider that moves leaves a glowing trail of footprints.")
 COSMIC_STEP = 2.2          # a footprint every this far a hider goes
 COSMIC_LAST = 12.0         # how long a footprint glows
+
+# ``cuckoo`` -- Tock & Sons Curiosities: every so often all the shop's
+# cuckoo clocks strike the hour together; the bird out of each one points at
+# the nearest hider within CUCKOO_REACH of its clock (on its own floor),
+# which is shown up.  The clocks are the area's ``cuckoo_clocks`` (extra).
+CYCLES["cuckoo"] = ((46.0, 60.0), 6.0, 8.0)
+TWIST_TEXT["cuckoo"] = (
+    "The cuckoo clocks: every so often they all strike the hour, and every cuckoo points out the "
+    "nearest hider within reach of its clock. Keep clear of the clocks when they chime.",
+    "When the cuckoo clocks strike, each cuckoo points out the nearest hider near its clock.")
+CUCKOO_REACH = 24.0
 
 
 def _defaults() -> Dict[str, Any]:
@@ -1628,6 +1642,81 @@ class PropPanicWorld(ArenaWorld):
     def _cosmic_spot(self, props: List[Player], moment: float, spot: Sequence[float]) -> float:
         """While the lights are down, a spot a long walk away costs a trail."""
         return 0.0
+
+    # ---- the cuckoo clocks (Tock & Sons Curiosities)
+    def _cuckoo_clocks(self) -> List[List[float]]:
+        return [list(c) for c in ((self.area.get("extra") or {}).get("cuckoo_clocks") or [])]
+
+    def _cuckoo_near(self, pos: Sequence[float]) -> float:
+        """How far ``pos`` is from the nearest clock on its own floor."""
+        best = 999.0
+        for c in self.tw.get("clocks") or ():
+            if abs(c[1] - pos[1]) < 12.0:
+                best = min(best, math.hypot(c[0] - pos[0], c[2] - pos[2]))
+        return best
+
+    def _cuckoo_setup(self, props: List[Player], moment: float) -> None:
+        self.tw["clocks"] = self._cuckoo_clocks()
+        self.tw["near"] = {}
+
+    def _cuckoo_warn(self, props: List[Player], moment: float) -> None:
+        self.tw["data"] = {}
+        self._event("pp_cuckoo", None, self.seekers)
+
+    def _cuckoo_start(self, props: List[Player], moment: float) -> None:
+        """Each cuckoo points out the nearest hider within reach of its clock."""
+        pointed = []
+        for c in self.tw.get("clocks") or ():
+            best, best_d = None, CUCKOO_REACH
+            for prop in props:
+                if abs(prop.pos[1] - c[1]) >= 12.0:
+                    continue
+                d = math.hypot(prop.pos[0] - c[0], prop.pos[2] - c[2])
+                if d < best_d:
+                    best, best_d = prop, d
+            if best is not None:
+                if best.pid not in self.reveals:
+                    self._reveal(best, "cuckoo", CYCLES["cuckoo"][2])
+                pointed.append([round(c[0], 2), round(c[1], 2), round(c[2], 2), best.pid])
+        self.broadcast({"t": "ppx", "k": "cuckoo", "at": pointed})
+
+    def _cuckoo_spot(self, props: List[Player], moment: float, spot: Sequence[float]) -> float:
+        """A hiding place in a clock's reach is a poor one."""
+        cache = self.tw.setdefault("near", {})
+        key = (round(spot[0], 1), round(spot[1], 1), round(spot[2], 1))
+        if key not in cache:
+            cache[key] = self._cuckoo_near(spot)
+        return -40.0 * self.pct("twist") if cache[key] < CUCKOO_REACH else 0.0
+
+    def _cuckoo_bot(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
+        """At the chime, a hider in a clock's reach slips off somewhere
+        out of reach of them all."""
+        if not self.tw_warning():
+            return False
+        p = brain.p
+        if mind.get("cuckoo_seen") == self.tw.get("at"):
+            return False
+        mind["cuckoo_seen"] = self.tw.get("at")
+        if self._cuckoo_near(p.pos) >= CUCKOO_REACH:
+            return False
+        if brain.rng.random() > self.pct("twist") * (0.55 + brain.skill * 0.5):
+            return False
+        best, best_d = None, 70.0
+        taken = {i for i, pid in self.claims.items() if pid != p.pid}
+        for i, h in enumerate(self.hides):
+            d = math.dist(h, p.pos)
+            if i in taken or d >= best_d or self._cuckoo_spot(props, moment, h) < 0.0:
+                continue
+            best, best_d = i, d
+        if best is None:
+            return False
+        for i, pid in list(self.claims.items()):
+            if pid == p.pid:
+                self.claims.pop(i)
+        self.claims[best] = p.pid
+        mind.update({"spot": best, "hidden": False, "fleeing": True})
+        self.doing(brain, "slipping away from the clocks before they strike")
+        return True
 
     # ---- walking an NPC about (the inspector; the cat has her own)
     def _walk_to(self, start: Sequence[float], goal: Sequence[float]) -> List[List[float]]:

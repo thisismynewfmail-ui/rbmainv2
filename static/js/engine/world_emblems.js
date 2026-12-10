@@ -442,6 +442,18 @@
             '#d8402a', 6);
   });
 
+  emblem('em_pp_cuckoo', function (ctx) {
+    // a cuckoo clock, its little door open and the bird out, pointing
+    inked(ctx, poly([[64, 12], [108, 46], [96, 46], [96, 104], [32, 104], [32, 46], [20, 46]]), '#7a4a2a', 4);
+    inked(ctx, circlePath(64, 66, 18), '#f4ecd8', 3);
+    stroked(ctx, function (g) { g.moveTo(64, 66); g.lineTo(64, 54); g.moveTo(64, 66); g.lineTo(72, 70); }, '#2a1a0a', 3);
+    inked(ctx, poly([[56, 26], [72, 26], [72, 40], [56, 40]]), '#2a1a0a', 2);
+    inked(ctx, function (g) { g.ellipse(70, 33, 10, 6, 0, 0, Math.PI * 2); }, '#f2c230', 2);
+    inked(ctx, poly([[80, 31], [92, 33], [80, 36]]), '#f08a2a', 2);
+    stroked(ctx, function (g) { g.moveTo(52, 104); g.lineTo(52, 120); g.moveTo(76, 104); g.lineTo(76, 116); }, '#c8a040', 3);
+    inked(ctx, circlePath(52, 121, 4), '#c8a040', 2);
+  });
+
   emblem('em_pp_bowling', function (ctx) {
     // a bowling ball and a pin under the blacklight, a glowing footprint
     inked(ctx, function (g) { g.moveTo(84, 18); g.quadraticCurveTo(96, 18, 94, 40); g.quadraticCurveTo(90, 52, 96, 70);
