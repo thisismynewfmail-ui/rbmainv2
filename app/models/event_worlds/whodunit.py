@@ -48,6 +48,9 @@ PLACES: List[Tuple[str, str]] = [
     ("a sandstorm blows in off the desert and blinds the medina",
      "Dar Zellij (a riad in the medina of Marrakech in 1942: in a sandstorm nobody sees past arm's length, and "
      "out in the lanes, the square and on the roofs the wind drives everyone before it)"),
+    ("the pharaoh's curse puts the lamps out",
+     "the Tomb of Amenkhet (an excavation in the Valley of the Kings in 1922: when the pharaoh's curse stirs "
+     "the lamps gutter out in the tomb and the camp and nobody can see who is who)"),
 ]
 
 
@@ -165,6 +168,14 @@ WORLD: Dict[str, Any] = {
                   "garden and its pool. When the chergui blows, a sandstorm blinds the medina and the wind "
                   "takes anyone caught in the open.",
          "script": "/static/js/worlds/whodunit/riad.js"},
+        {"id": "tomb", "name": "The Tomb of Amenkhet",
+         "blurb": "An excavation in the Valley of the Kings, November 1922: sixteen steps down from the "
+                  "valley floor to the sealed door, the corridor, the antechamber crammed with gilded "
+                  "couches and chariots, the burial chamber and its golden shrine, the annex, the treasury "
+                  "and its Anubis -- and a robbers' tunnel, freshly dug, up into the dig house. Above, the "
+                  "camp: tents, the sorting tent, the generator, the spoil heaps. When the pharaoh's curse "
+                  "stirs, the lamps gutter out and nobody can see who is who.",
+         "script": "/static/js/worlds/whodunit/tomb.js"},
     ],
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [
