@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..kit import build_world
-from . import airship, express, hotel, liner, manor, opera, speakeasy
+from . import airship, express, hotel, liner, manor, opera, speakeasy, villa
 
 AREAS = [
     ("manor", manor, "Blackwood Manor"),
@@ -22,6 +22,7 @@ AREAS = [
     ("opera", opera, "The Paragon Opera House"),
     ("airship", airship, "The LZ Aurelia"),
     ("speakeasy", speakeasy, "The Blue Parrot"),
+    ("villa", villa, "Villa Luminosa"),
 ]
 
 

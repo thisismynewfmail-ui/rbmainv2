@@ -35,6 +35,9 @@ PLACES: List[Tuple[str, str]] = [
      "the Blue Parrot (a 1920s speakeasy under a Chicago barber shop: in a police raid the "
      "cops' flashlights sweep the club and the gaming parlor, and anyone caught in a beam goes "
      "in the paddy wagon until it is over)"),
+    ("the bell tolls the statues' hour, when whoever moves is seen",
+     "Villa Luminosa (a sculptor's villa on Lake Como: when the tower bell tolls the statues' hour the "
+     "lights go out and everybody must stand still -- whoever moves glows for all to see)"),
 ]
 
 
@@ -119,6 +122,15 @@ WORLD: Dict[str, Any] = {
                   "the fire escape, the alley and the L. Then somebody blows a whistle: a raid, "
                   "flashlights sweeping the club, and anyone caught goes in the paddy wagon.",
          "script": "/static/js/worlds/whodunit/speakeasy.js"},
+        {"id": "villa", "name": "Villa Luminosa",
+         "blurb": "A sculptor's villa on Lake Como on a summer evening in 1912: the sculpture "
+                  "gallery, the hall's stair up through the house to the belvedere and its bell, "
+                  "the dining room, the library (one bookcase is a door), the studio, the music "
+                  "room; the terrace and its loggia, the grotto under it, the lower garden and its "
+                  "fountain, the limonaia, the quay, the boathouse and the jetty, the shallows; the "
+                  "upper garden with its cypress walk, its maze and its little temple. When the "
+                  "bell tolls the statues' hour, nobody moves -- whoever does is seen.",
+         "script": "/static/js/worlds/whodunit/villa.js"},
     ],
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [
