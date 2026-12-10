@@ -33,7 +33,10 @@ WORLD: Dict[str, Any] = {
         "twist of its own: the signal tower over Dustbowl Gulch, snowdrifts "
         "on Silverpine Pass, the lift bridges over Redrock Mesa's gorge, the "
         "firedamp in Lantern Deep, the unfinished rails of Golden Spike "
-        "Summit, the through freight at Thunder Junction and more."),
+        "Summit, the through freight at Thunder Junction, the zig-zag points "
+        "of Cloud Tea Zigzag, the bushfires of the Red Centre, the chain ferries "
+        "of Bayou Fifolet, Fire Mountain's lava diverter, the Neon Night Market's dragon dance, the Highland "
+        "coos on the line at Glenmorrow Viaduct and more."),
     "max_players": 16,
     "team_count": 2,
     "mode": "payload_race",
@@ -44,7 +47,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/rail_rivals.js",
                      "/static/js/worlds/rail_rivals_lines.js"],
     "features": ["16 players", "Payload race", "Brake levers", "Coal boosts",
-                 "Depot respawns", "11 rotating railroads", "A twist on every line"],
+                 "Depot respawns", "17 rotating railroads", "A twist on every line"],
     "areas": [
         {"id": "dustbowl", "name": "Dustbowl Gulch",
          "blurb": "A gold town at the mouth of a red canyon. The lines cross "
@@ -108,6 +111,49 @@ WORLD: Dict[str, Any] = {
                   "breaks and stampedes down the trail across both lines -- the stock gates "
                   "swing shut and your cart waits. Open a corral gate to turn the herd loose on "
                   "their cart, and keep off the trail when it comes."},
+        {"id": "zigzag", "name": "Cloud Tea Zigzag",
+         "script": "/static/js/worlds/rail_rivals/zigzag.js",
+         "blurb": "A hill railway climbing out of the tea gardens into the clouds at dawn, the snows "
+                  "blushing pink over the monastery. Each line climbs its spur by a zig-zag: at every "
+                  "reversal your cart waits in the headshunt until somebody throws the points -- and "
+                  "the other company can throw them back. The lines cross in the bazaar town under "
+                  "the clock tower, then race for Sunrise Point and Monastery Hill."},
+        {"id": "redcentre", "name": "Red Centre",
+         "script": "/static/js/worlds/rail_rivals/redcentre.js",
+         "blurb": "The outback at the end of a scorching afternoon: red earth and spinifex, ghost gums "
+                  "and termite towers, a pub and the Big Galah where the lines cross, the opal dugouts "
+                  "in the white-capped breakaways -- and the great rock going crimson on the horizon. "
+                  "The scrub is tinder-dry: fire fronts run right across both lines and your cart waits "
+                  "short of the flames. Drench your firebreak before the front gets there, or light a "
+                  "backburn ahead of theirs."},
+        {"id": "bayou", "name": "Bayou Fifolet",
+         "script": "/static/js/worlds/rail_rivals/bayou.js",
+         "blurb": "A Cajun railroad town on its levee at blue hour: the moon coming up over the cypress, "
+                  "fireflies, the band starting up at the dance hall, a showboat lit up on the lake. A deep "
+                  "bayou full of gators lies between the town and the end of both lines, and the only way "
+                  "over for a cart is the chain ferry -- wind yours over from the far bank, wind theirs back "
+                  "from the near one, or cast it off before their cart gets to the slip."},
+        {"id": "firemountain", "name": "Fire Mountain",
+         "script": "/static/js/worlds/rail_rivals/firemountain.js",
+         "blurb": "A sugar plantation railroad on the green skirts of an island volcano on a bright "
+                  "trade-wind morning: cane fields rolling down to the surf, the mill's chimney smoking, a "
+                  "luau on the beach -- and the mountain smoking too. Every minute or so it erupts and its "
+                  "lava runs down to a diverter whose gate sends it across one line or the other. Hold E at "
+                  "the diverter's wheel and keep it pointed at THEIR line."},
+        {"id": "nightmarket", "name": "Neon Night Market",
+         "script": "/static/js/worlds/rail_rivals/nightmarket.js",
+         "blurb": "Two tramways through a hillside harbour city on the night of the dragon festival: neon "
+                  "stacked up every tenement, food stalls steaming under red lanterns, the opera on its stage, "
+                  "the pagoda lit up on Temple Hill. Down Dragon Avenue, across both lines, comes the dragon "
+                  "dance -- drums, firecrackers and forty feet of dragon -- and the crossings shut while it "
+                  "passes. Strike a festival gong to start the next dance down on THEIR cart."},
+        {"id": "highland", "name": "Glenmorrow Viaduct",
+         "script": "/static/js/worlds/rail_rivals/highland.js",
+         "blurb": "A Highland railway on a soft wet afternoon: heather on the hills, mist on the bens, showers "
+                  "blowing through and a rainbow after them, white cottages round the junction, a castle on its "
+                  "island in the loch -- and at the end of both lines the glen, crossed on two great stone "
+                  "viaducts with the river and the distillery far below. The Highland coos keep wandering onto "
+                  "the line in front of the carts: shoo them off (hold E by them) and keep pushing."},
     ],
     "areas_note": "Two races on each line -- the teams swap tracks for the second -- "
                   "then the server moves on to another railroad.",
@@ -140,6 +186,12 @@ FAMILY = ("horseshoe", {
     "wing_mesh": "wing", "plate_size": [1.12, 1.12, 0.9], "face_r": 0.3,
     "face_y": 0.04, "stripes": [],
 })
+
+# the Every Line ladder: the old badge's four rungs (one to four railroads),
+# then half of them and all of them
+_EVERY_LINE = [1, 2, 3, 4] + \
+    ([int(round(len(WORLD["areas"]) / 2.0))] if len(WORLD["areas"]) > 8 else []) + \
+    ([len(WORLD["areas"])] if len(WORLD["areas"]) > 4 else [])
 
 BADGES: List[Tuple[Any, ...]] = [
     ("rr_gold_rush", "Gold Rush", "rr_wins", [1, 5, 15, 40, 100, 250],
@@ -218,9 +270,56 @@ BADGES: List[Tuple[Any, ...]] = [
     ("rr_roughneck", "Roughneck", "rr_capped", [1, 5, 15, 40, 100],
      ["Swamper", "Tool Dresser", "Roughneck", "Well Capper", "Hellfighter"],
      "Shut a hissing well's valve at Gusher Flats before it blew.", "em_rr_valve", "wells capped"),
-    ("rr_four_lines", "Four Lines", "rr_areas", [1, 2, 3, 4],
-     ["Day Tripper", "Two-Line Man", "Three-Line Hand", "Master of the Four Lines"],
-     "Won a race on each of Rail Rivals' four railroads.", "em_rr_map", "railroads"),
+    ("rr_pointsman", "Pointsman", "rr_points", [1, 5, 15, 40, 100],
+     ["Lamp Boy", "Pointsman", "Switch Tender", "Ghat Master", "King of the Zig-Zag"],
+     "Threw the points at a reversal on Cloud Tea Zigzag so your company's cart could back out "
+     "up the hill.", "em_rr_points", "points thrown"),
+    ("rr_wrong_road", "Wrong Road", "rr_points_back", [1, 5, 15, 40, 100],
+     ["Meddler", "Switcher", "Wrong-Roader", "Points Thief", "Master of the Headshunt"],
+     "Threw the other company's points back on Cloud Tea Zigzag -- and their cart sat in the "
+     "headshunt waiting for them.", "em_rr_wrongroad", "carts sent the wrong road"),
+    ("rr_fire_warden", "Fire Warden", "rr_firebreaks", [1, 5, 15, 40, 100],
+     ["Bucket Boy", "Fire Watcher", "Fire Warden", "Fire Captain", "Master of the Firebreak"],
+     "Drenched your company's firebreak on Red Centre -- and the fire front died on the wet ground "
+     "in front of your cart.", "em_rr_firebreak", "fronts stopped"),
+    ("rr_backburner", "Backburner", "rr_backburns", [1, 5, 15, 40, 100],
+     ["Matchstick", "Firebug", "Backburner", "Firestarter", "Lord of the Burn"],
+     "Lit a backburn with a drip torch on Red Centre -- and the fire held the other company's cart "
+     "short of the flames.", "em_rr_backburn", "carts held by the fire"),
+    ("rr_ferryman", "Ferryman", "rr_ferries", [1, 5, 15, 40, 100],
+     ["Deckhand", "Ferryman", "Bosun", "Ferry Captain", "Master of the Crossing"],
+     "Wound the winch on Bayou Fifolet that hauled your company's cart over the bayou on its ferry.",
+     "em_rr_ferry", "carts hauled over"),
+    ("rr_cast_off", "Cast Off", "rr_cast_offs", [1, 5, 15, 40, 100],
+     ["Line Cutter", "Saboteur", "Shore Pirate", "Bayou Pirate", "Lafitte's Heir"],
+     "Sent the other company's ferry off before their cart reached the slip, or wound their loaded "
+     "ferry back across the bayou.", "em_rr_castoff", "ferries cast off"),
+    ("rr_lava_master", "Lava Master", "rr_lava_hits", [1, 5, 15, 40, 100],
+     ["Spark", "Firebrand", "Lava Master", "Volcano Tamer", "Voice of the Mountain"],
+     "Swung the diverter on Fire Mountain so the lava ran across the other company's line in front of "
+     "their cart.", "em_rr_lava", "lines cut with lava"),
+    ("rr_lava_saver", "Lava Saver", "rr_lava_saves", [1, 5, 15, 40, 100],
+     ["Quick Hands", "Gatekeeper", "Lava Saver", "Flow Turner", "Keeper of the Diverter"],
+     "Swung the diverter on Fire Mountain to pull the lava off your own company's line while it ran.",
+     "em_rr_diverter", "lava flows turned"),
+    ("rr_dragon_master", "Dragon Master", "rr_dragon_calls", [1, 5, 15, 40, 100],
+     ["Drum Boy", "Gong Striker", "Dragon Master", "Festival Lord", "Keeper of the Dragon"],
+     "Struck the festival gong at the Neon Night Market -- and the dragon dance held the other "
+     "company's cart short of Dragon Avenue.", "em_rr_dragon", "dragon dances called"),
+    ("rr_outdance_the_dragon", "Outdance the Dragon", "rr_beat_dragon", [1, 5, 15, 40, 100],
+     ["Nimble", "Light Foot", "Lion Dancer", "Firecracker", "Faster Than the Dragon"],
+     "Pushed your company's cart over Dragon Avenue with the dragon dancing down on it.",
+     "em_rr_firecracker", "dragons outdanced"),
+    ("rr_drover", "Drover", "rr_coos", [1, 5, 15, 40, 100],
+     ["Herd Laddie", "Drover", "Cattleman", "Coo Whisperer", "Laird of the Glen"],
+     "Shooed a herd of Highland coos off your company's line at Glenmorrow Viaduct.",
+     "em_rr_coo", "herds shooed"),
+    # (the id is the old "Four Lines" badge's: it counts every railroad now,
+    # keeping the four rungs it had so that nobody loses a rank)
+    ("rr_four_lines", "Every Line", "rr_areas", _EVERY_LINE,
+     ["Day Tripper", "Branch Liner", "Three-Line Hand", "Main Liner",
+      "Trunk Liner"][:len(_EVERY_LINE) - 1] + ["Master of Every Line"],
+     "Won a race on each of Rail Rivals' railroads.", "em_rr_map", "railroads"),
 ]
 
 DERIVED = {"rr_areas": "rr_area_"}
@@ -263,6 +362,36 @@ SPEECH: List[Tuple[str, str, int, str]] = [
      "Gusher Flats: somebody opens a well's valve and it starts hissing beside a line."),
     ("rr_gusher_capped", "Well capped", 35,
      "Gusher Flats: somebody shuts a hissing well's valve before it blows."),
+    ("rr_points_set", "Points thrown", 35,
+     "Cloud Tea Zigzag: a company throws the points at a reversal for its own cart."),
+    ("rr_points_back", "Points thrown back", 40,
+     "Cloud Tea Zigzag: somebody throws the other company's points back, so their cart will "
+     "stop in the headshunt."),
+    ("rr_bushfire", "Bushfire!", 40,
+     "Red Centre: a fire front catches in one of the fire zones and starts running across the lines."),
+    ("rr_backburn", "Backburn lit", 40,
+     "Red Centre: somebody lights a backburn with a drip torch, ahead of the other company's cart."),
+    ("rr_firebreak", "Firebreak drenched", 30,
+     "Red Centre: a company hoses down its firebreak, so its crossing will not burn for a while."),
+    ("rr_ferry_landed", "Across the bayou", 35,
+     "Bayou Fifolet: a ferry docks at the far bank with a company's cart on it."),
+    ("rr_ferry_away", "Ferry cast off", 40,
+     "Bayou Fifolet: somebody winds the other company's empty ferry away from its slip before "
+     "their cart gets there."),
+    ("rr_coos", "Coos on the line", 35,
+     "Glenmorrow Viaduct: a herd of Highland coos has wandered onto a line and stopped the cart; "
+     "its company has to shoo them off."),
+    ("rr_dragon_called", "Dragon dance!", 40,
+     "Neon Night Market: somebody strikes a festival gong and the dragon dance starts down Dragon "
+     "Avenue, shutting both crossings."),
+    ("rr_beat_dragon", "Outdanced the dragon", 35,
+     "Neon Night Market: a cart is pushed over Dragon Avenue with the dragon coming."),
+    ("rr_eruption", "Eruption!", 40,
+     "Fire Mountain: the volcano erupts and its lava starts down the channel to the diverter."),
+    ("rr_lava_swing", "Diverter swung", 35,
+     "Fire Mountain: somebody swings the diverter's gate while the volcano is erupting."),
+    ("rr_lava_hit", "Lava on the line", 40,
+     "Fire Mountain: the lava runs across a company's line in front of its cart."),
 ]
 
 
@@ -413,6 +542,104 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         if mine:
             return ("%s shut a hissing well's valve in time." % by, "ally")
         return ("%s shut the valve on the well before it could blow." % by, "victim")
+    if kind == "rr_points_set":
+        if me:
+            return ("You threw the points at %s for your company's cart: it can back out up "
+                    "the next leg." % (what or "the reversal"), "actor")
+        if cart:
+            return ("%s threw the points at %s for your cart: it can back out up the hill now."
+                    % (by, what or "the reversal"), "ally")
+        return ("%s threw their points at %s -- throw them back before their cart gets there."
+                % (company, what or "the reversal"), "victim")
+    if kind == "rr_points_back":
+        if me:
+            return ("You threw %s's points back at %s: their cart will sit in the headshunt "
+                    "until they throw them again." % (company, what or "the reversal"), "actor")
+        if cart:
+            return ("%s threw YOUR points back at %s: your cart will stop in the headshunt. "
+                    "Somebody throw them again (hold E at the points lever)." % (by, what or "the reversal"),
+                    "victim")
+        if mine:
+            return ("Your teammate %s threw the other company's points back." % by, "ally")
+        return ("%s threw a set of points back." % by, "neutral")
+    if kind == "rr_bushfire":
+        return ("A bushfire front has caught in %s and is running across both lines. A cart short of "
+                "a burning crossing waits; anyone in the flames burns. Drench your firebreak (hold E at "
+                "the tank by your line) if your cart is heading that way." % (what or "the scrub"), "neutral")
+    if kind == "rr_backburn":
+        if me:
+            return ("You lit a backburn in %s: the fire front is running at %s's crossing." % (
+                what or "the scrub", company), "actor")
+        if cart:
+            return ("%s lit a backburn in %s ahead of YOUR cart. Drench your firebreak (hold E at the tank "
+                    "by your line) before the front gets to the crossing." % (by, what or "the scrub"), "victim")
+        if mine:
+            return ("Your teammate %s lit a backburn ahead of the other cart." % by, "ally")
+        return ("%s lit a backburn in %s. Keep out of the flames." % (by, what or "the scrub"), "neutral")
+    if kind == "rr_firebreak":
+        if me:
+            return ("You drenched your company's firebreak at %s: your crossing will not burn for half a "
+                    "minute." % (what or "the zone"), "actor")
+        if cart:
+            return ("%s drenched your firebreak at %s: the fire will not stop your cart there for a while."
+                    % (by, what or "the zone"), "ally")
+        return ("%s drenched their firebreak at %s." % (company, what or "the zone"), "victim")
+    if kind == "rr_ferry_landed":
+        if cart:
+            return ("Your company's cart is across the bayou on %s: push it off the far slip." % (what or "the ferry"),
+                    "ally")
+        return ("%s's cart is across the bayou now." % company, "victim")
+    if kind == "rr_ferry_away":
+        if me:
+            return ("You wound %s's empty ferry away from its slip: their cart will wait there until they wind "
+                    "it back." % company, "actor")
+        if cart:
+            return ("%s sent YOUR ferry off across the bayou: your cart will wait at the slip. Somebody wind it "
+                    "back (hold E at the near winch)." % by, "victim")
+        if mine:
+            return ("Your teammate %s cast the other company's ferry off." % by, "ally")
+        return ("%s cast a ferry off." % by, "neutral")
+    if kind == "rr_coos":
+        if cart:
+            return ("Highland coos have wandered onto your line near %s and your cart has stopped for "
+                    "them; shoo them off (hold E by the coos)." % (what or "the track"), "victim")
+        return ("The other cart has stopped for a herd of coos on its line.", "ally")
+    if kind == "rr_dragon_called":
+        if me:
+            return ("You struck the gong: the dragon dance is coming down Dragon Avenue, both crossings "
+                    "are shut until it has gone by, and %s's cart is short of theirs." % company, "actor")
+        if cart:
+            return ("%s struck the gong: YOUR cart is held short of Dragon Avenue until the dragon has "
+                    "danced by. Keep off the avenue." % by, "victim")
+        if mine:
+            return ("Your teammate %s struck the gong on the other cart." % by, "ally")
+        return ("%s struck the gong. Keep off Dragon Avenue." % by, "neutral")
+    if kind == "rr_beat_dragon":
+        if cart:
+            return ("Your company's cart just got over Dragon Avenue with the dragon coming -- it is "
+                    "clear of the dance.", "ally")
+        return ("%s pushed their cart over Dragon Avenue just ahead of the dragon." % company, "victim")
+    if kind == "rr_eruption":
+        return ("The volcano is erupting: its lava is coming down to the diverter, which sends it across one "
+                "line or the other. Hold E at the diverter's wheel to swing it away from your line.", "neutral")
+    if kind == "rr_lava_swing":
+        if me:
+            return ("You swung the diverter: the lava goes at %s's line now." % company, "actor")
+        if cart:
+            return ("%s swung the diverter at YOUR line. Swing it back (hold E at the diverter's wheel)." % by,
+                    "victim")
+        if mine:
+            return ("Your teammate %s swung the diverter at the other line." % by, "ally")
+        return ("%s swung the diverter." % by, "neutral")
+    if kind == "rr_lava_hit":
+        if me:
+            return ("Your lava is running across %s's line in front of their cart." % company, "actor")
+        if cart:
+            return ("Lava is running across YOUR line at %s: the cart waits until it crusts over. Keep out of it."
+                    % (what or "the channel"), "victim")
+        if mine:
+            return ("%s's lava is across the other line." % by, "ally")
+        return ("Lava is running across a line.", "neutral")
     if kind == "round_end" and event.get("world") == WORLD["id"]:
         return None
     return None
@@ -468,6 +695,43 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("rr_gusher_capped", "actor"): ["capped it", "valve shut", "not today"],
     ("rr_gusher_capped", "ally"): ["nice save", "ty", "close one"],
     ("rr_gusher_capped", "victim"): ["they capped it", "ugh", "open another"],
+    ("rr_points_set", "actor"): ["points thrown", "were through", "back her up"],
+    ("rr_points_set", "ally"): ["nice points", "ty", "push push"],
+    ("rr_points_set", "victim"): ["their points are set", "throw them back", "points!!"],
+    ("rr_points_back", "actor"): ["wrong road lol", "threw their points", "enjoy the headshunt"],
+    ("rr_points_back", "victim"): ["POINTS", "they threw our points", "someone throw the points", "lever!!"],
+    ("rr_points_back", "ally"): ["nice", "theyre stuck in the headshunt", "push now"],
+    ("rr_points_back", "neutral"): ["points", "zig zag lol"],
+    ("rr_bushfire", "neutral"): ["FIRE", "fire front!!", "bushfire", "drench the firebreak", "its coming our way"],
+    ("rr_backburn", "actor"): ["backburn lol", "fire in the hole", "enjoy the smoke"],
+    ("rr_backburn", "victim"): ["they lit it", "FIRE", "hose the firebreak!!", "drench it", "fire on our line"],
+    ("rr_backburn", "ally"): ["burn baby", "nice", "lol their cart"],
+    ("rr_backburn", "neutral"): ["fire", "smoke"],
+    ("rr_firebreak", "actor"): ["firebreak wet", "drenched", "hosed it"],
+    ("rr_firebreak", "ally"): ["ty", "nice hose", "push through"],
+    ("rr_firebreak", "victim"): ["they hosed it", "damn", "fire wont stop them"],
+    ("rr_ferry_landed", "ally"): ["across!", "push her off", "nice winding"],
+    ("rr_ferry_landed", "victim"): ["theyre across", "stop their cart", "ugh the ferry"],
+    ("rr_ferry_away", "actor"): ["cast off lol", "enjoy the swim", "their ferry is gone"],
+    ("rr_ferry_away", "victim"): ["FERRY", "they took our ferry", "wind it back!!", "near winch"],
+    ("rr_ferry_away", "ally"): ["nice", "lol their ferry", "gj"],
+    ("rr_ferry_away", "neutral"): ["ferry", "bayou lol"],
+    ("rr_coos", "victim"): ["COOS", "shoo them", "moove", "coos on our track", "get the coos off"],
+    ("rr_coos", "ally"): ["coos on their line lol", "good coos", "push while the coos have them"],
+    ("rr_dragon_called", "actor"): ["dragon on them lol", "gong!", "here comes the dragon"],
+    ("rr_dragon_called", "victim"): ["DRAGON", "get off the avenue", "they hit the gong", "ugh the parade"],
+    ("rr_dragon_called", "ally"): ["nice", "theyre stuck behind the dragon", "push now"],
+    ("rr_dragon_called", "neutral"): ["dragon!!", "off the avenue"],
+    ("rr_beat_dragon", "ally"): ["made it", "outdanced it", "close one", "go go"],
+    ("rr_beat_dragon", "victim"): ["they beat the dragon", "how", "contest it"],
+    ("rr_eruption", "neutral"): ["ERUPTION", "lava!!", "diverter!", "get to the wheel", "volcano going off"],
+    ("rr_lava_swing", "actor"): ["swung it", "lava's yours now", "enjoy the lava"],
+    ("rr_lava_swing", "victim"): ["they swung it", "swing it back!!", "diverter!", "lava coming at us"],
+    ("rr_lava_swing", "ally"): ["nice swing", "hold the wheel", "keep it there"],
+    ("rr_lava_swing", "neutral"): ["diverter", "lava"],
+    ("rr_lava_hit", "actor"): ["lava on their line lol", "melted", "gg"],
+    ("rr_lava_hit", "victim"): ["LAVA", "our line is lava", "swing it", "ugh"],
+    ("rr_lava_hit", "ally"): ["nice", "lava lol", "push push"],
 }
 
 # ----------------------------------------------------------------- the bots
@@ -538,10 +802,15 @@ PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, 
           "there wins. Standing next to your cart pushes it; an enemy next to it stops "
           "it (contested). Brake levers beside the tracks lock a cart until its own "
           "team releases them; coal from the heaps makes a cart run fast; every depot "
-          "a cart passes moves its team's respawn up the line. There are four "
+          "a cart passes moves its team's respawn up the line. There are seventeen "
           "railroads and each has a twist: Dustbowl Gulch's signal tower, Silverpine "
-          "Pass's snowdrifts, Redrock Mesa's lift bridges over the gorge and Lantern "
-          "Deep's firedamp. Players talk in short bursts: 'push', 'on the cart', "
+          "Pass's snowdrifts, Redrock Mesa's lift bridges over the gorge, Lantern "
+          "Deep's firedamp, the freight, the stampede, the gushers, the unfinished rails, "
+          "Cloud Tea Zigzag's points, thrown at the zig-zags (or thrown back on the "
+          "other lot), Red Centre's bushfires, fought with firebreak tanks and drip "
+          "torches, Bayou Fifolet's chain ferries, wound across from the winch houses, "
+          "Fire Mountain's lava, sent across one line or the other at the diverter, and the Neon Night "
+          "Market's dragon dance, started down Dragon Avenue with a festival gong, and Glenmorrow Viaduct's Highland coos, shooed off the line. Players talk in short bursts: 'push', 'on the cart', "
           "'contest', 'brakes!', 'release it', 'coal', 'bridge up', 'gas'.")
 HISTORY = {"kills": 0.85, "deaths": 0.85, "round_minutes": 5.5, "win": 0.48}
 
@@ -575,7 +844,18 @@ def history_badges(history: Dict[str, Any], traits: Dict[str, float], rng
            ("rr_stampede_calls", int(rounds / 6.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
            ("rr_beat_stampede", int(rounds / 6.0 * rng.uniform(0.0, 0.6) * (0.4 + skill)), "add"),
            ("rr_gushers", int(rounds / 6.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
-           ("rr_capped", int(rounds / 6.0 * rng.uniform(0.0, 0.5) * (0.4 + support)), "add")]
+           ("rr_capped", int(rounds / 6.0 * rng.uniform(0.0, 0.5) * (0.4 + support)), "add"),
+           ("rr_points", int(rounds / 8.0 * rng.uniform(0.0, 1.4) * (0.4 + objective)), "add"),
+           ("rr_points_back", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
+           ("rr_firebreaks", int(rounds / 8.0 * rng.uniform(0.0, 0.8) * (0.4 + support)), "add"),
+           ("rr_backburns", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
+           ("rr_ferries", int(rounds / 8.0 * rng.uniform(0.0, 1.0) * (0.4 + objective)), "add"),
+           ("rr_cast_offs", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
+           ("rr_coos", int(rounds / 8.0 * rng.uniform(0.0, 1.0) * (0.4 + objective)), "add"),
+           ("rr_dragon_calls", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
+           ("rr_beat_dragon", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + skill)), "add"),
+           ("rr_lava_hits", int(rounds / 8.0 * rng.uniform(0.0, 0.7) * (0.4 + chaos)), "add"),
+           ("rr_lava_saves", int(rounds / 8.0 * rng.uniform(0.0, 0.7) * (0.4 + support)), "add")]
     areas = [a["id"] for a in WORLD["areas"]]
     rng.shuffle(areas)
     for area in areas[:min(len(areas), wins // 3)]:

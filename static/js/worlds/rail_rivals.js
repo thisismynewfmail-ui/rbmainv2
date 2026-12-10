@@ -208,6 +208,30 @@
 
     var drifts = {};
     var bridgeUpAt = {};
+    // what a drift is called on this line, by its drift_style; a line's own
+    // script can dress a style of its own in Twists.driftLooks[style] =
+    // { text: { ahead, out, held, hint, on, sound }, draw(renderer, time, dt,
+    //   api), arrive(api), gone(api), weather: false } (api: lane, d, at, path,
+    //   k, mine, R, ctx -- draw is called once more with no api each frame,
+    //   for whatever is still wandering off)
+    var DRIFT_WORDS = {
+      snow: { ahead: 'SNOWDRIFT AHEAD', out: 'DUG OUT!', held: 'SNOWED IN', hint: 'Hold <b>E</b> to dig the drift',
+              on: 'Drift on', sound: 'rr_wind' },
+      sand: { ahead: 'SAND DRIFT AHEAD', out: 'DUG OUT!', held: 'SANDED IN', hint: 'Hold <b>E</b> to dig the drift',
+              on: 'Drift on', sound: 'rr_wind' }
+    };
+    function driftLook() { return (Twists.driftLooks || {})[style.drift] || null; }
+    function driftWord(key) {
+      var look = driftLook();
+      if (look && look.text && look.text[key]) return look.text[key];
+      return (DRIFT_WORDS[style.drift] || DRIFT_WORDS.snow)[key];
+    }
+    function driftApi(lane) {
+      var drift = drifts[lane], path = lanes[lane];
+      if (!drift || !path) return null;
+      return { lane: lane, d: drift.d, at: path.at(drift.d), path: path, mine: lane === myLane, R: DRIFT_R,
+               k: Math.max(0.25, drift.left === undefined ? 1 : drift.left), ctx: ctx };
+    }
 
     function applyState(rr) {
       if (!rr) return;
@@ -310,12 +334,16 @@
         } else if (k === 'drift') {
           if (msg.d >= 0) {
             drifts[msg.lane] = { d: msg.d, left: 1 };
-            if (msg.lane === laneOf[me]) say('drift', style.drift === 'sand' ? 'SAND DRIFT AHEAD' : 'SNOWDRIFT AHEAD', 'bad', 'rr_wind');
+            var lookA = driftLook(), apiA = driftApi(msg.lane);
+            if (lookA && lookA.arrive && apiA) lookA.arrive(apiA);
+            if (msg.lane === laneOf[me]) say('drift', driftWord('ahead'), 'bad', driftWord('sound'));
           } else {
-            delete drifts[msg.lane];
-            if (msg.lane === laneOf[me]) say('drift', 'DUG OUT!', 'go');
+            var lookG = driftLook(), apiG = driftApi(msg.lane);
+            if (lookG && lookG.gone && apiG) lookG.gone(apiG);
             var lane = lanes[msg.lane];
-            if (lane) dustAt(lane, msg.lane);
+            if (lane && !(lookG && lookG.gone)) dustAt(lane, msg.lane);
+            delete drifts[msg.lane];
+            if (msg.lane === laneOf[me]) say('drift', driftWord('out'), 'go');
           }
         } else if (k === 'bridge') {
           var mineBr = msg.lane === laneOf[me];
@@ -377,6 +405,12 @@
       if (!lane) return;
       var at = lane.at(shown[team]);
       var base = [at[0], at[3] + 0.44, at[1], at[4]], yaw = at[2];
+      // a twist can say the cart is running backwards here (a zig-zag's
+      // middle leg: the engine stays facing up the line and backs uphill)
+      if (tw && tw.backwards && tw.backwards(cart.lane, shown[team])) {
+        yaw += Math.PI;
+        base[3] = -base[3];
+      }
       var colour = TEAM[team];
       var moving = cart.speed > 0.05;
       var stoked = cart.stoke > 0;
@@ -437,7 +471,7 @@
       }
       if (client.settings.showNames) {
         var status = cart.contest ? 'CONTESTED' : braked ? 'BRAKES ON ' + Math.ceil(cart.brake) + 's'
-          : cart.held === 'signal' ? 'HELD AT THE SIGNAL' : cart.held === 'drift' ? (style.drift === 'sand' ? 'SANDED IN' : 'SNOWED IN')
+          : cart.held === 'signal' ? 'HELD AT THE SIGNAL' : cart.held === 'drift' ? driftWord('held')
           : cart.held === 'bridge' ? 'BRIDGE UP' : (cart.held && tw && tw.held) ? tw.held(cart.held)
           : stoked ? 'FULL STEAM' :
           (cart.push ? cart.push + ' pushing' : 'idle');
@@ -525,10 +559,12 @@
                            rgb(TEAM_LIGHT[twist.taking]), 0.25 + 0.2 * (twist.progress || 0), 0, 2, 0.6, null);
         }
       } else if (twist.kind === 'drifts') {
+        var dlook = driftLook();
         Object.keys(drifts).forEach(function (lane) {
           var drift = drifts[lane];
           var path = lanes[lane];
           if (!path) return;
+          if (dlook && dlook.draw) { dlook.draw(renderer, time, dt, driftApi(lane)); return; }
           var at = path.at(drift.d), k = Math.max(0.25, drift.left === undefined ? 1 : drift.left);
           var sand = style.drift === 'sand', ay = at[3] || 0;
           for (var i = 0; i < 5; i++) {
@@ -544,10 +580,11 @@
                              sand ? [1, 0.85, 0.5] : [0.6, 0.85, 1], 0.2 + 0.1 * Math.sin(time * 4), 0, 2, 0.5, null);
           }
         });
+        if (dlook && dlook.draw) dlook.draw(renderer, time, dt, null);   // (what is still wandering off)
         // snow (or sand) on the wind, round the player
         var me = client.local.pos;
         var grit = style.drift === 'sand';
-        for (var f = 0; f < 18; f++) {
+        for (var f = 0; f < (dlook && dlook.weather === false ? 0 : 18); f++) {
           var fx = me[0] + ((f * 37.3 + time * (grit ? 18 : 6)) % 60) - 30, fz = me[2] + ((f * 53.1 + time * 2) % 60) - 30;
           var fy = me[1] + (grit ? 8 : 22) - ((time * (grit ? 1.5 : 4) + f * 3.1) % (grit ? 9 : 24));
           renderer.pushRaw('box', fx, fy, fz, time + f, f, 0, 0.18, 0.18, 0.18, grit ? [0.92, 0.8, 0.55] : [1, 1, 1],
@@ -682,7 +719,7 @@
       }
       if (own && drifts[own.lane] && lanes[own.lane]) {
         var d = lanes[own.lane].at(drifts[own.lane].d);
-        if (Math.hypot(d[0] - p[0], d[1] - p[2]) <= DRIFT_R) return { k: 'dig', text: 'Hold <b>E</b> to dig the drift' };
+        if (Math.hypot(d[0] - p[0], d[1] - p[2]) <= DRIFT_R) return { k: 'dig', text: driftWord('hint') };
       }
       for (lane in winches) {
         var w = winches[lane];
@@ -770,7 +807,7 @@
         ['red', 'blue'].forEach(function (team) {
           var c = carts[team] || {};
           var status = c.contest ? 'CONTESTED' : c.brake > 0 ? 'BRAKES' : c.held === 'signal' ? 'SIGNAL'
-            : c.held === 'drift' ? (style.drift === 'sand' ? 'SANDED IN' : 'SNOWED IN')
+            : c.held === 'drift' ? driftWord('held')
             : c.held === 'bridge' ? (style.bridge === 'swing' ? 'BRIDGE OPEN' : 'BRIDGE UP')
             : (c.held && tw && tw.held) ? tw.held(c.held)
             : c.stoke > 0 ? 'STEAM' : (c.push ? c.push + ' pushing' : 'idle');
@@ -786,7 +823,8 @@
             : (twist.rest > 0 ? 'Signal resetting (' + Math.ceil(twist.rest) + 's)' : 'Junction signal: clear');
         } else if (twist.kind === 'drifts') {
           var snowed = Object.keys(drifts).map(function (l) { return names[l] || l; });
-          sub = snowed.length ? 'Drift on ' + esc(snowed.join(' and ')) : esc(areaName || 'Silverpine Pass') + ': the track is clear';
+          sub = snowed.length ? driftWord('on') + ' ' + esc(snowed.join(' and '))
+            : esc(areaName || 'Silverpine Pass') + ': the track is clear';
         } else if (twist.kind === 'bridges') {
           var up = Object.keys(twist.bridges || {}).filter(function (l) { return twist.bridges[l].up; });
           var kindB = style.bridge === 'swing' ? 'Swing bridge OPEN' : 'Lift bridge UP';
