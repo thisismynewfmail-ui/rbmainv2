@@ -240,6 +240,219 @@
     return 1;
   }
 
+  // ===================================================== the newest kit
+  // Cannons, ziplines and slides, carriers (swings, trapezes, lifts),
+  // portals, colour floors, punchers, ice and tides: the same formulas as
+  // app/game/worlds/sky_obstacles.py -- keep them in step.
+  var HANG = 6.6, CANNON_FUSE = 0.8, CANNON_G = 62, LAND_CLEAR = 0.4, SWING_DOCK = 0.985;
+  var ICE_GRIP = 30, ICE_DRAG = 7, FREEZE_GRIP = 40, PUNCH_KNOCK = 44, PUNCH_UP = 14, PORTAL_COOL = 0.9;
+  function clamp01(f) { return f < 0 ? 0 : (f > 1 ? 1 : f); }
+  function smooth(f) { f = clamp01(f); return f * f * (3 - 2 * f); }
+  function phaseOf(t, period, ph) {
+    var x = ((t + (ph || 0)) % period) / period;
+    return x < 0 ? x + 1 : x;
+  }
+  function inZone(zone, zy, pos) { return inRect(zone, pos) && pos[1] - zy > -1.2 && pos[1] - zy < 1.6; }
+  function lerp3(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }
+
+  // ---- ziplines (and slides)
+  function zipPoints(z) {
+    if (z._pts) return z._pts;
+    var pts = [];
+    if (z.path) pts = z.path.map(function (p) { return p.slice(); });
+    else {
+      var a = z.a, b = z.b, sag = z.sag || 0, n = 12;
+      for (var k = 0; k <= n; k++) {
+        var f = k / n;
+        pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - 4 * sag * f * (1 - f), a[2] + (b[2] - a[2]) * f]);
+      }
+    }
+    var lens = [0];
+    for (var i = 1; i < pts.length; i++) {
+      lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]));
+    }
+    z._pts = pts; z._lens = lens;
+    return pts;
+  }
+  function zipLength(z) { zipPoints(z); return z._lens[z._lens.length - 1]; }
+  function zipTime(z) { return zipLength(z) / z.speed + (z.ease === undefined ? 0.5 : z.ease) / 2; }
+  function zipAt(z, s) {
+    var pts = zipPoints(z), lens = z._lens, L = lens[lens.length - 1];
+    s = Math.max(0, Math.min(L, s));
+    for (var k = 1; k < pts.length; k++) {
+      if (s <= lens[k] || k === pts.length - 1) {
+        var seg = Math.max(1e-6, lens[k] - lens[k - 1]), f = (s - lens[k - 1]) / seg, p = pts[k - 1], q = pts[k];
+        return { p: lerp3(p, q, f), d: [(q[0] - p[0]) / seg, (q[1] - p[1]) / seg, (q[2] - p[2]) / seg] };
+      }
+    }
+    return { p: pts[pts.length - 1].slice(), d: [0, 0, 1] };
+  }
+  function zipRider(z, tau) {
+    var v = z.speed, ease = z.ease === undefined ? 0.5 : z.ease, s, speed;
+    if (tau < ease) { s = v * tau * tau / (2 * ease); speed = v * tau / ease; }
+    else { s = v * (tau - ease / 2); speed = v; }
+    var at = zipAt(z, s), hang = z.hang === undefined ? HANG : z.hang;
+    return { p: [at.p[0], at.p[1] - hang, at.p[2]], v: [at.d[0] * speed, at.d[1] * speed, at.d[2] * speed],
+             done: s >= zipLength(z), d: at.d };
+  }
+  function zipRelease(z) {
+    var d = zipAt(z, zipLength(z)).d, flat = Math.hypot(d[0], d[2]) || 1, hop = z.hop === undefined ? 6 : z.hop;
+    return { p: z.land.slice(), v: [d[0] / flat * hop, 4, d[2] / flat * hop] };
+  }
+
+  // ---- cannons
+  function cannonYaw(c, hc) {
+    return c.amp ? c.yaw + c.amp * Math.sin(2 * Math.PI * hc / c.period + (c.ph || 0)) : c.yaw;
+  }
+  function cannonMuzzle(c, yaw) {
+    var L = c.barrel || 4, cp = Math.cos(c.pitch);
+    return [c.p[0] + Math.sin(yaw) * cp * L, c.p[1] + Math.sin(c.pitch) * L - 2.7, c.p[2] + Math.cos(yaw) * cp * L];
+  }
+  function cannonVelocity(c, yaw) {
+    var cp = Math.cos(c.pitch);
+    return [Math.sin(yaw) * cp * c.speed, Math.sin(c.pitch) * c.speed, Math.cos(yaw) * cp * c.speed];
+  }
+  function cannonFlight(c, yaw) {
+    var m = cannonMuzzle(c, yaw), vy = cannonVelocity(c, yaw)[1], g = c.g || CANNON_G;
+    var drop = m[1] - (c.land_y + LAND_CLEAR);
+    return (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * drop))) / g;
+  }
+  function cannonRider(c, yaw, tau) {
+    var m = cannonMuzzle(c, yaw), v = cannonVelocity(c, yaw), g = c.g || CANNON_G, end = cannonFlight(c, yaw);
+    var done = tau >= end;
+    tau = Math.min(tau, end);
+    return { p: [m[0] + v[0] * tau, m[1] + v[1] * tau - 0.5 * g * tau * tau, m[2] + v[2] * tau],
+             v: [v[0], v[1] - g * tau, v[2]], done: done };
+  }
+  function cannonRelease(c, yaw) {
+    var r = cannonRider(c, yaw, cannonFlight(c, yaw));
+    return { p: r.p, v: [r.v[0] * 0.12, -6, r.v[2] * 0.12] };
+  }
+
+  // ---- carriers
+  function shuttleU(cr, x) {
+    var d = cr.dwell === undefined ? 0.2 : cr.dwell;
+    if (x < d) return 0;
+    if (x < 0.5) return smooth((x - d) / (0.5 - d));
+    if (x < 0.5 + d) return 1;
+    return 1 - smooth((x - 0.5 - d) / (0.5 - d));
+  }
+  function carrierDeck(cr, hc) {
+    var x = phaseOf(hc, cr.period, cr.ph);
+    if (cr.kind === 'swing') {
+      var th = cr.amp * Math.sin(2 * Math.PI * x), up = cr.inverted ? 1 : -1;
+      return [cr.c[0] + cr.u[0] * cr.len * Math.sin(th), cr.c[1] + up * cr.len * Math.cos(th), cr.c[2] + cr.u[1] * cr.len * Math.sin(th)];
+    }
+    var u = shuttleU(cr, x), a = cr.a, b = cr.b, via = cr.via;
+    if (!via) return lerp3(a, b, u);
+    var w = 1 - u;
+    return [0, 1, 2].map(function (i) { return w * w * a[i] + 2 * w * u * via[i] + u * u * b[i]; });
+  }
+  function carrierDocked(cr, hc) {
+    var x = phaseOf(hc, cr.period, cr.ph);
+    if (cr.kind === 'swing') {
+      var s = Math.sin(2 * Math.PI * x);
+      return [s < -SWING_DOCK, s > SWING_DOCK];
+    }
+    var d = cr.dwell === undefined ? 0.2 : cr.dwell;
+    return [x < d - 0.02, x >= 0.5 && x < 0.5 + d - 0.02];
+  }
+  function carrierDir(cr) {
+    if (cr.u) return cr.u;
+    var dx = cr.b[0] - cr.a[0], dz = cr.b[2] - cr.a[2], d = Math.hypot(dx, dz) || 1;
+    return [dx / d, dz / d];
+  }
+  function carrierRider(cr, hc, spread) {
+    var p = carrierDeck(cr, hc), u = carrierDir(cr), hang = cr.hang || 0;
+    return [p[0] - u[1] * (spread || 0), p[1] - hang + 0.05, p[2] + u[0] * (spread || 0)];
+  }
+
+  // ---- portals
+  function portalDest(pt, bt) {
+    if (pt.alt && phaseOf(bt, pt.period, pt.ph) >= (pt.on === undefined ? 0.5 : pt.on)) {
+      return { p: pt.alt.slice(), yaw: pt.alt_yaw === undefined ? (pt.yaw || 0) : pt.alt_yaw, ok: false };
+    }
+    return { p: pt.dest.slice(), yaw: pt.yaw || 0, ok: true };
+  }
+  function inPortal(pt, pos) {
+    return Math.hypot(pos[0] - pt.c[0], pos[2] - pt.c[2]) < (pt.r || 2) && pos[1] - pt.c[1] > -1 && pos[1] - pt.c[1] < 2.5;
+  }
+
+  // ---- colour floors
+  function colourOf(seed, k, n) {
+    var h = (k * 1103515245 + seed * 12345 + 1013904223) % 2147483648;
+    return Math.floor(h / 256) % n;
+  }
+  function colourState(cf, bt) {
+    var P = cf.period, x = ((bt + (cf.ph || 0)) % P + P) % P, k = Math.floor((bt + (cf.ph || 0)) / P);
+    var colour = colourOf(cf.seed || 0, k, cf.n);
+    if (x < P - cf.warn - cf.drop) return { s: 0, c: colour, left: P - cf.warn - cf.drop - x };
+    if (x < P - cf.drop) return { s: 1, c: colour, left: P - cf.drop - x };
+    return { s: 2, c: colour, left: P - x };
+  }
+
+  // ---- punchers
+  function puncherExt(pu, hc) {
+    var x = phaseOf(hc, pu.period, pu.ph);
+    if (x < 0.5) return 0;
+    if (x < 0.62) return -0.12 * Math.sin(Math.PI * (x - 0.5) / 0.12);
+    if (x < 0.67) return (x - 0.62) / 0.05;
+    if (x < 0.8) return 1;
+    return 1 - smooth((x - 0.8) / 0.2);
+  }
+  function puncherBox(pu, e) {
+    var o = pu.o, d = pu.dir, front = Math.max(0, e) * pu.reach, back = front - (pu.depth || 2);
+    var w = pu.w, lift = pu.lift === undefined ? 0.4 : pu.lift;
+    var ax = o[0] + d[0] * back, az = o[2] + d[1] * back, bx = o[0] + d[0] * front, bz = o[2] + d[1] * front;
+    var cx = -d[1] * w / 2, cz = d[0] * w / 2;
+    var xs = [ax + cx, ax - cx, bx + cx, bx - cx], zs = [az + cz, az - cz, bz + cz, bz - cz];
+    return [[Math.min.apply(null, xs), o[1] + lift, Math.min.apply(null, zs)],
+            [Math.max.apply(null, xs), o[1] + lift + pu.h, Math.max.apply(null, zs)]];
+  }
+  function puncherHit(pu, hc, pos) {
+    var x = phaseOf(hc, pu.period, pu.ph);
+    if (!(x >= 0.62 && x < 0.8)) return null;
+    var e = puncherExt(pu, hc);
+    if (e < 0.1) return null;
+    var b = puncherBox(pu, e), lo = b[0], hi = b[1];
+    if (hi[0] < pos[0] - 1.2 || lo[0] > pos[0] + 1.2 || hi[2] < pos[2] - 0.9 || lo[2] > pos[2] + 0.9) return null;
+    if (hi[1] < pos[1] || lo[1] > pos[1] + HEIGHT) return null;
+    return [pu.dir[0], pu.dir[1]];
+  }
+
+  // ---- tides
+  function tideLevel(td, bt) {
+    var x = phaseOf(bt, td.period, td.ph), f;
+    if (x < 0.4) f = 0;
+    else if (x < 0.55) f = smooth((x - 0.4) / 0.15);
+    else if (x < 0.8) f = 1;
+    else if (x < 0.95) f = 1 - smooth((x - 0.8) / 0.15);
+    else f = 0;
+    return td.lo + (td.hi - td.lo) * f;
+  }
+  function tideHit(td, bt, pos) {
+    return inRect(td.rect, pos, 0.3) && pos[1] < tideLevel(td, bt) - 0.4 && pos[1] > td.lo - 8;
+  }
+
+  // ---- ice
+  function iceUnder(zones, pos) {
+    for (var i = 0; i < zones.length; i++) {
+      if (inRect(zones[i].rect, pos) && Math.abs(pos[1] - zones[i].y) < 0.6) return zones[i];
+    }
+    return null;
+  }
+  function iceVelocity(last, want, grip, dt) {
+    if (Math.abs(want[0]) < 1e-3 && Math.abs(want[1]) < 1e-3) {
+      var speed = Math.hypot(last[0], last[1]);
+      if (speed < 1e-3) return [0, 0];
+      var k = Math.max(0, speed - ICE_DRAG * dt) / speed;
+      return [last[0] * k, last[1] * k];
+    }
+    var dx = want[0] - last[0], dz = want[1] - last[1], gap = Math.hypot(dx, dz), step = grip * dt;
+    if (gap <= step) return [want[0], want[1]];
+    return [last[0] + dx * step / gap, last[1] + dz * step / gap];
+  }
+
   Arena.register('sky_sprint', function (arena) {
     var client = arena.client;
     var ss = {};                  // the race's state (pts, cps, done, racers, hurry, twist...)
@@ -263,6 +476,9 @@
     var landed = {};              // crusher id -> the cycle it last hit the deck in
     var letGo = {}, smashed = {};   // roller id -> the cycle it was last let go / smashed in
     var liftAt = -9, spinOn = false, burnAt = -9;
+    // the newest kit: the ride you are on, the last portal you took, your
+    // slide on the ice, the cannons just fired, the portals just used
+    var ride = null, teleAt = -9, slide = null, iceSaid = false, booms = {}, flashes = [];
     // the course's moving scenery (sky_sprint_rigs.js, plunder_bay_rigs.js, rail_rivals_rigs.js)
     var rigs = [];
     var rigCtx = {
@@ -349,6 +565,7 @@
       boostUntil = 0; carry = null; hitAt = -9; zapAt = -9; padAt = -9; shakeUntil = 0;
       pw = {}; hurryUntil = 0; wobbles = {}; creaks = {}; fellAt = {}; flames = {};
       bumpAt = {}; landed = {}; liftAt = -9; spinOn = false; burnAt = -9;
+      ride = null; teleAt = -9; slide = null; iceSaid = false; booms = {}; flashes = [];
       twist = { kind: ex.twist || '', on: false };
       lastRole = ''; lastSide = '';
       arena.side('');
@@ -426,8 +643,13 @@
 
     /* After the client's own step: the course's part in moving you. */
     function afterStep(local, result, dt) {
-      if (!inPlay()) { carry = null; return; }
+      if (!inPlay()) { carry = null; ride = null; return; }
       var t = now(), pos = local.pos;
+      // on a ride (a cannon, a zipline, a swing): it carries you, and
+      // nothing else on the course touches you; through a portal: elsewhere
+      if ((ride || boardRide(local, t)) && rideStep(local, result, dt, t)) return;
+      if (portalStep(local, t)) return;
+      pos = local.pos;
       var mx = 0, mz = 0;
       if (result.grounded) {
         for (var i = 0; i < pads.length; i++) {
@@ -472,6 +694,23 @@
             result.grounded = false;
           }
         });
+      }
+      // ice: your legs only ease you round, and a slide carries on (the
+      // step just moved you at its own pace: make that the slide's)
+      var iceZone = result.grounded ? iceUnder(ex.ice || [], pos) : null;
+      var grip = iceZone ? (iceZone.grip || ICE_GRIP) : (result.grounded && twistOn('deep_freeze') ? FREEZE_GRIP : 0);
+      if (grip) {
+        var want = wishVelocity(local);
+        var next = iceVelocity(slide || [local.vel[0], local.vel[2]], want, grip, dt);
+        mx += next[0] - local.vel[0];
+        mz += next[1] - local.vel[2];
+        local.vel[0] = next[0];
+        local.vel[2] = next[1];
+        slide = next;
+        if (!iceSaid) { iceSaid = true; arena.send('slide'); }
+      } else if (result.grounded) {
+        slide = null;
+        iceSaid = false;
       }
       // an updraft lifts you up its column
       var uds = ex.updrafts || [];
@@ -545,6 +784,7 @@
       }
       var rollers = ex.rollers || [];
       for (var n = 0; n < rollers.length; n++) {
+        if (!live(rollers[n])) continue;
         var rh = rollerHit(rollers[n], loc.lc, pos);
         if (rh) {
           knock(local, rh[0] * ROLL_KNOCK, ROLL_UP, rh[1] * ROLL_KNOCK, t, 'roll');
@@ -553,17 +793,171 @@
           return;
         }
       }
+      var punchers = ex.punchers || [];
+      for (var q = 0; q < punchers.length; q++) {
+        if (!live(punchers[q])) continue;
+        var ph = puncherHit(punchers[q], loc.hc, pos);
+        if (ph) {
+          knock(local, ph[0] * PUNCH_KNOCK, PUNCH_UP, ph[1] * PUNCH_KNOCK, t, 'punch');
+          result.grounded = false;
+          client.audio.play('ss_punch', { volume: 0.95 });
+          if (client.particles) client.particles.burst('impact', [pos[0], pos[1] + 3, pos[2]]);
+          return;
+        }
+      }
       if (t - burnAt > 1.2) {
         var crushers = ex.crushers || [];
         for (var c2 = 0; c2 < crushers.length; c2++) {
-          if (crusherHit(crushers[c2], loc.hc, pos)) { burnAt = t; arena.send('squash'); return; }
+          if (live(crushers[c2]) && crusherHit(crushers[c2], loc.hc, pos)) { burnAt = t; arena.send('squash'); return; }
         }
         var jets = ex.flames || [];
         for (var j = 0; j < jets.length; j++) {
           if (flamesHit(jets[j], loc.bt, pos)) { burnAt = t; arena.send('burn'); return; }
         }
+        var tides = ex.tides || [];
+        for (var w2 = 0; w2 < tides.length; w2++) {
+          if (tideHit(tides[w2], loc.bt, pos)) { burnAt = t; arena.send('wash'); return; }
+        }
       }
     }
+
+    /* A hazard marked ``tw`` only runs while the twist is on. */
+    function live(spec) { return !spec.tw || twist.on; }
+
+    /* What your legs are asking for: the keys, the way you face, your pace
+       (as client.js works it out). */
+    function wishVelocity(local) {
+      var k = client.keys || {}, yaw = local.yaw || 0;
+      var fwd = (k.forward ? 1 : 0) - (k.back ? 1 : 0), str = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+      var wx = Math.sin(yaw) * fwd - Math.cos(yaw) * str, wz = Math.cos(yaw) * fwd + Math.sin(yaw) * str;
+      var l = Math.hypot(wx, wz);
+      if (l < 1e-3) return [0, 0];
+      var speed = ((client.constants && client.constants.walk) || 22) * moveScale() * (k.sprint ? 0.45 : 1);
+      return [wx / l * speed, wz / l * speed];
+    }
+
+    // ------------------------------------------------- rides and portals
+    /* Into a ride's boarding zone: a zipline's trolley or a cannon's breech
+       takes you at once, a swing or a lift when it is docked at your edge. */
+    function boardRide(local, t) {
+      var pos = local.pos, kinds = [['zip', ex.zips], ['cannon', ex.cannons], ['carry', ex.carriers]];
+      for (var k = 0; k < kinds.length; k++) {
+        var list = kinds[k][1] || [];
+        for (var i = 0; i < list.length; i++) {
+          var spec = list[i];
+          if (!inZone(spec.zone, spec.zy, pos)) continue;
+          if (kinds[k][0] === 'carry' && !carrierDocked(spec, loc.hc)[0]) continue;
+          var kind = kinds[k][0], length;
+          if (kind === 'zip') length = zipTime(spec) + 0.4;
+          else if (kind === 'cannon') length = (spec.fuse || CANNON_FUSE) + cannonFlight(spec, spec.yaw) + 1.5;
+          else length = spec.period * 0.5 / ((clk.rate && clk.rate[0]) || 1) + 0.6;
+          ride = { kind: kind, spec: spec, t0: t, from: pos.slice(), yaw: spec.yaw || 0,
+                   spread: kind === 'carry' ? (((client.myId || 0) * 7) % 5 - 2) * 0.7 : 0 };
+          arena.send('ride', { r: kind, i: spec.id, d: Math.round(length * 10) / 10 });
+          client.audio.play(kind === 'cannon' ? 'ss_load' : (kind === 'zip' ? 'ss_zip' : 'ss_board'), { volume: 0.8 });
+          return true;
+        }
+      }
+      return false;
+    }
+
+    /* A step of the ride you are on; false once it has let you go (and you
+       are your own again this frame). */
+    function rideStep(local, result, dt, t) {
+      var spec = ride.spec, kind = ride.kind, age = t - ride.t0, pos, vel = [0, 0, 0], done = false;
+      if (kind === 'hop') {
+        // stepping off a swing onto the far deck
+        var f = Math.min(1, age / ride.T);
+        pos = lerp3(ride.from, ride.to, f);
+        pos[1] += Math.sin(f * Math.PI) * 1.6;
+        if (f >= 1) {
+          setPos(local, ride.to);
+          local.vel = [0, 0, 0];
+          ride = null;
+          result.grounded = true;
+          return true;
+        }
+        setPos(local, pos);
+        local.vel = [0, 0, 0];
+        result.grounded = false;
+        return true;
+      }
+      if (kind === 'zip') {
+        var zr = zipRider(spec, age);
+        pos = zr.p; vel = zr.v; done = zr.done;
+      } else if (kind === 'cannon') {
+        var fuse = spec.fuse || CANNON_FUSE;
+        if (age < fuse) {
+          ride.yaw = cannonYaw(spec, loc.hc);
+          pos = cannonMuzzle(spec, ride.yaw);
+          shakeUntil = Math.max(shakeUntil, t + 0.05);
+        } else {
+          if (!ride.fired) {
+            ride.fired = t;
+            ride.yaw = cannonYaw(spec, loc.hc);
+            fired(spec, ride.yaw, client.myId);
+            arena.send('boom', { c: spec.id, yaw: Math.round(ride.yaw * 1000) / 1000 });
+          }
+          var cr = cannonRider(spec, ride.yaw, t - ride.fired);
+          pos = cr.p; vel = cr.v; done = cr.done;
+        }
+      } else {
+        done = carrierDocked(spec, loc.hc)[1];
+        pos = carrierRider(spec, loc.hc, ride.spread);
+      }
+      // let go: a jump off a zipline or a swing (a cannonball is committed)
+      if (!done && kind !== 'cannon' && age > 0.35 && client.keys && client.keys.jump) {
+        local.vel = [vel[0], Math.max(vel[1], 0) + 16, vel[2]];
+        ride = null;
+        arena.send('off');
+        return false;
+      }
+      if (done) {
+        if (kind === 'carry') {
+          ride = { kind: 'hop', from: pos, to: spec.land.slice(), t0: t, T: 0.32 };
+          setPos(local, pos);
+          return true;
+        }
+        var rel = kind === 'zip' ? zipRelease(spec) : cannonRelease(spec, ride.yaw);
+        setPos(local, rel.p);
+        local.vel = rel.v.slice();
+        ride = null;
+        result.grounded = false;
+        if (kind === 'cannon') client.audio.play('land', { volume: 0.6 });
+        return true;
+      }
+      // eased in from where you stood when it took you
+      var ease = Math.min(1, age / 0.22);
+      if (ease < 1) pos = lerp3(ride.from, pos, ease);
+      setPos(local, pos);
+      local.vel = vel;
+      result.grounded = kind === 'carry';
+      return true;
+    }
+    function setPos(local, p) { local.pos[0] = p[0]; local.pos[1] = p[1]; local.pos[2] = p[2]; }
+
+    /* Into a portal: out of its other end (wherever it goes just now). */
+    function portalStep(local, t) {
+      var portals = ex.portals || [];
+      if (!portals.length || t - teleAt < PORTAL_COOL) return false;
+      for (var i = 0; i < portals.length; i++) {
+        var pt = portals[i];
+        if (!inPortal(pt, local.pos)) continue;
+        var d = portalDest(pt, loc.bt), from = local.pos.slice();
+        // the server hears first, so the jump it is about to see is expected
+        arena.send('tele', { i: pt.id, ok: d.ok, from: from.map(round2), to: d.p.map(round2) });
+        setPos(local, d.p);
+        local.vel = [Math.sin(d.yaw) * 6, 0, Math.cos(d.yaw) * 6];
+        local.yaw = d.yaw;
+        teleAt = t;
+        carry = null; slide = null;
+        teleported(pt, from, d.p, d.ok, client.myId);
+        if (!d.ok) client.hud.toast('It lied! The portal sent you back', 'bad');
+        return true;
+      }
+      return false;
+    }
+    function round2(v) { return Math.round(v * 100) / 100; }
 
     function windAt(pos) {
       var zones = ex.wind || [];
@@ -891,6 +1285,7 @@
 
     function drawRollers(r, time) {
       (ex.rollers || []).forEach(function (rl) {
+        if (!live(rl)) return;
         var ball = rollerBall(rl, loc.lc);
         // a puff of dust (or snow) where each one is let go, and again where
         // it smashes at the bottom, so nothing just pops in or out of the air
@@ -951,6 +1346,7 @@
                     iron: ['#5a5e66', '#2a2a2e', '#ff6a2a'], ice: ['#bfe4f4', '#7ab8e8', '#ffffff'] };
     function drawCrushers(r, time) {
       (ex.crushers || []).forEach(function (cr) {
+        if (!live(cr)) return;
         var h = crusherDrop(cr, loc.hc);
         var x0 = cr.rect[0], x1 = cr.rect[1], z0 = cr.rect[2], z1 = cr.rect[3];
         var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, by = cr.y + h + cr.t / 2;
@@ -1039,6 +1435,368 @@
               0.6 * Math.sin(u * Math.PI), 2, 1);
         }
       });
+    }
+
+    // ------------------------------------------- drawing the newest kit
+    /* A rod from a to b (a rope, a cable, a barrel): a cylinder along it. */
+    function rod(r, a, b, w, colour, alpha, material, emissive, kind) {
+      var dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz);
+      if (len < 1e-4) return;
+      put(r, kind || 'cyl', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2,
+          Math.atan2(Math.hypot(dx, dz), dy), Math.atan2(dx, dz), 0, w, len, w, colour, alpha, material, emissive);
+    }
+
+    var CANNON_LOOK = {
+      iron: { barrel: '#2a2a32', band: '#c8a040', carriage: '#a8322a', ring: '#5a5e66', fire: '#ffb84a' },
+      pea: { barrel: '#4aa83a', band: '#8ad85a', carriage: '#2a6a22', ring: '#3a7a2a', fire: '#c8ff8a' },
+      toy: { barrel: '#2a5ae8', band: '#ffd23a', carriage: '#e8302a', ring: '#f4f4f8', fire: '#ffe85a' },
+      brass: { barrel: '#c8a040', band: '#8a6a2a', carriage: '#3a2a1a', ring: '#5a4a32', fire: '#ffb84a' }
+    };
+    function drawCannons(r, time) {
+      var t = now();
+      (ex.cannons || []).forEach(function (c) {
+        var yaw = cannonYaw(c, loc.hc), look = CANNON_LOOK[c.look] || CANNON_LOOK.iron;
+        var p = c.p, L = c.barrel || 4, cp = Math.cos(c.pitch), dir = [Math.sin(yaw) * cp, Math.sin(c.pitch), Math.cos(yaw) * cp];
+        var base = c.zy;
+        // the swivel and the carriage turning on it
+        put(r, 'cyl', p[0], base + 0.25, p[2], 0, -yaw, 0, 5.6, 0.5, 5.6, look.ring, 1, 1);
+        for (var s = -1; s <= 1; s += 2) {
+          var cx = p[0] + Math.cos(yaw) * s * 1.5, cz = p[2] - Math.sin(yaw) * s * 1.5;
+          put(r, 'box', cx, (base + 0.5 + p[1] + 0.6) / 2, cz, 0, yaw, 0, 0.5, p[1] + 0.6 - base - 0.5, 3.4, look.carriage);
+          put(r, 'cyl', cx + Math.cos(yaw) * s * 0.4, base + 1.4, cz - Math.sin(yaw) * s * 0.4, 0, yaw, Math.PI / 2,
+              2.4, 0.4, 2.4, look.band, 1, 1);
+        }
+        // the barrel, banded, its mouth flared, cocked back on the bang
+        var kick = 0, boom = booms[c.id];
+        if (boom && t - boom < 0.5) kick = Math.sin((t - boom) / 0.5 * Math.PI) * 0.9;
+        var back = [p[0] - dir[0] * (L * 0.35 + kick), p[1] - dir[1] * (L * 0.35 + kick), p[2] - dir[2] * (L * 0.35 + kick)];
+        var tip = [p[0] + dir[0] * (L - kick), p[1] + dir[1] * (L - kick), p[2] + dir[2] * (L - kick)];
+        var pitch = Math.atan2(Math.hypot(dir[0], dir[2]), dir[1]);
+        rod(r, back, tip, 2.4, look.barrel, 1, c.look === 'pea' ? 0 : 1);
+        for (var k = 0; k < 3; k++) {
+          var f = 0.15 + k * 0.32, q = lerp3(back, tip, f);
+          put(r, 'cyl', q[0], q[1], q[2], pitch, yaw, 0, 2.7, 0.35, 2.7, look.band, 1, 1);
+        }
+        put(r, 'torus', tip[0], tip[1], tip[2], pitch, yaw, 0, 3.0, 0.7, 3.0, look.band, 1, 1);
+        put(r, 'sph', back[0], back[1], back[2], 0, 0, 0, 2.5, 2.5, 2.5, look.barrel, 1, 1);
+        // the fuse spitting while somebody is in it
+        if (ride && ride.kind === 'cannon' && ride.spec === c && !ride.fired) {
+          put(r, 'sph', back[0], back[1] + 1.4, back[2], 0, 0, 0, 0.5, 0.5, 0.5, '#ffe85a', 0.6 + 0.4 * Math.sin(time * 40), 2, 1);
+        }
+        // a swivel's aim, for whoever is timing it: dots along the arc it
+        // would fire you on now, and a ring where it would set you down
+        if (c.amp) {
+          var T = cannonFlight(c, yaw);
+          for (var d = 1; d < 9; d++) {
+            var u = ((d / 9) + time * 0.4) % 1, at = cannonRider(c, yaw, T * u).p;
+            put(r, 'sph', at[0], at[1] + 2.7, at[2], 0, 0, 0, 0.55, 0.55, 0.55, look.fire, 0.55, 2, 1);
+          }
+          var land = cannonRider(c, yaw, T).p;
+          put(r, 'torus', land[0], land[1] - LAND_CLEAR + 0.15, land[2], 0, time, 0, 4.2, 0.4, 4.2, look.fire, 0.7, 2, 1);
+        }
+      });
+    }
+
+    var ZIP_LOOK = {
+      rope: { cable: '#c8b08a', frame: '#5a5e66', wheel: '#2a2a32', bar: '#e8302a' },
+      steel: { cable: '#a8b0bc', frame: '#3a3e46', wheel: '#1a1a1e', bar: '#ffd23a' },
+      ice: { cable: '#e8f8ff', frame: '#7ab8e8', wheel: '#bfe8ff', bar: '#ffffff' },
+      vine: { cable: '#3a8a2a', frame: '#6a4a2a', wheel: '#2a5a1a', bar: '#8ad85a' },
+      rainbow: { cable: '#ffffff', frame: '#ff5a8a', wheel: '#ffd23a', bar: '#3ac8ff' }
+    };
+    function trolley(r, top, d, look, swing) {
+      var yaw = Math.atan2(d[0], d[2]);
+      put(r, 'cyl', top[0], top[1] + 0.2, top[2], 0, yaw, Math.PI / 2, 0.9, 0.5, 0.9, look.wheel, 1, 1);
+      put(r, 'box', top[0], top[1] - 0.35, top[2], 0, yaw, 0, 0.3, 1.1, 1.4, look.frame, 1, 1);
+      var bar = [top[0] + Math.sin(swing) * 0.2, top[1] - 1.1, top[2]];
+      put(r, 'box', bar[0], bar[1], bar[2], 0, yaw + Math.PI / 2, 0, 0.3, 0.3, 2.4, look.bar, 1, 0);
+      rod(r, [top[0], top[1] - 0.6, top[2]], bar, 0.12, look.frame, 1, 1);
+    }
+    function drawZips(r, time) {
+      var zips = ex.zips || [];
+      if (!zips.length) return;
+      zips.forEach(function (z) {
+        if (z.path) return;                       // a slide: the chute is the course's
+        var pts = zipPoints(z), look = ZIP_LOOK[z.look] || ZIP_LOOK.rope;
+        for (var k = 1; k < pts.length; k++) rod(r, pts[k - 1], pts[k], 0.24, look.cable, 1, 0);
+        // the next trolley waiting at the top
+        var top = zipAt(z, 0.8);
+        trolley(r, top.p, top.d, look, Math.sin(time * 2) * 0.3);
+      });
+      // everybody riding one hangs from a trolley of their own
+      var pr = ax.pr || {};
+      Object.keys(pr).forEach(function (key) {
+        var id = parseInt(key, 10), flags = pr[key][3] || 0;
+        if (!(flags & 16)) return;
+        if (id === client.myId && !client.thirdPerson && ride) return;
+        var pos = playerPos(id);
+        if (!pos) return;
+        var best = null, bd = 1e9;
+        zips.forEach(function (z) {
+          if (z.path) return;
+          var pts = zipPoints(z);
+          for (var k = 0; k < pts.length; k++) {
+            var dd = Math.hypot(pts[k][0] - pos[0], pts[k][2] - pos[2]);
+            if (dd < bd) { bd = dd; best = z; }
+          }
+        });
+        if (!best || bd > 12) return;
+        var look = ZIP_LOOK[best.look] || ZIP_LOOK.rope, a = best.a, b = best.b;
+        var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
+        trolley(r, [pos[0], pos[1] + (best.hang === undefined ? HANG : best.hang), pos[2]], [d[0] / l, d[1] / l, d[2] / l], look, 0);
+      });
+    }
+
+    var CARRIER_LOOK = {
+      trapeze: ['#e8302a', '#ffd23a', '#d8c8a8'], platform: ['#a8763a', '#5a3a1e', '#d8c8a8'],
+      metronome: ['#5a2a1a', '#c8a040', '#2a1a10'], chandelier: ['#e8f8ff', '#bfe8ff', '#c8d8e8'],
+      vine: ['#4aa83a', '#2a6a22', '#3a8a2a'], cargo: ['#8a5a2a', '#c8a040', '#a8a8a8'],
+      cloud: ['#ffffff', '#e8f0ff', '#ffffff'], bee: ['#ffd23a', '#1a1a1e', '#e8f4ff'],
+      lift: ['#5a6a7a', '#ffd23a', '#2a2a32'], ladder: ['#c8302a', '#ffd23a', '#8a5a2a']
+    };
+    function drawCarriers(r, time) {
+      (ex.carriers || []).forEach(function (cr) {
+        var d = carrierDeck(cr, loc.hc), look = CARRIER_LOOK[cr.look] || CARRIER_LOOK.platform;
+        var u = carrierDir(cr), yaw = Math.atan2(u[0], u[1]), dims = cr.deck || [5, 5];
+        var docked = carrierDocked(cr, loc.hc), hang = cr.hang || 0;
+        var w = dims[0], dd = dims[1], cy = Math.cos(yaw), sy = Math.sin(yaw);
+        function corner(a, b) { return [d[0] + cy * a + sy * b, d[1], d[2] - sy * a + cy * b]; }
+        if (cr.kind === 'swing' && !cr.inverted) {
+          // the ropes up to the pivot, from the deck's corners or the bar's ends
+          var c = cr.c;
+          if (hang) {
+            rod(r, c, corner(-w / 2, 0), 0.18, look[2], 1, 0);
+            rod(r, c, corner(w / 2, 0), 0.18, look[2], 1, 0);
+          } else {
+            [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (s) {
+              rod(r, c, corner(s[0] * w * 0.45, s[1] * dd * 0.45), 0.16, look[2], 1, 0);
+            });
+          }
+          put(r, 'cyl', c[0], c[1], c[2], 0, yaw, Math.PI / 2, 1.2, 1.6, 1.2, '#5a5e66', 1, 1);
+        } else if (cr.kind === 'swing') {
+          // a metronome's rod standing on its pivot, the weight riding it
+          rod(r, cr.c, d, 0.9, look[1], 1, 1);
+          put(r, 'cyl', cr.c[0], cr.c[1], cr.c[2], 0, yaw, Math.PI / 2, 2.2, 2.0, 2.2, look[1], 1, 1);
+        }
+        var lk = cr.look || 'platform';
+        if (hang) {
+          // a bar to hang from
+          put(r, 'cyl', d[0], d[1], d[2], 0, yaw, Math.PI / 2, 0.45, w, 0.45, look[0], 1, lk === 'trapeze' ? 0 : 1);
+          if (lk === 'vine') {
+            for (var lv = 0; lv < 3; lv++) {
+              put(r, 'leaf', d[0] + cy * (lv - 1) * 1.2, d[1] + 0.5, d[2] - sy * (lv - 1) * 1.2, 0.4, yaw + lv, 0, 1.4, 0.2, 2.0, look[1]);
+            }
+          }
+        } else if (lk === 'cloud') {
+          put(r, 'sph', d[0], d[1] - 1.0, d[2], 0, 0, 0, w * 1.15, 2.6, dd * 1.15, look[0], 1, 0);
+          for (var cl = 0; cl < 5; cl++) {
+            var ca = cl / 5 * Math.PI * 2 + time * 0.3;
+            put(r, 'sph', d[0] + Math.cos(ca) * w * 0.45, d[1] - 1.2 + Math.sin(time + cl) * 0.2, d[2] + Math.sin(ca) * dd * 0.45,
+                0, 0, 0, w * 0.5, 2.2, dd * 0.5, look[1], 1, 0);
+          }
+        } else if (lk === 'bee') {
+          // a bumblebee carrying a basket: its body over the deck, wings a blur
+          put(r, 'box', d[0], d[1] - 0.35, d[2], 0, yaw, 0, w, 0.7, dd, '#c8902a', 1, 0);
+          var by = d[1] + 6.5;
+          put(r, 'sph', d[0], by, d[2], 0, yaw, 0, 3.6, 3.2, 5.2, look[0]);
+          for (var st = -1; st <= 1; st++) put(r, 'box', d[0] + sy * st * 1.4, by, d[2] + cy * st * 1.4, 0, yaw, 0, 3.7, 3.3, 0.5, look[1]);
+          put(r, 'sph', d[0] + sy * 2.9, by + 0.4, d[2] + cy * 2.9, 0, yaw, 0, 2.4, 2.4, 2.4, look[1]);
+          var flap = Math.sin(time * 40) * 0.5;
+          for (var wg = -1; wg <= 1; wg += 2) {
+            put(r, 'box', d[0] + cy * wg * 2.6, by + 1.6, d[2] - sy * wg * 2.6, 0, yaw, wg * (0.4 + flap), 3.6, 0.1, 2.6, look[2], 0.55, 3, 0.3);
+          }
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (s) {
+            rod(r, [d[0], by - 1.5, d[2]], corner(s[0] * w * 0.42, s[1] * dd * 0.42), 0.12, '#1a1a1e', 1, 0);
+          });
+        } else if (lk === 'metronome') {
+          put(r, 'box', d[0], d[1] - 1.1, d[2], 0, yaw, 0, w, 2.2, dd, look[1], 1, 1);
+          put(r, 'box', d[0], d[1] - 0.1, d[2], 0, yaw, 0, w + 0.3, 0.2, dd + 0.3, look[0], 1, 0);
+        } else if (lk === 'chandelier') {
+          put(r, 'cyl', d[0], d[1] - 0.3, d[2], 0, time * 0.2, 0, w, 0.6, dd, look[1], 0.9, 3, 0.2);
+          for (var cc = 0; cc < 10; cc++) {
+            var a2 = cc / 10 * Math.PI * 2;
+            put(r, 'cone', d[0] + Math.cos(a2) * w * 0.46, d[1] - 1.4, d[2] + Math.sin(a2) * dd * 0.46, Math.PI, 0, 0, 0.5, 1.8, 0.5,
+                look[0], 0.85, 2, 0.6);
+          }
+        } else {
+          // a deck: planks (a swing's seat, a pallet, a lift's floor)
+          put(r, 'box', d[0], d[1] - 0.4, d[2], 0, yaw, 0, w, 0.8, dd, look[0], 1, lk === 'lift' ? 1 : 0);
+          put(r, 'box', d[0], d[1] - 0.9, d[2], 0, yaw, 0, w - 0.6, 0.3, dd - 0.6, look[1], 1, 0);
+          if (lk === 'cargo') {
+            put(r, 'box', d[0] + cy * w * 0.3, d[1] + 0.9, d[2] - sy * w * 0.3, 0, yaw, 0, 1.6, 1.8, 1.6, '#c8a070');
+          }
+        }
+        // the lamp at the boarding zone: green while it docks, amber while it comes
+        var z = cr.zone, zx = (z[0] + z[1]) / 2, zz = (z[2] + z[3]) / 2;
+        put(r, 'cyl', zx, cr.zy + 0.06, zz, 0, 0, 0, Math.min(z[1] - z[0], z[3] - z[2]), 0.06,
+            Math.min(z[1] - z[0], z[3] - z[2]), docked[0] ? '#5aff8a' : '#ffb84a', 0.35 + (docked[0] ? 0.3 : 0.1 * Math.sin(time * 6)), 2, 1);
+      });
+    }
+
+    var PORTAL_LOOK = {
+      mirror: { yes: '#7ad8ff', no: '#ff3a5a', rim: '#c8a040' }, door: { yes: '#8aff7a', no: '#ff5a3a', rim: '#5a3a2a' },
+      '': { yes: '#8a7aff', no: '#ff4a8a', rim: '#ffffff' }
+    };
+    function drawPortals(r, time) {
+      (ex.portals || []).forEach(function (pt) {
+        var d = portalDest(pt, loc.bt), look = PORTAL_LOOK[pt.look] || PORTAL_LOOK[''];
+        var c = pt.c, R = (pt.r || 2) * 1.25, yaw = pt.face === undefined ? (pt.yaw || 0) : pt.face;
+        var col = d.ok ? look.yes : look.no, cy = c[1] + R * 1.15;
+        // the swirl: a disc stood on edge across the way in, turning
+        put(r, 'cyl', c[0], cy, c[2], Math.PI / 2, yaw, time * (d.ok ? 1.5 : -3), R * 2, 0.12, R * 2.6, col, 0.55, 2, 0.8);
+        for (var k = 0; k < 3; k++) {
+          var s = ((time * 0.7 + k / 3) % 1);
+          put(r, 'torus', c[0], cy, c[2], Math.PI / 2, yaw, 0, R * 2 * (1 - s * 0.8), 0.25, R * 2.6 * (1 - s * 0.8),
+              '#ffffff', 0.6 * s, 2, 1);
+        }
+        // a lying portal flickers as it turns
+        if (pt.alt) {
+          var x = phaseOf(loc.bt, pt.period, pt.ph), on = pt.on === undefined ? 0.5 : pt.on;
+          var turning = Math.abs(x - on) < 0.04 || x > 0.96;
+          if (turning && Math.sin(time * 50) > 0) {
+            put(r, 'cyl', c[0], cy, c[2], Math.PI / 2, yaw, 0, R * 2.1, 0.16, R * 2.7, '#ffffff', 0.5, 2, 1);
+          }
+        }
+      });
+      // where somebody just went through: a flash at either end
+      var t = now();
+      flashes = flashes.filter(function (f) { return t - f.t < 0.6; });
+      flashes.forEach(function (f) {
+        var k = (t - f.t) / 0.6;
+        put(r, 'sph', f.p[0], f.p[1] + 2.7, f.p[2], 0, 0, 0, 3 + k * 5, 5 + k * 6, 3 + k * 5, f.c, 0.5 * (1 - k), 2, 1);
+      });
+    }
+
+    function drawColours(r, time) {
+      var on = arena.dynOn || {};
+      (ex.colours || []).forEach(function (cf) {
+        var st = colourState(cf, loc.bt), called = cf.colours[st.c];
+        var rate = (clk.rate && clk.rate[1]) || 1;
+        if (cf.lamp) {
+          var L = cf.lamp, lit = st.s > 0;
+          put(r, 'sph', L[0], L[1], L[2], 0, time, 0, 3.4, 3.4, 3.4, lit ? called : '#fff8e8', 1, 2, lit ? 1 : 0.25);
+          if (lit) {
+            var pulse = (time * 2) % 1;
+            put(r, 'torus', L[0], L[1], L[2], 0, 0, 0, 4 + pulse * 6, 0.5, 4 + pulse * 6, called, 0.6 * (1 - pulse), 2, 1);
+          } else {
+            // the colours going round, calling none yet
+            for (var k = 0; k < cf.n; k++) {
+              var a = time * 2 + k * Math.PI * 2 / cf.n;
+              put(r, 'sph', L[0] + Math.cos(a) * 2.6, L[1], L[2] + Math.sin(a) * 2.6, 0, 0, 0, 0.9, 0.9, 0.9, cf.colours[k], 1, 2, 0.8);
+            }
+          }
+        }
+        cf.tiles.forEach(function (tile) {
+          var key = tile[0], box = tileBox(key);
+          if (!box) return;
+          if (st.s === 1) {
+            if (tile[1] !== st.c) {
+              var left = st.left / rate, fast = left < 0.8 ? 30 : 12;
+              var p2 = 0.5 + 0.5 * Math.sin(now() * fast);
+              overlay(r, box, 0.12, '#1a1a1e', 0.25 + 0.3 * p2, 0);
+            } else {
+              overlay(r, box, 0.14, '#ffffff', 0.2 + 0.15 * Math.sin(time * 8), 2);
+            }
+          } else if (st.s === 2 && !on[key]) {
+            var back = st.left / rate, soon = back < 0.6 ? 1 - back / 0.6 : 0;
+            overlay(r, box, 0.06, cf.colours[tile[1]], 0.1 + 0.3 * soon, 3);
+          }
+        });
+      });
+    }
+
+    var PUNCH_LOOK = {
+      glove: ['#e5352c', '#f4f1ea', '#c8c8d0'], hammer: ['#f4ecd8', '#8a5a2a', '#c8a040'],
+      coffin: ['#4a3a5a', '#8a7a9a', '#2a1a2a'], ram: ['#5a5e66', '#c8a040', '#3a3e46'],
+      boot: ['#5a3a1e', '#2a1a10', '#8a8e96'], '': ['#e8b830', '#1e1e22', '#5a5e66']
+    };
+    function drawPunchers(r, time) {
+      (ex.punchers || []).forEach(function (pu) {
+        var e = live(pu) ? puncherExt(pu, loc.hc) : 0, b = puncherBox(pu, e), lo = b[0], hi = b[1];
+        var look = PUNCH_LOOK[pu.look] || PUNCH_LOOK[''], d = pu.dir, o = pu.o;
+        var yaw = Math.atan2(d[0], d[1]), depth = pu.depth || 2;
+        var cx = (lo[0] + hi[0]) / 2, cyy = (lo[1] + hi[1]) / 2, cz = (lo[2] + hi[2]) / 2;
+        var x = phaseOf(loc.hc, pu.period, pu.ph), tell = live(pu) && x > 0.5 && x < 0.62;
+        var jig = tell ? Math.sin(time * 60) * 0.06 : 0;
+        // the shaft from the wall to the back of the head
+        var front = Math.max(0, e) * pu.reach, backF = front - depth;
+        if (backF > 0.05) {
+          rod(r, [o[0], cyy, o[2]], [o[0] + d[0] * backF, cyy, o[2] + d[1] * backF], Math.min(pu.h, pu.w) * 0.35, look[2], 1, 1);
+        }
+        var lk = pu.look || '';
+        if (lk === 'glove') {
+          put(r, 'sph', cx + d[0] * 0.3 + jig, cyy, cz + d[1] * 0.3, 0, yaw, 0, pu.w * 0.95, pu.h * 0.9, depth * 1.3, look[0], 1, 3, 0.1);
+          put(r, 'cyl', cx - d[0] * depth * 0.45, cyy, cz - d[1] * depth * 0.45, Math.PI / 2, yaw, 0, pu.w * 0.7, depth * 0.4, pu.h * 0.6, look[1]);
+          // a spring coiled behind it
+          for (var k = 0; k < 4; k++) {
+            var f = backF * k / 4;
+            if (f > 0) put(r, 'torus', o[0] + d[0] * f, cyy, o[2] + d[1] * f, Math.PI / 2, yaw, 0, 1.6, 0.4, 1.6, look[2], 1, 1);
+          }
+        } else {
+          put(r, 'box', cx + jig, cyy, cz, 0, yaw, 0, pu.w - 0.1, pu.h - 0.1, depth - 0.1, look[0], 1, lk === 'ram' ? 1 : 0);
+          put(r, 'box', cx + d[0] * (depth / 2 - 0.1), cyy, cz + d[1] * (depth / 2 - 0.1), 0, yaw, 0, pu.w, pu.h * 0.3, 0.3,
+              tell ? '#ff3a2a' : look[1], 1, tell ? 2 : 0, tell ? 1 : 0);
+          if (lk === 'coffin') {
+            put(r, 'box', cx + d[0] * (depth / 2 + 0.02), cyy + pu.h * 0.12, cz + d[1] * (depth / 2 + 0.02), 0, yaw, 0,
+                pu.w * 0.16, pu.h * 0.55, 0.12, '#c8a040', 1, 1);
+            put(r, 'box', cx + d[0] * (depth / 2 + 0.02), cyy + pu.h * 0.22, cz + d[1] * (depth / 2 + 0.02), 0, yaw, 0,
+                pu.w * 0.45, pu.h * 0.1, 0.12, '#c8a040', 1, 1);
+          }
+        }
+      });
+    }
+
+    var TIDE_LOOK = { water: ['#3a9ae8', '#e8f8ff'], honey: ['#f0a020', '#ffe08a'], ecto: ['#4aff8a', '#d8ffe8'],
+                      rain: ['#5a8ac8', '#e8f4ff'], '': ['#3a9ae8', '#e8f8ff'] };
+    function drawTides(r, time) {
+      (ex.tides || []).forEach(function (td, ti) {
+        var lvl = tideLevel(td, loc.bt), look = TIDE_LOOK[td.look] || TIDE_LOOK[''];
+        var x0 = td.rect[0], x1 = td.rect[1], z0 = td.rect[2], z1 = td.rect[3], w = x1 - x0, d = z1 - z0;
+        var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, base = td.lo - 1.5, glow = td.look === 'ecto' ? 2 : 3;
+        var thick = Math.max(0.3, lvl - base);
+        put(r, 'box', cx, base + thick / 2, cz, 0, 0, 0, w, thick, d, look[0], td.look === 'honey' ? 0.78 : 0.5, glow,
+            td.look === 'ecto' ? 0.7 : 0.15);
+        put(r, 'box', cx, lvl + 0.04, cz, 0, 0, 0, w + 0.2, 0.08, d + 0.2, look[1], 0.35 + 0.1 * Math.sin(time * 2), 3, 0.3);
+        // ripples riding across it, and something bubbling up
+        var n = Math.max(3, Math.round(w / 6));
+        for (var k = 0; k < n; k++) {
+          var u = (time * 0.15 + k / n) % 1;
+          put(r, 'box', x0 + u * w, lvl + 0.1, cz, 0, 0, 0, 0.6, 0.06, d * 0.9, look[1], 0.3 * Math.sin(u * Math.PI), 2, 0.4);
+        }
+        for (var bb = 0; bb < 8; bb++) {
+          var s = hash(bb * 3.3 + ti), v = (time * (0.3 + s * 0.3) + s) % 1;
+          put(r, 'sph', x0 + hash(bb * 7.1 + ti) * w, base + v * (lvl - base), z0 + hash(bb * 5.3 + ti) * d, 0, 0, 0,
+              0.5, 0.5, 0.5, look[1], 0.5 * (1 - v), 3, 0.3);
+        }
+      });
+    }
+
+    /* Somebody went off in a cannon: a bang, smoke, the barrel kicks. */
+    function fired(c, yaw, who) {
+      booms[c.id] = now();
+      var m = cannonMuzzle(c, yaw);
+      playAt('ss_cannon', m, 1.0);
+      if (client.particles) {
+        client.particles.burst('explosion', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
+        for (var i = 0; i < 12; i++) {
+          client.particles.spawn({ p: [m[0], m[1] + 2.7, m[2]], v: [Math.sin(yaw) * (6 + Math.random() * 8) + (Math.random() - 0.5) * 4,
+            2 + Math.random() * 4, Math.cos(yaw) * (6 + Math.random() * 8) + (Math.random() - 0.5) * 4],
+            life: 0.9 + Math.random() * 0.6, size: 1.4, grow: 1.6, gravity: -2, spin: 1, blend: 'normal', shape: 'smoke',
+            colors: ['#f4f0e8', '#c8c4bc', '#8a8680'] });
+        }
+      }
+      var me = myPos();
+      if (Math.hypot(m[0] - me[0], m[2] - me[2]) < 30) shakeUntil = Math.max(shakeUntil, now() + 0.35);
+    }
+    /* Somebody went through a portal: a flash where they went in and where
+       they came out (red if it lied). */
+    function teleported(pt, from, to, ok, who) {
+      var look = PORTAL_LOOK[pt && pt.look] || PORTAL_LOOK[''], col = ok ? look.yes : look.no, t = now();
+      if (from) flashes.push({ p: from, t: t, c: col });
+      if (to) flashes.push({ p: to, t: t, c: col });
+      if (from) playAt('ss_tele', from, 0.8);
+      if (to) playAt('ss_tele', to, 0.8);
+      if (client.particles && to) client.particles.burst('pickup', [to[0], to[1] + 2.5, to[2]]);
     }
 
     function drawBoosts(r, time) {
@@ -1503,6 +2261,35 @@
           creaks[msg.key] = t;
           var box = tileBox(msg.key);
           if (box) playAt('ss_creak', [(box[0][0] + box[1][0]) / 2, box[1][1], (box[0][2] + box[1][2]) / 2], 0.8);
+        } else if (k === 'ride') {
+          // somebody else got on a ride
+          if (msg.id !== me) {
+            var rp2 = playerPos(msg.id);
+            playAt(msg.r === 'cannon' ? 'ss_load' : (msg.r === 'zip' ? 'ss_zip' : 'ss_board'), rp2, 0.6);
+          }
+        } else if (k === 'boom') {
+          var cn = (ex.cannons || []).filter(function (c) { return c.id === msg.c; })[0];
+          if (cn && msg.id !== me) fired(cn, msg.yaw === undefined ? cn.yaw : msg.yaw, msg.id);
+        } else if (k === 'tele') {
+          if (msg.id !== me) {
+            var pt = (ex.portals || []).filter(function (q) { return q.id === msg.i; })[0];
+            teleported(pt, msg.from, msg.to, msg.ok !== false, msg.id);
+          }
+        } else if (k === 'punch') {
+          if (msg.id !== me) {
+            var pp2 = playerPos(msg.id);
+            playAt('ss_punch', pp2, 0.85);
+            if (pp2 && client.particles) client.particles.burst('impact', [pp2[0], pp2[1] + 3, pp2[2]]);
+          }
+        } else if (k === 'wash') {
+          var wp = playerPos(msg.id);
+          playAt('ss_splash', wp, 0.95);
+          if (wp && client.particles) client.particles.burst('dust', [wp[0], wp[1] + 1, wp[2]], { radius: 3 });
+          if (msg.id === me) {
+            arena.flashScreen('rgba(40,120,220,0.45)', 380);
+            client.hud.toast('Washed away! Back to your checkpoint', 'bad');
+            carry = null; ride = null; slide = null;
+          }
         }
       }
     };
@@ -1609,6 +2396,13 @@
         drawCrushers(renderer, time);
         drawFlames(renderer, time);
         drawLowG(renderer, time);
+        drawCannons(renderer, time);
+        drawZips(renderer, time);
+        drawCarriers(renderer, time);
+        drawPortals(renderer, time);
+        drawColours(renderer, time);
+        drawPunchers(renderer, time);
+        drawTides(renderer, time);
         drawBeacon(renderer, time);
         drawRacers(renderer, time);
         if (rigs.length && global.Rigs) {
@@ -1812,6 +2606,43 @@
       this.noise({ filter: 'bandpass', freq: 300, freqEnd: 1100, dur: 1.2, gain: 0.3 * vol });
       this.later(900, function () { this.noise({ filter: 'bandpass', freq: 1100, freqEnd: 260, dur: 1.3, gain: 0.25 * vol }); });
     });
+    // the newest kit
+    GA.register('ss_load', function (vol) {
+      this.tone({ type: 'square', freq: 220, freqEnd: 180, dur: 0.08, gain: 0.08 * vol });
+      this.later(120, function () { this.noise({ filter: 'highpass', freq: 3200, freqEnd: 5200, dur: 0.6, gain: 0.08 * vol }); });
+    });
+    GA.register('ss_cannon', function (vol) {
+      this.tone({ type: 'sine', freq: 90, freqEnd: 30, dur: 0.6, gain: 0.6 * vol });
+      this.noise({ filter: 'lowpass', freq: 1800, freqEnd: 120, dur: 0.7, gain: 0.55 * vol });
+      this.later(60, function () { this.noise({ filter: 'bandpass', freq: 700, freqEnd: 200, dur: 0.5, gain: 0.25 * vol }); });
+    });
+    GA.register('ss_zip', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 900, freqEnd: 2400, dur: 1.4, gain: 0.14 * vol });
+      this.tone({ type: 'sawtooth', freq: 180, freqEnd: 420, dur: 1.2, gain: 0.03 * vol });
+    });
+    GA.register('ss_board', function (vol) {
+      this.tone({ type: 'triangle', freq: 330, dur: 0.1, gain: 0.1 * vol });
+      this.later(90, function () { this.tone({ type: 'triangle', freq: 495, dur: 0.14, gain: 0.09 * vol }); });
+    });
+    GA.register('ss_tele', function (vol) {
+      this.tone({ type: 'sine', freq: 1200, freqEnd: 200, dur: 0.35, gain: 0.12 * vol });
+      this.tone({ type: 'triangle', freq: 300, freqEnd: 1800, dur: 0.35, gain: 0.06 * vol });
+      this.noise({ filter: 'highpass', freq: 4000, dur: 0.25, gain: 0.08 * vol });
+    });
+    GA.register('ss_punch', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 1200, freqEnd: 200, dur: 0.18, gain: 0.5 * vol });
+      this.tone({ type: 'sine', freq: 160, freqEnd: 60, dur: 0.2, gain: 0.35 * vol });
+      this.tone({ type: 'square', freq: 640, freqEnd: 320, dur: 0.06, gain: 0.06 * vol });
+    });
+    GA.register('ss_splash', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 1400, freqEnd: 300, dur: 0.7, gain: 0.4 * vol });
+      this.later(80, function () { this.noise({ filter: 'highpass', freq: 3000, dur: 0.4, gain: 0.12 * vol }); });
+    });
+    GA.register('ss_call', function (vol) {
+      [880, 1175, 880, 1175].forEach(function (f, i) {
+        this.later(i * 110, function () { this.tone({ type: 'triangle', freq: f, dur: 0.1, gain: 0.08 * vol }); });
+      }, this);
+    });
     // for the arrival scenes
     GA.register('ss_clank', function (vol) {
       [310, 466, 622].forEach(function (f) { this.tone({ type: 'square', freq: f, freqEnd: f * 0.96, dur: 0.22, gain: 0.05 * vol }); }, this);
@@ -1892,6 +2723,11 @@
     ctx.textAlign = 'left';
     return size;
   }
+
+  // the shared figures, for the courses whose arrival scenes live in a
+  // script of their own (static/js/worlds/sky_sprint/<course>.js, loaded
+  // after this one)
+  global.SkySprintScenes = { racer: racer, titleText: titleText };
 
   // ------------------------------------------------ The Foundry
   Intro.register('ss_foundry', {

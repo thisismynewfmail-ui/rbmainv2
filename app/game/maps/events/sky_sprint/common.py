@@ -28,12 +28,23 @@ The numbers to design to (app/game/instance.py): a run is 22 a second, a
 jump leaves the ground at 34 and gravity is 62, so a jump rises 9.3 and a
 flat one carries about 24 at a run.  Gaps here are kept to 12 and rises to
 6, so a person who misses has misjudged it, not run out of legs.
+
+The newest courses add things you *ride* and things that *change under you*
+(app/game/worlds/sky_obstacles.py has how each one moves): **cannons** that
+fire you along an arc, **ziplines** and slides, **carriers** -- swings,
+trapezes, lifts -- that dock at the edge on a clock and carry you over,
+**portals**, **colour floors** whose other colours drop out when a colour
+is called, **punchers** that punch out of the walls, **ice** and **tides**.
+A ride's boarding mark names it (``zip=``, ``cannon=``, ``carry=``), a
+portal's mark the portals it may take (``portal=``) and a mark on a colour
+floor the floor (``colour=``); punchers and tides are hazards (``haz=``).
 """
 from __future__ import annotations
 
 import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from ....worlds import sky_obstacles as obs
 from ..kit import ArenaArea
 
 DECK_T = 1.2                  # how thick a platform is
@@ -53,9 +64,13 @@ class Course:
                                             "jelly": [], "taffy": [], "wind": [],
                                             "turntables": [], "updrafts": [], "bumpers": [],
                                             "rollers": [], "crushers": [], "flames": [],
-                                            "lowg": []}
+                                            "lowg": [],
+                                            # the newest (sky_obstacles.py)
+                                            "zips": [], "cannons": [], "carriers": [], "portals": [],
+                                            "colours": [], "punchers": [], "ice": [], "tides": []}
         self.hazards = 0
         self.dyn = 0
+        self.rides = 0
 
     # ------------------------------------------------------------- the line
     def node(self, x: float, y: float, z: float, how: int = WALK, **extra: Any) -> None:
@@ -356,36 +371,47 @@ class Course:
 
     def roller(self, ax: float, ay: float, az: float, bx: float, by: float, bz: float,
                r: float = 1.6, period: float = 4.0, travel: float = 2.4, phase: float = 0.0,
-               look: str = "") -> int:
+               look: str = "", twist: bool = False) -> int:
         """Something round -- a ball, a barrel, a boulder, a snowball -- let
         go at (ax, ay, az) every ``period`` seconds (the laser clock) to roll
-        to (bx, by, bz) in ``travel``: jump it, or be knocked flying."""
+        to (bx, by, bz) in ``travel``: jump it, or be knocked flying.  A
+        ``twist`` roller only rolls while the course's twist is on (the
+        broadside's cannonballs)."""
         b = self.b
-        self.extra["rollers"].append({"a": b.at(ax, ay, az), "b": b.at(bx, by, bz), "r": r,
-                                      "period": period, "travel": travel, "ph": round(phase, 3),
-                                      "id": self.hazards, "look": look or self.t.get("look", "")})
+        entry = {"a": b.at(ax, ay, az), "b": b.at(bx, by, bz), "r": r,
+                 "period": period, "travel": travel, "ph": round(phase, 3),
+                 "id": self.hazards, "look": look or self.t.get("look", "")}
+        if twist:
+            entry["tw"] = 1
+        self.extra["rollers"].append(entry)
         self.hazards += 1
         return self.hazards - 1
 
     def crusher(self, x0: float, x1: float, z0: float, z1: float, y: float, up: float = 9.0,
                 period: float = 3.4, phase: float = 0.0, thick: float = 4.0, look: str = "",
-                frame: Optional[str] = None) -> int:
+                frame: Optional[str] = None, twist: bool = False, posts: bool = True) -> int:
         """A block that waits overhead and slams down on the deck on a beat
         (the hammer clock): whoever is under it is squashed back to their
-        checkpoint.  Its guide posts stand at its corners."""
+        checkpoint.  Its guide posts stand at its corners.  A ``twist``
+        crusher only comes down while the twist is on (and with ``posts``
+        False it hangs from nothing the kit builds: the course hangs it)."""
         b = self.b
         post = frame or self.t["post"]
         top = y + up + thick + 1.0
-        for px, pz in ((x0 - 0.7, z0 - 0.7), (x1 + 0.7, z0 - 0.7), (x0 - 0.7, z1 + 0.7), (x1 + 0.7, z1 + 0.7)):
-            b.box([px, (y + top) / 2.0, pz], [1.0, top - y, 1.0], post)
-        b.box([(x0 + x1) / 2.0, top + 0.5, z0 - 0.7], [x1 - x0 + 2.4, 1.0, 1.0], post, collide=False)
-        b.box([(x0 + x1) / 2.0, top + 0.5, z1 + 0.7], [x1 - x0 + 2.4, 1.0, 1.0], post, collide=False)
-        b.box([(x0 + x1) / 2.0, y + 0.03, (z0 + z1) / 2.0], [x1 - x0, 0.06, z1 - z0], "#1a1a1a",
-              collide=False, decal="hazard")
+        if posts:
+            for px, pz in ((x0 - 0.7, z0 - 0.7), (x1 + 0.7, z0 - 0.7), (x0 - 0.7, z1 + 0.7), (x1 + 0.7, z1 + 0.7)):
+                b.box([px, (y + top) / 2.0, pz], [1.0, top - y, 1.0], post)
+            b.box([(x0 + x1) / 2.0, top + 0.5, z0 - 0.7], [x1 - x0 + 2.4, 1.0, 1.0], post, collide=False)
+            b.box([(x0 + x1) / 2.0, top + 0.5, z1 + 0.7], [x1 - x0 + 2.4, 1.0, 1.0], post, collide=False)
+            b.box([(x0 + x1) / 2.0, y + 0.03, (z0 + z1) / 2.0], [x1 - x0, 0.06, z1 - z0], "#1a1a1a",
+                  collide=False, decal="hazard")
         lo, hi = b.at(x0, y, z0), b.at(x1, y, z1)
-        self.extra["crushers"].append({"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(y, 2), "up": up,
-                                       "period": period, "ph": round(phase, 3), "t": thick,
-                                       "id": self.hazards, "look": look or self.t.get("look", "")})
+        entry = {"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(y, 2), "up": up,
+                 "period": period, "ph": round(phase, 3), "t": thick,
+                 "id": self.hazards, "look": look or self.t.get("look", "")}
+        if twist:
+            entry["tw"] = 1
+        self.extra["crushers"].append(entry)
         self.hazards += 1
         return self.hazards - 1
 
@@ -448,6 +474,240 @@ class Course:
         self.extra["belts"].append({"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(top, 2),
                                     "v": [round(vx, 2), round(vz, 2)], "look": "log",
                                     "r": round(radius, 2), "cy": round(cy, 2)})
+
+    # ------------------------------------------------------- the newest kit
+    # (how each moves: app/game/worlds/sky_obstacles.py; the client draws
+    # them all from these numbers -- the course builds what they hang off)
+    def _rid(self) -> int:
+        self.rides += 1
+        return self.rides - 1
+
+    def zipline(self, start: Sequence[float], end: Sequence[float], sag: float = 2.0,
+                speed: float = 34.0, look: str = "", zone: float = 3.0,
+                path: Optional[Sequence[Sequence[float]]] = None, hang: float = obs.HANG,
+                hop: float = 6.0, lead: float = 2.0) -> int:
+        """A zipline from ``start`` (a racer's feet where they grab the trolley,
+        at the edge of the top deck) down to ``end`` (their feet where it lets
+        them go, over the landing).  The cable hangs ``hang`` over the feet
+        and sags ``sag`` in the middle; it starts ``lead`` out past where you
+        grab it (you swing out onto it, clear of the deck).  With ``path``
+        (the rider's feet, in order) and ``hang`` 0 it is a slide instead:
+        the course builds the chute under the path."""
+        b = self.b
+        sx, sy, sz = start
+        ex, ey, ez = end
+        land = [ex, ey + obs.LAND_CLEAR, ez]
+        entry: Dict[str, Any] = {"id": self._rid(), "speed": speed, "hang": hang, "hop": hop,
+                                 "zone": self._zone(sx, sz, zone), "zy": round(sy, 2),
+                                 "land": b.at(*land), "look": look or self.t.get("look", "")}
+        if path:
+            entry["path"] = [b.at(p[0], p[1] + hang, p[2]) for p in path]
+        else:
+            flat = math.hypot(ex - sx, ez - sz) or 1.0
+            ox, oz = (ex - sx) / flat * lead, (ez - sz) / flat * lead
+            entry["a"] = b.at(sx + ox, sy + hang + 0.6, sz + oz)
+            entry["b"] = b.at(ex, land[1] + hang, ez)
+            entry["sag"] = sag
+        self.extra["zips"].append(entry)
+        return entry["id"]
+
+    def cannon(self, x: float, y: float, z: float, target: Sequence[float], pitch: float = 0.8,
+               amp: float = 0.0, period: float = 4.0, phase: float = 0.0, barrel: float = 4.0,
+               look: str = "", zone: Optional[Sequence[float]] = None, aim: Optional[float] = None,
+               g: float = obs.CANNON_G, height: float = 3.0) -> int:
+        """A human cannonball's cannon standing on the deck at (x, y, z): its
+        barrel turns about its trunnion ``height`` over the deck and fires a
+        rider who has climbed into ``zone`` (a rect on the deck; by default
+        the 3 x 3 just behind the carriage) along an arc that comes down on
+        ``target``.  A swivel (``amp``) swings its aim either side of
+        ``aim`` (by default straight at the target) on the hammer clock; the
+        landing it sweeps is the circle through the target, so a deck there
+        must be wide enough for the aim you fire at."""
+        b = self.b
+        floor = y
+        y = floor + height
+        yaw = math.atan2(target[0] - x, target[2] - z) if aim is None else aim
+        spec = {"p": [x, y, z], "yaw": yaw, "pitch": pitch, "barrel": barrel}
+        m = obs.cannon_muzzle(spec, math.atan2(target[0] - x, target[2] - z))
+        dx, dz = target[0] - m[0], target[2] - m[2]
+        dist = math.hypot(dx, dz)
+        rise = target[1] + obs.LAND_CLEAR - m[1]
+        reach = dist * math.tan(pitch) - rise
+        if reach <= 0.5:
+            raise ValueError("cannon at %.1f,%.1f,%.1f cannot reach %r at pitch %.2f" % (x, y, z, target, pitch))
+        speed = math.sqrt(g * dist * dist / (2.0 * math.cos(pitch) ** 2 * reach))
+        if zone is None:
+            fx, fz = math.sin(yaw), math.cos(yaw)
+            zx, zz = x - fx * (barrel * 0.5 + 2.6), z - fz * (barrel * 0.5 + 2.6)
+            zone = (zx - 1.6, zx + 1.6, zz - 1.6, zz + 1.6)
+        lo, hi = b.at(zone[0], y, zone[2]), b.at(zone[1], y, zone[3])
+        entry = {"id": self._rid(), "p": b.at(x, y, z), "yaw": round(yaw, 4), "pitch": pitch,
+                 "barrel": barrel, "speed": round(speed, 3), "g": g, "land_y": round(target[1], 2),
+                 "fuse": obs.CANNON_FUSE, "zone": [lo[0], hi[0], lo[2], hi[2]], "zy": round(floor, 2),
+                 "amp": amp, "period": period, "ph": round(phase, 3), "look": look or self.t.get("look", "")}
+        self.extra["cannons"].append(entry)
+        return entry["id"]
+
+    def _zone(self, x: float, z: float, half: float) -> List[float]:
+        lo, hi = self.b.at(x - half, 0.0, z - half), self.b.at(x + half, 0.0, z + half)
+        return [lo[0], hi[0], lo[2], hi[2]]
+
+    def swing(self, dock_a: Sequence[float], dock_b: Sequence[float], length: float, period: float = 5.0,
+              phase: float = 0.0, hang: float = 0.0, inverted: bool = False, look: str = "",
+              deck: Sequence[float] = (5.0, 5.0), zone: Sequence[float] = (3.0, 3.0),
+              land: Optional[Sequence[float]] = None, reach: float = 3.4) -> int:
+        """A swing hung from a pivot between two docks: ``dock_a`` and
+        ``dock_b`` are where its deck (or its bar, for a trapeze -- ``hang``
+        is how far under it the rider's feet hang) comes to rest at either
+        end of its swing, ``length`` the rope.  An ``inverted`` swing stands
+        on its pivot (a metronome's weight on its rod) and goes over the
+        top.  Stand in ``zone`` (a rect ``reach`` back from where it docks
+        at A, on the deck it docks against) and it takes you over to B,
+        setting you down at ``land`` (``reach`` in from where it docks)."""
+        b = self.b
+        ax, ay, az = dock_a
+        bx, by, bz = dock_b
+        span = math.hypot(bx - ax, bz - az)
+        ux, uz = (bx - ax) / span, (bz - az) / span
+        half = span / 2.0
+        if length <= half:
+            raise ValueError("a swing's rope must be longer than half its span")
+        amp = math.asin(half / length)
+        up = -1.0 if inverted else 1.0
+        cx, cz = (ax + bx) / 2.0, (az + bz) / 2.0
+        cy = (ay + by) / 2.0 + up * length * math.cos(amp)
+        feet_a = [ax - ux * reach, ay - hang, az - uz * reach]
+        if land is None:
+            land = [bx + ux * reach, by - hang, bz + uz * reach]
+        zx, zz = feet_a[0], feet_a[2]
+        lo, hi = b.at(zx - zone[0] / 2.0, 0.0, zz - zone[1] / 2.0), b.at(zx + zone[0] / 2.0, 0.0, zz + zone[1] / 2.0)
+        entry = {"id": self._rid(), "kind": "swing", "c": b.at(cx, cy, cz), "u": [round(ux, 4), round(uz, 4)],
+                 "len": length, "amp": round(amp, 5), "period": period, "ph": round(phase, 3),
+                 "hang": hang, "deck": list(deck), "zone": [lo[0], hi[0], lo[2], hi[2]],
+                 "zy": round(feet_a[1], 2), "land": b.at(land[0], land[1] + 0.3, land[2]),
+                 "look": look or self.t.get("look", "")}
+        if inverted:
+            entry["inverted"] = 1
+        self.extra["carriers"].append(entry)
+        return entry["id"]
+
+    def shuttle(self, a: Sequence[float], b_: Sequence[float], period: float = 8.0, phase: float = 0.0,
+                dwell: float = 0.18, via: Optional[Sequence[float]] = None, hang: float = 0.0,
+                look: str = "", deck: Sequence[float] = (6.0, 6.0), zone: Sequence[float] = (3.0, 3.0),
+                land: Optional[Sequence[float]] = None, reach: float = 3.6) -> int:
+        """A shuttle -- a lift, a raft, a cloud, a bee -- whose deck goes
+        from ``a`` to ``b_`` (its top's middle at each dock), waits there for
+        ``dwell`` of its round trip, and comes back (``via`` bends its way).
+        Stand in ``zone`` at the A dock and it carries you to B."""
+        b = self.b
+        ax, ay, az = a
+        bx, by, bz = b_
+        span = math.hypot(bx - ax, bz - az) or 1.0
+        ux, uz = (bx - ax) / span, (bz - az) / span
+        feet_a = [ax - ux * reach, ay - hang, az - uz * reach]
+        if land is None:
+            land = [bx + ux * reach, by - hang, bz + uz * reach]
+        zx, zz = feet_a[0], feet_a[2]
+        lo, hi = b.at(zx - zone[0] / 2.0, 0.0, zz - zone[1] / 2.0), b.at(zx + zone[0] / 2.0, 0.0, zz + zone[1] / 2.0)
+        entry = {"id": self._rid(), "kind": "shuttle", "a": b.at(ax, ay, az), "b": b.at(bx, by, bz),
+                 "period": period, "ph": round(phase, 3), "dwell": dwell, "hang": hang,
+                 "deck": list(deck), "zone": [lo[0], hi[0], lo[2], hi[2]], "zy": round(feet_a[1], 2),
+                 "land": b.at(land[0], land[1] + 0.3, land[2]), "look": look or self.t.get("look", "")}
+        if via is not None:
+            entry["via"] = b.at(*via)
+        self.extra["carriers"].append(entry)
+        return entry["id"]
+
+    def portal(self, x: float, y: float, z: float, dest: Sequence[float], yaw: float = 0.0,
+               r: float = 2.0, alt: Optional[Sequence[float]] = None, alt_yaw: float = 0.0,
+               period: float = 6.0, phase: float = 0.0, on: float = 0.5, look: str = "",
+               face: Optional[float] = None) -> int:
+        """A portal standing on the deck at (x, y, z), turned to ``face`` (the
+        way you walk into it): walk in and you are at ``dest`` (your feet),
+        facing ``yaw``.  One with an ``alt`` lies part of the time -- for the
+        last ``1 - on`` of every ``period`` on the beat clock it sends you to
+        ``alt`` instead (its light turns from the true colour to the false)."""
+        b = self.b
+        entry: Dict[str, Any] = {"id": self.hazards, "c": b.at(x, y, z), "r": r, "dest": b.at(*dest),
+                                 "yaw": round(yaw, 4), "face": round(yaw if face is None else face, 4),
+                                 "look": look or self.t.get("look", "")}
+        if alt is not None:
+            entry.update({"alt": b.at(*alt), "alt_yaw": round(alt_yaw, 4), "period": period,
+                          "ph": round(phase, 3), "on": on})
+        self.extra["portals"].append(entry)
+        self.hazards += 1
+        return self.hazards - 1
+
+    def colour_floor(self, group: str, tiles: Sequence[Tuple[float, float, float, float, int]], y: float,
+                     colours: Sequence[str], period: float = 7.0, warn: float = 2.2, drop: float = 2.2,
+                     phase: float = 0.0, seed: int = 1, lamp: Optional[Sequence[float]] = None,
+                     look: str = "", under: Optional[str] = None, shape: str = "box") -> None:
+        """A floor of tiles in ``len(colours)`` colours, each tile ``(x0, x1,
+        z0, z1, colour index)`` with its top at ``y``.  Every ``period`` on
+        the beat clock a colour is called -- ``warn`` beats of warning (the
+        lamp shows it, the others flash) -- and every tile of another colour
+        drops out for ``drop`` beats.  The tiles are switchable solids."""
+        b = self.b
+        entries = []
+        for k, (x0, x1, z0, z1, ci) in enumerate(tiles):
+            key = "%s_%d" % (group, k)
+            with b.detached() as parts:
+                if shape == "hex":
+                    b.cyl([(x0 + x1) / 2.0, y - DECK_T / 2.0, (z0 + z1) / 2.0], [x1 - x0, DECK_T, z1 - z0],
+                          colours[ci], studs=True)
+                else:
+                    b.box([(x0 + x1) / 2.0, y - DECK_T / 2.0, (z0 + z1) / 2.0], [x1 - x0, DECK_T, z1 - z0],
+                          colours[ci], studs=True)
+                b.box([(x0 + x1) / 2.0, y - DECK_T - 0.3, (z0 + z1) / 2.0],
+                      [max(0.4, x1 - x0 - 1.0), 0.6, max(0.4, z1 - z0 - 1.0)], under or self.t["under"],
+                      collide=False)
+            b.dynamic(key, parts, on=True, group="cf_" + group)
+            lo, hi = b.at(x0, y, z0), b.at(x1, y, z1)
+            entries.append([key, ci, round((lo[0] + hi[0]) / 2.0, 2), round((lo[2] + hi[2]) / 2.0, 2),
+                            round(hi[0] - lo[0], 2), round(hi[2] - lo[2], 2)])
+        xs = [t[0] for t in tiles] + [t[1] for t in tiles]
+        zs = [t[2] for t in tiles] + [t[3] for t in tiles]
+        lo, hi = b.at(min(xs), y, min(zs)), b.at(max(xs), y, max(zs))
+        spec = {"group": group, "n": len(colours), "colours": list(colours), "period": period, "warn": warn,
+                "drop": drop, "ph": round(phase, 3), "seed": seed, "tiles": entries, "y": round(y, 2),
+                "rect": [lo[0], hi[0], lo[2], hi[2]], "look": look or self.t.get("look", ""), "shape": shape}
+        if lamp is not None:
+            spec["lamp"] = b.at(*lamp)
+        self.extra["colours"].append(spec)
+
+    def puncher(self, x: float, y: float, z: float, dx: float, dz: float, reach: float = 6.0,
+                w: float = 3.6, h: float = 4.2, lift: float = 0.4, depth: float = 2.0, period: float = 3.0,
+                phase: float = 0.0, look: str = "", twist: bool = False) -> int:
+        """A piston in a wall: its mouth at (x, y, z) (``y`` the floor it
+        punches across), punching ``reach`` out along (dx, dz) on the hammer
+        clock -- it pulls back first, the tell -- a head ``w`` across and
+        ``h`` tall, ``lift`` off the floor.  The course builds the wall."""
+        b = self.b
+        entry = {"id": self.hazards, "o": b.at(x, y, z), "dir": [dx, dz], "reach": reach, "w": w, "h": h,
+                 "lift": lift, "depth": depth, "period": period, "ph": round(phase, 3),
+                 "look": look or self.t.get("look", "")}
+        if twist:
+            entry["tw"] = 1
+        self.extra["punchers"].append(entry)
+        self.hazards += 1
+        return self.hazards - 1
+
+    def ice(self, x0: float, x1: float, z0: float, z1: float, y: float, grip: float = obs.ICE_GRIP) -> None:
+        """Ice underfoot (the course lays the deck): you slide on it."""
+        lo, hi = self.b.at(x0, y, z0), self.b.at(x1, y, z1)
+        self.extra["ice"].append({"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(y, 2), "grip": grip})
+
+    def tide(self, x0: float, x1: float, z0: float, z1: float, lo: float, hi: float, period: float = 14.0,
+             phase: float = 0.0, look: str = "") -> int:
+        """Water (honey, ectoplasm...) over ``x0..x1, z0..z1`` that rises
+        from ``lo`` to ``hi`` and falls again on the beat clock: caught under
+        it and you are washed back to your checkpoint."""
+        a, c = self.b.at(x0, lo, z0), self.b.at(x1, hi, z1)
+        self.extra["tides"].append({"id": self.hazards, "rect": [a[0], c[0], a[2], c[2]], "lo": round(lo, 2),
+                                    "hi": round(hi, 2), "period": period, "ph": round(phase, 3),
+                                    "look": look or self.t.get("look", "")})
+        self.hazards += 1
+        return self.hazards - 1
 
     def power(self, x: float, y: float, z: float) -> None:
         """Where a power-up turns up."""
