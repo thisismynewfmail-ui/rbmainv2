@@ -303,10 +303,12 @@ WORLDS: List[Dict[str, Any]] = [
         "description": (
             "Harrow County fell in a single night. You and up to twenty-three "
             "others hold out against the infected, wave after wave, in one of "
-            "nineteen places across the county -- from Harrow's main street, "
+            "twenty-two places across the county -- from Harrow's main street, "
             "St. Agnes Medical, the Blackwater docks and the Cedar Pines "
             "campground to a drive-in, the zoo, a fireworks works, a tidal "
-            "abbey and a show cave deep under the hill, each with its own "
+            "abbey, a show cave deep under the hill, a riverboat casino, a "
+            "Renaissance faire and a TV station on a hill in a storm, "
+            "each with its own "
             "noise to bring the horde. Every wave is bigger than the last; every fifth "
             "brings a Tank. Eleven kinds of special infected hunt the slow, "
             "the careless and the alone: Bloaters, Bombers, Leapers, Brutes, "
@@ -323,7 +325,7 @@ WORLDS: List[Dict[str, Any]] = [
         "colors": ["#5d8a4e", "#8a2a1c", "#e0a040"],
         "thumb": "lastlight",
         "features": ["24 players", "Endless waves", "Tank every 5th wave",
-                     "11 special infected", "19 shuffled locations",
+                     "11 special infected", "22 shuffled locations",
                      "Revive your team", "Spectate while dead"],
         # the newer places' moving scenery, weather and arrival scenes, and
         # their pictures on the world page (static/js/worlds/last_light*.js)
@@ -458,6 +460,31 @@ WORLDS: List[Dict[str, Any]] = [
                       "in the Crystal Chamber -- and start the light show from "
                       "the balcony in the Cathedral Room to bring everything in "
                       "the dark to see it. Something in the lift is knocking."},
+            {"id": "riverboat", "name": "The Delta Belle",
+             "blurb": "The riverboat casino at Belle Landing, the evening the last "
+                      "cruise never left the bank. Hold the packet office on the "
+                      "levee, fight up through the casino and the grand saloon, take "
+                      "the stern stairs to the pilothouse -- and play the steam "
+                      "calliope to bring the horde down onto the landing under your "
+                      "guns. Mind the river: they wade.",
+             "script": "/static/js/worlds/last_light/riverboat.js"},
+            {"id": "renfaire", "name": "Harrowshire Faire",
+             "blurb": "The Renaissance faire on the hill farm, the last afternoon "
+                      "of the season. Hold the Drunken Dragon mead hall on the "
+                      "market cross, climb round the back of the castle (it is "
+                      "plywood) to the scaffold on its battlements, mind the mud "
+                      "pit -- and sound the heralds' fanfare from the royal box "
+                      "to bring the whole crowd onto the joust lists, between "
+                      "two stands full of guns. The knights are still riding.",
+             "script": "/static/js/worlds/last_light/renfaire.js"},
+            {"id": "tvstation", "name": "WHRW Channel 6",
+             "blurb": "The TV station on Signal Hill, the night the six o'clock "
+                      "news never ended. A thunderstorm. Hold master control "
+                      "under the wall of monitors, take the terraces and the "
+                      "four ways up, climb to the deck at the foot of the mast "
+                      "-- and sound the Emergency Alert to bring the whole "
+                      "valley up the hill. Captain Cosmo is still waving.",
+             "script": "/static/js/worlds/last_light/tvstation.js"},
         ],
         # Know your enemy: the world page's bestiary, in the order they
         # turn up.  ``kind`` is the infected kind (engine/zombies.js draws
