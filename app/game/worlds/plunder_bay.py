@@ -70,7 +70,9 @@ fireworks for lava bombs -- without the rules changing.
 The islands built after those bring twists of their own, each an object
 (app/game/worlds/plunder_twists.py) that the haul hands every moment a
 twist can matter: **the T-Rex** of Isla Rex, which comes out of its lair
-and hunts whoever carries treasure.
+and hunts whoever carries treasure; **the crab tide** of Crab Cay, a band
+of crabs sweeping the island to the sea that nips and slows anybody on the
+ground and carries off whatever is lying loose.
 
 The tentacles and the redcoats are the world's own creatures (:class:`Npc`):
 ``hostiles_for`` lists them and ``entity`` resolves them, so the bots see,

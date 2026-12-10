@@ -649,3 +649,198 @@ class Rex(Twist):
         if npc is not None:
             player.send({"t": "pbx", "k": "tw_rex", "s": "out", "id": npc.pid, "quiet": 1})
 
+# ================================================================ the crab tide
+# Crab Cay: the red crabs' migration.  A carpet of them pours out of the
+# jungle on the plateau and sweeps the whole island from its north edge
+# (``extra["crab_z"][0]``) down to the sea (``[1]``), a band ``CRAB_DEPTH``
+# deep across ``extra["crab_x"]``.  Anybody standing on the ground in it --
+# feet no higher than ``crab_top`` -- is slowed and nipped, and the crabs
+# keep trying for whatever they carry: it drops, and like anything lying
+# loose in the band it is carried along on their backs towards the sea,
+# where it is lost.  Anything a step up out of their way -- the boardwalks,
+# the shacks' porches, the rocks, the shell -- is safe (``perch`` marks:
+# where the bots climb to).  And as they go they turn up coins.
+CRAB_SPEED = 7.0
+CRAB_DEPTH = 18.0
+CRAB_TOP = 1.3
+CRAB_NIP = 3.5               # every half second in the crabs
+CRAB_SLOW = 0.55
+CRAB_SNATCH = (0.8, 1.3)
+CRAB_GRAB = 0.5
+CRAB_DIG = (0.8, 1.3)
+LOOT_AGAIN = (28.0, 44.0)    # (as the world's LOOT_BACK)
+
+
+def _crabs_ok(c: Dict[str, int]) -> bool:
+    return c.get("crab_tides", 0) >= 1 and c.get("crab_nips", 0) + c.get("crab_coins", 0) >= 1
+
+
+@register
+class CrabTide(Twist):
+    kind = "crabs"
+    title = "the crab tide"
+    tests = (("the crab tide sweeps the island", _crabs_ok,
+              lambda c: "%d tides, %d nips, %d snatched, %d carried off, %d lost to the sea, %d coins" % (
+                  c.get("crab_tides", 0), c.get("crab_nips", 0), c.get("crab_snatches", 0),
+                  c.get("crab_carried", 0), c.get("crab_drowned", 0), c.get("crab_coins", 0))),)
+
+    def setup(self, area, extra, points) -> None:
+        super().setup(area, extra, points)
+        cx, cz = area["centre"][0], area["centre"][2]
+        z0, z1 = extra.get("crab_z") or [-100.0, 92.0]
+        x0, x1 = extra.get("crab_x") or [-112.0, 112.0]
+        self.z0, self.z1 = z0 + cz, z1 + cz
+        self.x0, self.x1 = x0 + cx, x1 + cx
+        self.top = float(extra.get("crab_top", CRAB_TOP))
+        self.front = self.z0
+        self.perches = self.marks("perch")
+        self.nip_at: Dict[int, float] = {}
+        self.snatch_at: Dict[int, float] = {}
+        self.next_dig = 0.0
+        self.carried: set = set()
+
+    def in_band(self, pos: Sequence[float], ahead: float = 0.0) -> bool:
+        return self.on_now and self.x0 <= pos[0] <= self.x1 and \
+            self.front - CRAB_DEPTH <= pos[2] <= self.front + ahead and pos[1] <= self.top
+
+    def on(self, moment: float) -> None:
+        self.front = self.z0
+        self.next_dig = moment + 1.5
+        self.nip_at, self.snatch_at, self.carried = {}, {}, set()
+        self.count("crab_tides")
+        self.say("crabs", s="go", z=round(self.front, 2), v=CRAB_SPEED, d=CRAB_DEPTH,
+                 x=[round(self.x0, 2), round(self.x1, 2)], top=self.top)
+
+    def run(self, dt: float, moment: float) -> None:
+        w = self.w
+        rng = w.rng
+        self.front += CRAB_SPEED * dt
+        back = self.front - CRAB_DEPTH
+        if back > self.z1 + 2.0:
+            w.twist["until"] = moment            # the last of them are in the sea
+            return
+        for p in list(w.playing()):
+            if not p.alive or not self.in_band(p.pos):
+                continue
+            if moment >= self.nip_at.get(p.pid, 0.0):
+                self.nip_at[p.pid] = moment + 0.5
+                w.apply_damage(p, None, CRAB_NIP, "the crabs")
+                self.count("crab_nips")
+                if not p.alive:
+                    continue
+            item = w._carried(p)
+            if item is not None and moment >= self.snatch_at.get(p.pid, 0.0):
+                self.snatch_at[p.pid] = moment + rng.uniform(*CRAB_SNATCH)
+                if rng.random() < CRAB_GRAB:
+                    w._drop(p, moment, "crabs")
+                    self.count("crab_snatches")
+                    self.say("crabs", s="snatch", id=p.pid)
+        # loose treasure in the band rides south on the crabs' backs
+        moved = False
+        for item in list(w.items.values()):
+            if item["state"] != "ground":
+                continue
+            pos = item["p"]
+            if not (self.x0 <= pos[0] <= self.x1 and back <= pos[2] <= self.front and pos[1] <= self.top + 0.6):
+                continue
+            nz = pos[2] + CRAB_SPEED * dt
+            if nz > self.z1:
+                self.unspot(item, moment)
+                w._lose(item, moment)
+                self.count("crab_drowned")
+                continue
+            ny = w._ground_at(pos[0], nz, pos[1] + 2.0)
+            if ny > self.top + 0.6 or ny < pos[1] - 3.0:
+                continue                         # up against something: the crabs go round it
+            self.unspot(item, moment)
+            if item["id"] not in self.carried:
+                self.carried.add(item["id"])
+                self.count("crab_carried")
+            item["p"] = [pos[0], ny, nz]
+            moved = True
+        if moved:
+            w.items_dirty = True
+        # and they turn up coins as they go: pouches left in their wake
+        if moment >= self.next_dig:
+            self.next_dig = moment + rng.uniform(*CRAB_DIG)
+            if w._loose() < 54 and back > self.z0 + 6.0:
+                x = rng.uniform(self.x0 + 8.0, self.x1 - 8.0)
+                z = back - rng.uniform(1.0, 6.0)
+                y = w._ground_at(x, z, 14.0)
+                if y <= self.top and y > w.water_y - 0.2:
+                    item = w._new_item("pouch", [x, y, z], "spew")
+                    item["feat"] = True
+                    self.count("crab_coins")
+
+    def unspot(self, item: Dict[str, Any], moment: float) -> None:
+        """Treasure carried off its spot: the spot fills again in time."""
+        k = item.get("spot", -1)
+        if k is None or k < 0:
+            return
+        spot = self.w.spots[k]
+        if spot["item"] == item["id"]:
+            spot["item"] = 0
+            spot["back"] = moment + self.w.rng.uniform(*LOOT_AGAIN)
+        item["spot"] = -1
+
+    def move_scale(self, player) -> float:
+        return CRAB_SLOW if self.in_band(player.pos) else 1.0
+
+    # ---------------------------------------------------------------- the bots
+    def bot_tick(self, moment: float) -> None:
+        if not self.on_now or not self.perches:
+            return
+        w = self.w
+        for brain in self.bots():
+            p = brain.p
+            mind = w._mind(p)
+            if p.pos[1] > self.top + 0.4:
+                # up out of their way: stay put while they pass underneath
+                if self.x0 <= p.pos[0] <= self.x1 and self.front - CRAB_DEPTH - 3.0 < p.pos[2] < self.front + 14.0 \
+                        and w._carried(p) is None and mind.get("perched"):
+                    brain.waypoints = []
+                    mind["dodge_until"] = moment + 0.5
+                continue
+            mind["perched"] = False
+            if not (self.x0 <= p.pos[0] <= self.x1):
+                continue
+            gap = p.pos[2] - self.front
+            if gap > 30.0 or gap < -CRAB_DEPTH:
+                continue
+            item = w._carried(p)
+            hold = w.holds.get(p.team)
+            if item is not None and hold is not None and flat(p.pos, hold["p"]) < 60.0 and gap > 6.0:
+                continue                         # a carrier near home runs for it
+            best, best_d = None, 46.0
+            for q in self.perches:
+                d = flat(q, p.pos)
+                if d < best_d and q[2] > self.front - CRAB_DEPTH - 2.0:
+                    best, best_d = q, d
+            if best is None:
+                continue
+            if moment >= mind.get("perch_at", 0.0) or brain.dest_key != "pb_perch":
+                mind["perch_at"] = moment + 1.2
+                brain.go(list(best), "pb_perch", precise=True)
+            mind["dodge_until"] = moment + 0.6
+            mind["perched"] = True
+            w.doing(brain, "climbing out of the crabs' way")
+            w.callout(brain, ["CRABS", "get up high", "crab tide", "they're coming", "ow ow ow"], "pb_crabs",
+                      chance=0.35, every=30.0)
+
+    def haul_weight(self, pos: Sequence[float], p) -> float:
+        if not self.on_now:
+            return 1.0
+        # treasure riding off on the crabs is worth going after now
+        return 1.4 if self.in_band([pos[0], min(pos[1], self.top), pos[2]]) else 1.0
+
+    # -------------------------------------------------------------- the client
+    def snapshot(self) -> Any:
+        if not self.on_now:
+            return None
+        return {"z": round(self.front, 2)}
+
+    def join(self, player) -> None:
+        if self.on_now:
+            player.send({"t": "pbx", "k": "tw_crabs", "s": "go", "z": round(self.front, 2), "v": CRAB_SPEED,
+                         "d": CRAB_DEPTH, "x": [round(self.x0, 2), round(self.x1, 2)], "top": self.top})
+

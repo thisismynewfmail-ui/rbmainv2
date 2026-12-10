@@ -321,5 +321,145 @@
     });
   }
 
+  // ============================================================ the crab tide
+  /* Crab Cay: the band of crabs sweeping south.  The server sends where its
+     front is (snapshots, tw.z) and how fast it goes; this draws crabs on
+     every bit of low ground in the band near the eye -- a red carpet far
+     off, bodies nearer, claws and legs close up -- each scuttling on the
+     spot, and slows your own body while your feet are down among them. */
+  var CRAB = { red: '#d8301e', dark: '#a81e12', claw: '#ff5a2a', leg: '#b8281a' };
+
+  function drawCrab(api, r, x, y, z, yaw, s, time, k, lod) {
+    if (lod === 0) {
+      api.put(r, 'box', x, y + 0.12, z, 0, yaw, 0, 2.6, 0.24, 2.6, k % 3 ? CRAB.red : CRAB.dark);
+      return;
+    }
+    var c = Math.cos(yaw), sn = Math.sin(yaw);
+    function at(dx, dz) { return [x + dx * c + dz * sn, z - dx * sn + dz * c]; }
+    api.put(r, 'box', x, y + 0.4 * s, z, 0, yaw, 0, 1.3 * s, 0.55 * s, 1.0 * s, k % 4 ? CRAB.red : CRAB.dark);
+    if (lod < 2) return;
+    var snap = Math.max(0, Math.sin(time * 6 + k)) * 0.5;
+    [-1, 1].forEach(function (e) {
+      var q = at(e * 0.75 * s, 0.75 * s);
+      api.put(r, 'box', q[0], y + (0.6 + snap * 0.3) * s, q[1], -0.4 - snap, yaw, 0, 0.45 * s, 0.4 * s, 0.6 * s, CRAB.claw);
+      for (var l = 0; l < 2; l++) {
+        q = at(e * 0.85 * s, (-0.25 + l * 0.4) * s);
+        api.put(r, 'box', q[0], y + 0.18 * s, q[1], 0, yaw, e * (0.6 + Math.sin(time * 20 + k + l) * 0.25), 0.7 * s, 0.1 * s, 0.12 * s, CRAB.leg);
+      }
+    });
+    var eye = at(0, 0.45 * s);
+    api.put(r, 'box', eye[0], y + 0.8 * s, eye[1], 0, yaw, 0, 0.5 * s, 0.22 * s, 0.12 * s, '#1a1a1a');
+  }
+
+  EXT.register('crabs', {
+    text: { warn: 'THE GROUND IS CLICKING', warnSub: 'Something red is pouring off the plateau...',
+            on: 'THE CRAB TIDE!', onSub: 'Get up off the ground -- they nip, they snatch, and they carry your gold out to sea',
+            off: 'The last of the crabs have reached the sea', colour: '#ff5a3a', chip: 'CRAB TIDE' },
+    startShake: true,
+    map: function () { this.cells = {}; },
+    reset: function () { this.band = null; this.lastAx = null; this.click = 0; this.cells = this.cells || {}; },
+    message: function (msg, api) {
+      if (msg.k !== 'tw_crabs') return;
+      var me = api.client.myId;
+      if (msg.s === 'go') {
+        this.band = { z: msg.z, v: msg.v, d: msg.d, x0: msg.x[0], x1: msg.x[1], top: msg.top, t0: api.now() };
+        api.shake(0.3, 1.0);
+      } else if (msg.s === 'snatch') {
+        var pos = api.playerPos(msg.id);
+        if (pos) api.playAt('pb_crab_snatch', pos, 0.9);
+        if (msg.id === me) {
+          api.banner('THE CRABS TOOK IT!', 'It is riding off on their backs -- grab it before it reaches the sea', 'bad', 2400);
+        }
+      }
+    },
+    front: function (api) {
+      var b = this.band;
+      if (!b) return null;
+      var ax = api.ax();
+      if (ax && ax !== this.lastAx) {
+        this.lastAx = ax;
+        if (ax.tw && ax.tw.z !== undefined) { b.z = ax.tw.z; b.t0 = api.now(); }
+      }
+      return b.z + b.v * (api.now() - b.t0);
+    },
+    ground: function (api, x, z) {
+      var key = Math.round(x / 3.2) + ',' + Math.round(z / 3.2), c = this.cells[key];
+      if (c === undefined) {
+        var ph = api.physics();
+        c = this.cells[key] = ph && ph.rayDistance ? 40 - ph.rayDistance([x, 40, z], [0, -1, 0], 90) : 0;
+      }
+      return c;
+    },
+    inBand: function (api, pos) {
+      var b = this.band;
+      if (!b || !api.twist().on) return false;
+      var f = this.front(api);
+      return pos[0] >= b.x0 && pos[0] <= b.x1 && pos[2] <= f && pos[2] >= f - b.d && pos[1] <= b.top;
+    },
+    draw: function (r, dt, time, api) {
+      var b = this.band;
+      if (!b || !api.twist().on) return;
+      var front = this.front(api), back = front - b.d, eye = api.eye(), cell = 3.2, w = api.waterLevel();
+      var zs = Math.ceil(back / cell), ze = Math.floor(front / cell);
+      var xs = Math.ceil(Math.max(b.x0, eye[0] - 120) / cell), xe = Math.floor(Math.min(b.x1, eye[0] + 120) / cell);
+      for (var iz = zs; iz <= ze; iz++) {
+        for (var ix = xs; ix <= xe; ix++) {
+          var cx = ix * cell + (hash(ix * 7.1 + iz * 3.3) - 0.5) * cell * 0.8;
+          var cz = iz * cell + (hash(ix * 1.9 + iz * 5.7) - 0.5) * cell * 0.8;
+          var d = Math.hypot(cx - eye[0], cz - eye[2]);
+          if (d > 120) continue;
+          var gy = this.ground(api, cx, cz);
+          if (gy > b.top + 0.05 || gy < w - 0.3) continue;
+          var k = ix * 13 + iz * 7;
+          var lod = d < 28 ? 2 : (d < 64 ? 1 : 0);
+          var yaw = hash(k) * TAU + Math.sin(time * 3 + ix) * 0.3;
+          var jx = Math.sin(time * 9 + ix * 1.3) * 0.4, jz = Math.cos(time * 7 + iz * 1.1) * 0.3 + (hash(k + 2) - 0.5);
+          drawCrab(api, r, cx + jx, gy, cz + jz, yaw, 1.0, time, k, lod);
+          if (lod === 2 && hash(k + 9) < 0.5) drawCrab(api, r, cx - jx + 1.2, gy, cz + jz - 1.0, yaw + 1.7, 0.85, time, k + 1, lod);
+        }
+      }
+      // the front: a froth of crabs climbing over each other, clicking
+      var me = api.myPos(), gap = Math.abs(me[2] - front);
+      if (gap < 50 && me[0] >= b.x0 - 10 && me[0] <= b.x1 + 10) {
+        var t = api.now();
+        if (t - (this.click || 0) > 0.35) {
+          this.click = t;
+          api.client.audio.play('pb_crab_click', { volume: Math.max(0.1, 1 - gap / 50) * 0.7 });
+        }
+      }
+    },
+    moveScale: function (api) {
+      return this.inBand(api, api.myPos()) ? 0.55 : 1;
+    },
+    prompt: function (api) {
+      if (this.inBand(api, api.myPos())) return 'THE CRABS ARE NIPPING -- get up off the ground (a rock, a porch, a boardwalk)';
+      return '';
+    }
+  });
+
+  if (GA && GA.register) {
+    GA.register('pb_twist_crabs', function (vol) {
+      for (var i = 0; i < 26; i++) {
+        (function (k) {
+          this.later(k * 55 + (k * 37) % 30, function () {
+            this.noise({ filter: 'bandpass', freq: 2200 + (k % 5) * 400, dur: 0.03, gain: (0.05 + k * 0.006) * vol });
+          });
+        }).call(this, i);
+      }
+      this.noise({ filter: 'lowpass', freq: 600, freqEnd: 1800, dur: 1.8, gain: 0.18 * vol });
+    });
+    GA.register('pb_crab_click', function (vol) {
+      for (var i = 0; i < 7; i++) {
+        this.later(i * 45 + (i * 29) % 20, function () {
+          this.noise({ filter: 'bandpass', freq: 2600, freqEnd: 3200, dur: 0.025, gain: 0.08 * vol });
+        });
+      }
+    });
+    GA.register('pb_crab_snatch', function (vol) {
+      this.noise({ filter: 'highpass', freq: 2400, dur: 0.06, gain: 0.25 * vol });
+      this.later(80, function () { this.tone({ type: 'square', freq: 520, freqEnd: 300, dur: 0.18, gain: 0.06 * vol }); });
+    });
+  }
+
   void TAU; void hash; void clamp; void lerp;
 })(window);
