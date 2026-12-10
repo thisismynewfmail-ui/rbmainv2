@@ -1208,6 +1208,10 @@ class PropPanicWorld(ArenaWorld):
         self.tw["legs"] = legs
         self.tw["route_len"] = total
         self.tw["engine"] = {}
+        # the engine parked in its bay (a switchable solid) is home
+        self.tw["home"] = (self.area.get("extra") or {}).get("engine_group") or ""
+        if self.tw["home"]:
+            self.set_dynamic_group(self.tw["home"], True)
 
     def _engine_pose(self, s: float) -> Optional[Tuple[List[float], float]]:
         """Where the engine is, and the way it faces, ``s`` along its route."""
@@ -1241,6 +1245,8 @@ class PropPanicWorld(ArenaWorld):
         self.tw["engine"] = {"s": 0.0, "hit": set(), "p": None, "yaw": 0.0}
         if not self.tw.get("legs"):
             self.tw["until"] = moment
+        elif self.tw.get("home"):
+            self.set_dynamic_group(self.tw["home"], False)       # it has left its bay
 
     def _engine_during(self, props: List[Player], moment: float, dt: float) -> None:
         eng = self.tw.get("engine")
@@ -1311,6 +1317,34 @@ class PropPanicWorld(ArenaWorld):
 
     def _engine_end(self, props: List[Player], moment: float) -> None:
         self.tw["engine"] = {}
+        home = self.tw.get("home")
+        if not home:
+            return
+        # back in its bay: anybody standing where it parks is moved aside
+        # first (a hider there is knocked flying), then it is solid again
+        boxes = []
+        for d in (self.area.get("dynamic") or {}).values():
+            if d.get("group") == home:
+                boxes.extend(d.get("boxes") or [])
+        if boxes:
+            lo = [min(b[0][i] for b in boxes) for i in range(3)]
+            hi = [max(b[1][i] for b in boxes) for i in range(3)]
+            mid = [(lo[0] + hi[0]) / 2.0, lo[1], (lo[2] + hi[2]) / 2.0]
+            for player in self.players.values():
+                if not self.in_play(player):
+                    continue
+                x, y, z = player.pos
+                if not (lo[0] - 1.6 < x < hi[0] + 1.6 and lo[2] - 1.0 < z < hi[2] + 1.0 and
+                        lo[1] - 2.0 < y < hi[1]):
+                    continue
+                if player.team == self.hiders:
+                    self._engine_throw(player, mid, 0.0, 1.0, z - mid[2], (x - mid[0]) or 0.01)
+                else:
+                    side = 1.0 if x >= mid[0] else -1.0
+                    player.pos[0] = (hi[0] + 2.0) if side > 0 else (lo[0] - 2.0)
+                    if player.brain is None:
+                        self.correct(player)
+        self.set_dynamic_group(home, True)
 
     def _engine_snap(self, props: List[Player], moment: float) -> Optional[Dict[str, Any]]:
         eng = self.tw.get("engine") or {}
@@ -1321,7 +1355,11 @@ class PropPanicWorld(ArenaWorld):
 
     def _engine_spot(self, props: List[Player], moment: float, spot: Sequence[float]) -> float:
         """A hiding place in the engine's lane is a poor one."""
-        return -70.0 * self.pct("twist") if self.in_lane(spot, 2.5) else 0.0
+        cache = self.tw.setdefault("lane_spots", {})
+        key = (round(spot[0], 1), round(spot[1], 1), round(spot[2], 1))
+        if key not in cache:
+            cache[key] = self.in_lane(spot, 2.5)
+        return -70.0 * self.pct("twist") if cache[key] else 0.0
 
     def _engine_bot(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
         """Hearing the bell, a hider standing in the lane gets out of it."""
