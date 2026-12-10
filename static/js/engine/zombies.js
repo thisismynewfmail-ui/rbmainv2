@@ -571,6 +571,47 @@
       { shirt: shirt('#2a6a5a', '#2a6a5a', { weave: 'knit', decal: 'logo_block' }), pants: pants('#2a2a2e'),
         hat: hat([{ t: 'box', p: [0, -1.5, 0.9], s: [0.1, 0.9, 0.1], c: '#c82a3a' },
                   { t: 'box', p: [0.3, -0.8, 0.92], s: [0.08, 0.7, 0.08], c: '#6af2c8', m: 'neon', r: [0, 0, 0.5] }]) }
+    ],
+    riverboat: [
+      CLASSIC,
+      // the dealer off the casino floor: the tux front, the green eyeshade
+      { shirt: shirt('#f4f4f0', '#f4f4f0', { decal: 'tux' }), pants: pants('#1a1a1e'),
+        hat: hat([{ t: 'box', p: [0, 0.14, 0.62], s: [1.7, 0.1, 0.9], c: '#2a9a5a', a: 0.75 },
+                  { t: 'box', p: [0, 0.22, 0.0], s: [1.66, 0.22, 1.66], c: '#1a3a2a' }]) },
+      // the riverboat gambler: the black frock coat, the flat-brimmed hat
+      { shirt: shirt('#1e1e24', '#1e1e24', { weave: 'pinstripe' }), pants: pants('#2a2a30', { weave: 'pinstripe' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.08, 0], s: [2.6, 0.1, 2.6], c: '#1a1a1e' },
+                  { t: 'cyl', p: [0, 0.42, 0], s: [1.5, 0.7, 1.5], c: '#1a1a1e' },
+                  { t: 'cyl', p: [0, 0.18, 0], s: [1.54, 0.14, 1.54], c: '#8a2a24' }]) },
+      // a belle from the ball upstairs: the pastel gown, the sun hat and its ribbon
+      { shirt: shirt('#f2c8d8', '#f2c8d8', { sleeves: 0.3, weave: 'lace' }), pants: pants('#f2c8d8', { weave: 'lace' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.1, 0], s: [3.0, 0.08, 3.0], c: '#f2e8c8' },
+                  { t: 'cyl', p: [0, 0.34, 0], s: [1.6, 0.5, 1.6], c: '#f2e8c8' },
+                  { t: 'cyl', p: [0, 0.22, 0], s: [1.64, 0.18, 1.64], c: '#8ab8e8' }]),
+        hair: hair([{ p: [0, 0.3, -0.1], s: [1.2, 0.6, 1.2], c: '#8a5a2a' },
+                    { p: [0, -0.6, -0.5], s: [1.2, 1.4, 0.4], c: '#8a5a2a' }]) },
+      // the deckhand: the striped jersey, the dungarees, the watch cap
+      { shirt: shirt('#f2f2ee', '#f2f2ee', { stripes: 5, stripe: '#2a3a6a' }), pants: pants('#3a4a6a', { weave: 'denim' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.24, 0], s: [1.7, 0.5, 1.7], c: '#b8282a' },
+                  { t: 'cyl', p: [0, 0.02, 0], s: [1.78, 0.18, 1.78], c: '#a8222a' }]) },
+      // the captain himself: the white tunic with the brass, the cap with the peak
+      { shirt: shirt('#f6f4ee', '#f6f4ee', { decal: 'chevron' }), pants: pants('#f6f4ee', { cuff: '#c8b088' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.24, 0], s: [1.84, 0.44, 1.84], c: '#f6f4ee' },
+                  { t: 'cyl', p: [0, 0.04, 0], s: [1.66, 0.12, 1.66], c: '#1a1a1e' },
+                  { t: 'box', p: [0, 0.02, 0.9], s: [1.3, 0.1, 0.6], c: '#1a1a1e' },
+                  { t: 'box', p: [0, 0.26, 0.92], s: [0.4, 0.3, 0.06], c: '#e2b04a', m: 'metal' }]) },
+      // a hand off the gin: the flannel, the bib overalls, the straw hat
+      { shirt: shirt('#a83a2a', '#a83a2a', { weave: 'flannel', sleeves: 0.5 }), pants: pants('#3a5a8a', { weave: 'denim' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.08, 0], s: [2.5, 0.1, 2.5], c: '#d8b870' },
+                  { t: 'cyl', p: [0, 0.4, 0], s: [1.4, 0.6, 1.4], c: '#d8b870' }]) },
+      // the showboat quartet: the candy-striped blazer and the straw boater
+      { shirt: shirt('#c42b20', '#c42b20', { stripes: 4, stripe: '#f2f2ee' }), pants: pants('#f2f2ee'),
+        hat: hat([{ t: 'cyl', p: [0, 0.06, 0], s: [2.3, 0.08, 2.3], c: '#e8d08a' },
+                  { t: 'cyl', p: [0, 0.34, 0], s: [1.6, 0.52, 1.6], c: '#e8d08a' },
+                  { t: 'cyl', p: [0, 0.3, 0], s: [1.64, 0.2, 1.64], c: '#1a2a5a' }]) },
+      // the cotton broker in his seersucker, the bow tie askew
+      { shirt: shirt('#b8c8dc', '#b8c8dc', { weave: 'pinstripe' }), pants: pants('#b8c8dc', { weave: 'pinstripe' }),
+        hat: hat([{ t: 'box', p: [0, -0.95, 0.92], s: [0.7, 0.3, 0.12], c: '#8a2a5a', r: [0, 0, 0.3] }]) }
     ]
   };
 

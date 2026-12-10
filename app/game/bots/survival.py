@@ -225,6 +225,17 @@ AREA_SPOTS: Dict[str, Dict[str, str]] = {
         "the explorer's camp": "er", "the fossil wall": "e", "the dig scaffold": "pc", "the gift kiosk": "h",
         "the boat dock": "h", "the stuck elevator": "e",
     },
+    "riverboat": {
+        "the packet office": "shp", "the levee": "h", "Belle Landing": "h", "the Delta Belle": "sc",
+        "the casino": "spe", "the calliope": "pc", "the sternwheel": "e", "the ferry": "er",
+        "the floodgate": "s", "the barges": "sc", "the towboat": "pc", "the river": "r",
+        "the towhead": "er", "the wreck of the Ida Mae": "er", "Willow Bar": "er",
+        "the fishing camp": "er", "the duck blind": "pc", "the Planters Hotel": "shp",
+        "the Snag": "h", "Boone's store": "he", "Lucky's pawn": "e", "warehouse one": "spc",
+        "warehouse two": "sc", "the bandstand": "hp", "the cotton exchange": "sp",
+        "Mt. Zion church": "s", "the cemetery": "r", "the cotton gin": "sc", "the seed house": "pc",
+        "Shotgun Row": "e", "the juke joint": "he", "the cotton field": "r",
+    },
 }
 
 # How a special gets called out, before the "by the diner" goes on the end.
