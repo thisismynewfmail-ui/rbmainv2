@@ -1,4 +1,4 @@
-"""Plunder Bay -- a treasure haul between two pirate crews, on thirteen islands.
+"""Plunder Bay -- a treasure haul between two pirate crews, on fourteen islands.
 
 Each area is an island with a crew's galleon moored off each end
 (app/game/maps/events/plunder_bay/common.py): the ``hold`` mark on each
@@ -18,8 +18,8 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..kit import build_world
-from . import (doubloon, frostfang, ghostfleet, glowtide, islarex, jollyroger, monsoon, reef, royale,
-               skullcove, sulphur, thunderhead, whalebone)
+from . import (crabcay, doubloon, frostfang, ghostfleet, glowtide, islarex, jollyroger, monsoon, reef,
+               royale, skullcove, sulphur, thunderhead, whalebone)
 
 AREAS = [
     ("skullcove", skullcove, "Skull Cove"),
@@ -35,6 +35,7 @@ AREAS = [
     ("monsoon", monsoon, "Monsoon Bazaar"),
     ("jollyroger", jollyroger, "Jolly Roger Fair"),
     ("islarex", islarex, "Isla Rex"),
+    ("crabcay", crabcay, "Crab Cay"),
 ]
 
 

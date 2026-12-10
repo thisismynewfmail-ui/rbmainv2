@@ -242,6 +242,54 @@ def stairs(isle: Isle, axis: str, near: float, far: float, lo: float, hi: float,
     flight(isle.b, axis, near, far, lo, hi, y_near, y_far, colour, fill=min(y_near, y_far), rise=rise)
 
 
+# ================================================================ buildings
+def stilt_hut(isle: Isle, area: Rect, floor: float, door: str, colour: str, roof: str,
+              height: float = 7.0, porch: float = 4.0, ground: float = 0.0, post: str = TIMBER,
+              deck: str = PLANK, lights: str = "#ffcf8a", stair_w: float = 4.0) -> Rect:
+    """A hut on stilts: posts at the corners, a plank floor at ``floor``, a
+    porch ``porch`` deep on the ``door`` side with stairs down off its end
+    to ``ground``, walls with the door, a flat roof under a stepped thatch.
+    Returns the porch's rectangle (somewhere to stand, up out of the way)."""
+    from ..kit import building, gable
+    b = isle.b
+    x0, x1, z0, z1 = area
+    # the porch
+    if door == "z+":
+        pr = (x0, x1, z1, z1 + porch)
+    elif door == "z-":
+        pr = (x0, x1, z0 - porch, z0)
+    elif door == "x+":
+        pr = (x1, x1 + porch, z0, z1)
+    else:
+        pr = (x0 - porch, x0, z0, z1)
+    whole = (min(x0, pr[0]), max(x1, pr[1]), min(z0, pr[2]), max(z1, pr[3]))
+    slab(b, whole, floor, 0.5, deck, studs=True)
+    for px in (whole[0] + 0.6, whole[1] - 0.6):
+        for pz in (whole[2] + 0.6, whole[3] - 0.6):
+            b.cyl([px, (ground + floor - 0.5) / 2.0, pz], [1.0, floor - 0.5 - ground, 1.0], post)
+    cx, cz = (x0 + x1) / 2.0, (z0 + z1) / 2.0
+    along = cx if door in ("z-", "z+") else cz
+    span = (along - 1.6, along + 1.6)
+    building(b, area, floor, height, colour, t=0.6, roof_colour=roof, roof_t=0.5, floor_colour="",
+             doors={door: [(span[0], span[1], floor + 5.4)]}, lights=lights, studs_roof=False)
+    gable(b, area, floor + height + 0.5, roof, "x" if x1 - x0 >= z1 - z0 else "z", tiers=3, rise=1.1,
+          overhang=0.8)
+    # stairs down off the porch's far end (along the wall it runs beside)
+    if door in ("z+", "z-"):
+        out = 1.0 if door == "z+" else -1.0
+        edge = pr[3] if door == "z+" else pr[2]
+        sx = (pr[0] + 1.0, pr[0] + 1.0 + stair_w)
+        flight(b, "z", edge + out * (floor - ground) * 1.1, edge, sx[0], sx[1], ground, floor, post,
+               fill=ground, rise=1.0)
+    else:
+        out = 1.0 if door == "x+" else -1.0
+        edge = pr[1] if door == "x+" else pr[0]
+        sz = (pr[2] + 1.0, pr[2] + 1.0 + stair_w)
+        flight(b, "x", edge + out * (floor - ground) * 1.1, edge, sz[0], sz[1], ground, floor, post,
+               fill=ground, rise=1.0)
+    return pr
+
+
 # =================================================================== props
 def fern(isle: Isle, x: float, z: float, y: Optional[float] = None, colour: str = "#4a9a3a",
          n: int = 6, size: float = 1.0) -> None:
