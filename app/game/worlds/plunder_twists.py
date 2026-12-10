@@ -1584,3 +1584,233 @@ class Sirens(Twist):
     def join(self, player) -> None:
         if self.on_now:
             player.send({"t": "pbx", "k": "tw_sirens", "s": "sing", "quiet": 1})
+
+
+# ====================================================================== the typhoon
+# Typhoon Stilts: the typhoon comes in over the village in gusts.  Before
+# each, the wind's quarter is called (every windsock on the roofs swings
+# round to it); then the gust: everybody out in the open -- nothing solid
+# close upwind of them -- is shoved downwind, harder than anybody can walk,
+# off the boardwalks and into the water as like as not; a chest or the idol
+# is torn out of a carrier's hands now and then and tumbles away downwind;
+# treasure lying loose in the open skitters along.  Halfway through comes
+# the eye: a calm, and then the wind comes back from the other side.
+TYPHOON_GUST = (2.4, 3.2)    # how long a gust blows
+TYPHOON_LULL = (2.6, 4.4)    # between gusts
+TYPHOON_WARN = 1.4           # a gust's warning
+TYPHOON_PUSH = 25.0          # the shove at a gust's height (a walk is 22)
+TYPHOON_LEE = 9.0            # something solid this close upwind is shelter
+TYPHOON_LOW = 2.6            # the height the wind is felt at over a body's feet
+TYPHOON_TEAR = 0.3           # the chance a gust tears a two-hand load away
+TYPHOON_SKIT = 7.0           # how far loose treasure skitters in a gust
+TYPHOON_EYE = 5.0            # the calm in the eye
+TYPHOON_TURN = 0.7           # how far the wind's quarter swings between gusts
+TYPHOON_LOOSE = ("pouch", "bar", "gem")
+
+
+def _typhoon_ok(c: Dict[str, int]) -> bool:
+    return c.get("typhoon_gusts", 0) >= 2 and c.get("typhoon_shoves", 0) >= 1
+
+
+@register
+class Typhoon(Twist):
+    kind = "typhoon"
+    title = "the typhoon"
+    tests = (("the typhoon blows gusts that shove and tear", _typhoon_ok,
+              lambda c: "%d gusts, %d shoves, %d sheltered, %d loads torn away, %d skittered, %d eyes" % (
+                  c.get("typhoon_gusts", 0), c.get("typhoon_shoves", 0), c.get("typhoon_lee", 0),
+                  c.get("typhoon_tears", 0), c.get("typhoon_skits", 0), c.get("typhoon_eyes", 0))),)
+
+    def setup(self, area, extra, points) -> None:
+        super().setup(area, extra, points)
+        self.angle = float(extra.get("typhoon_from", 0.6))   # where the wind blows towards (radians)
+        self.phase = "calm"
+        self.until = 0.0
+        self.k = 0.0
+        self.gust_at = 0.0
+        self.gust_len = 1.0
+        self.eye_done = False
+        self.torn = False
+        self.lee: Dict[int, Tuple[float, bool]] = {}         # body -> (until, sheltered)
+
+    # -------------------------------------------------------------- the wind
+    def wind(self) -> Tuple[float, float]:
+        return math.sin(self.angle), math.cos(self.angle)
+
+    def on(self, moment: float) -> None:
+        self.phase = "lull"
+        self.until = moment + 1.0
+        self.eye_done = False
+        self.k = 0.0
+        self.say("typhoon", s="on", a=round(self.angle, 2))
+
+    def off(self, moment: float) -> None:
+        self.phase = "calm"
+        self.k = 0.0
+        self.say("typhoon", s="off")
+
+    def run(self, dt: float, moment: float) -> None:
+        w = self.w
+        tw = w.twist
+        if not self.eye_done and moment >= (tw.get("at", moment) + tw.get("until", moment)) / 2.0 \
+                and self.phase == "lull":
+            # the eye: a calm, and the wind comes back from the other side
+            self.eye_done = True
+            self.phase = "eye"
+            self.until = moment + TYPHOON_EYE
+            self.angle += math.pi
+            self.count("typhoon_eyes")
+            self.say("typhoon", s="eye", a=round(self.angle, 2))
+            return
+        if moment >= self.until:
+            if self.phase in ("lull", "eye"):
+                self.angle += w.rng.uniform(-TYPHOON_TURN, TYPHOON_TURN)
+                self.phase = "warn"
+                self.until = moment + TYPHOON_WARN
+                self.say("typhoon", s="warn", a=round(self.angle, 2))
+            elif self.phase == "warn":
+                self.phase = "gust"
+                self.gust_at = moment
+                self.gust_len = w.rng.uniform(*TYPHOON_GUST)
+                self.until = moment + self.gust_len
+                self.torn = False
+                self.lee = {}
+                self.count("typhoon_gusts")
+                self.say("typhoon", s="gust", a=round(self.angle, 2), d=round(self.gust_len, 2))
+            else:
+                self.phase = "lull"
+                self.k = 0.0
+                self.until = moment + w.rng.uniform(*TYPHOON_LULL)
+        if self.phase != "gust":
+            self.k = 0.0
+            return
+        u = clamp01((moment - self.gust_at) / self.gust_len)
+        self.k = math.sin(math.pi * u) ** 0.6
+        wx, wz = self.wind()
+        for p in w.playing():
+            if not self.exposed(p, moment):
+                continue
+            item = w._carried(p)
+            heavy = item is not None and item["kind"] in ("chest", "idol")
+            push = TYPHOON_PUSH * self.k * (1.15 if heavy else 1.0)
+            if p.brain is not None:
+                p.extra["pb_push"] = (wx * push, wz * push, moment + 0.25)
+            if u > 0.35 and heavy and not p.extra.get("pb_torn_at", 0.0) > self.gust_at:
+                p.extra["pb_torn_at"] = moment
+                if w.rng.random() < TYPHOON_TEAR:
+                    self.tear(p, item, moment)
+        if not self.torn and u > 0.45:
+            self.torn = True
+            self.skitter(moment)
+
+    def exposed(self, body, moment: float) -> bool:
+        """Is nothing solid close upwind of this body?  (Looked at again
+        every so often, not every tick.)"""
+        seen = self.lee.get(body.pid)
+        if seen is not None and moment < seen[0]:
+            return not seen[1]
+        wx, wz = self.wind()
+        origin = [body.pos[0], body.pos[1] + TYPHOON_LOW, body.pos[2]]
+        sheltered = self.w.ray_world(origin, [-wx, 0.0, -wz], TYPHOON_LEE) < TYPHOON_LEE - 0.05
+        self.lee[body.pid] = (moment + 0.25 + (body.pid % 4) * 0.02, sheltered)
+        self.count("typhoon_lee" if sheltered else "typhoon_shoves")
+        return not sheltered
+
+    def tear(self, p, item, moment: float) -> None:
+        """The wind tears a chest (or the idol) out of a carrier's hands and
+        tumbles it away downwind."""
+        w = self.w
+        wx, wz = self.wind()
+        w._drop(p, moment, "typhoon", fling=[wx * 13.0, 9.0, wz * 13.0])
+        if item["kind"] != "idol":
+            item["feat"] = True
+        self.count("typhoon_tears")
+        self.say("typhoon", s="tear", who=p.pid, kind=item["kind"], id=item["id"])
+
+    def skitter(self, moment: float) -> None:
+        """Loose treasure lying in the open goes skittering away downwind."""
+        w = self.w
+        wx, wz = self.wind()
+        moved = 0
+        for item in list(w.items.values()):
+            if moved >= 12:
+                break
+            if item["state"] != "ground" or item["kind"] not in TYPHOON_LOOSE:
+                continue
+            origin = [item["p"][0], item["p"][1] + 1.2, item["p"][2]]
+            if w.ray_world(origin, [-wx, 0.0, -wz], TYPHOON_LEE) < TYPHOON_LEE - 0.05:
+                continue
+            self.unspot(item, moment)
+            item["thrown"] = (0, "")
+            seconds = 0.7
+            w._launch(item, list(item["p"]), [wx * TYPHOON_SKIT / seconds, 0.5 * GRAVITY * seconds,
+                                              wz * TYPHOON_SKIT / seconds], moment)
+            moved += 1
+            self.count("typhoon_skits")
+
+    def unspot(self, item: Dict[str, Any], moment: float) -> None:
+        k = item.get("spot", -1)
+        if k is None or k < 0:
+            return
+        spot = self.w.spots[k]
+        if spot["item"] == item["id"]:
+            spot["item"] = 0
+            spot["back"] = moment + self.w.rng.uniform(*LOOT_AGAIN)
+        item["spot"] = -1
+
+    # ---------------------------------------------------------------- the bots
+    def bot_tick(self, moment: float) -> None:
+        if self.phase not in ("warn", "gust"):
+            return
+        w = self.w
+        for brain in self.bots():
+            p = brain.p
+            item = w._carried(p)
+            if item is None or item["kind"] not in ("chest", "idol"):
+                continue
+            mind = w._mind(p)
+            if moment < mind.get("lee_until", 0.0) or not self.exposed(p, moment):
+                continue
+            spot = self.shelter(brain)
+            mind["lee_until"] = self.until + (self.gust_len if self.phase == "warn" else 0.0)
+            if spot is None:
+                continue
+            brain.waypoints = [spot]
+            brain.dest_key = "pb_lee"
+            brain.repath_at = moment + 1.0
+            mind["dodge_until"] = mind["lee_until"]
+            w.doing(brain, "getting in the lee of something before the gust")
+
+    def shelter(self, brain) -> Optional[List[float]]:
+        """Somewhere close by with something solid upwind of it."""
+        w = self.w
+        p = brain.p
+        wx, wz = self.wind()
+        best, best_d = None, 1e9
+        for k in range(10):
+            a = k * math.tau / 10.0
+            for r in (4.0, 8.0):
+                x, z = p.pos[0] + math.sin(a) * r, p.pos[2] + math.cos(a) * r
+                y = w._floor_under(x, p.pos[1] + 3.0, z)
+                if y is None or abs(y - p.pos[1]) > 2.0:
+                    continue
+                if w.ray_world([x, y + TYPHOON_LOW, z], [-wx, 0.0, -wz], TYPHOON_LEE) >= TYPHOON_LEE - 0.05:
+                    continue
+                d = r + (0.0 if (math.sin(a) * wx + math.cos(a) * wz) > 0 else 2.0)
+                if d < best_d:
+                    best, best_d = [x, y, z], d
+        return best
+
+    # -------------------------------------------------------------- the client
+    def snapshot(self) -> Any:
+        if self.phase == "calm":
+            return None
+        return {"wa": round(self.angle, 2), "ph": self.phase, "k": round(self.k, 2)}
+
+    def join(self, player) -> None:
+        if self.on_now:
+            player.send({"t": "pbx", "k": "tw_typhoon", "s": "on", "a": round(self.angle, 2), "quiet": 1})
+
+
+def clamp01(v: float) -> float:
+    return 0.0 if v < 0.0 else (1.0 if v > 1.0 else v)

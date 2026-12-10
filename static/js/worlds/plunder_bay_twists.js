@@ -793,5 +793,152 @@
     });
   }
 
+  // ============================================================= the typhoon
+  /* Typhoon Stilts: the wind's quarter and strength ride the snapshots
+     (tw: {wa: where it blows towards, ph: lull / warn / gust / eye, k: the
+     gust's strength}); this shoves your own body when you stand in the open
+     (nothing solid close upwind -- the same test the rules make), shows
+     where the wind is coming from on a gauge at the top of the screen,
+     drives rain and leaves past you in the gusts, and hands the island's
+     palms and washing the wind (``PBWind``) to bend and flog with. */
+  var WIND = global.PBWind = global.PBWind || { a: 0.6, k: 0, ph: 'calm' };
+  var LEE = 9.0, PUSH = 25.0;
+
+  function windNow(api) {
+    var tw = ((api.ax() || {}).tw) || null;
+    var on = api.twist() && api.twist().on && api.twist().kind === 'typhoon';
+    if (!on || !tw || tw.wa === undefined) return null;
+    return tw;
+  }
+  function compass(a) {
+    // the quarter the wind comes FROM (north is -z)
+    var sx = -Math.sin(a), sz = -Math.cos(a);
+    var names = ['NORTH', 'NORTH-EAST', 'EAST', 'SOUTH-EAST', 'SOUTH', 'SOUTH-WEST', 'WEST', 'NORTH-WEST'];
+    var ang = Math.atan2(sx, -sz);
+    var k = Math.round(((ang + TAU) % TAU) / (TAU / 8)) % 8;
+    return names[k];
+  }
+  function exposed(api, pos, a) {
+    var ph = api.physics();
+    if (!ph || !ph.rayDistance) return true;
+    var d = ph.rayDistance([pos[0], pos[1] + 2.6, pos[2]], [-Math.sin(a), 0, -Math.cos(a)], LEE);
+    return d >= LEE - 0.05;
+  }
+
+  var gauge = null;
+  function gaugeNode() {
+    if (gauge || !global.document || !global.document.body) return gauge;
+    gauge = global.document.createElement('div');
+    gauge.style.cssText = 'position:fixed;left:50%;top:86px;width:64px;height:64px;margin-left:-32px;pointer-events:none;' +
+      'z-index:5;opacity:0;transition:opacity 0.3s;border-radius:50%;background:rgba(20,30,28,0.55);' +
+      'border:2px solid rgba(200,230,220,0.7);font:bold 34px sans-serif;color:#dff4ec;text-align:center;line-height:60px;';
+    gauge.textContent = '➤';
+    global.document.body.appendChild(gauge);
+    return gauge;
+  }
+  function setGauge(show, angle, hot) {
+    var node = show ? gaugeNode() : gauge;
+    if (!node) return;
+    node.style.opacity = show ? '1' : '0';
+    if (show) {
+      node.style.transform = 'rotate(' + (angle - Math.PI / 2).toFixed(3) + 'rad)';
+      node.style.color = hot ? '#ffb07a' : '#dff4ec';
+      node.style.borderColor = hot ? 'rgba(255,150,90,0.9)' : 'rgba(200,230,220,0.7)';
+    }
+  }
+
+  EXT.register('typhoon', {
+    text: { warn: 'THE GLASS IS FALLING', warnSub: 'A typhoon is coming in over the village...',
+            on: 'TYPHOON!', onSub: 'Gusts shove everybody in the open -- get in the lee of something solid',
+            off: 'The typhoon blows itself out', colour: '#7ad8c0', chip: 'TYPHOON' },
+    startShake: true,
+    reset: function () { WIND.k = 0; WIND.ph = 'calm'; setGauge(false); this.streaks = null; },
+    message: function (msg, api) {
+      if (msg.k !== 'tw_typhoon') return;
+      var me = api.client.myId;
+      if (msg.a !== undefined) WIND.a = msg.a;
+      if (msg.s === 'on') {
+        if (!msg.quiet) api.client.audio.play('pb_typhoon_gust', { volume: 0.8 });
+      } else if (msg.s === 'warn') {
+        api.client.audio.play('pb_typhoon_warn', { volume: 0.7 });
+      } else if (msg.s === 'gust') {
+        api.client.audio.play('pb_typhoon_gust', { volume: 1.0 });
+        api.shake(0.25, msg.d || 2.6);
+      } else if (msg.s === 'tear') {
+        if (msg.who === me) {
+          api.banner('THE WIND TORE IT OUT OF YOUR HANDS!', 'After it -- before somebody else gets there', 'bad', 2400);
+        } else if (msg.kind === 'idol') {
+          api.toast('The wind tore the idol out of ' + api.esc(api.nameOf(msg.who)) + "'s hands!");
+        }
+        api.client.audio.play('pb_typhoon_tear', { volume: 0.8 });
+      } else if (msg.s === 'eye') {
+        api.banner('THE EYE OF THE STORM', 'A moment of calm -- the wind comes back from the ' + compass(msg.a).toLowerCase(), 'info', 2600);
+      } else if (msg.s === 'off') {
+        setGauge(false);
+      }
+    },
+    draw: function (r, dt, time, api) {
+      var tw = windNow(api);
+      if (!tw) { WIND.k = 0; WIND.ph = 'calm'; setGauge(false); return; }
+      WIND.a = tw.wa; WIND.k = tw.k || 0; WIND.ph = tw.ph;
+      // the gauge: where the wind blows, as you are looking
+      var yaw = api.client.local.yaw || 0;
+      var fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
+      var wx = Math.sin(tw.wa), wz = Math.cos(tw.wa);
+      setGauge(true, Math.atan2(wx * rx + wz * rz, wx * fx + wz * fz), tw.ph === 'warn' || tw.ph === 'gust');
+      // rain and torn leaves driven past you in a gust
+      if (tw.ph !== 'gust' || WIND.k < 0.05) return;
+      var eye = api.eye(), t = api.now();
+      for (var i = 0; i < 40; i++) {
+        var h1 = hash(i * 3.1), h2 = hash(i * 7.7), h3 = hash(i * 1.3);
+        var u = ((t * (1.4 + h3) + h1) % 1) - 0.5;
+        var side = (h2 - 0.5) * 30;
+        var x = eye[0] + wx * u * 50 + wz * side, z = eye[2] + wz * u * 50 - wx * side;
+        var y = eye[1] - 2 + h3 * 9 - u * 3;
+        var leaf = i % 5 === 0;
+        api.put(r, 'box', x, y, z, leaf ? t * 6 + i : 0.25, tw.wa, leaf ? t * 4 : 0,
+                leaf ? 0.6 : 0.06, leaf ? 0.08 : 0.06, leaf ? 0.4 : 3.4 * WIND.k,
+                leaf ? '#5a8a3a' : '#c8d8d4', leaf ? 0.9 : 0.35 * WIND.k, 0, 0);
+      }
+    },
+    afterStep: function (local, result, dt, api) {
+      var tw = windNow(api);
+      if (!tw || tw.ph !== 'gust' || !(tw.k > 0.02)) return;
+      if (!exposed(api, local.pos, tw.wa)) return;
+      var heavy = api.carrying() === 'chest' || api.carrying() === 'idol';
+      var push = PUSH * tw.k * (heavy ? 1.15 : 1);
+      var vx = Math.sin(tw.wa) * push, vz = Math.cos(tw.wa) * push;
+      var ph = api.physics();
+      if (ph && ph.moveOnce) ph.moveOnce({ pos: local.pos, vel: [vx, 0, vz], size: local.size }, dt);
+      else { local.pos[0] += vx * dt; local.pos[2] += vz * dt; }
+    },
+    prompt: function (api) {
+      var tw = windNow(api);
+      if (!tw) return '';
+      if (tw.ph === 'warn') return 'A GUST FROM THE ' + compass(tw.wa) + ' -- get in the lee of something solid!';
+      if (tw.ph === 'gust' && exposed(api, api.myPos(), tw.wa)) return 'HOLD ON -- the wind has you';
+      return '';
+    }
+  });
+
+  if (GA && GA.register) {
+    GA.register('pb_twist_typhoon', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 300, freqEnd: 1400, dur: 2.8, gain: 0.45 * vol });
+      this.tone({ type: 'sine', freq: 180, freqEnd: 420, dur: 2.6, gain: 0.05 * vol });
+    });
+    GA.register('pb_typhoon_warn', function (vol) {
+      this.tone({ type: 'sine', freq: 520, freqEnd: 980, dur: 1.2, gain: 0.05 * vol });
+      this.noise({ filter: 'bandpass', freq: 900, freqEnd: 1800, dur: 1.3, gain: 0.18 * vol });
+    });
+    GA.register('pb_typhoon_gust', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 1600, freqEnd: 400, dur: 2.8, gain: 0.55 * vol });
+      this.noise({ filter: 'bandpass', freq: 600, freqEnd: 300, dur: 2.4, gain: 0.25 * vol });
+    });
+    GA.register('pb_typhoon_tear', function (vol) {
+      this.noise({ filter: 'highpass', freq: 1800, dur: 0.25, gain: 0.3 * vol });
+      this.later(80, function () { this.noise({ filter: 'lowpass', freq: 900, freqEnd: 200, dur: 0.7, gain: 0.3 * vol }); });
+    });
+  }
+
   void TAU; void hash; void clamp; void lerp;
 })(window);

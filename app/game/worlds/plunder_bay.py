@@ -78,7 +78,11 @@ rob the carriers, then run it up to their hoards -- hit one and it drops
 what it carries; **the sirens' song** of Siren's Reef, four sirens on their
 rocks whose song charms whoever can hear it (rock between you and them
 stops it) and drags them into the sea -- strike one silent and she dives
-and throws up a pearl.
+and throws up a pearl; **the typhoon** of Typhoon Stilts, gusts from a
+quarter called just before each that shove everybody in the open -- nothing
+solid close upwind -- tear chests out of carriers' hands and skitter loose
+treasure downwind, with a calm in the eye and the wind coming back from
+the other side.
 
 The tentacles and the redcoats are the world's own creatures (:class:`Npc`):
 ``hostiles_for`` lists them and ``entity`` resolves them, so the bots see,
