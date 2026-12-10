@@ -94,6 +94,13 @@ WORLD: Dict[str, Any] = {
                   "snack bar, the Atomic Lounge upstairs, Lucky's Diner next door, tail-finned "
                   "cars, a starburst sign and crazy golf round a dinosaur. Now and then the "
                   "blacklights come on -- and a hider that moves leaves glowing footprints."},
+        {"id": "curio", "name": "Tock & Sons Curiosities",
+         "script": "/static/js/worlds/prop_panic/curio.js",
+         "blurb": "A Victorian clockmaker's and curiosity shop on a foggy London street: glass "
+                  "cases and grandfather clocks, the workshop, a cellar of oddities, the Tocks' "
+                  "parlour and study upstairs, an attic behind the tower clock, the Crooked Spoon "
+                  "over the cobbles. When the cuckoo clocks strike, each cuckoo points out the "
+                  "nearest hider."},
     ],
     "areas_note": "Two rounds in each place -- one hiding, one seeking -- then the server "
                   "moves on somewhere else.",
@@ -120,7 +127,8 @@ WORLD: Dict[str, Any] = {
                  "there; Fire Station No. 9's engine knocks flying anything in its lane when "
                  "it rolls out on a call; when the Starlight Orbital's gravity fails, any hider "
                  "with nothing over it floats up; under Lucky Strike Lanes' blacklights a hider "
-                 "that moves leaves glowing footprints."},
+                 "that moves leaves glowing footprints; at Tock & Sons the cuckoo clocks point "
+                 "out whoever is nearest when they strike."},
     ],
     "howto_note": "Seekers win by finding every hider before the clock runs out. One hider "
                   "left standing wins it for the hiders. In the last minute the house "
@@ -147,6 +155,8 @@ MINDS = {
                 "the gravity fails and any hider with nothing over it floats up"),
     "lanes": ("Lucky Strike Lanes", "freeze when the lights go",
               "the blacklights come on and a hider that moves leaves glowing footprints"),
+    "curio": ("Tock & Sons Curiosities", "keep clear of the clocks",
+              "the cuckoo clocks strike and each cuckoo points out the nearest hider"),
 }
 _WORDS = {4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
           11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
@@ -163,7 +173,7 @@ def _places(which: str) -> str:
 # how many things a hider can be across the places: len(catalogue.KINDS) in
 # app/game/maps/events/prop_panic/catalogue.py (kept here as a number, so the
 # web side never imports game code; tools/eventtests.py's selftest checks it)
-DISGUISES = 196
+DISGUISES = 204
 
 
 def _kinds() -> int:
