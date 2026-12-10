@@ -54,6 +54,9 @@ named after them:
 ``engine``    Fire Station No. 9: the station bell goes down and the engine
               rolls out on a call, down the hill and back; a hider standing
               in its lane is knocked flying -- thrown clear and shown up.
+``gravity``   the Starlight Orbital: the gravity plates fail; everybody goes
+              light, and a hider with nothing over it floats up off the
+              floor and is shown up -- one wedged under something stays put.
 """
 from __future__ import annotations
 
@@ -170,6 +173,22 @@ ENGINE_SPEED = 22.0
 ENGINE_HALF = (3.4, 8.4)    # half the engine's width and half its length
 ENGINE_THROW = 8.5         # how far from the middle of the lane a hider lands
 
+# ``gravity`` -- the Starlight Orbital: the klaxon goes, then the gravity
+# plates fail.  For a while everybody is light (a jump is a long, slow
+# bound), and every hider with nothing over it -- no table, no shelf, no
+# bunk, no low ceiling -- floats up off the floor and is shown up; one
+# wedged under something stays where it is.  The float is gravity turned
+# round for a few seconds (the client's, and the bots' own bodies), so a
+# floater's hull goes up with it and is shot where it is seen.
+CYCLES["gravity"] = ((52.0, 66.0), 6.0, 12.0)
+TWIST_TEXT["gravity"] = (
+    "When the gravity plates fail, everybody goes light -- and a hider with nothing over it "
+    "floats up off the floor for everyone to see. Be under something when they go.",
+    "When the station's gravity fails, any hider with nothing over it floats up and is shown up.")
+GRAVITY_LOW = 0.22         # how hard it pulls while the plates are down
+GRAVITY_LIFT = -0.035      # a floater's pull for the first FLOAT_FOR seconds (upward)
+GRAVITY_FLOAT_FOR = 4.5
+GRAVITY_COVER = 6.5        # something this close over a hider's top holds it down
 BODY_BOX = (2.6, 5.5, 2.6)  # room enough for a person's body, whichever way it faces
 
 
@@ -1420,6 +1439,96 @@ class PropPanicWorld(ArenaWorld):
             return False
         mind["eng_hold"] = moment + 1.5
         self.doing(brain, "waiting for the engine to go by")
+        return True
+
+    # ---- the gravity plates (the Starlight Orbital)
+    def covered(self, pos: Sequence[float], height: float, reach: float = GRAVITY_COVER) -> bool:
+        """Is there something solid over a thing ``height`` tall standing
+        at ``pos`` -- close enough over its top to hold it down?"""
+        x, y, z = pos
+        top = y + height
+        for lo, hi in self._colliders_near([x - 0.3, top - 0.1, z - 0.3], [x + 0.3, top + reach, z + 0.3]):
+            if lo[0] <= x <= hi[0] and lo[2] <= z <= hi[2] and top - 0.1 <= lo[1] <= top + reach:
+                return True
+        return False
+
+    def _gravity_setup(self, props: List[Player], moment: float) -> None:
+        self.tw["floating"] = set()
+        self.tw["cover"] = {}
+
+    def _gravity_warn(self, props: List[Player], moment: float) -> None:
+        self.tw["data"] = {}
+        self._event("pp_gravity", None, self.seekers)
+
+    def _gravity_start(self, props: List[Player], moment: float) -> None:
+        floating = set()
+        for prop in props:
+            key = prop.extra.get("dis") or self.starter
+            height = hull_size(self.kinds, key, int(prop.extra.get("q", 0)))[1]
+            if self.covered(prop.pos, height):
+                continue
+            floating.add(prop.pid)
+            self._reveal(prop, "gravity", CYCLES["gravity"][2])
+            if prop.brain is not None:
+                # a bot's body only moves while it is in the air: lift it off
+                prop.brain.airborne = True
+                prop.brain.vy = 1.5
+        self.tw["floating"] = floating
+        self.broadcast({"t": "ppx", "k": "float", "ids": sorted(floating), "for": GRAVITY_FLOAT_FOR})
+
+    def _gravity_end(self, props: List[Player], moment: float) -> None:
+        self.tw["floating"] = set()
+        self.broadcast({"t": "ppx", "k": "float", "ids": [], "for": 0.0})
+
+    def gravity_for(self, player: Player) -> float:
+        """How hard gravity pulls on ``player`` now (1 normally)."""
+        if self.twist != "gravity" or not self.tw_on():
+            return 1.0
+        if player.pid in (self.tw.get("floating") or ()) and \
+                engine.now() - self.tw.get("at", 0.0) < GRAVITY_FLOAT_FOR:
+            return GRAVITY_LIFT
+        return GRAVITY_LOW
+
+    def bot_gravity(self, player: Player) -> float:
+        return self.gravity_for(player)
+
+    def _gravity_spot(self, props: List[Player], moment: float, spot: Sequence[float]) -> float:
+        """A hiding place with nothing over it is a poor one here."""
+        cache = self.tw.setdefault("cover", {})
+        key = (round(spot[0], 1), round(spot[1], 1), round(spot[2], 1))
+        if key not in cache:
+            cache[key] = self.covered(spot, 2.6)
+        return 0.0 if cache[key] else -45.0 * self.pct("twist")
+
+    def _gravity_bot(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
+        """At the klaxon, a hider with nothing over it heads for somewhere
+        with something over it."""
+        if not self.tw_warning():
+            return False
+        p = brain.p
+        if mind.get("grav_seen") == self.tw.get("at"):
+            return False
+        mind["grav_seen"] = self.tw.get("at")
+        key = p.extra.get("dis") or self.starter
+        if self.covered(p.pos, hull_size(self.kinds, key, int(p.extra.get("q", 0)))[1]):
+            return False
+        if brain.rng.random() > self.pct("twist") * (0.55 + brain.skill * 0.5):
+            return False
+        best, best_d = None, 60.0
+        taken = {i for i, pid in self.claims.items() if pid != p.pid}
+        for i, h in enumerate(self.hides):
+            d = math.dist(h, p.pos)
+            if i in taken or d >= best_d or self._gravity_spot(props, moment, h) < 0.0:
+                continue
+            best, best_d = i, d
+        if best is None:
+            return False
+        for i, pid in list(self.claims.items()):
+            if pid == p.pid:
+                self.claims.pop(i)
+        self.claims[best] = p.pid
+        mind.update({"spot": best, "hidden": False, "fleeing": True})
+        self.doing(brain, "getting under something before the gravity goes")
         return True
 
     # ---- walking an NPC about (the inspector; the cat has her own)

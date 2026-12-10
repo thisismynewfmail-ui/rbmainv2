@@ -213,6 +213,10 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Probie", "Call Out", "Engine Company", "Lieutenant", "Fire Chief"],
      "In Fire Station No. 9, found a hider the fire engine had knocked flying.", "em_pp_helmet",
      "call outs"),
+    ("pp_zero_g", "Zero-G", "pp_gravity", [1, 5, 15, 40, 100],
+     ["Space Cadet", "Zero-G", "Spacewalker", "Orbiter", "Mission Commander"],
+     "In the Starlight Orbital, found a hider who floated up when the gravity failed.",
+     "em_pp_astronaut", "floaters"),
     ("pp_every_room", "Every Room", "pp_areas", ROOM_STEPS,
      ["Visitor", "Regular", "Know Every Room", "Owns the Place", "Keeper of Keys",
       "Every Room in Every House"][:len(ROOM_STEPS)],
@@ -223,7 +227,7 @@ BADGES: List[Tuple[Any, ...]] = [
 DERIVED = {"pp_areas": "pp_area_"}
 
 # the stats the newer places' twists keep (a find the twist gave away)
-TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine"]
+TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine", "pp_gravity"]
 
 # ------------------------------------------------------------------- speech
 SPEECH: List[Tuple[str, str, int, str]] = [
@@ -254,6 +258,9 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("pp_engine", "Call out", 35,
      "Fire Station No. 9: the bell goes down and the engine rolls out, knocking flying any "
      "hider in its way."),
+    ("pp_gravity", "Gravity failure", 35,
+     "The Starlight Orbital: the gravity plates fail and every hider with nothing over it "
+     "floats up."),
 ]
 
 
@@ -354,6 +361,12 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
                     "anything that gets knocked flying.", "ally")
         return ("The station bell went down: the engine is about to roll out and down the "
                 "hill -- get out of its lane.", "victim")
+    if kind == "pp_gravity":
+        if str(event.get("team") or "") == team:
+            return ("The klaxon: the gravity plates are failing. Anything that floats up is a "
+                    "hider.", "ally")
+        return ("The klaxon: the gravity plates are failing -- get under something or float "
+                "up for everyone to see.", "victim")
     return None
 
 
@@ -384,6 +397,8 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("pp_inspector", "victim"): ["act natural", "quick, be a whisk", "shh inspector", "uh oh"],
     ("pp_engine", "ally"): ["call out!", "watch the lane", "the engine got one", "nee naw"],
     ("pp_engine", "victim"): ["move move", "out of the road", "not the engine", "aaa"],
+    ("pp_gravity", "ally"): ["zero g!", "look up", "floaters!", "wheee"],
+    ("pp_gravity", "victim"): ["under the table", "hold on", "noooo", "im floating lol"],
 }
 
 # ----------------------------------------------------------------- the bots

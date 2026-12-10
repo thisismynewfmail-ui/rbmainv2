@@ -948,6 +948,67 @@
       }
     };
 
+    // ---- the gravity plates (the Starlight Orbital): anything with nothing
+    // over it floats up
+    var grav = { floating: {}, since: 0, bubbles: [] };
+    TWISTS.gravity = {
+      reset: function () { grav = { floating: {}, since: 0, bubbles: [] }; },
+      warn: function () {
+        this.banner('GRAVITY FAILURE', 'The plates are going -- get under something', 'area', 3200);
+        this.sound2d('pp_klaxon', 0.8);
+        if (this.amProp()) this.toast('Get under something -- a table, a bunk, a shelf!', 'bad');
+      },
+      on: function () {
+        grav.since = performance.now() / 1000;
+        this.sound2d('pp_powerdown', 0.8);
+        this.flash('#6aa8ff', 400);
+      },
+      off: function () { grav.floating = {}; this.sound2d('pp_powerup', 0.7); },
+      messages: {
+        float: function (msg) {
+          grav.floating = {};
+          (msg.ids || []).forEach(function (id) { grav.floating[id] = true; });
+          if (grav.floating[client.myId] && this.amProp()) this.toast('Nothing over you -- you are floating!', 'bad');
+          (msg.ids || []).forEach(function (id) {
+            var p = api.posOf(id);
+            if (p) popBurst([p[0], p[1] + 1, p[2]], '#9ad0ff', 10);
+          });
+        }
+      },
+      gravity: function () {
+        if (tw.phase !== 'on') return 1;
+        var since = performance.now() / 1000 - grav.since;
+        if (grav.floating[client.myId] && this.amProp() && since < 4.5) return -0.035;
+        return 0.22;
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>GRAVITY FAILURE</b> in ' + Math.ceil(st.warn || 0) + 's -- get under something';
+        if (st.phase === 'on') return '<b>ZERO-G</b> -- whatever floats is a hider';
+        return 'the gravity plates are not what they were';
+      },
+      reveal: 'You floated up off the floor -- nothing over you!',
+      mark: function (renderer, pos, sz, top, time) {
+        for (var i = 0; i < 4; i++) {
+          var k = (time * 0.8 + i / 4) % 1, a = i * 1.6 + time;
+          rawBox(renderer, pos[0] + Math.cos(a) * 0.9, top + k * 2.4, pos[2] + Math.sin(a) * 0.9, 0.35, 0.35, 0.35,
+                 '#9ad0ff', { m: 2, kind: 'sph', a: 1 - k });
+        }
+      },
+      draw: function (renderer, dt, time) {
+        if (tw.phase !== 'on') return;
+        // loose things drifting about the floaters
+        Object.keys(grav.floating).forEach(function (id) {
+          var p = api.posOf(id);
+          if (!p) return;
+          for (var i = 0; i < 3; i++) {
+            var a = time * 0.9 + i * 2.1;
+            rawBox(renderer, p[0] + Math.cos(a) * 2.2, p[1] + 1.2 + Math.sin(time * 1.3 + i) * 0.8, p[2] + Math.sin(a) * 2.2,
+                   0.3, 0.3, 0.3, ['#f08a2a', '#2ab0a8', '#eef0f2'][i], { kind: 'box' });
+          }
+        });
+      }
+    };
+
     function drawFx(renderer, dt) {
       notes = notes.filter(function (n) {
         n.t += dt;
@@ -1375,6 +1436,18 @@
       }, this);
     });
     // the health inspector: the shop bell, his "hmm", the rubber stamp
+    GA.register('pp_klaxon', function (vol) {
+      for (var i = 0; i < 3; i++) {
+        this.later(i * 520, function () { this.tone({ type: 'square', freq: 330, freqEnd: 440, dur: 0.4, gain: 0.05 * vol }); });
+      }
+    });
+    GA.register('pp_powerdown', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 420, freqEnd: 60, dur: 1.4, gain: 0.06 * vol });
+      this.noise({ filter: 'lowpass', freq: 600, freqEnd: 100, dur: 1.2, gain: 0.06 * vol });
+    });
+    GA.register('pp_powerup', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 80, freqEnd: 440, dur: 0.9, gain: 0.05 * vol });
+    });
     GA.register('pp_firebell', function (vol) {
       for (var i = 0; i < 10; i++) {
         this.later(i * 110, function () {

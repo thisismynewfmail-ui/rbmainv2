@@ -442,6 +442,17 @@
             '#d8402a', 6);
   });
 
+  emblem('em_pp_astronaut', function (ctx) {
+    // a space helmet, its gold visor catching a star, floating free
+    inked(ctx, circlePath(64, 60, 40), '#eef0f2');
+    inked(ctx, function (g) { g.ellipse(64, 64, 28, 22, 0, 0, Math.PI * 2); }, '#c89a2a', 4);
+    stroked(ctx, function (g) { g.moveTo(48, 54); g.quadraticCurveTo(56, 46, 66, 48); }, '#fff4c8', 4);
+    inked(ctx, poly([[40, 96], [88, 96], [92, 108], [36, 108]]), '#a8acb2', 4);
+    inked(ctx, circlePath(98, 26, 6), '#f08a2a', 3);
+    stroked(ctx, function (g) { g.moveTo(18, 30); g.lineTo(26, 30); g.moveTo(22, 26); g.lineTo(22, 34);
+                                g.moveTo(104, 100); g.lineTo(112, 100); g.moveTo(108, 96); g.lineTo(108, 104); }, '#fff4c8', 3);
+  });
+
   emblem('em_pp_helmet', function (ctx) {
     // a fireman's helmet, its long back brim and the brass shield with a 9
     inked(ctx, function (g) {
