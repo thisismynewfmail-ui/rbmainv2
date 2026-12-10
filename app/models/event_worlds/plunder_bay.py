@@ -48,7 +48,7 @@ WORLD: Dict[str, Any] = {
     # the islands' moving scenery: Plunder Bay's own rigs, and the gulls,
     # flags, smoke, surf, sails, lamps and weather it shares with Rail Rivals
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
-                     "/static/js/worlds/plunder_bay.js"],
+                     "/static/js/worlds/plunder_bay.js", "/static/js/worlds/plunder_bay_twists.js"],
     "features": ["16 players", "Treasure haul", "Pirate crews", "Dig for chests", "Your own weapons",
                  "Ship cannons", "Raids", "8 twists", "12 rotating islands"],
     # an enemy is just a name on the tag: you read your own crew's health at a
