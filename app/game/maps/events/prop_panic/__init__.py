@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..kit import build_world
-from . import academy, chef, curio, firehouse, grandma, lanes, megamart, museum, orbital, theatre, toyshop
+from . import academy, chef, curio, farm, firehouse, grandma, lanes, megamart, museum, orbital, theatre, toyshop
 
 AREAS = [
     ("grandma", grandma, "Grandma's Cottage"),
@@ -26,6 +26,7 @@ AREAS = [
     ("lanes", lanes, "Lucky Strike Lanes"),
     ("curio", curio, "Tock & Sons Curiosities"),
     ("theatre", theatre, "The Theatre Royal"),
+    ("farm", farm, "The Big Red Barn"),
 ]
 
 

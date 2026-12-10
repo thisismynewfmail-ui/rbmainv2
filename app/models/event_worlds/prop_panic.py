@@ -109,6 +109,14 @@ WORLD: Dict[str, Any] = {
                   "and the boxes, the foyer bars and the box office, the dressing rooms and the "
                   "wardrobe. At every scene change each hider must change costume before the "
                   "curtain rises."},
+        {"id": "farm", "name": "The Big Red Barn",
+         "script": "/static/js/worlds/prop_panic/farm.js",
+         "blurb": "A prairie farmstead at harvest time with a storm rolling in: the big red barn "
+                  "and its hayloft stacked with bales, the silo, the farmhouse and its storm "
+                  "cellar, the chicken coop on stilts, the pigsty, the windmill, the duck pond, "
+                  "the tractor shed, a cornfield maze with a crop circle, the pumpkin patch and the "
+                  "orchard. Now and then a twister crosses the farm and throws any hider caught "
+                  "in the open."},
     ],
     "areas_note": "Two rounds in each place -- one hiding, one seeking -- then the server "
                   "moves on somewhere else.",
@@ -137,7 +145,8 @@ WORLD: Dict[str, Any] = {
                  "with nothing over it floats up; under Lucky Strike Lanes' blacklights a hider "
                  "that moves leaves glowing footprints; at Tock & Sons the cuckoo clocks point "
                  "out whoever is nearest when they strike; at the Theatre Royal's scene changes every "
-                 "hider must become something else before the curtain goes up."},
+                 "hider must become something else before the curtain goes up; and at the Big Red "
+                 "Barn a twister throws anything caught in the open."},
     ],
     "howto_note": "Seekers win by finding every hider before the clock runs out. One hider "
                   "left standing wins it for the hiders. In the last minute the house "
@@ -169,6 +178,8 @@ MINDS = {
     "theatre": ("The Theatre Royal", "change costume at the call",
                 "the stage manager calls a scene change: any hider still in the same costume "
                 "when the curtain rises is shown up"),
+    "farm": ("The Big Red Barn", "get under a roof when the siren goes",
+             "a twister crosses the farm and throws any hider in the open in its path"),
 }
 _WORDS = {4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
           11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
@@ -185,7 +196,7 @@ def _places(which: str) -> str:
 # how many things a hider can be across the places: len(catalogue.KINDS) in
 # app/game/maps/events/prop_panic/catalogue.py (kept here as a number, so the
 # web side never imports game code; tools/eventtests.py's selftest checks it)
-DISGUISES = 212
+DISGUISES = 220
 
 
 def _kinds() -> int:
