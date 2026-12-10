@@ -111,7 +111,56 @@
     };
   });
 
+  // ======================================================= the turbulence
+  /* The LZ Aurelia: the seat-belt sign, and then the ship lurching -- the
+     view thrown sideways with every lurch (the server shoves the body; this
+     shakes the eye), the girders groaning, the lamps flickering. */
+  WdTwists.register('turbulence', function (api) {
+    var on = false, kick = null, flick = 0;
+    return {
+      text: { warn: 'ROUGH AIR AHEAD', warnSub: 'Fasten your seat belts -- and keep off the catwalks',
+              on: 'TURBULENCE', onSub: 'The ship lurches -- hold on, and keep away from the rail',
+              off: 'Smooth air again', colour: '#9fd8ff', chip: 'TURBULENCE',
+              warnSound: 'wd_seatbelt', onSound: 'wd_creak', offSound: 'wd_seatbelt' },
+      reset: function () { on = false; kick = null; },
+      start: function () { on = true; },
+      end: function () { on = false; },
+      message: function (msg) {
+        if (msg.what !== 'lurch') return;
+        kick = { at: api.now(), x: msg.x || 0, z: msg.z || 0, p: msg.p || 1 };
+        api.play('wd_creak', null, 0.7);
+        api.play('wd_gust', null, 0.6 * (msg.p || 1));
+      },
+      step: function (dt, time) {
+        if (!on) return null;
+        flick = Math.sin(time * 23) * Math.sin(time * 7.7) > 0.55 ? 0.35 : 0.08;
+        return { dark: flick };
+      },
+      jolt: function () {
+        if (!kick) return null;
+        var k = api.now() - kick.at;
+        if (k > 1.2) { kick = null; return null; }
+        var swing = Math.exp(-3.2 * k) * Math.sin(k * 11) * kick.p;
+        return [kick.x * swing * 1.2, Math.abs(swing) * -0.4, kick.z * swing * 1.2, (kick.z - kick.x) * swing * 0.05];
+      }
+    };
+  });
+
   if (GA && GA.register) {
+    GA.register('wd_seatbelt', function (vol) {
+      // the cabin chime: two notes, and the captain clearing his throat
+      this.tone({ type: 'sine', freq: 880, dur: 0.5, gain: 0.08 * vol });
+      this.later(320, function () { this.tone({ type: 'sine', freq: 660, dur: 0.7, gain: 0.08 * vol }); });
+    });
+    GA.register('wd_creak', function (vol) {
+      // girders groaning under the strain
+      this.tone({ type: 'sawtooth', freq: 70, freqEnd: 52, dur: 0.9, gain: 0.05 * vol });
+      this.noise({ filter: 'bandpass', freq: 320, freqEnd: 180, dur: 0.7, gain: 0.08 * vol });
+      this.later(240, function () { this.tone({ type: 'square', freq: 95, freqEnd: 80, dur: 0.3, gain: 0.03 * vol }); });
+    });
+    GA.register('wd_gust', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 900, freqEnd: 300, dur: 1.2, gain: 0.18 * vol });
+    });
     GA.register('wd_tuning', function (vol) {
       // the orchestra tuning to the oboe's A, then a hush
       [440, 442, 438, 220, 660, 330].forEach(function (f, i) {

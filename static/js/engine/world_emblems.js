@@ -731,6 +731,23 @@
     inked(ctx, function (g) { g.rect(6, 4, 116, 10); }, WD_GOLD, 4);
   });
 
+  emblem('em_wd_steady', function (ctx) {
+    // an airship heeling in rough air, the revolver held level beneath it
+    inked(ctx, function (g) {
+      g.save(); g.translate(64, 40); g.rotate(-0.2);
+      g.ellipse(0, 0, 50, 17, 0, 0, Math.PI * 2);
+      g.restore();
+    }, '#c8ccd4');
+    inked(ctx, poly([[98, 22], [118, 10], [116, 30]]), '#a8acb4', 3);
+    inked(ctx, poly([[50, 58], [74, 53], [76, 62], [52, 67]]), '#8a5a2a', 3);
+    stroked(ctx, function (g) {
+      g.moveTo(10, 84); g.quadraticCurveTo(26, 76, 40, 84); g.quadraticCurveTo(54, 92, 68, 84);
+    }, '#9fd8ff', 4);
+    inked(ctx, poly([[36, 100], [92, 100], [92, 110], [56, 110], [50, 122], [38, 122], [42, 108],
+                     [36, 108]]), '#3a3a40', 4);
+    inked(ctx, function (g) { g.rect(92, 102, 16, 5); }, WD_GOLD, 2);
+  });
+
   emblem('em_wd_map', function (ctx) {
     // four case files stacked, each stamped
     [[22, 24, WD_RED], [58, 30, WD_BLUE], [22, 68, WD_GOLD], [58, 74, '#5ad06a']].forEach(function (f) {

@@ -71,6 +71,7 @@ SIGHT_DIM = 24.0
 SIGHT_LIT = 120.0          # a guest in the spotlight, seen from across the house
 SPOT_R = 8.5               # the follow spot's circle on the boards
 SPOT_SPEED = 26.0          # how fast the operator can swing it
+TURBULENCE_SHOVE = 30.0    # a lurch out on the catwalks (less in the cabins)
 HINTS = ("seen", "trail", "suspects", "glimpse")
 # the twists that put the lights out (or the fog in): nobody sees far
 DARK_TWISTS = ("storm", "tunnel", "fog", "overture")
@@ -1078,6 +1079,78 @@ class WhodunitWorld(ArenaWorld):
         self.callout(brain, ["get in the light", "stay in the spotlight", "nobody kills in the light",
                              "its so dark"], "light", chance=0.25, every=60.0)
         return True
+
+    # -------------------------------------------------------- the turbulence
+    # The LZ Aurelia.  The captain warns of rough air; then the ship lurches,
+    # again and again: every guest is thrown sideways -- hard out on the
+    # catwalks and the top of the hull, where a lurch can put you over the
+    # rail, less in the cabins (``shelter``: [x0, x1, z0, z1, y0, y1] boxes,
+    # world).  ``roll`` is the axis the ship rolls about ("x": the shove is
+    # across the ship, along z).  Bots brace in the cabins and come in off
+    # the catwalks when the warning goes.
+    def _sheltered(self, pos: Sequence[float]) -> bool:
+        for box in (self.area.get("extra") or {}).get("shelter") or ():
+            x0, x1, z0, z1 = box[:4]
+            y0, y1 = (box[4], box[5]) if len(box) > 5 else (-1e9, 1e9)
+            if x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1 and y0 <= pos[1] <= y1:
+                return True
+        return False
+
+    def _tw_turbulence_start(self, moment: float) -> None:
+        self.tws.update({"next": moment + 0.8, "lurches": 0, "dir": self.rng.choice((-1.0, 1.0))})
+
+    def _tw_turbulence_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        if moment < self.tws.get("next", NEVER):
+            return
+        self.tws["next"] = moment + self.rng.uniform(1.5, 2.6)
+        self.tws["lurches"] = self.tws.get("lurches", 0) + 1
+        # mostly a roll from side to side, now and then a pitch fore and aft
+        pitch = self.rng.random() < 0.25
+        sign = -self.tws.get("dir", 1.0) if self.rng.random() < 0.7 else self.tws.get("dir", 1.0)
+        self.tws["dir"] = sign
+        power = self.rng.uniform(0.8, 1.15)
+        ax, az = (sign, 0.0) if pitch else (0.0, sign)
+        for player in playing:
+            hard = 1.0 if not self._sheltered(player.pos) else 0.45
+            v = TURBULENCE_SHOVE * power * hard
+            # a person is thrown off their feet; a bot's body slides (and
+            # keeps its feet at the rail's edge, the way a bot does)
+            self.push(player, ax * v, az * v, vy=(6.0 * hard if player.brain is None else 0.0), hold=0.3)
+        self.broadcast({"t": "wdx", "k": "tw", "what": "lurch", "x": ax, "z": az,
+                        "p": round(power, 2)})
+
+    def _tw_turbulence_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_steady")
+
+    def _tw_turbulence_bot(self, brain, role: str) -> bool:
+        """Rough air: whoever is out on the catwalks or the top of the hull
+        comes in (a murderer might stay out there with somebody...), and
+        the nervous hold on where they are."""
+        if not self.twist["on"] and not self.twist_warning():
+            return False
+        p = brain.p
+        mind = self._mind(p)
+        if not self._sheltered(p.pos):
+            if role == "murderer" and mind.get("victim") and brain.rng.random() < 0.6:
+                return False                # out here with somebody: an opportunity
+            inside = [m["p"] for m in self.marks.get("roam") or () if self._sheltered(m["p"]) and
+                      self._reachable(m["p"])]
+            if inside:
+                if "in_from" not in mind or mind["in_from"][1] != self.counts["twists"]:
+                    q = min(inside, key=lambda q: math.dist(q, p.pos) + abs(q[1] - p.pos[1]) * 2.0)
+                    mind["in_from"] = (list(q), self.counts["twists"])
+                self._go(brain, mind["in_from"][0], "inside")
+                self.doing(brain, "getting in out of the rough air")
+                self.callout(brain, ["get inside!", "hold on to something", "whoa", "this ship is shaking"],
+                             "rough", chance=0.3, every=60.0)
+                return True
+            return False
+        if self.twist["on"] and role != "murderer" and \
+                (brain.t("jumpy", 0.2) > 0.45 or mind.get("style") == "wallflower"):
+            brain.waypoints = []
+            self.doing(brain, "holding on through the turbulence")
+            return True
+        return False
 
     def _tw_tunnel_tick(self, playing: List[Player], moment: float, dt: float) -> None:
         roof = float((self.area.get("extra") or {}).get("roof_y", 99.0))
