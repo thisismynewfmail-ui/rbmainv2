@@ -170,6 +170,8 @@ ENGINE_SPEED = 22.0
 ENGINE_HALF = (3.4, 8.4)    # half the engine's width and half its length
 ENGINE_THROW = 8.5         # how far from the middle of the lane a hider lands
 
+BODY_BOX = (2.6, 5.5, 2.6)  # room enough for a person's body, whichever way it faces
+
 
 def _defaults() -> Dict[str, Any]:
     if not DEFAULTS:
@@ -1210,8 +1212,7 @@ class PropPanicWorld(ArenaWorld):
         self.tw["engine"] = {}
         # the engine parked in its bay (a switchable solid) is home
         self.tw["home"] = (self.area.get("extra") or {}).get("engine_group") or ""
-        if self.tw["home"]:
-            self.set_dynamic_group(self.tw["home"], True)
+        self._engine_park(props)
 
     def _engine_pose(self, s: float) -> Optional[Tuple[List[float], float]]:
         """Where the engine is, and the way it faces, ``s`` along its route."""
@@ -1288,7 +1289,7 @@ class PropPanicWorld(ArenaWorld):
                     py = self._floor_at(px, prop.pos[1], pz)
                     if py is None or self.in_lane([px, py, pz], 0.5):
                         continue
-                    if self.hull_fits(px, py, pz, size):
+                    if self.hull_fits(px, py, pz, size) and self.hull_fits(px, py, pz, BODY_BOX):
                         landed = [px, py, pz]
                         break
                 if landed:
@@ -1317,11 +1318,15 @@ class PropPanicWorld(ArenaWorld):
 
     def _engine_end(self, props: List[Player], moment: float) -> None:
         self.tw["engine"] = {}
+        self._engine_park(props)
+
+    def _engine_park(self, props: List[Player]) -> None:
+        """Put the engine back in its bay (switch its solid on) -- after
+        moving aside anybody standing where it parks (a hider there is
+        knocked flying; anyone else is stepped out of the way)."""
         home = self.tw.get("home")
         if not home:
             return
-        # back in its bay: anybody standing where it parks is moved aside
-        # first (a hider there is knocked flying), then it is solid again
         boxes = []
         for d in (self.area.get("dynamic") or {}).values():
             if d.get("group") == home:
@@ -1331,19 +1336,30 @@ class PropPanicWorld(ArenaWorld):
             hi = [max(b[1][i] for b in boxes) for i in range(3)]
             mid = [(lo[0] + hi[0]) / 2.0, lo[1], (lo[2] + hi[2]) / 2.0]
             for player in self.players.values():
-                if not self.in_play(player):
+                if not player.alive:
                     continue
                 x, y, z = player.pos
-                if not (lo[0] - 1.6 < x < hi[0] + 1.6 and lo[2] - 1.0 < z < hi[2] + 1.0 and
+                if not (lo[0] - 1.6 < x < hi[0] + 1.6 and lo[2] - 1.2 < z < hi[2] + 1.2 and
                         lo[1] - 2.0 < y < hi[1]):
                     continue
-                if player.team == self.hiders:
+                if player.team == self.hiders and self.in_play(player):
+                    before = [round(v, 2) for v in player.pos]
                     self._engine_throw(player, mid, 0.0, 1.0, z - mid[2], (x - mid[0]) or 0.01)
-                else:
+                    if [round(v, 2) for v in player.pos] != before:
+                        continue
+                for dist in (hi[0] - mid[0] + 2.2, hi[0] - mid[0] + 5.0, hi[0] - mid[0] + 8.0):
                     side = 1.0 if x >= mid[0] else -1.0
-                    player.pos[0] = (hi[0] + 2.0) if side > 0 else (lo[0] - 2.0)
-                    if player.brain is None:
-                        self.correct(player)
+                    spot = None
+                    for sgn in (side, -side):
+                        px = mid[0] + sgn * dist
+                        if self.hull_fits(px, y, z, BODY_BOX):
+                            spot = px
+                            break
+                    if spot is not None:
+                        player.pos[0] = spot
+                        if player.brain is None:
+                            self.correct(player)
+                        break
         self.set_dynamic_group(home, True)
 
     def _engine_snap(self, props: List[Player], moment: float) -> Optional[Dict[str, Any]]:
@@ -1445,7 +1461,8 @@ class PropPanicWorld(ArenaWorld):
                 a = k * math.pi / 4.0
                 px, pz = x + math.cos(a) * dist, z + math.sin(a) * dist
                 for q in (q0, (q0 + 1) % 4):
-                    if self.hull_fits(px, y, pz, hull_size(self.kinds, key, q)):
+                    if self.hull_fits(px, y, pz, hull_size(self.kinds, key, q)) and \
+                            (not dist or self.hull_fits(px, y, pz, BODY_BOX)):
                         return (px, pz, q)
         return None
 
