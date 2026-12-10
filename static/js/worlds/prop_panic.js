@@ -1111,6 +1111,77 @@
       }
     };
 
+    // ---- the twister (the Big Red Barn): its track shown at the siren, the
+    // funnel and its debris going over, hiders thrown
+    var storm = { at: null, shown: null, track: [], spin: 0, howl: 0 };
+    TWISTS.twister = {
+      reset: function () { storm = { at: null, shown: null, track: [], spin: 0, howl: 0 }; },
+      warn: function () {
+        this.banner('TORNADO!', 'A twister is coming -- get under a roof', 'area', 3600);
+        this.sound2d('pp_tornado_siren', 0.9);
+        if (this.amProp()) this.toast('Twister! Get under a roof -- a barn, a shed, a tree!', 'bad');
+      },
+      on: function () { this.sound2d('pp_tornado', 0.8); },
+      off: function () { storm.at = null; storm.shown = null; storm.track = []; },
+      messages: {
+        twister: function (msg) { storm.track = msg.track || []; },
+        thrown: function (msg) {
+          popBurst(msg.from || msg.p, '#c8b070', 22);
+          if (msg.p) popBurst(msg.p, '#ffd23a', 14);
+          play('pp_thud', msg.p || msg.from, 1);
+          if (String(msg.id) === String(client.myId)) this.toast('Thrown by the twister!', 'bad');
+        }
+      },
+      snapshot: function (ax) {
+        if (!ax.twister) { storm.at = null; return; }
+        storm.at = [ax.twister[0], ax.twister[1], ax.twister[2]];
+        if (!storm.shown || Math.hypot(storm.shown[0] - storm.at[0], storm.shown[2] - storm.at[2]) > 30) storm.shown = storm.at.slice();
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>TORNADO</b> in ' + Math.ceil(st.warn || 0) + 's -- get under a roof';
+        if (st.phase === 'on') return '<b>THE TWISTER</b> -- anything in the open in its path is thrown';
+        return 'twisters cross the farm now and then';
+      },
+      reveal: 'Thrown by the twister!',
+      mark: function (renderer, pos, sz, top, time) {
+        for (var i = 0; i < 4; i++) {
+          var a = time * 6 + i * Math.PI / 2;
+          rawBox(renderer, pos[0] + Math.cos(a) * 1.4, top + 0.4 + i * 0.3, pos[2] + Math.sin(a) * 1.4,
+                 0.4, 0.2, 0.4, '#8a6a3a', {});
+        }
+      },
+      draw: function (renderer, dt, time) {
+        if (tw.phase === 'warn' && storm.track.length) {
+          for (var i = 0; i + 1 < storm.track.length; i++) {
+            var a = storm.track[i], b = storm.track[i + 1], dx = b[0] - a[0], dz = b[2] - a[2], d = Math.hypot(dx, dz);
+            for (var u = 4; u < d; u += 9) {
+              var k = u / d, sp = time * 3 + u;
+              renderer.pushRaw('cyl', a[0] + dx * k, a[1] + 0.15, a[2] + dz * k, 0, sp, 0, 5.0, 0.1, 5.0,
+                               rgb(Math.sin(time * 6 + u) > 0 ? '#5a4a3a' : '#8a7a5a'), 0.6, 0, 2, 0, null);
+            }
+          }
+        }
+        if (!storm.at) return;
+        if (!storm.shown) storm.shown = storm.at.slice();
+        var k2 = Math.min(1, dt * 6);
+        for (var j = 0; j < 3; j++) storm.shown[j] += (storm.at[j] - storm.shown[j]) * k2;
+        storm.spin += dt * 5;
+        storm.howl -= dt;
+        if (storm.howl <= 0) { storm.howl = 2.2; play('pp_tornado', storm.shown, 1); }
+        var p = storm.shown;
+        for (var r = 0; r < 14; r++) {
+          var h = r * 4.2, w = 3 + r * r * 0.22, sway = Math.sin(time * 1.3 + r * 0.4) * r * 0.35;
+          renderer.pushRaw('cyl', p[0] + sway, p[1] + h + 2, p[2] + Math.cos(time + r * 0.3) * r * 0.25, 0, storm.spin * (1 + r * 0.05), 0,
+                           w, 4.4, w, rgb(r % 2 ? '#6a6460' : '#7a746a'), 0.55, 0, 0, 0, null);
+        }
+        for (var q = 0; q < 16; q++) {
+          var ang = storm.spin * 1.6 + q * 0.39, rad = 5 + (q % 4) * 3.5, hh = 2 + (q * 3.7) % 30;
+          renderer.pushRaw('box', p[0] + Math.cos(ang) * rad, p[1] + hh, p[2] + Math.sin(ang) * rad, ang, ang * 2, 0,
+                           0.8 + (q % 3) * 0.5, 0.2, 0.6, rgb(['#8a6a3a', '#c8b070', '#5a4a3a', '#a8282a'][q % 4]), 1, 0, 0, 0, null);
+        }
+      }
+    };
+
     // ---- scene changes (the Theatre Royal)
     TWISTS.scene = {
       warn: function () {
@@ -1597,6 +1668,14 @@
           this.later(180, function () { this.tone({ type: 'sine', freq: 622, dur: 0.24, gain: 0.08 * vol }); });
         });
       }
+    });
+    GA.register('pp_tornado_siren', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 300, freqEnd: 900, dur: 1.4, gain: 0.05 * vol });
+      this.later(1400, function () { this.tone({ type: 'sawtooth', freq: 900, freqEnd: 300, dur: 1.4, gain: 0.05 * vol }); });
+    });
+    GA.register('pp_tornado', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 300, freqEnd: 180, dur: 2.4, gain: 0.18 * vol });
+      this.noise({ filter: 'bandpass', freq: 900, freqEnd: 500, dur: 2.0, gain: 0.06 * vol });
     });
     GA.register('pp_scene_call', function (vol) {
       for (var i = 0; i < 3; i++) {

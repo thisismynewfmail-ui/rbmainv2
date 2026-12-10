@@ -442,6 +442,15 @@
             '#d8402a', 6);
   });
 
+  emblem('em_pp_tornado', function (ctx) {
+    // a twister over a red barn
+    inked(ctx, function (g) { g.moveTo(22, 108); g.lineTo(22, 84); g.lineTo(44, 70); g.lineTo(66, 84); g.lineTo(66, 108); g.closePath(); }, '#c8343a', 4);
+    stroked(ctx, function (g) { g.moveTo(32, 108); g.lineTo(32, 92); g.lineTo(56, 92); g.lineTo(56, 108); }, '#f4f0e8', 3);
+    inked(ctx, function (g) { g.moveTo(70, 18); g.lineTo(118, 18); g.lineTo(104, 44); g.lineTo(96, 70); g.lineTo(90, 100); g.lineTo(84, 70); g.lineTo(76, 44); g.closePath(); }, '#8a8a92', 4);
+    stroked(ctx, function (g) { g.moveTo(74, 28); g.lineTo(114, 28); g.moveTo(80, 44); g.lineTo(104, 44); g.moveTo(84, 60); g.lineTo(98, 60); }, '#5a5a62', 3);
+    inked(ctx, circlePath(104, 84, 5), '#c8a048', 2);
+  });
+
   emblem('em_pp_masks', function (ctx) {
     // comedy and tragedy, gilt ribbons
     inked(ctx, function (g) { g.ellipse(48, 56, 26, 32, -0.2, 0, Math.PI * 2); }, '#f4ecd8', 4);

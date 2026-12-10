@@ -66,6 +66,9 @@ named after them:
 ``scene``     the Theatre Royal: "Scene change!" -- every hider must change its
               costume (its disguise) before the curtain goes up again; one
               still in the same costume is shown up.
+``twister``   the Big Red Barn: a tornado crosses the farm along a track everyone
+              is shown; a hider in the open it passes over is thrown somewhere
+              else and shown up.  One with a roof over it is safe.
 """
 from __future__ import annotations
 
@@ -125,6 +128,7 @@ LEAD_LINES = {"cat": ["follow the cat", "the cat found one", "cats staring at so
               "alarm": ["alarm!", "searchlight got one", "the alarm, go"],
               "taunt": ["heard one", "its close", "taunt over here"],
               "prints": ["footprints!", "follow the glow", "theres a trail", "it moved, over here"],
+              "twister": ["the twister threw one", "flying prop!", "look where it landed"],
               "sniff": ["squeak over here", "sniffer says close"],
               "creak": ["heard a squeak", "something squeaked"],
               "glitter": ["glitter on one", "its sparkly lol"]}
@@ -234,6 +238,20 @@ TWIST_TEXT["scene"] = (
     "Scene changes: when the stage manager calls one, every hider has a few seconds to change "
     "costume -- become something else -- or be shown up in the same one when the curtain rises.",
     "At a scene change, any hider still in the same disguise when the curtain rises is shown up.")
+
+# ``twister`` -- the Big Red Barn: a tornado comes over the prairie and crosses
+# the farm along one of its tracks (picked at the siren and shown to all); a
+# hider in the open that it passes over is picked up and dropped some way off,
+# shown up.  Anything with a roof, a loft or a tree over it is sheltered.
+TWISTER_SPEED = 10.0
+TWISTER_REACH = 11.0
+TWISTER_COVER = 40.0
+TWISTER_THROW = (12.0, 22.0)
+CYCLES["twister"] = ((50.0, 64.0), 7.0, 30.0)
+TWIST_TEXT["twister"] = (
+    "Twisters: now and then a tornado crosses the farm along a track everyone is shown; any hider "
+    "in the open it passes over is thrown somewhere else and shown up -- get under a roof.",
+    "A twister throws any hider in the open that it passes over -- get under a roof.")
 
 
 def _defaults() -> Dict[str, Any]:
@@ -1731,6 +1749,162 @@ class PropPanicWorld(ArenaWorld):
         self.doing(brain, "slipping away from the clocks before they strike")
         return True
 
+    # ---- the twister (the Big Red Barn)
+    def _twister_setup(self, props: List[Player], moment: float) -> None:
+        tracks = []
+        for route in (self.area.get("extra") or {}).get("twister_tracks") or []:
+            pts = [list(pt) for pt in route]
+            legs, total = [], 0.0
+            for a, b in zip(pts, pts[1:]):
+                d = math.hypot(b[0] - a[0], b[2] - a[2])
+                if d > 1e-6:
+                    legs.append((a, b, d))
+                    total += d
+            if legs:
+                tracks.append({"pts": pts, "legs": legs, "len": total})
+        self.tw["tracks"] = tracks
+        self.tw["track"] = None
+        self.tw["storm"] = {}
+
+    def _twister_pose(self, s: float) -> Optional[List[float]]:
+        for a, b, d in (self.tw.get("track") or {}).get("legs") or []:
+            if s <= d:
+                u = s / d
+                return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]
+            s -= d
+        return None
+
+    def sheltered(self, pos: Sequence[float], height: float) -> bool:
+        """Is there a roof (a loft, a tree) over a thing ``height`` tall at ``pos``?"""
+        return self.covered(pos, height, TWISTER_COVER)
+
+    def near_track(self, pos: Sequence[float], track: Dict[str, Any], margin: float = 0.0) -> bool:
+        for a, b, d in track.get("legs") or []:
+            ux, uz = (b[0] - a[0]) / d, (b[2] - a[2]) / d
+            t = max(0.0, min(d, (pos[0] - a[0]) * ux + (pos[2] - a[2]) * uz))
+            if math.hypot(pos[0] - (a[0] + ux * t), pos[2] - (a[2] + uz * t)) <= TWISTER_REACH + margin:
+                return True
+        return False
+
+    def _twister_warn(self, props: List[Player], moment: float) -> None:
+        """The siren: the twister's track is picked and shown to everybody."""
+        tracks = self.tw.get("tracks") or []
+        self.tw["data"] = {}
+        if not tracks:
+            self.tw["track"] = None
+            return
+        track = tracks[self.rng.randrange(len(tracks))]
+        self.tw["track"] = track
+        self.tw["length"] = track["len"] / TWISTER_SPEED + 0.5
+        self.broadcast({"t": "ppx", "k": "twister", "track": [[round(v, 2) for v in pt] for pt in track["pts"]]})
+        self._event("pp_twister", None, self.seekers)
+
+    def _twister_start(self, props: List[Player], moment: float) -> None:
+        self.tw["storm"] = {"s": 0.0, "hit": set(), "p": None}
+        if not self.tw.get("track"):
+            self.tw["until"] = moment
+
+    def _twister_during(self, props: List[Player], moment: float, dt: float) -> None:
+        storm = self.tw.get("storm")
+        if not storm:
+            return
+        storm["s"] += TWISTER_SPEED * dt
+        at = self._twister_pose(storm["s"])
+        if at is None:
+            storm["p"] = None
+            self.tw["until"] = moment
+            return
+        storm["p"] = at
+        for prop in props:
+            if prop.pid in storm["hit"]:
+                continue
+            if math.hypot(prop.pos[0] - at[0], prop.pos[2] - at[2]) > TWISTER_REACH or \
+                    abs(prop.pos[1] - at[1]) > 24.0:
+                continue
+            key = prop.extra.get("dis") or self.starter
+            if self.sheltered(prop.pos, hull_size(self.kinds, key, int(prop.extra.get("q", 0)))[1]):
+                continue
+            storm["hit"].add(prop.pid)
+            self._twister_throw(prop)
+
+    def _twister_throw(self, prop: Player) -> None:
+        """Pick a hider up and drop it some way off, on clear ground."""
+        key = prop.extra.get("dis") or self.starter
+        size = hull_size(self.kinds, key, int(prop.extra.get("q", 0)))
+        start = self.rng.random() * math.tau
+        landed = None
+        for dist in (TWISTER_THROW[1], sum(TWISTER_THROW) / 2.0, TWISTER_THROW[0]):
+            for k in range(8):
+                a = start + k * math.tau / 8.0
+                px, pz = prop.pos[0] + math.sin(a) * dist, prop.pos[2] + math.cos(a) * dist
+                py = self._floor_at(px, prop.pos[1], pz)
+                if py is not None and self.hull_fits(px, py, pz, size) and self.hull_fits(px, py, pz, BODY_BOX):
+                    landed = [px, py, pz]
+                    break
+            if landed:
+                break
+        before = [round(v, 2) for v in prop.pos]
+        if landed is not None:
+            prop.pos[0], prop.pos[1], prop.pos[2] = landed
+            if prop.brain is None:
+                self.correct(prop)
+        self._reveal(prop, "twister", 6.0)
+        self.broadcast({"t": "ppx", "k": "thrown", "id": prop.pid, "from": before,
+                        "p": [round(v, 2) for v in prop.pos]})
+
+    def _twister_end(self, props: List[Player], moment: float) -> None:
+        self.tw["storm"] = {}
+        self.tw["track"] = None
+
+    def _twister_snap(self, props: List[Player], moment: float) -> Optional[Dict[str, Any]]:
+        storm = self.tw.get("storm") or {}
+        if not storm.get("p"):
+            return None
+        at = storm["p"]
+        return {"twister": [round(at[0], 2), round(at[1], 2), round(at[2], 2)]}
+
+    def _twister_spot(self, props: List[Player], moment: float, spot: Sequence[float]) -> float:
+        """A hiding place with no roof over it is a poor one here."""
+        cache = self.tw.setdefault("sheltered", {})
+        key = (round(spot[0], 1), round(spot[1], 1), round(spot[2], 1))
+        if key not in cache:
+            cache[key] = self.sheltered(spot, 2.6)
+        return 0.0 if cache[key] else -40.0 * self.pct("twist")
+
+    def _twister_bot(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
+        """At the siren, a hider in the open near the track runs for shelter."""
+        if not self.tw_warning():
+            return False
+        p = brain.p
+        if mind.get("twister_seen") == self.tw.get("at"):
+            return False
+        mind["twister_seen"] = self.tw.get("at")
+        track = self.tw.get("track")
+        if not track or not self.near_track(p.pos, track, 6.0):
+            return False
+        key = p.extra.get("dis") or self.starter
+        if self.sheltered(p.pos, hull_size(self.kinds, key, int(p.extra.get("q", 0)))[1]):
+            return False
+        if brain.rng.random() > self.pct("twist") * (0.55 + brain.skill * 0.5):
+            return False
+        best, best_d = None, 70.0
+        taken = {i for i, pid in self.claims.items() if pid != p.pid}
+        for i, h in enumerate(self.hides):
+            d = math.dist(h, p.pos)
+            if i in taken or d >= best_d or self.near_track(h, track, 2.0) or \
+                    self._twister_spot(props, moment, h) < 0.0:
+                continue
+            best, best_d = i, d
+        if best is None:
+            return False
+        for i, pid in list(self.claims.items()):
+            if pid == p.pid:
+                self.claims.pop(i)
+        self.claims[best] = p.pid
+        mind.update({"spot": best, "hidden": False, "fleeing": True})
+        self.doing(brain, "running for the storm cellar")
+        return True
+
     # ---- scene changes (the Theatre Royal)
     def _scene_setup(self, props: List[Player], moment: float) -> None:
         self.tw["costumes"] = {}
@@ -2591,7 +2765,7 @@ class PropPanicWorld(ArenaWorld):
                 self.doing(brain, "following a %s near %s" % (
                     {"taunt": "taunt", "sniff": "sniff", "creak": "creak", "cat": "staring cat",
                      "sale": "price tag", "alarm": "alarm", "glitter": "glint",
-                     "prints": "glowing trail"}.get(
+                     "prints": "glowing trail", "twister": "thrown prop"}.get(
                          lead["why"], "noise"), self._place(lead["p"]) or "here"))
                 return
             # at the spot: look round it, guess at what is there, glitter it
