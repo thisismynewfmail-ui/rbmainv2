@@ -86,6 +86,53 @@
     var dark = 0, flicker = 0, sale = { kind: '', name: '', warn: 0, left: 0 };
     var pick = null, lastPick = 0, myQ = 0, myDis = '', sniffText = '', sniffUntil = 0;
     var veil = null, baseAmbient = null;
+    // the place's moving scenery (prop_panic_rigs.js and each place's own
+    // script, static/js/worlds/prop_panic/<area>.js): built from the map's
+    // extra.rigs, told about the round's moments (every ppx message reaches
+    // them as 'pp_<kind>', and 'phase' when the round moves on) and drawn
+    // every frame
+    var rigs = [];
+    var rigCtx = {
+      players: function () {
+        var out = [];
+        if (client.myId && client.local && client.local.alive !== false) {
+          out.push({ id: client.myId, pos: client.local.pos, team: client.myTeam, me: true,
+                     hider: amHider() && !arena.me.out, dis: dis[client.myId] || null });
+        }
+        Object.keys(client.players || {}).forEach(function (id) {
+          var pl = client.players[id];
+          if (pl && pl.pos && pl.alive !== false && String(id) !== String(client.myId)) {
+            out.push({ id: id, pos: pl.pos, team: pl.team, hider: pl.team === hiders, dis: dis[id] || null });
+          }
+        });
+        return out;
+      },
+      viewer: function () {
+        var cam = client.cameraPosition ? client.cameraPosition() : null;
+        var at = cam && cam.eye ? cam.eye : client.local.pos;
+        var yaw = client.local.yaw || 0, pitch = client.local.pitch || 0, cp = Math.cos(pitch);
+        return { eye: at, dir: [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp] };
+      },
+      sound: function (name, at, volume) {
+        if (!client.audio || !at) return;
+        play(name, at, volume || 1);
+      },
+      sound2d: function (name, volume) {
+        if (client.audio) client.audio.play(name, { volume: volume === undefined ? 1 : volume });
+      },
+      physics: function () { return client.physics || null; },
+      // the place's twist as the HUD has it: {kind, phase: idle|warn|on, warn, left, ...}
+      twist: function () { return twist; },
+      round: function () { return { phase: arena.phase, hiders: hiders, alive: alive, started: started }; },
+      dark: function () { return dark > 0; }
+    };
+    function notifyRigs(kind, msg) {
+      if (rigs.length && global.Rigs) global.Rigs.notify(rigs, kind, msg || {}, rigCtx);
+    }
+    function rigEye() {
+      var cam = client.cameraPosition ? client.cameraPosition() : null;
+      return cam && cam.eye ? cam.eye : client.local.pos;
+    }
 
     function kindName(k) { return (kinds[k] && kinds[k].name) || 'prop'; }
     function size(k, q) {
@@ -167,6 +214,7 @@
     function loadMap(map) {
       var mk = (map && map.markers) || {};
       var extra = mk.extra || {};
+      mapExtra = extra;
       kinds = extra.props || {};
       turned = {};
       starter = extra.starter || '';
@@ -180,7 +228,11 @@
       cat = null; catShown = null; spot = null; dark = 0; flicker = 0;
       sale = { kind: '', name: '', warn: 0, left: 0 };
       setDark(false);
+      tw = { kind: twistKind, phase: 'idle', at: 0, until: 0, msg: {} };
+      twistAmbient = null;
+      if (TWISTS[twistKind] && TWISTS[twistKind].reset) TWISTS[twistKind].reset.call(api);
       applySize();
+      rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
     }
 
     function applyState(pp) {
@@ -278,6 +330,8 @@
       ppx: function (msg) {
         var k = msg.k;
         var me = client.myId;
+        notifyRigs('pp_' + k, msg);
+        if (twistMessage(msg)) return;
         if (k === 'shot') {
           var colour = msg.h === 'prop' ? '#ff5a8a' : '#ffd23a';
           client.tracers.push({ a: msg.a, b: msg.b, t: 0, c: rgb(colour) });
@@ -343,7 +397,8 @@
           reveals[msg.id] = { why: msg.why, left: msg['for'] || 5 };
           if (msg.id === me) {
             var text = { glitter: "You've been glittered!", cat: 'The cat is staring at you!',
-                         sale: "You've got a price tag on you!", alarm: 'You set off the alarm!' }[msg.why];
+                         sale: "You've got a price tag on you!", alarm: 'You set off the alarm!' }[msg.why] ||
+              (TWISTS[msg.why] && TWISTS[msg.why].reveal);
             if (text) client.hud.toast(text, 'bad');
           }
         } else if (k === 'cat') {
@@ -373,6 +428,8 @@
         } else if (k === 'alarm') {
           play('pp_alarm', msg.p, 1);
           arena.flashScreen('rgba(255,30,30,0.25)', 400);
+        } else if (k === 'locked') {
+          client.hud.toast('The spell holds you -- no changing until it wears off', 'bad');
         }
       }
     };
@@ -508,6 +565,8 @@
       } else if (r.why === 'cat') {
         rawBox(renderer, pos[0], top + 0.4, pos[2], 0.3, 1.0, 0.3, '#ffd23a', { m: 2 });
         rawBox(renderer, pos[0], top - 0.4, pos[2], 0.3, 0.3, 0.3, '#ffd23a', { m: 2 });
+      } else if (TWISTS[r.why] && TWISTS[r.why].mark) {
+        TWISTS[r.why].mark.call(api, renderer, pos, sz, top, time, id);
       }
     }
 
@@ -519,6 +578,636 @@
       renderer.pushRaw('cyl', spot[0], spot[1] + 0.08, spot[2], 0, 0, 0, spot[3] * 2, 0.06, spot[3] * 2,
                        rgb('#fff6c8'), 0.35, 0, 2, 0, null);
     }
+
+    // ------------------------------------------- the newer places' twists
+    /* Each of the newer twists is a cycle the server runs -- a warning, a
+       spell of it, quiet again -- told as ppx {k: 'tw', kind, phase: 'warn'
+       | 'on' | 'off', in, for, ...}; its own moments come as ppx kinds of
+       its own.  TWISTS (filled in below the plugin's helpers) says how each
+       one looks and sounds here: warn/on/off(msg), messages {kind: fn},
+       draw(renderer, dt, time), hud(state) -> text, reveal: the toast a
+       hider gets, mark(renderer, pos, size, time): what floats over a hider
+       it gave away, gravity() -> scale, ambient() -> colour. */
+    var TWISTS = {};
+    var tw = { kind: '', phase: 'idle', at: 0, until: 0, msg: {} };
+    var mapExtra = {};
+    function nowS() { return performance.now() / 1000; }
+
+    function twistSpec() { return TWISTS[twistKind] || null; }
+
+    function twistMessage(msg) {
+      if (msg.k === 'tw') {
+        var spec = TWISTS[msg.kind] || {};
+        var phase = msg.phase === 'off' ? 'idle' : msg.phase;
+        tw = { kind: msg.kind, phase: phase, at: nowS(), msg: msg,
+               until: nowS() + (phase === 'warn' ? (msg['in'] || 0) : (msg['for'] || 0)) };
+        twist.phase = phase;
+        if (spec[msg.phase]) spec[msg.phase].call(api, msg);
+        if (spec.ambient) applyTwistAmbient();
+        return true;
+      }
+      var own = twistSpec();
+      if (own && own.messages && own.messages[msg.k]) {
+        own.messages[msg.k].call(api, msg);
+        return true;
+      }
+      return false;
+    }
+
+    /* A twist that dims the place (cosmic bowling's black light) says what
+       the ambient light is while it is on. */
+    var twistAmbient = null;
+    function applyTwistAmbient() {
+      var own = twistSpec(), r = client.renderer;
+      if (!own || !own.ambient || !r || !r.setAmbient) return;
+      var want = own.ambient.call(api, tw);
+      if (want === twistAmbient) return;
+      twistAmbient = want;
+      r.setAmbient(want || (client.map && client.map.ambient) || '#a0a8b8');
+    }
+
+    function drawTwist(renderer, dt, time) {
+      var own = twistSpec();
+      if (!own) return;
+      if (own.ambient) applyTwistAmbient();
+      if (own.draw) own.draw.call(api, renderer, dt, time);
+    }
+
+    /* What the twist plugins may use of the plugin's own. */
+    var api = {
+      client: client, arena: arena,
+      tw: function () { return tw; },
+      state: function () { return twist; },
+      kinds: function () { return kinds; },
+      kindName: function (k) { return kindName(k); },
+      size: function (k, q) { return size(k, q); },
+      partsOf: function (k, q) { return partsOf(k, q); },
+      dis: function () { return dis; },
+      decor: function () { return decor; },
+      reveals: function () { return reveals; },
+      amHider: function () { return amHider(); },
+      amProp: function () { return amProp(); },
+      play: function (name, p, vol) { play(name, p, vol); },
+      sound2d: function (name, vol) { client.audio.play(name, { volume: vol === undefined ? 1 : vol }); },
+      banner: function (title, sub, kind, ms) { arena.banner(title, sub || '', kind || 'area', ms || 2600); },
+      toast: function (text, kind) { client.hud.toast(text, kind); },
+      flash: function (colour, ms) { arena.flashScreen(colour, ms); },
+      burst: function (p, colour, n) { popBurst(p, colour, n); },
+      notes: function (p, colour) { noteBurst(p, colour); },
+      rawBox: function (renderer, x, y, z, sx, sy, sz, colour, o) { rawBox(renderer, x, y, z, sx, sy, sz, colour, o); },
+      pushParts: function (renderer, parts, base, bob, alpha) { pushParts(renderer, parts, base, bob, alpha); },
+      posOf: function (id) {
+        if (String(id) === String(client.myId)) return client.local.pos;
+        var p = client.players[id];
+        return p ? p.pos : null;
+      },
+      rgb: rgb, esc: esc,
+      extra: function () { return mapExtra; }
+    };
+
+    function article(name) {
+      name = String(name || 'thing').toLowerCase();
+      return (/^[aeiou]/.test(name) ? 'an ' : 'a ') + esc(name);
+    }
+
+    /* Within ``far`` of the eye: the places' real props of ``key`` and the
+       hiders wearing it, nearest first (a twist marks both alike). */
+    function lookalikes(key, far, limit) {
+      var eye = rigEye(), out = [];
+      for (var i = 0; i < decor.length; i++) {
+        var d = decor[i];
+        if (d.k !== key) continue;
+        var dd = Math.hypot(d.p[0] - eye[0], d.p[2] - eye[2]);
+        if (dd < far) out.push({ p: d.p, h: d.hi[1] - d.lo[1], d: dd, id: 'd' + i });
+      }
+      Object.keys(dis).forEach(function (id) {
+        if (dis[id][0] !== key) return;
+        var p = api.posOf(id);
+        if (!p) return;
+        var dd = Math.hypot(p[0] - eye[0], p[2] - eye[2]);
+        if (dd < far) out.push({ p: p, h: size(key, dis[id][1]).h, d: dd, id: 'p' + id });
+      });
+      out.sort(function (a, b) { return a.d - b.d; });
+      return out.slice(0, limit || 60);
+    }
+
+    // ---- the transfiguration (Hollowmere Academy)
+    TWISTS.transfig = {
+      warn: function (msg) {
+        this.banner('TRANSFIGURATION!', 'Every hider becomes ' + article(msg.name) + ' in ' +
+                    Math.ceil(msg['in'] || 6) + 's', 'area', 3400);
+        this.sound2d('pp_toll', 0.9);
+        if (this.amProp()) this.toast('The spell will make you ' + article(msg.name) + ' -- get to where they belong!', 'bad');
+      },
+      on: function (msg) {
+        this.flash('rgba(150,90,255,0.35)', 600);
+        this.sound2d('pp_zap', 0.9);
+        if (this.amProp()) this.toast('You are ' + article(msg.name) + ' now -- the spell holds for ' + Math.ceil(msg['for'] || 14) + 's', 'bad');
+      },
+      off: function () { this.sound2d('pp_unzap', 0.6); },
+      messages: {
+        tf_zap: function (msg) {
+          if (!amHider()) return;
+          (msg.ids || []).forEach(function (id) {
+            var p = api.posOf(id);
+            if (p) popBurst(p, '#b48aff', 10);
+          });
+        }
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>Transfiguration</b> in ' + Math.ceil(st.warn || 0) + 's: every hider becomes ' + article(st.name);
+        if (st.phase === 'on') return '<b>TRANSFIGURED</b>: every hider is ' + article(st.name) + ' (' + Math.ceil(st.left || 0) + 's)';
+        return 'when the bell tolls, the spell lands';
+      },
+      /* While it holds, every one of the thing glimmers alike -- the real
+         ones and the hiders -- so the sparkle gives nobody away; being
+         where they do not belong does. */
+      draw: function (renderer, dt, time) {
+        if (tw.phase !== 'on' && twist.phase !== 'on') return;
+        var key = (tw.msg && tw.msg.what) || twist.what;
+        if (!key) return;
+        lookalikes(key, 110, 50).forEach(function (o, n) {
+          for (var i = 0; i < 3; i++) {
+            var a = time * 1.6 + i * 2.09 + n;
+            var y = o.p[1] + o.h * (0.3 + 0.35 * ((i + Math.sin(time * 2 + n)) % 2)) + 0.4;
+            var s = 0.22 + 0.12 * Math.sin(time * 6 + i + n);
+            rawBox(renderer, o.p[0] + Math.cos(a) * 1.3, y, o.p[2] + Math.sin(a) * 1.3, s, s, s,
+                   i % 2 ? '#c8a8ff' : '#fff2b0', { m: 2, kind: 'sph' });
+          }
+        });
+      }
+    };
+
+    // ---- the health inspector (Le Grand Chef)
+    var insp = { at: null, shown: null, yaw: 0, mode: 0, room: '' };
+    /* A blocky man in a trench coat and a hat, his clipboard up; ``mode``
+       1 is writing (the magnifying glass out, a question over his head). */
+    function drawInspector(renderer, time) {
+      var s = insp.shown;
+      if (!s) return;
+      var yaw = insp.yaw, cs = Math.cos(yaw), sn = Math.sin(yaw);
+      function at(lx, ly, lz) { return [s[0] + lx * cs + lz * sn, s[1] + ly, s[2] - lx * sn + lz * cs]; }
+      function box(lx, ly, lz, sx, sy, sz, colour, kind, o) {
+        var p = at(lx, ly, lz);
+        renderer.pushRaw(kind || 'box', p[0], p[1], p[2], (o && o.rx) || 0, yaw + ((o && o.ry) || 0), 0, sx, sy, sz,
+                         rgb(colour), 1, 0, (o && o.m) || 0, 0, null);
+      }
+      var walk = insp.mode !== 1, sw = walk ? Math.sin(time * 9) * 0.5 : 0;
+      var coat = '#b89a6a', trouser = '#3a3a42', skin = '#f5cd30';
+      box(-0.5, 1.0, sw * 0.4, 0.95, 2.0, 0.95, trouser);
+      box(0.5, 1.0, -sw * 0.4, 0.95, 2.0, 0.95, trouser);
+      box(0, 2.9, 0, 2.2, 2.6, 1.2, coat);
+      box(0, 1.8, 0, 2.3, 0.9, 1.3, coat);
+      box(0, 3.3, 0.62, 0.5, 1.4, 0.06, '#8a6a3a');
+      box(-1.55, 3.0, walk ? -sw * 0.5 : 0.4, 0.9, 2.0, 0.9, coat);
+      box(1.55, 3.4, 0.6, 0.9, 1.4, 0.9, coat);
+      box(1.3, 3.6, 1.2, 1.2, 1.6, 0.12, '#e8e4d8');
+      box(1.3, 3.6, 1.27, 1.0, 1.3, 0.02, '#c83a2a');
+      box(0, 4.85, 0, 1.2, 1.2, 1.2, skin, 'cyl');
+      box(-0.22, 5.0, 0.6, 0.14, 0.18, 0.04, '#1a1a1a');
+      box(0.22, 5.0, 0.6, 0.14, 0.18, 0.04, '#1a1a1a');
+      box(0, 4.7, 0.62, 0.7, 0.16, 0.06, '#3a2a1a');
+      box(0, 5.55, 0, 1.9, 0.12, 1.9, '#5a3a24', 'cyl');
+      box(0, 5.95, 0, 1.2, 0.7, 1.2, '#5a3a24', 'cyl');
+      if (insp.mode === 1) {
+        // the magnifying glass up at his eye, a question mark over him
+        box(-1.3, 4.9, 1.1, 0.9, 0.9, 0.12, '#cfe8ff', 'cyl', { rx: Math.PI / 2, m: 3 });
+        box(-1.3, 4.2, 1.1, 0.16, 0.8, 0.16, '#5a3a24');
+        var q = at(0, 7.6 + Math.abs(Math.sin(time * 5)) * 0.3, 0);
+        renderer.pushRaw('box', q[0], q[1], q[2], 0, time, 0, 0.3, 0.9, 0.3, rgb('#ffffff'), 1, 0, 2, 0, null);
+        renderer.pushRaw('box', q[0], q[1] - 0.8, q[2], 0, 0, 0, 0.3, 0.3, 0.3, rgb('#ffffff'), 1, 0, 2, 0, null);
+      }
+    }
+
+    TWISTS.inspector = {
+      reset: function () { insp = { at: null, shown: null, yaw: 0, mode: 0, room: '' }; },
+      warn: function (msg) {
+        this.banner('THE HEALTH INSPECTOR!', 'He is touring ' + esc((msg.tour || []).join(', ')), 'area', 3600);
+        this.sound2d('pp_doorbell', 0.9);
+        if (this.amProp()) this.toast('Be something the room you are in actually has!', 'bad');
+      },
+      on: function () { this.sound2d('pp_hmm', 0.8); },
+      off: function () { insp.at = null; insp.shown = null; },
+      messages: {
+        insp_room: function (msg) {
+          insp.room = msg.room || '';
+          this.banner('Inspecting ' + esc(msg.room || 'a room'), '', 'area', 1800);
+        },
+        ticket: function (msg) {
+          popBurst(msg.p, '#ff4a3a', 14);
+          play('pp_stamp', msg.p, 1);
+        }
+      },
+      snapshot: function (ax) {
+        if (!ax.insp) { insp.at = null; return; }
+        insp.at = [ax.insp[0], ax.insp[1], ax.insp[2]];
+        insp.mode = ax.insp[4];
+        var dy = ((ax.insp[3] - insp.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        insp.yaw += dy * 0.5;
+        if (!insp.shown || Math.hypot(insp.shown[0] - insp.at[0], insp.shown[2] - insp.at[2]) > 14) insp.shown = insp.at.slice();
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>The health inspector</b> is at the door (' + Math.ceil(st.warn || 0) + 's)';
+        if (st.phase === 'on') return '<b>INSPECTION</b>' + (insp.room ? ' in ' + esc(insp.room) : '') + ': be what the room has';
+        return 'the inspector calls now and then';
+      },
+      reveal: 'The inspector wrote you up -- you do not belong in here!',
+      mark: function (renderer, pos, sz, top, time) {
+        renderer.pushRaw('box', pos[0], top + 0.5, pos[2], 0, time * 1.2, 0.2, 1.6, 2.0, 0.1, rgb('#f4f0e8'), 1, 0, 0, 0,
+                         global.Textures && Textures.decal ? Textures.decal('t~VIOLATION~#f4f0e8~#c82a2a~0.80') : null);
+        rawBox(renderer, pos[0], top + 1.7, pos[2], 0.4, 0.4, 0.4, '#c83a2a', { m: 2, kind: 'sph' });
+      },
+      draw: function (renderer, dt, time) {
+        if (!insp.at) return;
+        var k = Math.min(1, dt * 8);
+        insp.shown[0] += (insp.at[0] - insp.shown[0]) * k;
+        insp.shown[1] += (insp.at[1] - insp.shown[1]) * k;
+        insp.shown[2] += (insp.at[2] - insp.shown[2]) * k;
+        drawInspector(renderer, time);
+      }
+    };
+
+    // ---- the engine (Fire Station No. 9): it rolls out on a call
+    var eng = { at: null, shown: null, yaw: 0, route: [], siren: 0 };
+    function drawEngine(renderer, time) {
+      var s = eng.shown;
+      if (!s) return;
+      var yaw = eng.yaw, cs = Math.cos(yaw), sn = Math.sin(yaw);
+      function at(lx, ly, lz) { return [s[0] + lx * cs + lz * sn, s[1] + ly, s[2] - lx * sn + lz * cs]; }
+      function box(lx, ly, lz, sx, sy, sz, colour, o) {
+        var p = at(lx, ly, lz);
+        renderer.pushRaw((o && o.kind) || 'box', p[0], p[1], p[2], (o && o.rx) || 0, yaw + ((o && o.ry) || 0),
+                         (o && o.rz) || 0, sx, sy, sz, rgb(colour), (o && o.a !== undefined) ? o.a : 1, 0,
+                         (o && o.m) || 0, 0, null);
+      }
+      var red = '#c8241e', chrome = '#d8dce2';
+      // wheels, the body, the cab at the front (+z), its windows
+      [[-3.0, 5.6], [3.0, 5.6], [-3.0, -3.2], [3.0, -3.2], [-3.0, -5.8], [3.0, -5.8]].forEach(function (w) {
+        box(w[0], 1.3, w[1], 1.0, 2.6, 2.6, '#1a1a1a', { kind: 'cyl', rz: Math.PI / 2 });
+        box(w[0] * 1.04, 1.3, w[1], 1.04, 1.2, 1.2, chrome, { kind: 'cyl', rz: Math.PI / 2, m: 1 });
+      });
+      box(0, 1.0, 0, 6.4, 0.8, 16.0, '#2a2a2a');
+      box(0, 3.4, -2.0, 6.8, 4.0, 12.0, red, { m: 1 });
+      box(0, 4.2, 6.2, 6.8, 5.6, 4.4, red, { m: 1 });
+      box(0, 5.6, 8.42, 6.0, 2.2, 0.06, '#9ad0e8', { m: 3, a: 0.8 });
+      box(3.42, 5.6, 6.6, 0.06, 1.8, 2.6, '#9ad0e8', { m: 3, a: 0.8 });
+      box(-3.42, 5.6, 6.6, 0.06, 1.8, 2.6, '#9ad0e8', { m: 3, a: 0.8 });
+      box(0, 2.6, 6.2, 6.9, 0.5, 4.5, '#f4f4f4');
+      box(0, 2.6, -2.0, 6.9, 0.5, 12.1, '#f4f4f4');
+      box(0, 1.6, 8.6, 6.8, 1.0, 0.5, chrome, { m: 1 });
+      box(-2.4, 2.6, 8.46, 1.0, 0.8, 0.1, '#fff4c8', { m: 2 });
+      box(2.4, 2.6, 8.46, 1.0, 0.8, 0.1, '#fff4c8', { m: 2 });
+      // two of the crew in the cab, helmets on
+      [-1.4, 1.4].forEach(function (x) {
+        box(x, 5.4, 6.4, 1.1, 1.1, 1.1, '#f5cd30', { kind: 'cyl' });
+        box(x, 6.2, 6.4, 1.5, 0.5, 1.7, '#1a1a1a', { kind: 'sph' });
+      });
+      // the ladder on top, the hose bed, the panels' chrome
+      box(-1.6, 5.7, -2.0, 0.24, 0.3, 13.0, chrome, { m: 1 });
+      box(1.6, 5.7, -2.0, 0.24, 0.3, 13.0, chrome, { m: 1 });
+      for (var r = 0; r < 9; r++) box(0, 5.7, -8.0 + r * 1.5, 3.2, 0.16, 0.2, chrome, { m: 1 });
+      box(0, 5.5, -2.0, 3.8, 0.2, 13.4, '#3a3a3a');
+      for (var k = 0; k < 4; k++) box(-3.42, 3.4, -6.0 + k * 2.6, 0.06, 2.6, 2.2, chrome, { m: 1 });
+      for (var k2 = 0; k2 < 4; k2++) box(3.42, 3.4, -6.0 + k2 * 2.6, 0.06, 2.6, 2.2, chrome, { m: 1 });
+      // the light bar, red and white, flashing in turn
+      var flip = Math.sin(time * 18) > 0;
+      box(-1.6, 7.25, 6.6, 2.6, 0.5, 0.9, flip ? '#ff2a2a' : '#5a0a0a', { m: flip ? 2 : 0 });
+      box(1.6, 7.25, 6.6, 2.6, 0.5, 0.9, flip ? '#5a0a0a' : '#ff2a2a', { m: flip ? 0 : 2 });
+      box(0, 7.25, 6.6, 0.6, 0.5, 0.9, Math.sin(time * 9) > 0 ? '#ffffff' : '#8a8a8a', { m: 2 });
+      // headlight beams on the road ahead
+      var a = at(0, 2.6, 8.6), b = at(0, 0.4, 22.0);
+      var mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+      renderer.pushRaw('box', mid[0], mid[1], mid[2], 0, yaw, 0, 6.0, 0.2, 13.0, rgb('#fff4c8'), 0.12, 0, 2, 0, null);
+    }
+    function drawLane(renderer, time) {
+      var route = eng.route, blink = Math.sin(time * 10) > 0;
+      for (var i = 0; i + 1 < route.length; i++) {
+        var a = route[i], b = route[i + 1];
+        var dx = b[0] - a[0], dz = b[2] - a[2], d = Math.hypot(dx, dz);
+        if (d < 1) continue;
+        var yaw = Math.atan2(dx, dz);
+        for (var u = 3; u < d; u += 7) {
+          var k = u / d;
+          renderer.pushRaw('box', a[0] + dx * k, a[1] + (b[1] - a[1]) * k + 0.12, a[2] + dz * k, 0, yaw, 0,
+                           5.6, 0.06, 1.4, rgb((Math.floor(u / 7) % 2 === 0) === blink ? '#ff3a2a' : '#f4f4f4'),
+                           0.85, 0, 2, 0, null);
+        }
+      }
+    }
+    TWISTS.engine = {
+      reset: function () {
+        var ex = this.extra ? this.extra() : {};
+        eng = { at: null, shown: null, yaw: 0, route: (ex && ex.engine_route) || [], siren: 0 };
+      },
+      warn: function () {
+        this.banner('CALL OUT!', 'The engine is rolling -- clear the lane', 'area', 3200);
+        this.sound2d('pp_firebell', 0.9);
+        if (this.amProp()) this.toast('Get out of the engine\'s lane!', 'bad');
+      },
+      on: function () { this.sound2d('pp_siren', 0.7); },
+      off: function () { eng.at = null; eng.shown = null; },
+      messages: {
+        bumped: function (msg) {
+          popBurst(msg.from || msg.p, '#ffd23a', 18);
+          play('pp_thud', msg.from || msg.p, 1);
+          if (String(msg.id) === String(client.myId)) this.toast('Knocked flying by the engine!', 'bad');
+        }
+      },
+      snapshot: function (ax) {
+        if (!ax.engine) { eng.at = null; return; }
+        eng.at = [ax.engine[0], ax.engine[1], ax.engine[2]];
+        var dy = ((ax.engine[3] - eng.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        eng.yaw += dy * 0.6;
+        if (!eng.shown || Math.hypot(eng.shown[0] - eng.at[0], eng.shown[2] - eng.at[2]) > 24) eng.shown = eng.at.slice();
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>CALL OUT</b> -- the engine rolls in ' + Math.ceil(st.warn || 0) + 's: clear the lane';
+        if (st.phase === 'on') return '<b>THE ENGINE IS OUT</b> -- keep out of its way';
+        return 'the station gets calls';
+      },
+      reveal: 'Knocked flying by the fire engine!',
+      mark: function (renderer, pos, sz, top, time) {
+        // stars going round a dizzy head
+        for (var i = 0; i < 3; i++) {
+          var a = time * 4 + i * Math.PI * 2 / 3;
+          rawBox(renderer, pos[0] + Math.cos(a) * 1.1, top + 0.6 + Math.sin(time * 6 + i) * 0.15, pos[2] + Math.sin(a) * 1.1,
+                 0.45, 0.45, 0.45, '#ffe23a', { m: 2, kind: 'sph' });
+        }
+      },
+      draw: function (renderer, dt, time) {
+        if (tw.phase === 'warn' && eng.route.length) drawLane(renderer, time);
+        if (!eng.at) return;
+        if (!eng.shown) eng.shown = eng.at.slice();
+        var k = Math.min(1, dt * 10);
+        eng.shown[0] += (eng.at[0] - eng.shown[0]) * k;
+        eng.shown[1] += (eng.at[1] - eng.shown[1]) * k;
+        eng.shown[2] += (eng.at[2] - eng.shown[2]) * k;
+        eng.siren -= dt;
+        if (eng.siren <= 0) { eng.siren = 1.7; play('pp_siren', eng.shown, 0.9); }
+        drawEngine(renderer, time);
+      }
+    };
+
+    // ---- the gravity plates (the Starlight Orbital): anything with nothing
+    // over it floats up
+    var grav = { floating: {}, since: 0, bubbles: [] };
+    TWISTS.gravity = {
+      reset: function () { grav = { floating: {}, since: 0, bubbles: [] }; },
+      warn: function () {
+        this.banner('GRAVITY FAILURE', 'The plates are going -- get under something', 'area', 3200);
+        this.sound2d('pp_klaxon', 0.8);
+        if (this.amProp()) this.toast('Get under something -- a table, a bunk, a shelf!', 'bad');
+      },
+      on: function () {
+        grav.since = performance.now() / 1000;
+        this.sound2d('pp_powerdown', 0.8);
+        this.flash('#6aa8ff', 400);
+      },
+      off: function () { grav.floating = {}; this.sound2d('pp_powerup', 0.7); },
+      messages: {
+        float: function (msg) {
+          grav.floating = {};
+          (msg.ids || []).forEach(function (id) { grav.floating[id] = true; });
+          if (grav.floating[client.myId] && this.amProp()) this.toast('Nothing over you -- you are floating!', 'bad');
+          (msg.ids || []).forEach(function (id) {
+            var p = api.posOf(id);
+            if (p) popBurst([p[0], p[1] + 1, p[2]], '#9ad0ff', 10);
+          });
+        }
+      },
+      gravity: function () {
+        if (tw.phase !== 'on') return 1;
+        var since = performance.now() / 1000 - grav.since;
+        if (grav.floating[client.myId] && this.amProp() && since < 4.5) return -0.035;
+        return 0.22;
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>GRAVITY FAILURE</b> in ' + Math.ceil(st.warn || 0) + 's -- get under something';
+        if (st.phase === 'on') return '<b>ZERO-G</b> -- whatever floats is a hider';
+        return 'the gravity plates are not what they were';
+      },
+      reveal: 'You floated up off the floor -- nothing over you!',
+      mark: function (renderer, pos, sz, top, time) {
+        for (var i = 0; i < 4; i++) {
+          var k = (time * 0.8 + i / 4) % 1, a = i * 1.6 + time;
+          rawBox(renderer, pos[0] + Math.cos(a) * 0.9, top + k * 2.4, pos[2] + Math.sin(a) * 0.9, 0.35, 0.35, 0.35,
+                 '#9ad0ff', { m: 2, kind: 'sph', a: 1 - k });
+        }
+      },
+      draw: function (renderer, dt, time) {
+        if (tw.phase !== 'on') return;
+        // loose things drifting about the floaters
+        Object.keys(grav.floating).forEach(function (id) {
+          var p = api.posOf(id);
+          if (!p) return;
+          for (var i = 0; i < 3; i++) {
+            var a = time * 0.9 + i * 2.1;
+            rawBox(renderer, p[0] + Math.cos(a) * 2.2, p[1] + 1.2 + Math.sin(time * 1.3 + i) * 0.8, p[2] + Math.sin(a) * 2.2,
+                   0.3, 0.3, 0.3, ['#f08a2a', '#2ab0a8', '#eef0f2'][i], { kind: 'box' });
+          }
+        });
+      }
+    };
+
+    // ---- cosmic bowling (Lucky Strike Lanes): the blacklights, the trails
+    var cosmic = { prints: [], tint: false };
+    function blacklight(on) {
+      var r = client.renderer;
+      if (!r || !r.setAmbient) return;
+      if (on && !cosmic.tint) {
+        if (baseAmbient === null) baseAmbient = (client.map && client.map.ambient) || '#a0a8b8';
+        r.setAmbient('#3a2a6a');
+        cosmic.tint = true;
+      } else if (!on && cosmic.tint) {
+        cosmic.tint = false;
+        if (baseAmbient !== null && !dark) { r.setAmbient(baseAmbient); baseAmbient = null; }
+      }
+    }
+    TWISTS.cosmic = {
+      reset: function () { cosmic.prints = []; blacklight(false); },
+      warn: function () {
+        this.banner('COSMIC BOWLING', 'The blacklights are coming on -- freeze, or leave a trail', 'area', 3200);
+        this.sound2d('pp_cosmic_warn', 0.8);
+        if (this.amProp()) this.toast('Lights down soon -- anything that moves leaves glowing footprints!', 'bad');
+      },
+      on: function () {
+        blacklight(true);
+        this.sound2d('pp_cosmic_on', 0.8);
+        this.flash('#8a4aff', 400);
+      },
+      off: function () { blacklight(false); this.sound2d('pp_powerup', 0.6); },
+      messages: {
+        prints: function (msg) {
+          var now = performance.now() / 1000;
+          (msg.p || []).forEach(function (m) { cosmic.prints.push({ p: m, at: now }); });
+          if (cosmic.prints.length > 300) cosmic.prints.splice(0, cosmic.prints.length - 300);
+        }
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>COSMIC BOWLING</b> in ' + Math.ceil(st.warn || 0) + 's -- freeze, or leave a trail';
+        if (st.phase === 'on') return '<b>COSMIC BOWLING</b> -- follow the glowing footprints (' + Math.ceil(st.left || 0) + 's)';
+        return 'the lanes go cosmic now and then';
+      },
+      draw: function (renderer, dt, time) {
+        var now = performance.now() / 1000;
+        cosmic.prints = cosmic.prints.filter(function (f) { return now - f.at < 12; });
+        cosmic.prints.forEach(function (f, i) {
+          var k = 1 - (now - f.at) / 12, m = f.p, yaw = m[3] || 0;
+          var cs = Math.cos(yaw), sn = Math.sin(yaw), side = i % 2 ? 0.45 : -0.45;
+          var x = m[0] + cs * side, z = m[2] - sn * side;
+          var colour = ['#7aff4a', '#ff4ad8', '#4af0ff'][i % 3];
+          renderer.pushRaw('box', x, m[1] + 0.06, z, 0, yaw, 0, 0.7, 0.05, 1.3, rgb(colour), 0.9 * k, 0, 2, 0, null);
+          renderer.pushRaw('box', x, m[1] + 0.06, z + cs * 0.9, 0, yaw, 0, 0.55, 0.05, 0.45, rgb(colour), 0.9 * k, 0, 2, 0, null);
+        });
+      }
+    };
+
+    // ---- the cuckoo clocks (Tock & Sons Curiosities)
+    var cuckoo = { lines: [] };
+    TWISTS.cuckoo = {
+      reset: function () { cuckoo.lines = []; },
+      warn: function () {
+        this.banner('THE CLOCKS ARE STRIKING', 'Every cuckoo points at the nearest hider -- get clear of the clocks', 'area', 3200);
+        this.sound2d('pp_ticktock', 0.8);
+        if (this.amProp()) this.toast('Get away from the cuckoo clocks before they strike!', 'bad');
+      },
+      on: function () { this.sound2d('pp_cuckoo', 0.9); },
+      off: function () { cuckoo.lines = []; },
+      messages: {
+        cuckoo: function (msg) {
+          var now = performance.now() / 1000;
+          cuckoo.lines = (msg.at || []).map(function (a) { return { c: [a[0], a[1], a[2]], id: a[3], at: now }; });
+          cuckoo.lines.forEach(function (l) {
+            var p = api.posOf(l.id);
+            if (p) popBurst([p[0], p[1] + 1.5, p[2]], '#ffd23a', 12);
+          });
+          if (cuckoo.lines.some(function (l) { return String(l.id) === String(client.myId); }) && this.amProp()) {
+            this.toast('A cuckoo is pointing at you!', 'bad');
+          }
+        }
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>THE CLOCKS</b> strike in ' + Math.ceil(st.warn || 0) + 's -- keep clear of them';
+        if (st.phase === 'on') return '<b>CUCKOO!</b> -- each cuckoo points at the nearest hider';
+        return 'the clocks strike the hour now and then';
+      },
+      reveal: 'A cuckoo pointed you out!',
+      draw: function (renderer, dt, time) {
+        var now = performance.now() / 1000;
+        cuckoo.lines = cuckoo.lines.filter(function (l) { return now - l.at < 6; });
+        cuckoo.lines.forEach(function (l) {
+          var p = api.posOf(l.id);
+          if (!p) return;
+          var k = 1 - (now - l.at) / 6, top = [p[0], p[1] + 3.0, p[2]];
+          for (var i = 1; i < 14; i++) {
+            var u = i / 14, bob = Math.sin(u * Math.PI) * 2.0;
+            var x = l.c[0] + (top[0] - l.c[0]) * u, y = l.c[1] + (top[1] - l.c[1]) * u + bob, z = l.c[2] + (top[2] - l.c[2]) * u;
+            if ((i + Math.floor(time * 10)) % 3 === 0) continue;
+            renderer.pushRaw('sph', x, y, z, 0, 0, 0, 0.35, 0.35, 0.35, rgb('#ffd23a'), 0.9 * k, 0, 2, 0, null);
+          }
+          renderer.pushRaw('cone', top[0], top[1] + 1.2 + Math.sin(time * 6) * 0.3, top[2], Math.PI, 0, 0, 1.0, 1.4, 1.0,
+                           rgb('#ffd23a'), k, 0, 2, 0, null);
+        });
+      }
+    };
+
+    // ---- the twister (the Big Red Barn): its track shown at the siren, the
+    // funnel and its debris going over, hiders thrown
+    var storm = { at: null, shown: null, track: [], spin: 0, howl: 0 };
+    TWISTS.twister = {
+      reset: function () { storm = { at: null, shown: null, track: [], spin: 0, howl: 0 }; },
+      warn: function () {
+        this.banner('TORNADO!', 'A twister is coming -- get under a roof', 'area', 3600);
+        this.sound2d('pp_tornado_siren', 0.9);
+        if (this.amProp()) this.toast('Twister! Get under a roof -- a barn, a shed, a tree!', 'bad');
+      },
+      on: function () { this.sound2d('pp_tornado', 0.8); },
+      off: function () { storm.at = null; storm.shown = null; storm.track = []; },
+      messages: {
+        twister: function (msg) { storm.track = msg.track || []; },
+        thrown: function (msg) {
+          popBurst(msg.from || msg.p, '#c8b070', 22);
+          if (msg.p) popBurst(msg.p, '#ffd23a', 14);
+          play('pp_thud', msg.p || msg.from, 1);
+          if (String(msg.id) === String(client.myId)) this.toast('Thrown by the twister!', 'bad');
+        }
+      },
+      snapshot: function (ax) {
+        if (!ax.twister) { storm.at = null; return; }
+        storm.at = [ax.twister[0], ax.twister[1], ax.twister[2]];
+        if (!storm.shown || Math.hypot(storm.shown[0] - storm.at[0], storm.shown[2] - storm.at[2]) > 30) storm.shown = storm.at.slice();
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>TORNADO</b> in ' + Math.ceil(st.warn || 0) + 's -- get under a roof';
+        if (st.phase === 'on') return '<b>THE TWISTER</b> -- anything in the open in its path is thrown';
+        return 'twisters cross the farm now and then';
+      },
+      reveal: 'Thrown by the twister!',
+      mark: function (renderer, pos, sz, top, time) {
+        for (var i = 0; i < 4; i++) {
+          var a = time * 6 + i * Math.PI / 2;
+          rawBox(renderer, pos[0] + Math.cos(a) * 1.4, top + 0.4 + i * 0.3, pos[2] + Math.sin(a) * 1.4,
+                 0.4, 0.2, 0.4, '#8a6a3a', {});
+        }
+      },
+      draw: function (renderer, dt, time) {
+        if (tw.phase === 'warn' && storm.track.length) {
+          for (var i = 0; i + 1 < storm.track.length; i++) {
+            var a = storm.track[i], b = storm.track[i + 1], dx = b[0] - a[0], dz = b[2] - a[2], d = Math.hypot(dx, dz);
+            for (var u = 4; u < d; u += 9) {
+              var k = u / d, sp = time * 3 + u;
+              renderer.pushRaw('cyl', a[0] + dx * k, a[1] + 0.15, a[2] + dz * k, 0, sp, 0, 5.0, 0.1, 5.0,
+                               rgb(Math.sin(time * 6 + u) > 0 ? '#5a4a3a' : '#8a7a5a'), 0.6, 0, 2, 0, null);
+            }
+          }
+        }
+        if (!storm.at) return;
+        if (!storm.shown) storm.shown = storm.at.slice();
+        var k2 = Math.min(1, dt * 6);
+        for (var j = 0; j < 3; j++) storm.shown[j] += (storm.at[j] - storm.shown[j]) * k2;
+        storm.spin += dt * 5;
+        storm.howl -= dt;
+        if (storm.howl <= 0) { storm.howl = 2.2; play('pp_tornado', storm.shown, 1); }
+        var p = storm.shown;
+        for (var r = 0; r < 14; r++) {
+          var h = r * 4.2, w = 3 + r * r * 0.22, sway = Math.sin(time * 1.3 + r * 0.4) * r * 0.35;
+          renderer.pushRaw('cyl', p[0] + sway, p[1] + h + 2, p[2] + Math.cos(time + r * 0.3) * r * 0.25, 0, storm.spin * (1 + r * 0.05), 0,
+                           w, 4.4, w, rgb(r % 2 ? '#6a6460' : '#7a746a'), 0.55, 0, 0, 0, null);
+        }
+        for (var q = 0; q < 16; q++) {
+          var ang = storm.spin * 1.6 + q * 0.39, rad = 5 + (q % 4) * 3.5, hh = 2 + (q * 3.7) % 30;
+          renderer.pushRaw('box', p[0] + Math.cos(ang) * rad, p[1] + hh, p[2] + Math.sin(ang) * rad, ang, ang * 2, 0,
+                           0.8 + (q % 3) * 0.5, 0.2, 0.6, rgb(['#8a6a3a', '#c8b070', '#5a4a3a', '#a8282a'][q % 4]), 1, 0, 0, 0, null);
+        }
+      }
+    };
+
+    // ---- scene changes (the Theatre Royal)
+    TWISTS.scene = {
+      warn: function () {
+        this.banner('SCENE CHANGE', 'Change your costume before the curtain goes up!', 'area', 3600);
+        this.sound2d('pp_scene_call', 0.9);
+        if (this.amProp()) this.toast('Scene change -- become something else, quick!', 'bad');
+      },
+      on: function () { this.sound2d('pp_curtain', 0.9); this.flash('#c8243a', 300); },
+      messages: {
+        scene: function (msg) {
+          (msg.ids || []).forEach(function (id) {
+            var p = api.posOf(id);
+            if (p) popBurst([p[0], p[1] + 1.5, p[2]], '#ffd23a', 14);
+          });
+          if ((msg.ids || []).some(function (id) { return String(id) === String(client.myId); }) && this.amProp()) {
+            this.toast('Caught in the same costume!', 'bad');
+          }
+        }
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>SCENE CHANGE</b> -- new costumes in ' + Math.ceil(st.warn || 0) + 's';
+        if (st.phase === 'on') return '<b>CURTAIN UP</b> -- whoever did not change is shown up';
+        return 'the stage manager calls scene changes';
+      },
+      reveal: 'Caught in the same costume at the scene change!'
+    };
 
     function drawFx(renderer, dt) {
       notes = notes.filter(function (n) {
@@ -573,6 +1262,10 @@
         sub += sale.warn > 0 ? ' &bull; <b>Flash sale</b> on ' + esc(sale.name) + ' in ' + Math.ceil(sale.warn) + 's'
           : (sale.left > 0 ? ' &bull; <b>SALE ON ' + esc(String(sale.name).toUpperCase()) + '</b>' : '');
       } else if (twist.kind === 'alarm') sub += ' &bull; mind the searchlight';
+      else if (TWISTS[twist.kind] && TWISTS[twist.kind].hud) {
+        var line = TWISTS[twist.kind].hud.call(api, twist);
+        if (line) sub += ' &bull; ' + line;
+      }
       if (sniffText && performance.now() / 1000 < sniffUntil) sub += '<br>' + sniffText;
       if (creak > 0 && creak < 20 && arena.phase === 'active') sub += ' &bull; the house creaks in ' + Math.ceil(creak) + 's';
       return {
@@ -593,6 +1286,8 @@
       onState: function (state) { applyState(state.pp); },
       onSnapshot: function (msg) {
         var ax = msg.ax;
+        var own = twistSpec();
+        if (own && own.snapshot) own.snapshot.call(api, ax || {});
         if (!ax) { cat = null; spot = null; return; }
         if (ax.cat) {
           cat = { p: [ax.cat[0], ax.cat[1], ax.cat[2]], yaw: ax.cat[3], mode: ax.cat[4] };
@@ -608,7 +1303,7 @@
         applySize();
         roleChip();
       },
-      onPhase: function () { roleChip(); },
+      onPhase: function () { roleChip(); notifyRigs('phase', { phase: arena.phase }); },
       messages: messages,
       hud: hud,
       prompt: function () {
@@ -675,6 +1370,10 @@
         if ((arena.me.fast || 0) > 0) s *= 1.6;
         return s;
       },
+      gravityScale: function () {
+        var own = twistSpec();
+        return own && own.gravity ? own.gravity.call(api) : 1;
+      },
       canFire: function () { return arena.phase === 'active'; },
       isCustom: function (stats) { return !!(stats && String(stats.kind || '').indexOf('pp_') === 0); },
       localFire: function (stats, origin, dir) {
@@ -703,6 +1402,7 @@
             client.particles.burst('impact', end);
           }
           client.audio.play('pp_pop', { volume: 0.7 });
+          notifyRigs('pp_shot', { a: origin.slice(), b: end, h: hitProp ? 'prop' : '' });
           client.recoil = Math.min(1.4, (client.recoil || 0) + 0.12);
         } else if (kind === 'pp_sniff') {
           if ((arena.me.sniff || 0) > 0) client.hud.toast('The sniffer needs ' + Math.ceil(arena.me.sniff) + 's');
@@ -750,7 +1450,11 @@
           drawCat(renderer, time);
         }
         drawSpot(renderer, time);
+        drawTwist(renderer, dt, time);
         drawFx(renderer, dt);
+        if (rigs.length && global.Rigs) {
+          global.Rigs.draw(rigs, renderer, dt, rigEye(), rigCtx, (client.map && client.map.fog) || 900);
+        }
         // the outline of what E would turn you into
         if (amProp() && pick && pick.k !== myDis) {
           var lo = pick.lo, hi = pick.hi;
@@ -766,8 +1470,11 @@
         var moving = self ? Math.hypot(client.local.vel[0], client.local.vel[2]) > 2
           : (player.anim === 'walk' || player.anim === 'run');
         var bob = moving ? Math.abs(Math.sin(performance.now() / 1000 * 11 + id)) * 0.35 : 0;
+        var own = twistSpec();
         var out = [];
         pushParts({ push: function (p) { out.push(p); } }, partsOf(mine[0], mine[1]), player.pos, bob);
+        // a twist may move what it caught (gravity lifts a hider off the floor)
+        if (own && own.pose) return own.pose.call(api, id, out, player.pos) || out;
         return out;
       },
       disguised: function (player) { return isHider(player) && !!dis[player.id]; },
@@ -911,6 +1618,111 @@
     });
     GA.register('pp_whoosh', function (vol) {
       this.noise({ filter: 'bandpass', freq: 400, freqEnd: 2400, dur: 0.35, gain: 0.18 * vol });
+    });
+    // the transfiguration: the tower bell tolls three times, the spell lands
+    GA.register('pp_toll', function (vol) {
+      for (var i = 0; i < 3; i++) {
+        this.later(i * 700, function () {
+          this.tone({ type: 'sine', freq: 196, dur: 1.4, gain: 0.16 * vol });
+          this.tone({ type: 'triangle', freq: 392, freqEnd: 388, dur: 1.0, gain: 0.07 * vol });
+          this.tone({ type: 'sine', freq: 523, dur: 0.6, gain: 0.04 * vol });
+        });
+      }
+    });
+    GA.register('pp_zap', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 600, freqEnd: 4200, dur: 0.5, gain: 0.16 * vol });
+      [880, 1175, 1568, 2093].forEach(function (f, i) {
+        this.later(i * 60, function () { this.tone({ type: 'sine', freq: f, dur: 0.3, gain: 0.07 * vol }); });
+      }, this);
+    });
+    // the health inspector: the shop bell, his "hmm", the rubber stamp
+    GA.register('pp_klaxon', function (vol) {
+      for (var i = 0; i < 3; i++) {
+        this.later(i * 520, function () { this.tone({ type: 'square', freq: 330, freqEnd: 440, dur: 0.4, gain: 0.05 * vol }); });
+      }
+    });
+    GA.register('pp_powerdown', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 420, freqEnd: 60, dur: 1.4, gain: 0.06 * vol });
+      this.noise({ filter: 'lowpass', freq: 600, freqEnd: 100, dur: 1.2, gain: 0.06 * vol });
+    });
+    GA.register('pp_cosmic_warn', function (vol) {
+      var notes = [262, 330, 392, 523];
+      for (var i = 0; i < notes.length; i++) {
+        (function (f, k) { this.later(k * 140, function () { this.tone({ type: 'triangle', freq: f, dur: 0.16, gain: 0.06 * vol }); }); }).call(this, notes[i], i);
+      }
+    });
+    GA.register('pp_cosmic_on', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 110, freqEnd: 55, dur: 0.9, gain: 0.05 * vol });
+      this.noise({ filter: 'bandpass', freq: 2400, freqEnd: 600, dur: 0.8, gain: 0.05 * vol });
+      this.later(300, function () { this.tone({ type: 'square', freq: 880, freqEnd: 1760, dur: 0.3, gain: 0.03 * vol }); });
+    });
+    GA.register('pp_ticktock', function (vol) {
+      for (var i = 0; i < 8; i++) {
+        (function (k) { this.later(k * 300, function () { this.noise({ filter: 'bandpass', freq: k % 2 ? 1800 : 1300, dur: 0.04, gain: 0.12 * vol }); }); }).call(this, i);
+      }
+    });
+    GA.register('pp_cuckoo', function (vol) {
+      for (var i = 0; i < 3; i++) {
+        this.later(i * 500, function () {
+          this.tone({ type: 'sine', freq: 784, dur: 0.16, gain: 0.08 * vol });
+          this.later(180, function () { this.tone({ type: 'sine', freq: 622, dur: 0.24, gain: 0.08 * vol }); });
+        });
+      }
+    });
+    GA.register('pp_tornado_siren', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 300, freqEnd: 900, dur: 1.4, gain: 0.05 * vol });
+      this.later(1400, function () { this.tone({ type: 'sawtooth', freq: 900, freqEnd: 300, dur: 1.4, gain: 0.05 * vol }); });
+    });
+    GA.register('pp_tornado', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 300, freqEnd: 180, dur: 2.4, gain: 0.18 * vol });
+      this.noise({ filter: 'bandpass', freq: 900, freqEnd: 500, dur: 2.0, gain: 0.06 * vol });
+    });
+    GA.register('pp_scene_call', function (vol) {
+      for (var i = 0; i < 3; i++) {
+        this.later(i * 220, function () { this.tone({ type: 'triangle', freq: 1046, dur: 0.15, gain: 0.07 * vol }); });
+      }
+    });
+    GA.register('pp_curtain', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 500, freqEnd: 200, dur: 1.2, gain: 0.12 * vol });
+      this.later(200, function () { this.tone({ type: 'sine', freq: 262, dur: 0.6, gain: 0.05 * vol }); });
+    });
+    GA.register('pp_powerup', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 80, freqEnd: 440, dur: 0.9, gain: 0.05 * vol });
+    });
+    GA.register('pp_firebell', function (vol) {
+      for (var i = 0; i < 10; i++) {
+        this.later(i * 110, function () {
+          this.tone({ type: 'square', freq: 1760, dur: 0.08, gain: 0.05 * vol });
+          this.tone({ type: 'sine', freq: 2640, dur: 0.1, gain: 0.04 * vol });
+        });
+      }
+    });
+    GA.register('pp_siren', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 620, freqEnd: 940, dur: 0.8, gain: 0.04 * vol });
+      this.later(800, function () { this.tone({ type: 'sawtooth', freq: 940, freqEnd: 620, dur: 0.8, gain: 0.04 * vol }); });
+    });
+    GA.register('pp_thud', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 500, freqEnd: 90, dur: 0.3, gain: 0.3 * vol });
+      this.tone({ type: 'sine', freq: 110, freqEnd: 50, dur: 0.3, gain: 0.12 * vol });
+      this.later(160, function () { this.tone({ type: 'triangle', freq: 1320, freqEnd: 1760, dur: 0.25, gain: 0.04 * vol }); });
+    });
+    GA.register('pp_doorbell', function (vol) {
+      [1568, 1319].forEach(function (f, i) {
+        this.later(i * 180, function () { this.tone({ type: 'triangle', freq: f, dur: 0.6, gain: 0.08 * vol }); });
+      }, this);
+    });
+    GA.register('pp_hmm', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 130, freqEnd: 110, dur: 0.5, gain: 0.05 * vol });
+      this.later(500, function () { this.tone({ type: 'sawtooth', freq: 115, freqEnd: 150, dur: 0.4, gain: 0.05 * vol }); });
+    });
+    GA.register('pp_stamp', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 600, freqEnd: 120, dur: 0.18, gain: 0.3 * vol });
+      this.tone({ type: 'square', freq: 220, freqEnd: 110, dur: 0.12, gain: 0.08 * vol });
+    });
+    GA.register('pp_unzap', function (vol) {
+      [1568, 1175, 880].forEach(function (f, i) {
+        this.later(i * 80, function () { this.tone({ type: 'triangle', freq: f, dur: 0.22, gain: 0.06 * vol }); });
+      }, this);
     });
   }
 

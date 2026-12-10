@@ -261,6 +261,142 @@
     inked(ctx, circlePath(64, 50, 8), RR_GOLD, 3);
   });
 
+  emblem('em_rr_points', function (ctx) {
+    // a zig-zag's points: the line splitting in two, the ground-frame lever
+    // thrown over, a prayer flag fluttering off its handle
+    stroked(ctx, function (g) {
+      g.moveTo(12, 108); g.lineTo(58, 74); g.lineTo(116, 74);
+      g.moveTo(58, 74); g.lineTo(108, 108);
+    }, RR_IRON, 7);
+    inked(ctx, function (g) { g.rect(54, 92, 30, 16); }, '#5a4a3e', 5);
+    stroked(ctx, function (g) { g.moveTo(69, 94); g.lineTo(42, 30); }, '#cfd4da', 8);
+    inked(ctx, circlePath(40, 26, 11), RR_RED, 5);
+    inked(ctx, poly([[46, 34], [74, 28], [70, 44], [50, 46]]), '#2f6ad8', 4);
+    inked(ctx, poly([[74, 28], [98, 24], [92, 40], [70, 44]]), '#f2c42a', 4);
+  });
+
+  emblem('em_rr_wrongroad', function (ctx) {
+    // a buffer stop at the end of a headshunt, an arrow bent back on itself
+    stroked(ctx, function (g) { g.moveTo(10, 100); g.lineTo(100, 100); }, RR_IRON, 6);
+    inked(ctx, function (g) { g.rect(92, 70, 20, 34); }, '#6a4a30', 5);
+    inked(ctx, function (g) { g.rect(86, 66, 32, 10); }, RR_RED, 4);
+    inked(ctx, circlePath(102, 56, 7), '#ff5a3a', 4);
+    stroked(ctx, function (g) {
+      g.moveTo(18, 82); g.lineTo(62, 82); g.quadraticCurveTo(84, 82, 84, 60);
+      g.quadraticCurveTo(84, 40, 62, 40); g.lineTo(30, 40);
+    }, RR_GOLD, 8);
+    inked(ctx, poly([[16, 40], [36, 26], [36, 54]]), RR_GOLD, 4);
+  });
+
+  emblem('em_rr_firebreak', function (ctx) {
+    // a corrugated firebreak tank on its stand, the hose throwing an arc of
+    // water down onto the line, flames dying in front of it
+    inked(ctx, function (g) { g.rect(14, 30, 34, 38); }, '#aab0b2', 5);
+    stroked(ctx, function (g) {
+      for (var y = 40; y < 68; y += 9) { g.moveTo(16, y); g.lineTo(46, y); }
+    }, '#80878a', 3);
+    stroked(ctx, function (g) { g.moveTo(20, 68); g.lineTo(18, 100); g.moveTo(42, 68); g.lineTo(44, 100); },
+            '#543923', 6);
+    stroked(ctx, function (g) { g.moveTo(48, 52); g.quadraticCurveTo(86, 26, 104, 76); }, '#5ab4f0', 8);
+    stroked(ctx, function (g) { g.moveTo(10, 104); g.lineTo(118, 104); }, RR_IRON, 6);
+    inked(ctx, poly([[92, 102], [98, 84], [104, 96], [110, 80], [116, 102]]), '#ff8a2a', 4);
+    inked(ctx, circlePath(100, 88, 5), '#cfe8ff', 3);
+  });
+
+  emblem('em_rr_backburn', function (ctx) {
+    // a drip torch tipped over the spinifex, a line of fire running off
+    stroked(ctx, function (g) { g.moveTo(26, 30); g.lineTo(58, 62); }, '#7a7a7a', 6);
+    inked(ctx, function (g) { g.moveTo(14, 18); g.lineTo(40, 10); g.lineTo(48, 34); g.lineTo(22, 42); g.closePath(); },
+          RR_RED, 5);
+    inked(ctx, circlePath(62, 66, 7), '#ffd23a', 4);
+    [[54, 104], [76, 104], [98, 104]].forEach(function (p, i) {
+      var h = 30 - i * 6;
+      inked(ctx, poly([[p[0] - 10, p[1]], [p[0] - 4, p[1] - h * 0.6], [p[0], p[1] - h], [p[0] + 5, p[1] - h * 0.5],
+                       [p[0] + 10, p[1]]]), i === 0 ? '#ff5a1e' : '#ff9a2a', 4);
+    });
+    stroked(ctx, function (g) { g.moveTo(10, 108); g.lineTo(118, 108); }, '#c8b04a', 6);
+  });
+
+  emblem('em_rr_ferry', function (ctx) {
+    // a chain ferry on dark water, the cart on its deck, the chain running
+    // bank to bank
+    inked(ctx, function (g) { g.rect(8, 86, 112, 30); }, '#2e5a5e', 4);
+    stroked(ctx, function (g) { g.moveTo(6, 78); g.quadraticCurveTo(64, 96, 122, 78); }, '#2a2a2a', 4);
+    inked(ctx, poly([[22, 76], [106, 76], [98, 94], [30, 94]]), '#5a4a3a', 5);
+    inked(ctx, function (g) { g.rect(46, 44, 36, 26); }, RR_RED, 5);
+    inked(ctx, function (g) { g.rect(52, 34, 24, 10); }, RR_GOLD, 4);
+    inked(ctx, circlePath(52, 72, 5), RR_IRON, 3);
+    inked(ctx, circlePath(76, 72, 5), RR_IRON, 3);
+  });
+
+  emblem('em_rr_castoff', function (ctx) {
+    // a winch's capstan with its bars, the chain paying out, an arrow off
+    // across the water
+    inked(ctx, circlePath(40, 64, 20), '#6a5038', 5);
+    stroked(ctx, function (g) {
+      g.moveTo(14, 64); g.lineTo(66, 64); g.moveTo(40, 38); g.lineTo(40, 90);
+    }, '#c8a070', 6);
+    inked(ctx, function (g) { g.rect(10, 96, 108, 18); }, '#2e5a5e', 4);
+    stroked(ctx, function (g) { g.moveTo(58, 72); g.quadraticCurveTo(80, 92, 104, 72); }, '#2a2a2a', 4);
+    inked(ctx, poly([[92, 50], [118, 62], [92, 74]]), RR_GOLD, 4);
+    stroked(ctx, function (g) { g.moveTo(70, 62); g.lineTo(96, 62); }, RR_GOLD, 7);
+  });
+
+  emblem('em_rr_lava', function (ctx) {
+    // a volcano pouring a river of lava across a line of rails
+    inked(ctx, poly([[16, 84], [50, 22], [78, 22], [112, 84]]), '#4a4440', 5);
+    inked(ctx, poly([[52, 22], [58, 12], [70, 12], [76, 22]]), '#ff6a1a', 4);
+    stroked(ctx, function (g) { g.moveTo(64, 24); g.quadraticCurveTo(54, 60, 74, 108); }, '#ff7a1a', 12);
+    stroked(ctx, function (g) { g.moveTo(64, 24); g.quadraticCurveTo(54, 60, 74, 108); }, '#ffd24a', 4);
+    stroked(ctx, function (g) { g.moveTo(8, 96); g.lineTo(120, 96); g.moveTo(8, 106); g.lineTo(120, 106); }, RR_IRON, 4);
+  });
+
+  emblem('em_rr_diverter', function (ctx) {
+    // the diverter's fork, its gate swung, the big wheel beside it
+    stroked(ctx, function (g) { g.moveTo(64, 10); g.lineTo(64, 48); g.lineTo(24, 96); g.moveTo(64, 48); g.lineTo(104, 96); },
+            '#ff7a1a', 10);
+    inked(ctx, poly([[60, 50], [68, 50], [92, 82], [84, 88]]), '#5a5a5a', 4);
+    inked(ctx, circlePath(28, 40, 16), '#6a5038', 5);
+    stroked(ctx, function (g) { g.moveTo(12, 40); g.lineTo(44, 40); g.moveTo(28, 24); g.lineTo(28, 56); }, '#c8a070', 5);
+  });
+
+  emblem('em_rr_dragon', function (ctx) {
+    // the dance dragon's head, horns back, jaws open, a gold pearl before it
+    inked(ctx, poly([[30, 92], [26, 56], [44, 34], [78, 30], [104, 48], [108, 66], [88, 72], [96, 90], [62, 100]]),
+          '#d8282a', 5);
+    inked(ctx, poly([[44, 36], [30, 14], [56, 30]]), '#f2c42a', 4);
+    inked(ctx, poly([[66, 30], [62, 8], [80, 30]]), '#f2c42a', 4);
+    inked(ctx, circlePath(70, 52, 8), '#ffffff', 3);
+    inked(ctx, circlePath(72, 52, 3.5), INK, 2);
+    stroked(ctx, function (g) { g.moveTo(88, 72); g.quadraticCurveTo(110, 84, 118, 104); }, '#f2c42a', 4);
+    inked(ctx, circlePath(108, 22, 10), '#ffd24a', 4);
+  });
+
+  emblem('em_rr_firecracker', function (ctx) {
+    // a string of firecrackers popping, a cart wheel racing ahead of the smoke
+    stroked(ctx, function (g) { g.moveTo(20, 10); g.quadraticCurveTo(36, 50, 22, 98); }, '#8a6a3a', 4);
+    for (var i = 0; i < 5; i++) {
+      inked(ctx, poly([[26 + (i % 2) * 6, 22 + i * 16], [44 + (i % 2) * 6, 18 + i * 16], [46 + (i % 2) * 6, 28 + i * 16],
+                       [28 + (i % 2) * 6, 32 + i * 16]]), '#d8282a', 3);
+    }
+    inked(ctx, poly([[64, 60], [74, 44], [78, 62], [96, 54], [84, 70], [100, 82], [80, 80], [76, 100], [68, 80], [52, 86],
+                     [62, 70]]), '#ffd24a', 4);
+    inked(ctx, circlePath(96, 100, 14), '#6a5038', 5);
+    stroked(ctx, function (g) { g.moveTo(82, 100); g.lineTo(110, 100); g.moveTo(96, 86); g.lineTo(96, 114); }, '#c8a070', 4);
+  });
+
+  emblem('em_rr_coo', function (ctx) {
+    // a Highland coo's shaggy ginger head, long horns swept up, fringe over its eyes
+    stroked(ctx, function (g) { g.moveTo(44, 46); g.quadraticCurveTo(14, 46, 10, 18); }, '#f2e6c8', 7);
+    stroked(ctx, function (g) { g.moveTo(84, 46); g.quadraticCurveTo(114, 46, 118, 18); }, '#f2e6c8', 7);
+    inked(ctx, poly([[40, 40], [88, 40], [96, 62], [86, 96], [74, 112], [54, 112], [42, 96], [32, 62]]), '#c8642a', 5);
+    inked(ctx, poly([[38, 42], [64, 36], [90, 42], [88, 62], [78, 56], [70, 66], [62, 56], [52, 66], [46, 56], [40, 62]]),
+          '#e08a3e', 4);
+    inked(ctx, poly([[52, 98], [76, 98], [80, 112], [48, 112]]), '#8a4a2a', 4);
+    inked(ctx, circlePath(58, 106, 2.5), INK, 2);
+    inked(ctx, circlePath(70, 106, 2.5), INK, 2);
+  });
+
   // ------------------------------------------------------------- Prop Panic
   var PP_PINK = '#f06a8a', PP_GOLD = '#ffc83a', PP_BLUE = '#5aa0f0', PP_GREEN = '#6ac860';
 
@@ -415,6 +551,107 @@
       stroked(ctx, function (g) { g.moveTo(c[0] - 10, c[1]); g.lineTo(c[0] - 2, c[1] + 8); g.lineTo(c[0] + 12, c[1] - 8); },
               c[2], 5);
     });
+  });
+
+  // (the newer places' twists, one emblem each)
+  emblem('em_pp_wand', function (ctx) {
+    // a wand with a star at its tip and a teapot-shaped puff of magic
+    stroked(ctx, function (g) { g.moveTo(22, 108); g.lineTo(78, 52); }, '#5a3a24', 9);
+    stroked(ctx, function (g) { g.moveTo(66, 64); g.lineTo(78, 52); }, CREAM, 9);
+    inked(ctx, poly([[88, 14], [95, 32], [114, 33], [99, 45], [104, 64], [88, 53], [72, 64], [77, 45],
+                     [62, 33], [81, 32]]), PP_GOLD, 4);
+    inked(ctx, circlePath(40, 44, 9), '#b48aff', 4);
+    inked(ctx, circlePath(28, 66, 6), '#b48aff', 3);
+    inked(ctx, circlePath(108, 88, 7), '#b48aff', 3);
+  });
+
+  emblem('em_pp_clipboard', function (ctx) {
+    // the inspector's clipboard, a red cross on the list, a chef's hat behind
+    inked(ctx, function (g) { g.ellipse(84, 30, 22, 16, 0, 0, Math.PI * 2); }, CREAM, 5);
+    inked(ctx, poly([[70, 36], [98, 36], [96, 52], [72, 52]]), CREAM, 5);
+    inked(ctx, poly([[28, 28], [86, 28], [86, 112], [28, 112]]), '#a07a52');
+    inked(ctx, poly([[36, 38], [78, 38], [78, 104], [36, 104]]), CREAM, 3);
+    inked(ctx, poly([[46, 20], [68, 20], [68, 32], [46, 32]]), '#8a8f96', 4);
+    stroked(ctx, function (g) { g.moveTo(44, 54); g.lineTo(70, 54); g.moveTo(44, 70); g.lineTo(70, 70); },
+            '#8a7a6a', 3);
+    stroked(ctx, function (g) { g.moveTo(46, 80); g.lineTo(66, 100); g.moveTo(66, 80); g.lineTo(46, 100); },
+            '#d8402a', 6);
+  });
+
+  emblem('em_pp_tornado', function (ctx) {
+    // a twister over a red barn
+    inked(ctx, function (g) { g.moveTo(22, 108); g.lineTo(22, 84); g.lineTo(44, 70); g.lineTo(66, 84); g.lineTo(66, 108); g.closePath(); }, '#c8343a', 4);
+    stroked(ctx, function (g) { g.moveTo(32, 108); g.lineTo(32, 92); g.lineTo(56, 92); g.lineTo(56, 108); }, '#f4f0e8', 3);
+    inked(ctx, function (g) { g.moveTo(70, 18); g.lineTo(118, 18); g.lineTo(104, 44); g.lineTo(96, 70); g.lineTo(90, 100); g.lineTo(84, 70); g.lineTo(76, 44); g.closePath(); }, '#8a8a92', 4);
+    stroked(ctx, function (g) { g.moveTo(74, 28); g.lineTo(114, 28); g.moveTo(80, 44); g.lineTo(104, 44); g.moveTo(84, 60); g.lineTo(98, 60); }, '#5a5a62', 3);
+    inked(ctx, circlePath(104, 84, 5), '#c8a048', 2);
+  });
+
+  emblem('em_pp_masks', function (ctx) {
+    // comedy and tragedy, gilt ribbons
+    inked(ctx, function (g) { g.ellipse(48, 56, 26, 32, -0.2, 0, Math.PI * 2); }, '#f4ecd8', 4);
+    inked(ctx, function (g) { g.ellipse(84, 70, 24, 30, 0.25, 0, Math.PI * 2); }, '#c8243a', 4);
+    stroked(ctx, function (g) { g.moveTo(34, 66); g.quadraticCurveTo(48, 80, 62, 64); }, '#1a1a1a', 4);
+    inked(ctx, circlePath(38, 48, 4), '#1a1a1a', 2);
+    inked(ctx, circlePath(58, 46, 4), '#1a1a1a', 2);
+    stroked(ctx, function (g) { g.moveTo(72, 86); g.quadraticCurveTo(84, 74, 96, 86); }, '#1a1a1a', 4);
+    inked(ctx, circlePath(76, 62, 4), '#1a1a1a', 2);
+    inked(ctx, circlePath(94, 66, 4), '#1a1a1a', 2);
+    stroked(ctx, function (g) { g.moveTo(20, 100); g.quadraticCurveTo(64, 116, 108, 100); }, '#e0b040', 5);
+  });
+
+  emblem('em_pp_cuckoo', function (ctx) {
+    // a cuckoo clock, its little door open and the bird out, pointing
+    inked(ctx, poly([[64, 12], [108, 46], [96, 46], [96, 104], [32, 104], [32, 46], [20, 46]]), '#7a4a2a', 4);
+    inked(ctx, circlePath(64, 66, 18), '#f4ecd8', 3);
+    stroked(ctx, function (g) { g.moveTo(64, 66); g.lineTo(64, 54); g.moveTo(64, 66); g.lineTo(72, 70); }, '#2a1a0a', 3);
+    inked(ctx, poly([[56, 26], [72, 26], [72, 40], [56, 40]]), '#2a1a0a', 2);
+    inked(ctx, function (g) { g.ellipse(70, 33, 10, 6, 0, 0, Math.PI * 2); }, '#f2c230', 2);
+    inked(ctx, poly([[80, 31], [92, 33], [80, 36]]), '#f08a2a', 2);
+    stroked(ctx, function (g) { g.moveTo(52, 104); g.lineTo(52, 120); g.moveTo(76, 104); g.lineTo(76, 116); }, '#c8a040', 3);
+    inked(ctx, circlePath(52, 121, 4), '#c8a040', 2);
+  });
+
+  emblem('em_pp_bowling', function (ctx) {
+    // a bowling ball and a pin under the blacklight, a glowing footprint
+    inked(ctx, function (g) { g.moveTo(84, 18); g.quadraticCurveTo(96, 18, 94, 40); g.quadraticCurveTo(90, 52, 96, 70);
+                              g.quadraticCurveTo(104, 96, 96, 110); g.lineTo(72, 110); g.quadraticCurveTo(64, 96, 72, 70);
+                              g.quadraticCurveTo(78, 52, 74, 40); g.quadraticCurveTo(72, 18, 84, 18); }, '#f4f4f8', 4);
+    stroked(ctx, function (g) { g.moveTo(76, 50); g.lineTo(92, 50); g.moveTo(75, 56); g.lineTo(93, 56); }, '#ff3a8a', 4);
+    inked(ctx, circlePath(48, 78, 30), '#6a2ad8');
+    inked(ctx, circlePath(40, 68, 4), '#1a0a3a', 2);
+    inked(ctx, circlePath(52, 64, 4), '#1a0a3a', 2);
+    inked(ctx, circlePath(48, 78, 4), '#1a0a3a', 2);
+    inked(ctx, function (g) { g.ellipse(22, 30, 7, 11, -0.3, 0, Math.PI * 2); }, '#7aff4a', 2);
+    inked(ctx, function (g) { g.ellipse(36, 20, 6, 9, -0.3, 0, Math.PI * 2); }, '#7aff4a', 2);
+  });
+
+  emblem('em_pp_astronaut', function (ctx) {
+    // a space helmet, its gold visor catching a star, floating free
+    inked(ctx, circlePath(64, 60, 40), '#eef0f2');
+    inked(ctx, function (g) { g.ellipse(64, 64, 28, 22, 0, 0, Math.PI * 2); }, '#c89a2a', 4);
+    stroked(ctx, function (g) { g.moveTo(48, 54); g.quadraticCurveTo(56, 46, 66, 48); }, '#fff4c8', 4);
+    inked(ctx, poly([[40, 96], [88, 96], [92, 108], [36, 108]]), '#a8acb2', 4);
+    inked(ctx, circlePath(98, 26, 6), '#f08a2a', 3);
+    stroked(ctx, function (g) { g.moveTo(18, 30); g.lineTo(26, 30); g.moveTo(22, 26); g.lineTo(22, 34);
+                                g.moveTo(104, 100); g.lineTo(112, 100); g.moveTo(108, 96); g.lineTo(108, 104); }, '#fff4c8', 3);
+  });
+
+  emblem('em_pp_helmet', function (ctx) {
+    // a fireman's helmet, its long back brim and the brass shield with a 9
+    inked(ctx, function (g) {
+      g.moveTo(14, 84); g.quadraticCurveTo(40, 92, 64, 88); g.quadraticCurveTo(96, 84, 116, 96);
+      g.quadraticCurveTo(100, 104, 64, 100); g.quadraticCurveTo(30, 100, 14, 84); g.closePath();
+    }, '#1a1a1a');
+    inked(ctx, function (g) {
+      g.moveTo(26, 86); g.quadraticCurveTo(28, 34, 64, 30); g.quadraticCurveTo(98, 34, 100, 88); g.closePath();
+    }, '#c8241e');
+    stroked(ctx, function (g) { g.moveTo(64, 32); g.lineTo(64, 86); g.moveTo(46, 38); g.lineTo(42, 86);
+                                g.moveTo(82, 38); g.lineTo(86, 86); }, '#8a1410', 3);
+    inked(ctx, poly([[22, 50], [44, 46], [48, 80], [26, 84]]), '#d8b048', 4);
+    inked(ctx, circlePath(35, 65, 8), '#f4ecd8', 3);
+    stroked(ctx, function (g) { g.arc(35, 62, 3, 0, Math.PI * 2); g.moveTo(38, 62); g.lineTo(36, 71); },
+            '#1a1a1a', 2);
   });
 
   // --------------------------------------------------------- Calamity Coast
@@ -713,6 +950,89 @@
       g.quadraticCurveTo(48, 32, 64, 10);
     }, '#ffb84a', 4);
     inked(ctx, function (g) { g.ellipse(64, 38, 4, 7, 0, 0, Math.PI * 2); }, '#fff1a8', 2);
+  });
+
+  emblem('em_wd_curtain', function (ctx) {
+    // the curtain drawn back from a stage, a spotlight's circle on the boards
+    inked(ctx, poly([[14, 112], [114, 112], [104, 92], [24, 92]]), '#8a5a2a', 4);
+    inked(ctx, function (g) { g.ellipse(64, 98, 22, 7, 0, 0, Math.PI * 2); }, '#fff1a8', 2);
+    inked(ctx, poly([[56, 16], [72, 16], [86, 96], [42, 96]]), 'rgba(255,241,168,0.45)', 1);
+    inked(ctx, function (g) {
+      g.moveTo(8, 10); g.lineTo(50, 10); g.quadraticCurveTo(40, 50, 20, 70);
+      g.quadraticCurveTo(30, 86, 28, 104); g.lineTo(8, 104); g.closePath();
+    }, WD_RED);
+    inked(ctx, function (g) {
+      g.moveTo(120, 10); g.lineTo(78, 10); g.quadraticCurveTo(88, 50, 108, 70);
+      g.quadraticCurveTo(98, 86, 100, 104); g.lineTo(120, 104); g.closePath();
+    }, WD_RED);
+    inked(ctx, function (g) { g.rect(6, 4, 116, 10); }, WD_GOLD, 4);
+  });
+
+  emblem('em_wd_steady', function (ctx) {
+    // an airship heeling in rough air, the revolver held level beneath it
+    inked(ctx, function (g) {
+      g.save(); g.translate(64, 40); g.rotate(-0.2);
+      g.ellipse(0, 0, 50, 17, 0, 0, Math.PI * 2);
+      g.restore();
+    }, '#c8ccd4');
+    inked(ctx, poly([[98, 22], [118, 10], [116, 30]]), '#a8acb4', 3);
+    inked(ctx, poly([[50, 58], [74, 53], [76, 62], [52, 67]]), '#8a5a2a', 3);
+    stroked(ctx, function (g) {
+      g.moveTo(10, 84); g.quadraticCurveTo(26, 76, 40, 84); g.quadraticCurveTo(54, 92, 68, 84);
+    }, '#9fd8ff', 4);
+    inked(ctx, poly([[36, 100], [92, 100], [92, 110], [56, 110], [50, 122], [38, 122], [42, 108],
+                     [36, 108]]), '#3a3a40', 4);
+    inked(ctx, function (g) { g.rect(92, 102, 16, 5); }, WD_GOLD, 2);
+  });
+
+  emblem('em_wd_raid', function (ctx) {
+    // a copper's flashlight beam across a fedora and a pair of cuffs
+    inked(ctx, poly([[14, 30], [44, 18], [118, 84], [92, 112]]), 'rgba(255,241,168,0.55)', 1);
+    inked(ctx, function (g) { g.rect(6, 22, 18, 12); }, '#2a2a30', 3);
+    inked(ctx, function (g) { g.ellipse(64, 88, 34, 9, 0, 0, Math.PI * 2); }, '#3a3a44', 3);
+    inked(ctx, poly([[40, 88], [44, 60], [84, 60], [88, 88]]), '#4a4a54', 3);
+    inked(ctx, function (g) { g.rect(42, 70, 44, 7); }, WD_RED, 2);
+    stroked(ctx, function (g) { g.arc(30, 110, 10, 0, Math.PI * 2); }, '#c8ccd4', 5);
+    stroked(ctx, function (g) { g.arc(56, 110, 10, 0, Math.PI * 2); }, '#c8ccd4', 5);
+  });
+
+  emblem('em_wd_statues', function (ctx) {
+    // a marble bust under a tolling bell, a revolver laid before it
+    inked(ctx, poly([[50, 6], [78, 6], [92, 34], [36, 34]]), '#c89a3a', 3);
+    inked(ctx, function (g) { g.arc(64, 38, 6, 0, Math.PI * 2); }, '#8a6a24', 2);
+    stroked(ctx, function (g) { g.moveTo(24, 22); g.lineTo(14, 18); g.moveTo(104, 22); g.lineTo(114, 18); }, '#c89a3a', 4);
+    inked(ctx, poly([[40, 112], [44, 92], [52, 84], [76, 84], [84, 92], [88, 112]]), '#e8e4dc', 3);
+    inked(ctx, function (g) { g.ellipse(64, 66, 14, 18, 0, 0, Math.PI * 2); }, '#f2efe8', 3);
+    inked(ctx, function (g) { g.rect(30, 112, 68, 10); }, '#b8b4ac', 3);
+    inked(ctx, poly([[84, 104], [118, 104], [118, 110], [98, 110], [96, 120], [88, 120]]), '#5a5e66', 2);
+  });
+
+  emblem('em_wd_quake', function (ctx) {
+    // a diving helmet over a seismograph's jagged line
+    stroked(ctx, function (g) {
+      [[6, 100], [24, 100], [32, 80], [42, 118], [54, 88], [62, 104], [122, 104]].forEach(function (q, i) {
+        if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]);
+      });
+    }, '#6ad8ff', 5);
+    inked(ctx, function (g) { g.arc(64, 50, 34, 0, Math.PI * 2); }, '#c89a3a', 4);
+    inked(ctx, function (g) { g.arc(64, 50, 16, 0, Math.PI * 2); }, '#1e4a6a', 3);
+    inked(ctx, function (g) { g.rect(34, 80, 60, 12); }, '#8a6a2a', 3);
+    stroked(ctx, function (g) { g.moveTo(52, 50); g.lineTo(76, 50); g.moveTo(64, 38); g.lineTo(64, 62); }, '#c89a3a', 3);
+  });
+
+  emblem('em_wd_sandstorm', function (ctx) {
+    // a pierced brass lantern in the teeth of the wind, dunes, a crescent moon
+    inked(ctx, function (g) { g.arc(96, 26, 14, 0, Math.PI * 2); }, '#f2e8c8', 2);
+    inked(ctx, function (g) { g.arc(102, 22, 12, 0, Math.PI * 2); }, '#1e2a4a', 0);
+    inked(ctx, poly([[6, 116], [34, 96], [62, 112], [92, 92], [122, 110], [122, 122], [6, 122]]), '#d8a868', 3);
+    stroked(ctx, function (g) {
+      [[10, 40], [8, 60], [14, 78]].forEach(function (q, i) {
+        g.moveTo(q[0], q[1]); g.quadraticCurveTo(q[0] + 24, q[1] - 10 + i * 3, q[0] + 48 + i * 6, q[1] + 2);
+      });
+    }, '#e8b870', 4);
+    inked(ctx, poly([[56, 30], [80, 30], [86, 44], [86, 76], [78, 86], [58, 86], [50, 76], [50, 44]]), '#c89a3a', 3);
+    inked(ctx, function (g) { g.rect(60, 46, 16, 26); }, '#ffd27a', 2);
+    stroked(ctx, function (g) { g.moveTo(68, 16); g.lineTo(68, 30); }, '#8a6a24', 3);
   });
 
   emblem('em_wd_map', function (ctx) {

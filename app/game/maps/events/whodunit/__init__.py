@@ -1,4 +1,4 @@
-"""Whodunit -- a murder mystery in four grand old places.
+"""Whodunit -- a murder mystery in grand old places.
 
 Every area is a building full of rooms (and the grounds round it), with the
 marks the rules and the bots use: ``clue`` spots, ``roam`` points in the
@@ -12,13 +12,21 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..kit import build_world
-from . import express, hotel, liner, manor
+from . import airship, express, hacienda, hotel, liner, manor, opera, riad, speakeasy, station, tomb, villa
 
 AREAS = [
     ("manor", manor, "Blackwood Manor"),
     ("express", express, "The Midnight Express"),
     ("hotel", hotel, "The Grand Meridian"),
     ("liner", liner, "The SS Aurora"),
+    ("opera", opera, "The Paragon Opera House"),
+    ("airship", airship, "The LZ Aurelia"),
+    ("speakeasy", speakeasy, "The Blue Parrot"),
+    ("villa", villa, "Villa Luminosa"),
+    ("station", station, "Thalassa Deep"),
+    ("hacienda", hacienda, "Hacienda de las Calaveras"),
+    ("riad", riad, "Dar Zellij"),
+    ("tomb", tomb, "The Tomb of Amenkhet"),
 ]
 
 

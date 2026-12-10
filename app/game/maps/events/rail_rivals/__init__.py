@@ -9,8 +9,8 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..kit import build_world
-from . import (dustbowl, goldspike, gusher, lantern, longhorn, pelican, redrock, sidewinder, silverpine,
-               thunder, union)
+from . import (bayou, dustbowl, firemountain, goldspike, gusher, highland, lantern, longhorn, nightmarket,
+               pelican, redcentre, redrock, sidewinder, silverpine, thunder, union, zigzag)
 
 AREAS = [
     ("dustbowl", dustbowl, "Dustbowl Gulch"),
@@ -25,6 +25,14 @@ AREAS = [
     ("gusher", gusher, "Gusher Flats"),
     ("pelican", pelican, "Pelican Wharf"),
     ("longhorn", longhorn, "Longhorn Stockyards"),
+    # the eight built after it (each with a client script of its own,
+    # static/js/worlds/rail_rivals/<id>.js)
+    ("zigzag", zigzag, "Cloud Tea Zigzag"),
+    ("redcentre", redcentre, "Red Centre"),
+    ("bayou", bayou, "Bayou Fifolet"),
+    ("firemountain", firemountain, "Fire Mountain"),
+    ("nightmarket", nightmarket, "Neon Night Market"),
+    ("highland", highland, "Glenmorrow Viaduct"),
 ]
 
 

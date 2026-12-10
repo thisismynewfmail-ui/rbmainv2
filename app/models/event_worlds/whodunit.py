@@ -1,4 +1,4 @@
-"""Whodunit: a murder mystery in four grand old places.
+"""Whodunit: a murder mystery in grand old places, each with a twist.
 
 Every guest arrives the same, and the roles are dealt in secret: a murderer
 with a hidden knife, a detective with a revolver, and everybody else
@@ -6,11 +6,57 @@ innocent.  The murderer wins by leaving nobody standing; the detective wins
 by shooting the murderer (and loses everything by shooting anybody else);
 the innocents win by living out the clock and picking up the clues that
 build the case file.  The rules are in app/game/worlds/whodunit.py and the
-four places in app/game/maps/events/whodunit/.
+places in app/game/maps/events/whodunit/.
 """
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
+
+# every place and its twist in a phrase: the world's description and the
+# language model's picture of it are built from these, so a new place is
+# one line here (and its entry in WORLD["areas"])
+PLACES: List[Tuple[str, str]] = [
+    ("the storm puts the manor's lights out",
+     "Blackwood Manor (a storm puts the lights out)"),
+    ("the train goes through tunnels",
+     "the Midnight Express (a sleeper train that goes through tunnels)"),
+    ("the hotel's masked ball hides every face",
+     "the Grand Meridian (a hotel's masked ball)"),
+    ("the liner sails into the fog",
+     "the SS Aurora (an ocean liner in the fog)"),
+    ("the opera goes dark for the overture, a follow spot picking out one guest after "
+     "another",
+     "the Paragon Opera House (at the overture the house goes dark and a follow spot picks "
+     "guests out: a murder in its light is seen by everybody)"),
+    ("the airship lurches through rough air over the Alps",
+     "the LZ Aurelia (a luxury airship over the Alps: in rough air the ship lurches and throws "
+     "everybody about -- out on the catwalks and the top of the hull, over the rail)"),
+    ("the cops raid the speakeasy",
+     "the Blue Parrot (a 1920s speakeasy under a Chicago barber shop: in a police raid the "
+     "cops' flashlights sweep the club and the gaming parlor, and anyone caught in a beam goes "
+     "in the paddy wagon until it is over)"),
+    ("the bell tolls the statues' hour, when whoever moves is seen",
+     "Villa Luminosa (a sculptor's villa on Lake Como: when the tower bell tolls the statues' hour the "
+     "lights go out and everybody must stand still -- whoever moves glows for all to see)"),
+    ("a seaquake shakes the station on the sea floor",
+     "Thalassa Deep (an undersea research station in 1964: in a seaquake the station lurches and out on "
+     "the seabed the current sweeps you towards the trench)"),
+    ("the mariachis strike up and every face is the same painted skull",
+     "the Hacienda de las Calaveras (an old tequila hacienda in Jalisco on the Day of the Dead, 1895: "
+     "when the mariachis strike up everybody puts on a calavera -- the same painted skull on every "
+     "face, and no names)"),
+    ("a sandstorm blows in off the desert and blinds the medina",
+     "Dar Zellij (a riad in the medina of Marrakech in 1942: in a sandstorm nobody sees past arm's length, and "
+     "out in the lanes, the square and on the roofs the wind drives everyone before it)"),
+    ("the pharaoh's curse puts the lamps out",
+     "the Tomb of Amenkhet (an excavation in the Valley of the Kings in 1922: when the pharaoh's curse stirs "
+     "the lamps gutter out in the tomb and the camp and nobody can see who is who)"),
+]
+
+
+def _said(items: List[str]) -> str:
+    return ", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 else "".join(items)
+
 
 WORLD: Dict[str, Any] = {
     "id": "whodunit",
@@ -32,17 +78,20 @@ WORLD: Dict[str, Any] = {
         "turn up round the place: every clue goes in the shared case file, and the file "
         "gives up a hint -- where the murderer was seen, their footprints, three suspects, "
         "a glimpse -- each sharper than the last. The dead talk only to the dead. And each "
-        "place has its twist: the storm puts the manor's lights out, the train goes "
-        "through tunnels, the hotel's masked ball hides every face, and the liner sails "
-        "into the fog."),
+        "place has its twist: " + _said([twist for twist, _ in PLACES]) + "."),
     "max_players": 16,
     "team_count": 0,
     "mode": "murder_mystery",
     "round_label": "One case",
     "colors": ["#c83a3a", "#3a7ac8", "#e8c860"],
     "thumb": "whodunit",
+    # the plugin and the old places' scenes; the moving scenery every place
+    # can use; the newer twists' client halves (each place built since
+    # brings a script of its own, added after these by world_defs())
+    "game_scripts": ["/static/js/worlds/whodunit.js", "/static/js/worlds/whodunit_rigs.js",
+                     "/static/js/worlds/whodunit_twists.js"],
     "features": ["16 players", "Murder mystery", "Secret roles", "Hidden knife",
-                 "Clues and hints", "4 twists", "4 rotating places"],
+                 "Clues and hints", "%d twists" % len(PLACES), "%d rotating places" % len(PLACES)],
     "areas": [
         {"id": "manor", "name": "Blackwood Manor",
          "blurb": "A country house on a stormy night: a library with a secret door, a "
@@ -60,6 +109,73 @@ WORLD: Dict[str, Any] = {
          "blurb": "An ocean liner among the ice: the engine room, the swimming bath, the "
                   "staterooms, the dining saloon, the palm court, the boat deck and the "
                   "bridge -- and nothing but sea over the rail. Fog banks roll in."},
+        {"id": "opera", "name": "The Paragon Opera House",
+         "blurb": "A gilded opera house on a snowy night: the raked stalls and the orchestra "
+                  "pit, eight boxes (Box Five is always kept empty), the dress circle and the "
+                  "gods, the grand staircase, the dressing rooms, the fly galleries, and a lake "
+                  "in the cellar under the stage. At the overture the house goes dark and the "
+                  "follow spot picks out one guest after another.",
+         "script": "/static/js/worlds/whodunit/opera.js"},
+        {"id": "airship", "name": "The LZ Aurelia",
+         "blurb": "A luxury airship crossing the Alps at sunset: the dining salon and the "
+                  "lounge with its aluminium piano along the leaning windows of the "
+                  "promenades, the cabins (the Bridal Suite's wardrobe goes somewhere), the "
+                  "smoking room behind its airlock, the keel corridor end to end, girder "
+                  "towers up through the gas cells to the top of the hull, the control car "
+                  "slung under the bow and engine cars out on open catwalks. In rough air the "
+                  "ship lurches and throws everybody about.",
+         "script": "/static/js/worlds/whodunit/airship.js"},
+        {"id": "speakeasy", "name": "The Blue Parrot",
+         "blurb": "Chicago, 1927, a wet night on Halsted Street: through Sal's barber shop, the "
+                  "back room and the broom closet that is a stair down, to the Blue Parrot -- "
+                  "the band, the dance floor under the mirror ball, the long bar and the "
+                  "balcony round it, the kitchen, the wine cellar and the tunnel to the Chinese "
+                  "laundry's cellar next door. Upstairs the gaming parlor, Big Lou's office and "
+                  "the counting room, the lookout, the bathtub gin, the singer's room; the roof, "
+                  "the fire escape, the alley and the L. Then somebody blows a whistle: a raid, "
+                  "flashlights sweeping the club, and anyone caught goes in the paddy wagon.",
+         "script": "/static/js/worlds/whodunit/speakeasy.js"},
+        {"id": "villa", "name": "Villa Luminosa",
+         "blurb": "A sculptor's villa on Lake Como on a summer evening in 1912: the sculpture "
+                  "gallery, the hall's stair up through the house to the belvedere and its bell, "
+                  "the dining room, the library (one bookcase is a door), the studio, the music "
+                  "room; the terrace and its loggia, the grotto under it, the lower garden and its "
+                  "fountain, the limonaia, the quay, the boathouse and the jetty, the shallows; the "
+                  "upper garden with its cypress walk, its maze and its little temple. When the "
+                  "bell tolls the statues' hour, nobody moves -- whoever does is seen.",
+         "script": "/static/js/worlds/whodunit/villa.js"},
+        {"id": "station", "name": "Thalassa Deep",
+         "blurb": "An undersea research station on the floor of the Caribbean, 1964: the hub's mess, "
+                  "control room and observation dome, the marine lab, the crew's quarters, the moon pool "
+                  "with its mini-sub, engineering and its reactor, hydroponics -- and out on the seabed "
+                  "the coral, the kelp, the wreck of the Corazon, the old diving bell and the lip of the "
+                  "trench. In a seaquake the station lurches, and outside the current takes you.",
+         "script": "/static/js/worlds/whodunit/station.js"},
+        {"id": "hacienda", "name": "Hacienda de las Calaveras",
+         "blurb": "An old tequila hacienda in the agave country of Jalisco on the Day of the Dead, "
+                  "1895: the patio and its fountain, the arcade and the gallery over it, the sala, the "
+                  "room of the ofrenda, the kitchen, the study (one saint in it is a door), the company "
+                  "store, the bedrooms, the azotea on the roof; the chapel and its bell gable, the "
+                  "cemetery where the families keep their vigil, the distillery, the tahona's pit, the "
+                  "stables and the hayloft, the corral, the agave fields and the dry arroyo. When the "
+                  "mariachis strike up everybody puts on a calavera -- the same skull, no names.",
+         "script": "/static/js/worlds/whodunit/hacienda.js"},
+        {"id": "riad", "name": "Dar Zellij",
+         "blurb": "A riad in the medina of Marrakech, 1942, full of people waiting on exit visas: the "
+                  "courtyard and its fountain, the salon, the hammam, the tea room, the radio room upstairs, "
+                  "the Club Sirocco on the roof -- and under the courtyard the old cistern, where the "
+                  "refugees hide. Outside, the souk, the square with its storyteller and snake charmer, the "
+                  "garden and its pool. When the chergui blows, a sandstorm blinds the medina and the wind "
+                  "takes anyone caught in the open.",
+         "script": "/static/js/worlds/whodunit/riad.js"},
+        {"id": "tomb", "name": "The Tomb of Amenkhet",
+         "blurb": "An excavation in the Valley of the Kings, November 1922: sixteen steps down from the "
+                  "valley floor to the sealed door, the corridor, the antechamber crammed with gilded "
+                  "couches and chariots, the burial chamber and its golden shrine, the annex, the treasury "
+                  "and its Anubis -- and a robbers' tunnel, freshly dug, up into the dig house. Above, the "
+                  "camp: tents, the sorting tent, the generator, the spoil heaps. When the pharaoh's curse "
+                  "stirs, the lamps gutter out and nobody can see who is who.",
+         "script": "/static/js/worlds/whodunit/tomb.js"},
     ],
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [
@@ -88,6 +204,25 @@ WORLD: Dict[str, Any] = {
     "team_names": {},
 }
 
+def _every_place(n: int) -> List[int]:
+    """The Every Scene ladder for ``n`` places: the four rungs it always had
+    (one, two, three and four places -- nobody who earned one loses it),
+    then half of them and all of them (1, 2, 3, 4, 6, 12 for twelve)."""
+    steps = [1, 2, 3, 4]
+    half = int(round(n / 2.0))
+    if n > 8 and half > 4:
+        steps.append(half)
+    if n > 4:
+        steps.append(n)
+    return steps
+
+
+def _every_place_ranks(k: int) -> List[str]:
+    """A name for each of the ladder's ``k`` rungs, Every Scene at the top."""
+    return ["Visitor", "Traveller", "Globetrotter", "Seasoned Sleuth", "Old Hand"][:k - 1] + \
+        ["Every Scene"]
+
+
 # struck on a magnifying glass, the enamel in its lens and the handle
 # running off to the bottom right
 FAMILY = ("magnifier", {
@@ -106,7 +241,8 @@ BADGES: List[Tuple[Any, ...]] = [
      "Killed guests as the murderer.", "em_wd_knife", "murders"),
     ("wd_in_the_shadows", "In the Shadows", "wd_shadow", [1, 5, 20, 60, 150],
      ["Lurker", "Shade", "Phantom", "Unseen", "The Shadow"],
-     "Struck while the lights were out, in a tunnel, behind a mask or in the fog.",
+     "Struck while a place's twist was on: the lights out, a tunnel, a mask, the fog, the "
+     "dark of the overture...",
      "em_wd_shadow", "murders in the dark"),
     ("wd_knife_thrower", "Knife Thrower", "wd_throws", [1, 5, 20, 60, 150],
      ["Lucky Toss", "Dead Eye", "Knife Thrower", "Circus Act", "Never Misses"],
@@ -134,9 +270,31 @@ BADGES: List[Tuple[Any, ...]] = [
     ("wd_still_breathing", "Still Breathing", "wd_survived", [1, 10, 40, 120, 300],
      ["Lucky", "Wary", "Still Breathing", "Unkillable", "Survivor"],
      "Lived out the clock as an innocent or the detective.", "em_wd_candle", "nights survived"),
-    ("wd_every_scene", "Every Scene", "wd_areas", [1, 2, 3, 4],
-     ["Visitor", "Traveller", "Globetrotter", "Every Scene"],
-     "Won a case in each of Whodunit's four places.", "em_wd_map", "places"),
+    # the newer places' twists, a badge for each
+    ("wd_curtain_call", "Curtain Call", "wd_curtain", [1, 3, 10, 25],
+     ["Understudy", "Leading Role", "Curtain Call", "Standing Ovation"],
+     "Caught the murderer while the house lights were down for the overture.", "em_wd_curtain",
+     "overture catches"),
+    ("wd_steady_hand", "Steady Hand", "wd_steady", [1, 3, 10, 25],
+     ["Sea Legs", "Sky Legs", "Steady Hand", "Ice in the Veins"],
+     "Caught the murderer while the airship was lurching through rough air.", "em_wd_steady",
+     "turbulence catches"),
+    ("wd_untouchable", "The Untouchables", "wd_raid", [1, 3, 10, 25],
+     ["Wise Guy", "Fixer", "Untouchable", "Public Enemy No. 1"],
+     "Caught the murderer in the middle of a police raid.", "em_wd_raid", "raid catches"),
+    ("wd_still_life", "Nobody Move", "wd_statues", [1, 3, 10, 25],
+     ["Statue", "Caryatid", "Still Life", "Carved in Marble"],
+     "Caught the murderer in the statues' hour, when nobody dares move.", "em_wd_statues",
+     "statues' hour catches"),
+    ("wd_deep_calm", "Deep Calm", "wd_quake", [1, 3, 10, 25],
+     ["Steady Diver", "Aquanaut", "Deep Calm", "Leviathan"],
+     "Caught the murderer in the middle of a seaquake.", "em_wd_quake", "seaquake catches"),
+    ("wd_sandblind", "Sandblind", "wd_sandstorm", [1, 3, 10, 25],
+     ["Sand in the Eyes", "Dune Walker", "Sandblind", "Lord of the Chergui"],
+     "Caught the murderer in the middle of a sandstorm.", "em_wd_sandstorm", "sandstorm catches"),
+    ("wd_every_scene", "Every Scene", "wd_areas", _every_place(len(WORLD["areas"])),
+     _every_place_ranks(len(_every_place(len(WORLD["areas"])))),
+     "Won a case in every one of Whodunit's places.", "em_wd_map", "places"),
 ]
 
 DERIVED = {"wd_areas": "wd_area_"}
@@ -293,9 +451,7 @@ PROMPT = ("Whodunit is a murder mystery on BLOCKHAVEN: every player is a guest, 
           "killing everybody; the detective wins by shooting the murderer but is disgraced "
           "for shooting an innocent (an innocent can pick the revolver up and be the hero); "
           "the innocents win by surviving the clock. Clues build a shared case file that "
-          "gives hints. The places are Blackwood Manor (a storm puts the lights out), the "
-          "Midnight Express (a sleeper train that goes through tunnels), the Grand Meridian "
-          "(a hotel's masked ball) and the SS Aurora (an ocean liner in the fog). The dead "
+          "gives hints. The places are " + _said([place for _, place in PLACES]) + ". The dead "
           "talk only to the dead. Players talk in short bursts: 'sus', 'its them', 'who has "
           "the gun', 'stick together', 'not me', 'i saw nothing', 'case closed'.")
 HISTORY = {"kills": 0.4, "deaths": 0.7, "round_minutes": 3.2, "win": 0.55}

@@ -1,4 +1,4 @@
-"""Prop Panic: prop hunt in four places full of things.
+"""Prop Panic: prop hunt in a rotation of places full of things.
 
 Each round one team hides as the furniture -- a teapot, a teddy bear, a
 cereal box, a suit of armour -- and the other team seeks with poppers that
@@ -27,18 +27,20 @@ WORLD: Dict[str, Any] = {
         "with their eyes shut, then come out with prop poppers: pop a hider and you "
         "heal, pop a real lamp and it hurts. Hiders can taunt for points, leave "
         "decoys and scurry when they are rumbled; seekers sniff, glitter-bomb and "
-        "listen. The teams swap every round, and there are four places to play: "
-        "Grandma's Cottage (mind the cat), Tinker's Toy Emporium (mind the power "
-        "cuts), the MegaMart (mind the flash sales) and the Museum after dark (mind "
-        "the searchlight)."),
+        "listen. The teams swap every round, and there are %(n)s places to play: "
+        "%(places)s."),
     "max_players": 16,
     "team_count": 2,
     "mode": "prop_hunt",
     "round_label": "Hide and seek",
     "colors": ["#e85a7a", "#3a8ad8", "#f2c230"],
     "thumb": "prop_panic",
-    "features": ["16 players", "Prop hunt", "Swap sides every round", "78 disguises",
-                 "Taunts, decoys and glitter", "4 rotating places", "A twist in every place"],
+    # the places' shared moving scenery first, then the plugin; a place with
+    # a script of its own (static/js/worlds/prop_panic/<area>.js) is loaded
+    # after these (event_worlds.world_defs)
+    "game_scripts": ["/static/js/worlds/prop_panic_rigs.js", "/static/js/worlds/prop_panic.js"],
+    "features": ["16 players", "Prop hunt", "Swap sides every round", "%(kinds)d disguises",
+                 "Taunts, decoys and glitter", "%(count)d rotating places", "A twist in every place"],
     "areas": [
         {"id": "grandma", "name": "Grandma's Cottage",
          "blurb": "Two floors of armchairs, teapots and grandfather clocks, a garden "
@@ -57,6 +59,64 @@ WORLD: Dict[str, Any] = {
                   "rockets, vases and clocks on two floors round the great hall, and a "
                   "hedge maze outside. The night watchman's searchlight sweeps the "
                   "great hall: move in its beam and the alarm goes off."},
+        {"id": "academy", "name": "Hollowmere Academy",
+         "script": "/static/js/worlds/prop_panic/academy.js",
+         "blurb": "A school of wizardry in a grey castle on a crag over a misty loch: "
+                  "cauldrons in the potions room, floating candles over the great hall's "
+                  "house tables, owls in the owlery, a chess lawn and a broom pitch. When "
+                  "the bell tolls, the headmaster's spell turns every hider into the same "
+                  "thing -- be somewhere it belongs."},
+        {"id": "chef", "name": "Le Grand Chef",
+         "script": "/static/js/worlds/prop_panic/chef.js",
+         "blurb": "A three-star restaurant in a Paris townhouse on a wet evening: copper "
+                  "pans on the line, a pastry kitchen of macarons and gateaux, a wine cellar "
+                  "under the terrace, a roof garden of beehives, the market hall and the "
+                  "quay below, with a barge at its moorings. The health inspector calls "
+                  "unannounced -- and writes up anything in a room that doesn't belong there."},
+        {"id": "firehouse", "name": "Fire Station No. 9",
+         "script": "/static/js/worlds/prop_panic/firehouse.js",
+         "blurb": "An old brick firehouse half-way up a steep city hill above the bay: three "
+                  "engines in the bay, poles down from the bunk room, chili on the stove, a "
+                  "hose tower and a drill tower, painted houses climbing the hill and a cable "
+                  "car clanking up it. When the bell goes down the engine rolls out and down "
+                  "the hill -- anything standing in its way is knocked flying."},
+        {"id": "orbital", "name": "The Starlight Orbital",
+         "script": "/static/js/worlds/prop_panic/orbital.js",
+         "blurb": "A space-age luxury hotel in orbit, the Earth turning below the windows: a "
+                  "zero-g pool under a glass roof, an atrium with a fountain and an orrery, the "
+                  "bridge, a reactor in its pit, hydroponics, an arcade, a casino, a cinema, "
+                  "cabins and suites, a crawlway down the hull. When the gravity plates fail, "
+                  "any hider with nothing over it floats up for all to see."},
+        {"id": "lanes", "name": "Lucky Strike Lanes",
+         "script": "/static/js/worlds/prop_panic/lanes.js",
+         "blurb": "A 1950s bowling alley out on the desert highway at night: ten lanes under a "
+                  "boomerang roof, the pinsetters behind the masking, the shoe counter and the "
+                  "snack bar, the Atomic Lounge upstairs, Lucky's Diner next door, tail-finned "
+                  "cars, a starburst sign and crazy golf round a dinosaur. Now and then the "
+                  "blacklights come on -- and a hider that moves leaves glowing footprints."},
+        {"id": "curio", "name": "Tock & Sons Curiosities",
+         "script": "/static/js/worlds/prop_panic/curio.js",
+         "blurb": "A Victorian clockmaker's and curiosity shop on a foggy London street: glass "
+                  "cases and grandfather clocks, the workshop, a cellar of oddities, the Tocks' "
+                  "parlour and study upstairs, an attic behind the tower clock, the Crooked Spoon "
+                  "over the cobbles. When the cuckoo clocks strike, each cuckoo points out the "
+                  "nearest hider."},
+        {"id": "theatre", "name": "The Theatre Royal",
+         "script": "/static/js/worlds/prop_panic/theatre.js",
+         "blurb": "An old variety theatre on the first night of Hamlet: the battlements of "
+                  "Elsinore on the stage, the wings and the star trap, the fly galleries, the "
+                  "orchestra pit and the dark under the stage, raked stalls, the dress circle "
+                  "and the boxes, the foyer bars and the box office, the dressing rooms and the "
+                  "wardrobe. At every scene change each hider must change costume before the "
+                  "curtain rises."},
+        {"id": "farm", "name": "The Big Red Barn",
+         "script": "/static/js/worlds/prop_panic/farm.js",
+         "blurb": "A prairie farmstead at harvest time with a storm rolling in: the big red barn "
+                  "and its hayloft stacked with bales, the silo, the farmhouse and its storm "
+                  "cellar, the chicken coop on stilts, the pigsty, the windmill, the duck pond, "
+                  "the tractor shed, a cornfield maze with a crop circle, the pumpkin patch and the "
+                  "orchard. Now and then a twister crosses the farm and throws any hider caught "
+                  "in the open."},
     ],
     "areas_note": "Two rounds in each place -- one hiding, one seeking -- then the server "
                   "moves on somewhere else.",
@@ -77,13 +137,79 @@ WORLD: Dict[str, Any] = {
         {"title": "Every place has a twist",
          "text": "Mittens the cat stares at hiders in Grandma's Cottage; the toy shop's "
                  "power cuts out; MegaMart's flash sales put price tags on one kind of "
-                 "thing; the museum's searchlight sets off the alarm on anything moving."},
+                 "thing; the museum's searchlight sets off the alarm on anything moving; "
+                 "when Hollowmere Academy's bell tolls, every hider becomes the same thing; Le Grand "
+                 "Chef's health inspector writes up anything in a room that doesn't belong "
+                 "there; Fire Station No. 9's engine knocks flying anything in its lane when "
+                 "it rolls out on a call; when the Starlight Orbital's gravity fails, any hider "
+                 "with nothing over it floats up; under Lucky Strike Lanes' blacklights a hider "
+                 "that moves leaves glowing footprints; at Tock & Sons the cuckoo clocks point "
+                 "out whoever is nearest when they strike; at the Theatre Royal's scene changes every "
+                 "hider must become something else before the curtain goes up; and at the Big Red "
+                 "Barn a twister throws anything caught in the open."},
     ],
     "howto_note": "Seekers win by finding every hider before the clock runs out. One hider "
                   "left standing wins it for the hiders. In the last minute the house "
                   "creaks and every hider squeaks.",
     "team_names": {"red": "Dust Bunnies", "blue": "Feather Dusters"},
 }
+
+# Every place as the texts name it, what to mind there and what happens
+# there (the description and the language model's prompt are built from
+# this, so a new place needs a line here and its entry in WORLD["areas"])
+MINDS = {
+    "grandma": ("Grandma's Cottage", "mind the cat", "her cat Mittens stares at hiders"),
+    "toyshop": ("Tinker's Toy Emporium", "mind the power cuts", "the power cuts out"),
+    "megamart": ("the MegaMart", "mind the flash sales", "flash sales tag hiders"),
+    "museum": ("the Museum after dark", "mind the searchlight",
+               "a searchlight sets off the alarm"),
+    "academy": ("Hollowmere Academy", "mind the bell",
+                "the headmaster's spell turns every hider into the same thing"),
+    "chef": ("Le Grand Chef", "mind the inspector",
+             "the health inspector writes up anything in a room that doesn't belong there"),
+    "firehouse": ("Fire Station No. 9", "mind the engine",
+                  "the fire engine rolls out on a call and knocks flying anything in its way"),
+    "orbital": ("The Starlight Orbital", "stay under something",
+                "the gravity fails and any hider with nothing over it floats up"),
+    "lanes": ("Lucky Strike Lanes", "freeze when the lights go",
+              "the blacklights come on and a hider that moves leaves glowing footprints"),
+    "curio": ("Tock & Sons Curiosities", "keep clear of the clocks",
+              "the cuckoo clocks strike and each cuckoo points out the nearest hider"),
+    "theatre": ("The Theatre Royal", "change costume at the call",
+                "the stage manager calls a scene change: any hider still in the same costume "
+                "when the curtain rises is shown up"),
+    "farm": ("The Big Red Barn", "get under a roof when the siren goes",
+             "a twister crosses the farm and throws any hider in the open in its path"),
+}
+_WORDS = {4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
+          11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
+
+
+def _places(which: str) -> str:
+    names = []
+    for area in WORLD["areas"]:
+        name, mind, says = MINDS[area["id"]]
+        names.append("%s (%s)" % (name, mind if which == "description" else says))
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+# how many things a hider can be across the places: len(catalogue.KINDS) in
+# app/game/maps/events/prop_panic/catalogue.py (kept here as a number, so the
+# web side never imports game code; tools/eventtests.py's selftest checks it)
+DISGUISES = 220
+
+
+def _kinds() -> int:
+    return DISGUISES
+
+
+WORLD["description"] = WORLD["description"] % {"n": _WORDS[len(WORLD["areas"])],
+                                               "places": _places("description")}
+WORLD["features"] = [f % {"kinds": _kinds(), "count": len(WORLD["areas"])} if "%" in f else f
+                     for f in WORLD["features"]]
+# the Every Room badge's ladder: the first four places as before, then on to all of them
+ROOM_STEPS = [1, 2, 3, 4] + ([8] if len(WORLD["areas"]) > 9 else []) + \
+    ([len(WORLD["areas"])] if len(WORLD["areas"]) > 4 else [])
 
 FAMILY = ("mask", {
     "mesh": "mask", "face": "#2a163a", "ribbon": "#e85a7a", "wing": "#f2c230",
@@ -137,12 +263,48 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Night Guard", "Alarm Bells", "Security", "Head of Security", "The Curator"],
      "In the museum, found a hider who set off the searchlight alarm.", "em_pp_alarm",
      "alarms answered"),
-    ("pp_every_room", "Every Room", "pp_areas", [1, 2, 3, 4],
-     ["Visitor", "Regular", "Know Every Room", "Owns the Place"],
-     "Won a round in each of Prop Panic's four places.", "em_pp_map", "places"),
+    ("pp_spellbound", "Spellbound", "pp_transfig", [1, 5, 15, 40, 100],
+     ["Apprentice", "Spellbound", "Transfigurer", "Archmage", "Headmaster"],
+     "In Hollowmere Academy, found a hider while the transfiguration held it.", "em_pp_wand",
+     "spellbound finds"),
+    ("pp_code_violation", "Code Violation", "pp_inspector", [1, 5, 15, 40, 100],
+     ["Hygiene Officer", "Code Violation", "Closed for Business", "Michelin Inspector",
+      "The Critic"],
+     "In Le Grand Chef, found a hider the health inspector had written up.", "em_pp_clipboard",
+     "violations"),
+    ("pp_call_out", "Call Out", "pp_engine", [1, 5, 15, 40, 100],
+     ["Probie", "Call Out", "Engine Company", "Lieutenant", "Fire Chief"],
+     "In Fire Station No. 9, found a hider the fire engine had knocked flying.", "em_pp_helmet",
+     "call outs"),
+    ("pp_zero_g", "Zero-G", "pp_gravity", [1, 5, 15, 40, 100],
+     ["Space Cadet", "Zero-G", "Spacewalker", "Orbiter", "Mission Commander"],
+     "In the Starlight Orbital, found a hider who floated up when the gravity failed.",
+     "em_pp_astronaut", "floaters"),
+    ("pp_black_light", "Black Light", "pp_cosmic", [1, 5, 15, 40, 100],
+     ["Gutter Ball", "Spare", "Strike", "Turkey", "Perfect Game"],
+     "At Lucky Strike Lanes, found a hider by its glowing trail when the blacklights came on.",
+     "em_pp_bowling", "trails followed"),
+    ("pp_cuckoo_call", "Cuckoo", "pp_cuckoo", [1, 5, 15, 40, 100],
+     ["Tick", "Tock", "Quarter Past", "Half Past", "Thirteen O'Clock"],
+     "At Tock & Sons Curiosities, found a hider a cuckoo pointed out.", "em_pp_cuckoo", "cuckoo calls"),
+    ("pp_quick_change", "Quick Change", "pp_scene", [1, 5, 15, 40, 100],
+     ["Understudy", "Chorus", "Lead", "Star", "Legend of the Stage"],
+     "At the Theatre Royal, found a hider caught in the same costume at a scene change.",
+     "em_pp_masks", "costumes caught"),
+    ("pp_storm_chaser", "Storm Chaser", "pp_twister", [1, 5, 15, 40, 100],
+     ["Breeze", "Gale", "Twister", "Cyclone", "Wizard of Oz"],
+     "At the Big Red Barn, found a hider the twister had thrown.", "em_pp_tornado", "twister finds"),
+    ("pp_every_room", "Every Room", "pp_areas", ROOM_STEPS,
+     ["Visitor", "Regular", "Know Every Room", "Owns the Place", "Keeper of Keys",
+      "Every Room in Every House"][:len(ROOM_STEPS)],
+     "Won a round in each of Prop Panic's %s places." % _WORDS[len(WORLD["areas"])], "em_pp_map",
+     "places"),
 ]
 
 DERIVED = {"pp_areas": "pp_area_"}
+
+# the stats the newer places' twists keep (a find the twist gave away)
+TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine", "pp_gravity", "pp_cosmic", "pp_cuckoo", "pp_scene", "pp_twister"]
 
 # ------------------------------------------------------------------- speech
 SPEECH: List[Tuple[str, str, int, str]] = [
@@ -164,6 +326,29 @@ SPEECH: List[Tuple[str, str, int, str]] = [
      "MegaMart: a flash sale tags every hider disguised as one kind of thing."),
     ("pp_alarm", "Alarm", 40,
      "The museum: a hider moved in the searchlight and set off the alarm."),
+    ("pp_transfig", "Transfiguration", 35,
+     "Hollowmere Academy: the bell tolls and the headmaster's spell turns every hider into "
+     "the same thing."),
+    ("pp_inspector", "Health inspector", 35,
+     "Le Grand Chef: the health inspector tours the restaurant and writes up anything out of "
+     "place."),
+    ("pp_engine", "Call out", 35,
+     "Fire Station No. 9: the bell goes down and the engine rolls out, knocking flying any "
+     "hider in its way."),
+    ("pp_gravity", "Gravity failure", 35,
+     "The Starlight Orbital: the gravity plates fail and every hider with nothing over it "
+     "floats up."),
+    ("pp_cosmic", "Cosmic bowling", 35,
+     "Lucky Strike Lanes: the blacklights come on and a hider that moves leaves a glowing "
+     "trail of footprints."),
+    ("pp_twister", "Twister", 35,
+     "The Big Red Barn: a tornado crosses the farm and throws any hider in the open in its path."),
+    ("pp_scene", "Scene change", 35,
+     "The Theatre Royal: a scene change -- every hider must change costume before the curtain "
+     "rises."),
+    ("pp_cuckoo", "The clocks strike", 35,
+     "Tock & Sons Curiosities: every cuckoo clock strikes and each cuckoo points out the nearest "
+     "hider."),
 ]
 
 
@@ -244,6 +429,54 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
             return ("%s set off the museum alarm near %s." % (by, where or "here"), "victim")
         return ("The alarm went off near %s: a hider moved in the searchlight." % (
             where or "here"), "ally")
+    if kind == "pp_transfig":
+        what = str(event.get("what") or "something").lower()
+        if str(event.get("team") or "") == team:
+            return ("The bell tolled: every hider is about to be turned into a %s. Look for "
+                    "the one where no %s belongs." % (what, what), "ally")
+        return ("The headmaster's spell is about to turn you and every hider into a %s -- "
+                "get to where they belong." % what, "victim")
+    if kind == "pp_inspector":
+        rooms = str(event.get("what") or "the restaurant")
+        if str(event.get("team") or "") == team:
+            return ("The health inspector is touring %s: watch what he writes up." % rooms,
+                    "ally")
+        return ("The health inspector is coming through %s -- be something the room "
+                "really has." % rooms, "victim")
+    if kind == "pp_engine":
+        if str(event.get("team") or "") == team:
+            return ("The station bell went down: the engine is rolling out. Watch its lane for "
+                    "anything that gets knocked flying.", "ally")
+        return ("The station bell went down: the engine is about to roll out and down the "
+                "hill -- get out of its lane.", "victim")
+    if kind == "pp_gravity":
+        if str(event.get("team") or "") == team:
+            return ("The klaxon: the gravity plates are failing. Anything that floats up is a "
+                    "hider.", "ally")
+        return ("The klaxon: the gravity plates are failing -- get under something or float "
+                "up for everyone to see.", "victim")
+    if kind == "pp_cosmic":
+        if str(event.get("team") or "") == team:
+            return ("Cosmic bowling: the blacklights are coming on. Follow any glowing "
+                    "footprints.", "ally")
+        return ("Cosmic bowling: the blacklights are coming on -- freeze, or leave a glowing "
+                "trail.", "victim")
+    if kind == "pp_twister":
+        if str(event.get("team") or "") == team:
+            return ("Tornado! Watch its track: anything it throws out of the open is a hider.",
+                    "ally")
+        return ("Tornado! Get under a roof before the twister crosses the farm.", "victim")
+    if kind == "pp_scene":
+        if str(event.get("team") or "") == team:
+            return ("Scene change! Anything still in the same costume when the curtain rises is "
+                    "a hider.", "ally")
+        return ("Scene change! Change your disguise before the curtain goes up.", "victim")
+    if kind == "pp_cuckoo":
+        if str(event.get("team") or "") == team:
+            return ("The clocks are about to strike: every cuckoo will point at the nearest "
+                    "hider.", "ally")
+        return ("The clocks are about to strike -- get away from them before the cuckoos come "
+                "out.", "victim")
     return None
 
 
@@ -267,6 +500,23 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("pp_sale", "neutral"): ["sale lol", "check the tags", "change change", "bargain"],
     ("pp_alarm", "victim"): ["oops", "ALARM", "run"],
     ("pp_alarm", "ally"): ["alarm!", "over there", "follow the alarm"],
+    ("pp_transfig", "ally"): ["transfiguration!", "look for the odd one out", "everyones a cauldron lol",
+                              "check where they dont belong"],
+    ("pp_transfig", "victim"): ["noo", "where do these go", "run to the potions room", "not again"],
+    ("pp_inspector", "ally"): ["inspector!", "follow the inspector", "he found one", "violation lol"],
+    ("pp_inspector", "victim"): ["act natural", "quick, be a whisk", "shh inspector", "uh oh"],
+    ("pp_engine", "ally"): ["call out!", "watch the lane", "the engine got one", "nee naw"],
+    ("pp_engine", "victim"): ["move move", "out of the road", "not the engine", "aaa"],
+    ("pp_gravity", "ally"): ["zero g!", "look up", "floaters!", "wheee"],
+    ("pp_gravity", "victim"): ["under the table", "hold on", "noooo", "im floating lol"],
+    ("pp_cosmic", "ally"): ["cosmic!", "look for footprints", "follow the glow", "strike!"],
+    ("pp_cosmic", "victim"): ["dont move", "freeze", "shhh", "nobody move"],
+    ("pp_cuckoo", "ally"): ["cuckoo!", "watch the clocks", "follow the birds", "tick tock"],
+    ("pp_scene", "ally"): ["scene change!", "watch who changes", "curtain up", "places please"],
+    ("pp_twister", "ally"): ["tornado!", "watch the twister", "flying props", "theres no place like home"],
+    ("pp_twister", "victim"): ["get inside", "storm cellar", "hold on to something", "toto"],
+    ("pp_scene", "victim"): ["change change change", "new costume", "quick change", "break a leg"],
+    ("pp_cuckoo", "victim"): ["away from the clocks", "run", "not the cuckoo", "tick tock"],
 }
 
 # ----------------------------------------------------------------- the bots
@@ -336,11 +586,9 @@ PROMPT = ("Prop Panic is prop hunt on BLOCKHAVEN: each round one team hides by t
           "team seeks with prop poppers -- popping a real prop by mistake hurts the seeker. "
           "The teams are the Dust Bunnies (red) and the Feather Dusters (blue) and they "
           "swap every round. Hiders taunt, leave decoys and scurry; seekers sniff and "
-          "throw glitter bombs. There are four places: Grandma's Cottage (her cat Mittens "
-          "stares at hiders), Tinker's Toy Emporium (the power cuts out), MegaMart "
-          "(flash sales tag hiders) and the Museum After Dark (a searchlight sets off "
-          "the alarm). Players talk in short bursts: 'found one', 'that lamp moved', "
-          "'sus teapot', 'its close', 'follow the cat', 'one left'.")
+          "throw glitter bombs. There are %(n)s places: %(places)s. Players talk in short bursts: 'found one', 'that lamp moved', "
+          "'sus teapot', 'its close', 'follow the cat', 'one left'.") % {
+              "n": _WORDS[len(WORLD["areas"])], "places": _places("prompt")}
 HISTORY = {"kills": 0.5, "deaths": 0.45, "round_minutes": 4.5, "win": 0.5}
 
 
@@ -368,6 +616,9 @@ def history_badges(history: Dict[str, Any], traits: Dict[str, float], rng
            ("pp_dark", int(rounds / 8.0 * rng.uniform(0.0, 0.6)), "add"),
            ("pp_sale", int(rounds / 8.0 * rng.uniform(0.0, 0.7)), "add"),
            ("pp_alarm", int(rounds / 8.0 * rng.uniform(0.0, 0.7)), "add")]
+    # the newer places' twists: a find or two now and then in each
+    for stat in TWIST_STATS:
+        out.append((stat, int(rounds / 16.0 * rng.uniform(0.0, 0.7)), "add"))
     areas = [a["id"] for a in WORLD["areas"]]
     rng.shuffle(areas)
     for area in areas[:min(len(areas), wins // 3)]:

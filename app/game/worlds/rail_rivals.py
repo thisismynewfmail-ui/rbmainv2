@@ -85,6 +85,8 @@ JOB_LINES = {"release": ["brakes on our cart", "freeing the brakes", "on the lev
              "signal": ["taking the signal", "signal cabin"],
              "raise": ["winching their bridge", "their bridge is going up lol"],
              "coal": ["getting coal", "coal run"]}
+# ... and on a line whose drifts are Highland coos (``drift_style`` coo)
+COO_LINES = {"dig": ["shooing the coos", "coos on our line", "moooove", "get off the track coo"]}
 DEFAULTS: Dict[str, Any] = {}
 
 
@@ -365,6 +367,8 @@ class RailRivalsWorld(ArenaWorld):
                  "bridges": "Hold E in a bridge cabin to winch their lift bridge up. Mind the river.",
                  "firedamp": "When a firedamp board hisses, get clear before it goes up. "
                              "Mind the lava."}.get(self.twist)
+        if twist and self.twist == "drifts" and self._drift_style() == "coo":
+            twist = "Highland coos wander onto the line -- hold E by them to shoo them off your track."
         if twist and self.twist == "bridges" and (self.area.get("extra") or {}).get("bridge_style") == "swing":
             twist = "Hold E at their bridge's wheel in the control house to swing it open. Mind the water."
         if twist:
@@ -804,6 +808,11 @@ class RailRivalsWorld(ArenaWorld):
         self._event("rr_signal", inside[0], self.rival(team))
         self._broadcast_state()
 
+    def _drift_style(self) -> str:
+        """What comes down on the track on a ``drifts`` line: snow, sand -- or
+        Highland coos, wandering on and standing there till they are shooed."""
+        return str((self.area.get("extra") or {}).get("drift_style") or "snow")
+
     # ---- Silverpine Pass: drifts
     def _drifts(self, playing: List[Player], dt: float, moment: float) -> None:
         for lane in LANES:
@@ -823,8 +832,9 @@ class RailRivalsWorld(ArenaWorld):
                 continue
             if cart.held == "drift" and not drift["said"]:
                 drift["said"] = True
-                self._event("rr_drift", None, cart.team, what=self._place(drift["p"]),
-                            style=str((self.area.get("extra") or {}).get("drift_style") or "snow"))
+                style = self._drift_style()
+                self._event("rr_coos" if style == "coo" else "rr_drift", None, cart.team,
+                            what=self._place(drift["p"]), style=style)
             diggers = [p for p in playing if p.team == cart.team and p.extra.get("using")
                        and (p.extra.get("act") or {}).get("k") == "dig"]
             if not diggers:
@@ -838,7 +848,7 @@ class RailRivalsWorld(ArenaWorld):
                 player.score += 8
                 player.extra.pop("act", None)
                 self._stat(player, "dig")
-                self.badge(player, "rr_dig")
+                self.badge(player, "rr_coos" if self._drift_style() == "coo" else "rr_dig")
             self.broadcast({"t": "rrx", "k": "drift", "lane": lane, "d": -1,
                             "by": diggers[0].username})
             self._broadcast_state()
@@ -1012,7 +1022,8 @@ class RailRivalsWorld(ArenaWorld):
                   "coal": ("Stoker", "shovelled %d sacks of coal"),
                   "guard": ("Lawman", "stopped %d raiders at the cart"),
                   "releases": ("Brakeman", "released %d brakes"),
-                  "dig": ("Snowplow", "dug out %d drifts"),
+                  "dig": (("Drover", "shooed %d herds of coos off the line") if self._drift_style() == "coo"
+                          else ("Snowplow", "dug out %d drifts")),
                   "winch": ("Bridgekeeper", "worked %d bridges")}
         if award is not None:
             labels[award[0]] = (award[1], award[2])
@@ -1282,7 +1293,8 @@ class RailRivalsWorld(ArenaWorld):
             if job is not None:
                 job["until"] = moment + job.get("for", 30.0)
                 p.extra["rr_job"] = job
-                lines = JOB_LINES.get(job["k"]) or \
+                lines = (COO_LINES.get(job["k"]) if self._drift_style() == "coo" else None) or \
+                    JOB_LINES.get(job["k"]) or \
                     (self.tw.job_lines.get(job["k"], []) if self.tw is not None else [])
                 self.callout(brain, lines, "job" + job["k"], chance=0.5, team=True)
         if job is not None:
@@ -1348,7 +1360,9 @@ class RailRivalsWorld(ArenaWorld):
         if drift is not None and own.d >= drift["d"] - 30.0 and role in ("pusher", "flex") and \
                 rng.random() < 0.4 + twist * 0.6:
             return {"k": "dig", "lane": own.lane, "at": list(drift["p"]), "r": DRIFT_R - 2.5,
-                    "key": "drift%d" % int(drift["d"]), "say": "digging the cart out of a drift",
+                    "key": "drift%d" % int(drift["d"]),
+                    "say": "shooing the coos off our line" if self._drift_style() == "coo"
+                    else "digging the cart out of a drift",
                     "for": 25.0}
         # our bridge is up: the nearest of our bots goes to lower it
         bridge = self.bridges.get(own.lane)
