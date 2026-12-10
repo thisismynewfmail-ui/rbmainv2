@@ -38,6 +38,9 @@ PLACES: List[Tuple[str, str]] = [
     ("the bell tolls the statues' hour, when whoever moves is seen",
      "Villa Luminosa (a sculptor's villa on Lake Como: when the tower bell tolls the statues' hour the "
      "lights go out and everybody must stand still -- whoever moves glows for all to see)"),
+    ("a seaquake shakes the station on the sea floor",
+     "Thalassa Deep (an undersea research station in 1964: in a seaquake the station lurches and out on "
+     "the seabed the current sweeps you towards the trench)"),
 ]
 
 
@@ -131,6 +134,13 @@ WORLD: Dict[str, Any] = {
                   "upper garden with its cypress walk, its maze and its little temple. When the "
                   "bell tolls the statues' hour, nobody moves -- whoever does is seen.",
          "script": "/static/js/worlds/whodunit/villa.js"},
+        {"id": "station", "name": "Thalassa Deep",
+         "blurb": "An undersea research station on the floor of the Caribbean, 1964: the hub's mess, "
+                  "control room and observation dome, the marine lab, the crew's quarters, the moon pool "
+                  "with its mini-sub, engineering and its reactor, hydroponics -- and out on the seabed "
+                  "the coral, the kelp, the wreck of the Corazon, the old diving bell and the lip of the "
+                  "trench. In a seaquake the station lurches, and outside the current takes you.",
+         "script": "/static/js/worlds/whodunit/station.js"},
     ],
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [
