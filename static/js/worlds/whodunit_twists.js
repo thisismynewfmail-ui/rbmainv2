@@ -146,7 +146,103 @@
     };
   });
 
+  // ============================================================ the raid
+  /* The Blue Parrot: the lookout's whistle, the band stopping dead, the
+     lights out and the coppers' flashlights coming through the rooms (the
+     server moves them, ``ax.rb``); stand in one and you are collared, and
+     then you are in the paddy wagon (``ax.rj``) till it is over. */
+  WdTwists.register('raid', function (api) {
+    var on = false, beams = [], shown = [], jail = {}, flash = 0;
+    function lerp(a, b, k) { return a + (b - a) * k; }
+    return {
+      text: { warn: 'THE COPS!', warnSub: 'A whistle from the street -- hide the hooch, and yourself',
+              on: 'RAID!', onSub: 'Keep out of the flashlights, or you go in the wagon',
+              off: 'The coast is clear', colour: '#ffd86a', chip: 'RAID',
+              warnSound: 'wd_whistle', onSound: 'wd_klaxon', offSound: 'wd_whistle' },
+      reset: function () { on = false; beams = []; shown = []; jail = {}; },
+      start: function () { on = true; },
+      end: function () { on = false; beams = []; shown = []; jail = {}; },
+      snapshot: function (ax) {
+        beams = (ax && ax.rb) || [];
+        jail = {};
+        ((ax && ax.rj) || []).forEach(function (id) { jail[String(id)] = true; });
+      },
+      message: function (msg) {
+        if (msg.what === 'collar') {
+          flash = api.now();
+          api.play('wd_cuffs', api.playerPos(msg.id), 1.0);
+          if (String(msg.id) === String(api.client.myId)) {
+            api.arena.banner('COLLARED!', 'Hands where I can see them -- you are going in the wagon', 'red', 3000);
+          }
+        } else if (msg.what === 'wagon') {
+          api.arena.banner('IN THE PADDY WAGON', 'Sit tight till the raid is over', 'area', 3000);
+        } else if (msg.what === 'seen') {
+          api.arena.banner('CAUGHT IN THE FLASHLIGHT', 'Everybody saw it' + (msg.where ? ' -- ' + api.esc(msg.where) : ''),
+                           'red', 3600);
+          api.play('wd_scream', null, 1);
+        }
+      },
+      step: function (dt) {
+        if (!on) return null;
+        // the beams ease after the server's
+        while (shown.length < beams.length) shown.push(beams[shown.length].slice());
+        shown.length = beams.length;
+        for (var i = 0; i < beams.length; i++) {
+          var k = Math.min(1, dt * 8);
+          shown[i][0] = lerp(shown[i][0], beams[i][0], k);
+          shown[i][1] = beams[i][1];
+          shown[i][2] = lerp(shown[i][2], beams[i][2], k);
+        }
+        return { dark: 0.85, veil: '#06060c', veilAlpha: 0.25 };
+      },
+      draw: function (renderer, dt, time) {
+        if (!on) return;
+        var light = api.rgb('#fff1b8'), blue = api.rgb('#1e2a4a'), skin = api.rgb('#f5cd30');
+        shown.forEach(function (b, i) {
+          // the pool on the floor, the copper behind his flashlight, the cone
+          renderer.pushRaw('cyl', b[0], b[1] + 0.07, b[2], 0, 0, 0, 12, 0.05, 12, light, 0.4, 0, 2, 0, null);
+          var ang = time * 0.7 + i * 2.1;
+          var hx = b[0] + Math.cos(ang) * 4.2, hz = b[2] + Math.sin(ang) * 4.2;
+          var face = Math.atan2(b[0] - hx, b[2] - hz);
+          renderer.pushRaw('box', hx, b[1] + 1.3, hz, 0, face, 0, 1.8, 2.6, 0.9, blue, 1, 0, 0, 0, null);
+          renderer.pushRaw('box', hx, b[1] + 3.6, hz, 0, face, 0, 2.0, 2.0, 1.0, blue, 1, 0, 0, 0, null);
+          renderer.pushRaw('box', hx, b[1] + 5.2, hz, 0, face, 0, 1.2, 1.2, 1.2, skin, 1, 0, 0, 0, null);
+          renderer.pushRaw('cyl', hx, b[1] + 6.0, hz, 0, 0, 0, 1.5, 0.6, 1.5, blue, 1, 0, 0, 0, null);
+          var dx = b[0] - hx, dz = b[2] - hz, dy = -(b[1] + 4.0 - b[1]);
+          var len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          var pitch = Math.atan2(Math.sqrt(dx * dx + dz * dz), dy);
+          for (var s = 0; s < 5; s++) {
+            var u = (s + 0.5) / 5;
+            var w = 0.6 + u * 9.0;
+            renderer.pushRaw('cyl', hx + dx * u, b[1] + 4.0 + dy * u, hz + dz * u, pitch, face, 0,
+                             w, len / 5, w, light, 0.06, 0, 2, 0, null);
+          }
+        });
+      },
+      nameTag: function (player) {
+        if (!on || !player) return null;
+        if (jail[String(player.id)]) return { colour: '#ffd86a', sub: 'NICKED' };
+        return null;
+      }
+    };
+  });
+
   if (GA && GA.register) {
+    GA.register('wd_whistle', function (vol) {
+      // the lookout's police whistle, trilling
+      for (var i = 0; i < 6; i++) {
+        this.later(i * 90, function () { this.tone({ type: 'square', freq: 2600, freqEnd: 2400, dur: 0.08, gain: 0.03 * vol }); });
+      }
+    });
+    GA.register('wd_klaxon', function (vol) {
+      // the wagon's klaxon: awooga
+      this.tone({ type: 'sawtooth', freq: 220, freqEnd: 440, dur: 0.45, gain: 0.06 * vol });
+      this.later(480, function () { this.tone({ type: 'sawtooth', freq: 220, freqEnd: 440, dur: 0.45, gain: 0.06 * vol }); });
+    });
+    GA.register('wd_cuffs', function (vol) {
+      this.noise({ filter: 'highpass', freq: 3000, dur: 0.06, gain: 0.12 * vol });
+      this.later(90, function () { this.noise({ filter: 'highpass', freq: 3600, dur: 0.05, gain: 0.1 * vol }); });
+    });
     GA.register('wd_seatbelt', function (vol) {
       // the cabin chime: two notes, and the captain clearing his throat
       this.tone({ type: 'sine', freq: 880, dur: 0.5, gain: 0.08 * vol });

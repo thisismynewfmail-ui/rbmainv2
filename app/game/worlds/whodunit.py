@@ -72,9 +72,13 @@ SIGHT_LIT = 120.0          # a guest in the spotlight, seen from across the hous
 SPOT_R = 8.5               # the follow spot's circle on the boards
 SPOT_SPEED = 26.0          # how fast the operator can swing it
 TURBULENCE_SHOVE = 30.0    # a lurch out on the catwalks (less in the cabins)
+RAID_R = 6.0               # a copper's flashlight on the floor
+RAID_SPEED = 15.0          # how fast he swings it
+RAID_COLLAR = 0.9          # seconds in the light before he has you
+RAID_HOLD = 2.4            # cuffed where you stand, then off to the wagon
 HINTS = ("seen", "trail", "suspects", "glimpse")
 # the twists that put the lights out (or the fog in): nobody sees far
-DARK_TWISTS = ("storm", "tunnel", "fog", "overture")
+DARK_TWISTS = ("storm", "tunnel", "fog", "overture", "raid")
 DEFAULTS: Dict[str, Any] = {}
 # what a witness says, and what a bot that has worked it out says
 SEEN_LINES = ["its {name}!", "{name} has a knife", "{name} is the murderer", "RUN its {name}",
@@ -1151,6 +1155,159 @@ class WhodunitWorld(ArenaWorld):
             self.doing(brain, "holding on through the turbulence")
             return True
         return False
+
+    # -------------------------------------------------------------- the raid
+    # The Blue Parrot.  A whistle from the lookout, and the cops come in:
+    # the lights go, and flashlights (``raid_area``: [x0, x1, z0, z1, y]
+    # rooms, world) sweep the rooms, making for whoever they find.  Stand in
+    # one too long and you are collared -- held where you stand, then put in
+    # the paddy wagon (``wagon``: [x, y, z]) until the raid is over (and
+    # let out at ``wagon_out``).  A murder in a flashlight is seen by all.
+    # Bots hide (``hide`` marks) and keep out of the light.
+    def _raid_areas(self) -> List[Sequence[float]]:
+        return list((self.area.get("extra") or {}).get("raid_area") or ())
+
+    def _in_beam(self, pos: Sequence[float]) -> bool:
+        for bm in self.tws.get("beams") or ():
+            if math.hypot(pos[0] - bm["p"][0], pos[2] - bm["p"][2]) < RAID_R and \
+                    -1.0 < pos[1] - bm["p"][1] < 4.0:
+                return True
+        return False
+
+    def _tw_raid_reset(self) -> None:
+        self.tws.update({"beams": [], "jail": {}, "expo": {}})
+
+    def _tw_raid_start(self, moment: float) -> None:
+        areas = self._raid_areas()
+        beams = []
+        for i in range(int((self.area.get("extra") or {}).get("raid_beams", 3))):
+            if not areas:
+                break
+            k = i % len(areas)
+            r = areas[k]
+            x, z = self.rng.uniform(r[0], r[1]), self.rng.uniform(r[2], r[3])
+            beams.append({"p": [x, float(r[4]), z], "to": [x, float(r[4]), z], "area": k, "next": moment})
+        self.tws.update({"beams": beams, "jail": {}, "expo": {}})
+
+    def _wagon_spot(self, n: int) -> List[float]:
+        w = (self.area.get("extra") or {}).get("wagon") or self.area["centre"]
+        return [w[0] + ((n % 3) - 1) * 2.2, w[1], w[2] + ((n // 3) % 3 - 1) * 2.0]
+
+    def _tw_raid_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        areas = self._raid_areas()
+        jail = self.tws.setdefault("jail", {})
+        expo = self.tws.setdefault("expo", {})
+        for bm in self.tws.get("beams") or ():
+            r = areas[bm["area"]]
+            if moment >= bm["next"]:
+                bm["next"] = moment + self.rng.uniform(1.4, 3.2)
+                inside = [p for p in playing if p.pid not in jail and r[0] <= p.pos[0] <= r[1]
+                          and r[2] <= p.pos[2] <= r[3] and abs(p.pos[1] - r[4]) < 3.0]
+                if inside and self.rng.random() < 0.55:
+                    q = self.rng.choice(inside).pos
+                    bm["to"] = [q[0], float(r[4]), q[2]]
+                else:
+                    bm["to"] = [self.rng.uniform(r[0], r[1]), float(r[4]), self.rng.uniform(r[2], r[3])]
+            dx, dz = bm["to"][0] - bm["p"][0], bm["to"][2] - bm["p"][2]
+            d = math.hypot(dx, dz)
+            if d > 1e-6:
+                step = min(d, RAID_SPEED * dt)
+                bm["p"][0] += dx / d * step
+                bm["p"][2] += dz / d * step
+        for player in playing:
+            rec = jail.get(player.pid)
+            if rec is not None:
+                if not rec["in"] and moment >= rec["at"]:
+                    rec["in"] = True
+                    spot = self._wagon_spot(sum(1 for v in jail.values() if v["in"]) - 1)
+                    self.teleport(player, spot)
+                    if player.brain is None:
+                        player.send({"t": "wdx", "k": "tw", "what": "wagon"})
+                continue
+            e = expo.get(player.pid, 0.0)
+            e = e + dt if self._in_beam(player.pos) else max(0.0, e - dt * 0.6)
+            expo[player.pid] = e
+            if e >= RAID_COLLAR:
+                jail[player.pid] = {"at": moment + RAID_HOLD, "in": False}
+                player.extra["wd_held"] = moment + RAID_HOLD
+                self.broadcast({"t": "wdx", "k": "tw", "what": "collar", "id": player.pid,
+                                "where": self._place(player.pos)})
+
+    def _tw_raid_end(self, moment: float) -> None:
+        out = (self.area.get("extra") or {}).get("wagon_out")
+        n = 0
+        for pid, rec in (self.tws.get("jail") or {}).items():
+            player = self.players.get(pid)
+            if player is None or not player.alive:
+                continue
+            player.extra.pop("wd_held", None)
+            if rec.get("in") and out:
+                self.teleport(player, [out[0] + (n % 4) * 2.4 - 3.6, out[1], out[2] + (n // 4) * 2.4])
+                n += 1
+        self.tws.update({"beams": [], "jail": {}, "expo": {}})
+
+    def _tw_raid_snap(self, out: Dict[str, Any]) -> None:
+        if not self.twist["on"]:
+            return
+        out["rb"] = [[round(bm["p"][0], 2), round(bm["p"][1], 2), round(bm["p"][2], 2)]
+                     for bm in self.tws.get("beams") or ()]
+        jail = self.tws.get("jail") or {}
+        if jail:
+            out["rj"] = sorted(jail)
+
+    def _tw_raid_sight(self, a: Sequence[float], b: Sequence[float]) -> float:
+        # the lights are out; whoever is in a flashlight is seen across the room
+        return SIGHT_LIT if self._in_beam(b) else SIGHT_DIM
+
+    def _tw_raid_murder(self, murderer: Player, victim: Player) -> None:
+        if self._in_beam(murderer.pos) or self._in_beam(victim.pos):
+            self.broadcast({"t": "wdx", "k": "tw", "what": "seen", "where": self._place(victim.pos)})
+
+    def _tw_raid_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_raid")
+
+    def _tw_raid_bot(self, brain, role: str) -> bool:
+        """The whistle goes: a bot makes for a hiding place (or anywhere out
+        of the raided rooms) and stays put; in the raid it steps out of any
+        flashlight coming its way; in the wagon it waits."""
+        if not self.twist["on"] and not self.twist_warning():
+            return False
+        p = brain.p
+        mind = self._mind(p)
+        if p.pid in (self.tws.get("jail") or {}):
+            brain.waypoints = []
+            self.doing(brain, "sitting in the paddy wagon")
+            return True
+        if self.twist["on"]:
+            for bm in self.tws.get("beams") or ():
+                d = math.hypot(p.pos[0] - bm["p"][0], p.pos[2] - bm["p"][2])
+                if d < RAID_R + 5.0 and abs(p.pos[1] - bm["p"][1]) < 4.0:
+                    ax, az = (p.pos[0] - bm["p"][0]) / max(d, 0.1), (p.pos[2] - bm["p"][2]) / max(d, 0.1)
+                    away = [p.pos[0] + ax * 8.0, p.pos[1], p.pos[2] + az * 8.0]
+                    if getattr(self.host, "nav", None) is not None and self._reachable(away):
+                        brain.waypoints = [away]
+                        self.doing(brain, "keeping out of the flashlight")
+                        return True
+        if role == "murderer" and brain.rng.random() < 0.5:
+            return False
+        key = ("hide_to", self.counts["twists"])
+        if mind.get("hide_key") != key:
+            mind["hide_key"] = key
+            spots = [m["p"] for m in self.marks.get("hide") or () if self._reachable(m["p"])]
+            mind["hide_to"] = min(spots, key=lambda q: math.dist(q, p.pos) + abs(q[1] - p.pos[1]) * 2.0) \
+                if spots and brain.rng.random() < 0.8 else None
+        to = mind.get("hide_to")
+        if to is None:
+            return False
+        if math.dist(to, p.pos) < 3.0:
+            brain.waypoints = []
+            self.doing(brain, "hiding from the cops")
+        else:
+            self._go(brain, to, "hide")
+            self.doing(brain, "running from the cops")
+            self.callout(brain, ["cops!", "its a raid", "hide the hooch", "run for it", "this way"],
+                         "raid", chance=0.3, every=60.0)
+        return True
 
     def _tw_tunnel_tick(self, playing: List[Player], moment: float, dt: float) -> None:
         roof = float((self.area.get("extra") or {}).get("roof_y", 99.0))

@@ -748,6 +748,17 @@
     inked(ctx, function (g) { g.rect(92, 102, 16, 5); }, WD_GOLD, 2);
   });
 
+  emblem('em_wd_raid', function (ctx) {
+    // a copper's flashlight beam across a fedora and a pair of cuffs
+    inked(ctx, poly([[14, 30], [44, 18], [118, 84], [92, 112]]), 'rgba(255,241,168,0.55)', 1);
+    inked(ctx, function (g) { g.rect(6, 22, 18, 12); }, '#2a2a30', 3);
+    inked(ctx, function (g) { g.ellipse(64, 88, 34, 9, 0, 0, Math.PI * 2); }, '#3a3a44', 3);
+    inked(ctx, poly([[40, 88], [44, 60], [84, 60], [88, 88]]), '#4a4a54', 3);
+    inked(ctx, function (g) { g.rect(42, 70, 44, 7); }, WD_RED, 2);
+    stroked(ctx, function (g) { g.arc(30, 110, 10, 0, Math.PI * 2); }, '#c8ccd4', 5);
+    stroked(ctx, function (g) { g.arc(56, 110, 10, 0, Math.PI * 2); }, '#c8ccd4', 5);
+  });
+
   emblem('em_wd_map', function (ctx) {
     // four case files stacked, each stamped
     [[22, 24, WD_RED], [58, 30, WD_BLUE], [22, 68, WD_GOLD], [58, 74, '#5ad06a']].forEach(function (f) {
