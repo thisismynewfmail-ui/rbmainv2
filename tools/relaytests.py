@@ -89,6 +89,19 @@ def test_catalogue() -> None:
           all(a.get("blurb") and a.get("captures") and a.get("minutes") for a in world["areas"]))
     game = open(os.path.join(ROOT, "static/js/worlds/blackout_relay.js")).read()
     thumbs = open(os.path.join(ROOT, "static/js/worlds/blackout_relay_thumbs.js")).read()
+    # a map built since brings its scene, rigs and picture in a script of its
+    # own (the area's ``script``), loaded with the game and on the world page
+    for area in world["areas"]:
+        if area.get("script"):
+            path = os.path.join(ROOT, area["script"].lstrip("/"))
+            check("catalogue: %s's own script exists" % area["name"], os.path.exists(path),
+                  area["script"])
+            check("catalogue: %s's own script is loaded with the game" % area["name"],
+                  area["script"] in (world.get("game_scripts") or []))
+            if os.path.exists(path):
+                text = open(path).read()
+                game += text
+                thumbs += text
     scenes = set(re.findall(r"""register\(\s*['"]([a-z0-9_]+)['"]""", game))
     cards = set(re.findall(r"""registerWorld\(\s*['"]([a-z0-9_]+)['"]""", thumbs))
     for area in world["areas"]:
@@ -346,7 +359,9 @@ def test_rotate() -> None:
         check("rotate: and the round starts in it",
               rect[0] <= spawn[0] <= rect[1] and rect[2] <= spawn[2] <= rect[3], spawn)
         seen = {first, inst.area_id}
-        for _ in range(60):
+        # (enough rolls that a fair die misses one map about once in ten
+        # thousand runs, however long the rotation grows)
+        for _ in range(max(60, len(inst.areas) * 12)):
             inst.end_round("blue", "test")
             inst.restart_round()
             seen.add(inst.area_id)

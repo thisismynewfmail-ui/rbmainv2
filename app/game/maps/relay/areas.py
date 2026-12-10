@@ -24,4 +24,12 @@ ORDER = [
     ("stacks", "The Grand Stacks"),
     ("steamworks", "Steamworks Caldera"),
     ("saddleback", "Saddleback Observatory"),
+    ("stepwells", "Patang Stepwells"),
+    ("shellback", "Shellback"),
+    ("corniche", "Corniche Grand Prix"),
+    ("lavande", "Sainte-Lavande"),
+    ("claylegion", "The Clay Legion"),
+    ("tomorrow", "The Tomorrow Fair"),
+    ("canopy", "Kapok Canopy"),
+    ("breakers", "Breaker's Beach"),
 ]

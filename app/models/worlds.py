@@ -10,6 +10,16 @@ from typing import Any, Dict, List, Optional
 
 from .. import db
 
+def area_scripts(areas: List[Dict[str, Any]]) -> List[str]:
+    """The client scripts of a world's areas that bring their own: a map
+    built since the world's first scripts were written carries its arrival
+    scene, its moving scenery and its world-page picture in one script of
+    its own (``script``: static/js/worlds/<world>/<area>.js), loaded in the
+    Game View after the world's own scripts and, for its picture, on the
+    world page."""
+    return [a["script"] for a in areas if a.get("script")]
+
+
 # Blackout Relay's rotation, as the world page shows it.  The game side's
 # list of the same maps is app/game/maps/relay/areas.py (and Ironvale).
 RELAY_AREAS: List[Dict[str, Any]] = [
@@ -103,6 +113,60 @@ RELAY_AREAS: List[Dict[str, Any]] = [
               "car's mid-station in the saddle and climb for the flags -- the cliff bands only "
               "give at the trails -- while the cabins ride the cables overhead. Something on "
               "the saddle is watching you back."},
+    {"id": "stepwells", "name": "Patang Stepwells", "thumb": "br_stepwells",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/stepwells.js",
+     "blurb": "Kite day in a desert town of blue houses. Muster in the Palace of Winds, fight "
+              "across the rooftops and the bazaar under a sky full of kites, and go down the "
+              "stepwells for the flags -- or come up the old water channel at the bottom."},
+    {"id": "shellback", "name": "Shellback", "thumb": "br_shellback",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/shellback.js",
+     "blurb": "A fishing town built on the back of a sea turtle the size of a mountain, "
+              "swimming the open ocean. Muster in the lantern temple on the summit of its shell "
+              "and fight down the scutes to the harbours on its flanks -- or take the Hollow, "
+              "inside the shell."},
+    {"id": "corniche", "name": "Corniche Grand Prix", "thumb": "br_corniche",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/corniche.js",
+     "blurb": "Race day on the Riviera. Muster in the pit garages, fight over the grandstands, "
+              "the yachts and the hairpins while the cars scream overhead, and take the flags "
+              "from the grand hotels -- or run the circuit's tunnel under the town."},
+    {"id": "lavande", "name": "Sainte-Lavande", "thumb": "br_lavande",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/lavande.js",
+     "blurb": "Provence at golden hour: hills striped purple with lavender, sunflowers and the "
+              "mistral. Muster in the distillery under its copper stills, cross the rows or "
+              "walk the old aqueduct, and take the flags from the abbey cloisters -- or come up "
+              "through the crypt."},
+    {"id": "claylegion", "name": "The Clay Legion", "thumb": "br_claylegion",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/claylegion.js",
+     "blurb": "Dawn in the dig hall over a buried clay army. Muster in the conservation lab on "
+              "the bridge over the pits, fight down among the ranks of terracotta soldiers, and "
+              "take the flags from beside the generals' chariots -- or crawl the tomb drain "
+              "under it all. One of them is watching you."},
+    {"id": "tomorrow", "name": "The Tomorrow Fair", "thumb": "br_tomorrow",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/tomorrow.js",
+     "blurb": "A world's fair of the future, the way 1964 saw it, at night. Muster in the "
+              "flying saucer, run the Avenue of Nations under the monorail and the jetpack man, "
+              "and take the flags from the Mars and Neptune pavilions -- or ride the dark "
+              "ride's tunnel under the fair."},
+    {"id": "canopy", "name": "Kapok Canopy", "thumb": "br_canopy",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/canopy.js",
+     "blurb": "Dawn in the rainforest, a hundred units up. Muster in the research station round "
+              "the giant kapok, cross the rope walkways or the river far below, and take the "
+              "flags from the treehouse lodges -- or go behind the waterfall and up the hollow "
+              "trees."},
+    {"id": "breakers", "name": "Breaker's Beach", "thumb": "br_breakers",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/breakers.js",
+     "blurb": "A shipbreaking beach at a hazy sunset. Muster in a supertanker cut open on the "
+              "sand, fight through the plate yards and the scrap hills while the torches spark, "
+              "and take the flags from the bows of two beached freighters -- or run the bilge "
+              "tunnel under the beach."},
 ]
 
 WORLDS: List[Dict[str, Any]] = [
@@ -219,7 +283,7 @@ WORLDS: List[Dict[str, Any]] = [
                       "minutes -- and overtime and sudden death everywhere.",
         "thumb_script": "/static/js/worlds/blackout_relay_thumbs.js",
         "game_scripts": ["/static/js/worlds/blackout_relay_rigs.js",
-                         "/static/js/worlds/blackout_relay.js"],
+                         "/static/js/worlds/blackout_relay.js"] + area_scripts(RELAY_AREAS),
         "prefix": "br",
     },
     # Appended last on purpose: the bot director snapshots each bot's world

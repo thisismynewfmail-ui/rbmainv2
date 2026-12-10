@@ -67,7 +67,8 @@ def main(argv):
         return 2
     job = {"width": 1280, "height": 720}
     if args.thumbs:
-        job.update(kind="thumb", scripts=[world["thumb_script"]],
+        own = [a["script"].lstrip("/") for a in world.get("areas") or [] if a.get("script")]
+        job.update(kind="thumb", scripts=[world["thumb_script"].lstrip("/")] + own,
                    thumbs=[world["thumb"]] + [a.get("thumb") or ("ll_" + a["id"])
                                               for a in world.get("areas") or []])
     elif args.intros:
@@ -111,7 +112,9 @@ def main(argv):
                 names.append("%s_over%d" % (args.area, i))
         job.update(kind="map", map=payload, views=views, names=names)
         # the map's moving scenery, drawn the way the client draws it
-        scripts = [u for u in (world or {}).get("game_scripts") or [] if "_rigs" in u]
+        # (an area with a script of its own keeps its rigs in it)
+        own = {a["script"] for a in (world or {}).get("areas") or [] if a.get("script")}
+        scripts = [u for u in (world or {}).get("game_scripts") or [] if "_rigs" in u or u in own]
         if scripts:
             job["rigs"] = ["static/js/game/rigs.js", "static/js/game/fauna.js"] + [u.lstrip("/") for u in scripts]
             job["rig_time"] = args.rigtime
