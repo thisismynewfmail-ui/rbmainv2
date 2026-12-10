@@ -41,6 +41,10 @@ PLACES: List[Tuple[str, str]] = [
     ("a seaquake shakes the station on the sea floor",
      "Thalassa Deep (an undersea research station in 1964: in a seaquake the station lurches and out on "
      "the seabed the current sweeps you towards the trench)"),
+    ("the mariachis strike up and every face is the same painted skull",
+     "the Hacienda de las Calaveras (an old tequila hacienda in Jalisco on the Day of the Dead, 1895: "
+     "when the mariachis strike up everybody puts on a calavera -- the same painted skull on every "
+     "face, and no names)"),
 ]
 
 
@@ -141,6 +145,15 @@ WORLD: Dict[str, Any] = {
                   "the coral, the kelp, the wreck of the Corazon, the old diving bell and the lip of the "
                   "trench. In a seaquake the station lurches, and outside the current takes you.",
          "script": "/static/js/worlds/whodunit/station.js"},
+        {"id": "hacienda", "name": "Hacienda de las Calaveras",
+         "blurb": "An old tequila hacienda in the agave country of Jalisco on the Day of the Dead, "
+                  "1895: the patio and its fountain, the arcade and the gallery over it, the sala, the "
+                  "room of the ofrenda, the kitchen, the study (one saint in it is a door), the company "
+                  "store, the bedrooms, the azotea on the roof; the chapel and its bell gable, the "
+                  "cemetery where the families keep their vigil, the distillery, the tahona's pit, the "
+                  "stables and the hayloft, the corral, the agave fields and the dry arroyo. When the "
+                  "mariachis strike up everybody puts on a calavera -- the same skull, no names.",
+         "script": "/static/js/worlds/whodunit/hacienda.js"},
     ],
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [
