@@ -60,6 +60,15 @@
               on: 'THE GHOST CREWS!', onSub: 'Skeletons with pistols -- carriers first. Shatter one for its purse',
               off: 'The dead lie down again', colour: '#7aff9a', chip: 'GHOSTS' }
   };
+  /* The newer islands' twists (app/game/worlds/plunder_twists.py) bring
+     their own drawing, messages and words: static/js/worlds/plunder_bay_twists.js
+     registers each one here -- PBTwists.register(kind, {text, npcKinds,
+     map, reset, message, blast, draw, drawNpc, downText, afterStep,
+     moveScale, prompt, startShake}) -- and the plugin hands it the island's
+     state through ``api`` (below). */
+  var EXT = global.PBTwists = global.PBTwists || { kinds: {}, register: function (kind, def) { this.kinds[kind] = def; } };
+  var NPC_KINDS = ['tentacle', 'redcoat', 'skeleton'];
+
   // keep these in step with app/game/worlds/plunder_bay.py
   var GRAVITY = 62, DIG_REACH = 3.6, CANNON_REACH = 5.4;
   var CANNON_MIN = 24, CANNON_MAX = 120, CANNON_ARC = 0.85, CANNON_COOL = 9;
@@ -153,7 +162,7 @@
     var lastRole = '', lastSide = '', sideAt = 0, digDust = 0, splashAt = 0;
     var bolts = [];               // lightning: {at, t0, seed}
     var columns = [];             // geysers blowing: {at, t0}
-    var style = {}, vortex = null, vortexR = 26;
+    var style = {}, vortex = null, vortexR = 26, centre = [0, 0, 0];
     // the island's moving scenery (plunder_bay_rigs.js and rail_rivals_rigs.js)
     var rigs = [];
     var rigCtx = {
@@ -194,9 +203,16 @@
       var cam = client.cameraPosition ? client.cameraPosition() : null;
       return cam && cam.eye ? cam.eye : client.local.pos;
     }
+    /* The newer twist this island has (plunder_bay_twists.js), if any. */
+    function ext() {
+      var def = ex.twist ? EXT.kinds[ex.twist] : null;
+      return def || null;
+    }
+    function known(kind) { return !!(TWISTS[kind] || EXT.kinds[kind]); }
     /* A twist's words, as this island tells it (extra.twist_text). */
     function twistInfo(kind) {
-      var base = TWISTS[kind] || {}, own = (ex.twist === kind && ex.twist_text) || {}, out = {};
+      var base = TWISTS[kind] || (EXT.kinds[kind] && EXT.kinds[kind].text) || {};
+      var own = (ex.twist === kind && ex.twist_text) || {}, out = {};
       Object.keys(base).forEach(function (k) { out[k] = base[k]; });
       Object.keys(own).forEach(function (k) { out[k] = own[k]; });
       return out;
@@ -256,6 +272,31 @@
       return best;
     }
 
+    /* What a newer twist (plunder_bay_twists.js) gets to work with. */
+    var api = {
+      put: put, drawLoot: drawLoot, hash: hash, now: now, rgb: rgb, flat: flat, wrap: wrap, esc: esc,
+      arcAt: arcAt, hpBar: function (r, p, hp, colour) { hpBar(r, p, hp, colour); },
+      client: client, arena: arena, GRAVITY: GRAVITY,
+      myPos: myPos, myTeam: myTeam, inPlay: inPlay, carrying: carrying, playerPos: playerPos,
+      nameOf: nameOf, teamOf: teamOf, playAt: playAt, waterLevel: waterLevel, eye: eye, info: twistInfo,
+      twist: function () { return twist; }, ex: function () { return ex; }, pb: function () { return pb; },
+      ax: function () { return ax; }, items: function () { return items; }, npcs: function () { return npcs; },
+      centre: function () { return centre; }, style: function () { return style; },
+      physics: function () { return client.physics || null; },
+      /* a ring about to come down: {at, r, until, kind, colour} */
+      ring: function (g) { g.t0 = g.t0 || now(); rings.push(g); },
+      clearRing: function (p) {
+        rings = rings.filter(function (g) { return Math.hypot(g.at[0] - p[0], g.at[2] - p[2]) > 0.5; });
+      },
+      shake: function (k, seconds) {
+        if (now() + seconds > shakeUntil || k > shakeK) { shakeUntil = now() + seconds; shakeK = k; }
+      },
+      banner: function (a, b, kind, ms) { arena.banner(a, b, kind, ms); },
+      flash: function (colour, ms) { arena.flashScreen(colour, ms); },
+      toast: function (text, kind) { client.hud.toast(text, kind); },
+      particles: function () { return client.particles || null; }
+    };
+
     // ---------------------------------------------------------- the map
     function loadMap(map) {
       var mk = (map && map.markers) || {};
@@ -266,13 +307,15 @@
       (pts.hold || []).forEach(function (h) { holds[h.team] = h; });
       cannons = pts.cannon || [];
       idolMark = (pts.idol || [])[0] || null;
-      var centre = mk.centre || [0, 0, 0];
+      centre = mk.centre || [0, 0, 0];
       vent = ex.vent ? [ex.vent[0] + centre[0], ex.vent[1], ex.vent[2] + centre[2]] : null;
       vortex = ex.vortex ? [ex.vortex[0] + centre[0], ex.vortex[1], ex.vortex[2] + centre[2]] : null;
       vortexR = ex.vortex_r || 26;
       style = ex.style || {};
       reset();
       rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
+      var X = ext();
+      if (X && X.map) X.map(api);
     }
 
     function reset() {
@@ -285,6 +328,8 @@
       lastRole = ''; lastSide = '';
       arena.side('');
       arena.setHold(null);
+      var X = ext();
+      if (X && X.reset) X.reset(api);
     }
 
     function applyState(s) {
@@ -314,10 +359,14 @@
       var depth = waterLevel() - myPos()[1];
       if (depth > DEEP) s *= DEEP_SCALE;
       else if (depth > WADE) s *= WADE_SCALE;
+      var X = ext();
+      if (X && X.moveScale) s *= X.moveScale(api);
       return s;
     }
 
     function afterStep(local, result, dt) {
+      var X = ext();
+      if (X && X.afterStep && local.alive !== false) X.afterStep(local, result, dt, api);
       if (vortex && twist.on && twist.kind === 'maelstrom' && local.alive !== false && local.pos[1] < waterLevel() + 0.5) {
         var vx = local.pos[0] - vortex[0], vz = local.pos[2] - vortex[2], vd = Math.hypot(vx, vz);
         if (vd < vortexR && vd > 0.5) {
@@ -449,9 +498,9 @@
       rings.forEach(function (g) {
         var left = Math.max(0, g.until - t), span = Math.max(0.1, g.until - g.t0);
         var k = 1 - left / span;
-        var colour = g.kind === 'slam' ? (style.kraken === 'frost' ? '#9ae8ff' : '#c05aff') :
+        var colour = g.colour || (g.kind === 'slam' ? (style.kraken === 'frost' ? '#9ae8ff' : '#c05aff') :
           g.kind === 'bomb' ? (style.bomb === 'rocket' ? '#ff5ad8' : '#ff6a1a') : g.kind === 'bolt' ? '#bfe8ff' :
-          g.kind === 'geyser' ? '#7af0ff' : (TEAM_LIGHT[g.team] || '#ffffff');
+          g.kind === 'geyser' ? '#7af0ff' : (TEAM_LIGHT[g.team] || '#ffffff'));
         var pulse = 0.55 + 0.45 * Math.sin(time * (8 + k * 14));
         var d = g.r * 2;
         put(r, 'torus', g.at[0], g.at[1] + 0.25, g.at[2], 0, time, 0, d, 1.4, d, colour, 0.75 * pulse, 2, 1);
@@ -466,7 +515,10 @@
         var id = e[0];
         seen[id] = 1;
         var n = npcs[id];
-        if (!n) n = npcs[id] = { kind: ['tentacle', 'redcoat', 'skeleton'][e[1]] || 'redcoat', p: [e[2], e[3], e[4]], yaw: e[5], born: t };
+        if (!n) {
+          var X0 = ext(), own = X0 && X0.npcKinds && X0.npcKinds[e[1]];
+          n = npcs[id] = { kind: own || NPC_KINDS[e[1]] || 'redcoat', p: [e[2], e[3], e[4]], yaw: e[5], born: t };
+        }
         n.tp = [e[2], e[3], e[4]];
         n.tyaw = e[5];
         n.state = e[6];
@@ -481,6 +533,8 @@
         var k = Math.min(1, dt * 10);
         if (n.tp) for (var i = 0; i < 3; i++) n.p[i] += (n.tp[i] - n.p[i]) * k;
         if (n.tyaw !== undefined) n.yaw += wrap(n.tyaw - n.yaw) * k;
+        var X = ext();
+        if (X && X.drawNpc && X.drawNpc(r, n, id, time, t, api)) return;
         if (n.kind === 'tentacle') drawTentacle(r, n, id, time, t, w);
         else if (n.kind === 'skeleton') drawSkeleton(r, n, id, time, t);
         else drawRedcoat(r, n, id, time, t);
@@ -856,7 +910,7 @@
       var bits = [];
       var kind = carrying();
       if (kind && LOOT[kind]) bits.push('<b style="color:' + LOOT[kind].colour + '">CARRYING ' + LOOT[kind].short + '</b>');
-      if (twist.on && TWISTS[twist.kind]) bits.push('<b style="color:' + twistInfo(twist.kind).colour + '">' + twistInfo(twist.kind).chip + '</b>');
+      if (twist.on && known(twist.kind)) bits.push('<b style="color:' + twistInfo(twist.kind).colour + '">' + twistInfo(twist.kind).chip + '</b>');
       var html = '<b style="color:' + TEAM_LIGHT[team] + '">' + esc(arena.teamName(team).toUpperCase()) + '</b>' +
         (bits.length ? ' &bull; ' + bits.join(' &bull; ') : '');
       if (html !== lastRole) { arena.setRole(html, team); lastRole = html; }
@@ -919,7 +973,7 @@
         out.bars.push({ label: arena.teamName(side), value: (points[side] || 0) / target, colour: TEAM[side],
                         text: (points[side] || 0) + ' / ' + target });
       });
-      if (twist.on && TWISTS[twist.kind]) {
+      if (twist.on && known(twist.kind)) {
         var left = Math.max(0, twist.until - now());
         out.bars.push({ label: twistInfo(twist.kind).chip, value: Math.min(1, left / 30), colour: twistInfo(twist.kind).colour,
                         text: Math.ceil(left) + 's' });
@@ -930,6 +984,8 @@
     function prompt() {
       if (!inPlay()) return undefined;
       var me = myPos(), kind = carrying(), team = myTeam();
+      var XP = ext(), said = XP && XP.prompt ? XP.prompt(api) : '';
+      if (said) return said;
       if (act.k === 'dig') return 'Digging -- keep holding E';
       if (act.k === 'raid') return 'Robbing their hold -- keep holding E';
       var c = myCannon();
@@ -949,6 +1005,11 @@
     // -------------------------------------------------------- messages
     function blast(msg) {
       var p = msg.p, t = now();
+      var X = ext();
+      if (X && X.blast && X.blast(msg, api)) {
+        rings = rings.filter(function (g) { return Math.hypot(g.at[0] - p[0], g.at[2] - p[2]) > 0.5; });
+        return;
+      }
       if (msg.w === 'bolt') {
         bolts.push({ at: p, t0: t, seed: Math.floor(t * 1000) % 997 });
         rings = rings.filter(function (g) { return Math.hypot(g.at[0] - p[0], g.at[2] - p[2]) > 0.5; });
@@ -993,6 +1054,11 @@
       pbi: function (msg) { takeItems(msg); },
       pbx: function (msg) {
         var k = msg.k, me = client.myId, t = now(), info, pos;
+        if (k && k.indexOf('tw_') === 0) {
+          var XM = ext();
+          if (XM && XM.message) XM.message(msg, api);
+          return;
+        }
         if (k === 'go') {
           client.audio.play('pb_go', { volume: 0.85 });
           arena.banner('HAUL AWAY!', 'First crew to ' + (pb.target || 300) + ' doubloons', 'good', 2600);
@@ -1116,7 +1182,8 @@
             arena.banner(info.on || 'THE TWIST!', info.onSub || '', 'bad', 3400);
             client.audio.play('pb_twist_' + msg.twist, { volume: 0.9 });
             arena.flashScreen((info.colour || '#ffffff') + '55', 400);
-            if (msg.twist === 'eruption' || msg.twist === 'kraken' || msg.twist === 'geysers' || msg.twist === 'maelstrom') {
+            if (msg.twist === 'eruption' || msg.twist === 'kraken' || msg.twist === 'geysers' || msg.twist === 'maelstrom' ||
+                (EXT.kinds[msg.twist] && EXT.kinds[msg.twist].startShake)) {
               shakeUntil = t + 1.2; shakeK = 0.6;
             }
           } else {
@@ -1169,12 +1236,18 @@
         } else if (k === 'ndown') {
           var nd = npcs[msg.id];
           if (nd) { nd.state = msg.kind === 'tentacle' ? 'sink' : 'down'; nd.gone = t; }
-          if (msg.by === me) {
-            arena.banner(msg.kind === 'tentacle' ? 'TENTACLE SEVERED!' : msg.kind === 'skeleton' ? 'SKELETON SHATTERED!' : 'REDCOAT DOWN!',
-                         msg.kind === 'tentacle' ? 'It left a jewel behind' : msg.kind === 'skeleton' ? 'It dropped its purse' :
-                           'He dropped his purse', 'good', 2200);
+          var XD = ext(), own = XD && XD.downText ? XD.downText(msg, api) : null;
+          if (own) {
+            if (msg.by === me && own.title) arena.banner(own.title, own.sub || '', 'good', 2200);
+            if (nd && own.sound) playAt(own.sound, nd.p, 0.8);
+          } else {
+            if (msg.by === me) {
+              arena.banner(msg.kind === 'tentacle' ? 'TENTACLE SEVERED!' : msg.kind === 'skeleton' ? 'SKELETON SHATTERED!' : 'REDCOAT DOWN!',
+                           msg.kind === 'tentacle' ? 'It left a jewel behind' : msg.kind === 'skeleton' ? 'It dropped its purse' :
+                             'He dropped his purse', 'good', 2200);
+            }
+            if (nd) playAt(msg.kind === 'tentacle' ? 'pb_kraken' : msg.kind === 'skeleton' ? 'pb_bones' : 'pb_clang', nd.p, 0.8);
           }
-          if (nd) playAt(msg.kind === 'tentacle' ? 'pb_kraken' : msg.kind === 'skeleton' ? 'pb_bones' : 'pb_clang', nd.p, 0.8);
         } else if (k === 'burn') {
           playAt('pb_lost', msg.p, 1);
           if (msg.id === me) arena.flashScreen('rgba(255,110,30,0.6)', 600);
@@ -1275,6 +1348,8 @@
         drawBolts(renderer, time);
         drawColumns(renderer, time);
         drawMaelstrom(renderer, time);
+        var X = ext();
+        if (X && X.draw) X.draw(renderer, dt, time, api);
         if (rigs.length && global.Rigs) {
           global.Rigs.draw(rigs, renderer, dt, eye(), rigCtx, (client.map && client.map.fog) || 900);
         }
@@ -1686,6 +1761,10 @@
     return size;
   }
 
+  // the newer islands' own scripts (static/js/worlds/plunder_bay/<island>.js)
+  // draw their arrival scenes with these
+  var PBI = global.PBIntro = global.PBIntro || {};
+
   /* A parchment sheet, its edges a little ragged. */
   function parchment(ctx, w, h, seed) {
     ctx.fillStyle = '#e8d8a8';
@@ -1704,6 +1783,9 @@
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(110,70,20,0.35)');
     ctx.fillStyle = g; ctx.fillRect(-w / 2, -h / 2, w, h);
   }
+
+  PBI.pirate = pirate; PBI.galleon = galleon; PBI.palm = palm; PBI.waves = waves; PBI.coin = coin;
+  PBI.titleText = titleText; PBI.parchment = parchment;
 
   // ------------------------------------------------ Skull Cove
   Intro.register('pb_skullcove', {
