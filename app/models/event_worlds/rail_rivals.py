@@ -281,6 +281,14 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Quick Hands", "Gatekeeper", "Lava Saver", "Flow Turner", "Keeper of the Diverter"],
      "Swung the diverter on Fire Mountain to pull the lava off your own company's line while it ran.",
      "em_rr_diverter", "lava flows turned"),
+    ("rr_dragon_master", "Dragon Master", "rr_dragon_calls", [1, 5, 15, 40, 100],
+     ["Drum Boy", "Gong Striker", "Dragon Master", "Festival Lord", "Keeper of the Dragon"],
+     "Struck the festival gong at the Neon Night Market -- and the dragon dance held the other "
+     "company's cart short of Dragon Avenue.", "em_rr_dragon", "dragon dances called"),
+    ("rr_outdance_the_dragon", "Outdance the Dragon", "rr_beat_dragon", [1, 5, 15, 40, 100],
+     ["Nimble", "Light Foot", "Lion Dancer", "Firecracker", "Faster Than the Dragon"],
+     "Pushed your company's cart over Dragon Avenue with the dragon dancing down on it.",
+     "em_rr_firecracker", "dragons outdanced"),
     # (the id is the old "Four Lines" badge's: it counts every railroad now)
     ("rr_four_lines", "Every Line", "rr_areas", [1, 4, 8, 15],
      ["Day Tripper", "Branch Liner", "Main Liner", "Master of Every Line"],
@@ -343,6 +351,11 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("rr_ferry_away", "Ferry cast off", 40,
      "Bayou Fifolet: somebody winds the other company's empty ferry away from its slip before "
      "their cart gets there."),
+    ("rr_dragon_called", "Dragon dance!", 40,
+     "Neon Night Market: somebody strikes a festival gong and the dragon dance starts down Dragon "
+     "Avenue, shutting both crossings."),
+    ("rr_beat_dragon", "Outdanced the dragon", 35,
+     "Neon Night Market: a cart is pushed over Dragon Avenue with the dragon coming."),
     ("rr_eruption", "Eruption!", 40,
      "Fire Mountain: the volcano erupts and its lava starts down the channel to the diverter."),
     ("rr_lava_swing", "Diverter swung", 35,
@@ -556,6 +569,21 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         if mine:
             return ("Your teammate %s cast the other company's ferry off." % by, "ally")
         return ("%s cast a ferry off." % by, "neutral")
+    if kind == "rr_dragon_called":
+        if me:
+            return ("You struck the gong: the dragon dance is coming down Dragon Avenue, both crossings "
+                    "are shut until it has gone by, and %s's cart is short of theirs." % company, "actor")
+        if cart:
+            return ("%s struck the gong: YOUR cart is held short of Dragon Avenue until the dragon has "
+                    "danced by. Keep off the avenue." % by, "victim")
+        if mine:
+            return ("Your teammate %s struck the gong on the other cart." % by, "ally")
+        return ("%s struck the gong. Keep off Dragon Avenue." % by, "neutral")
+    if kind == "rr_beat_dragon":
+        if cart:
+            return ("Your company's cart just got over Dragon Avenue with the dragon coming -- it is "
+                    "clear of the dance.", "ally")
+        return ("%s pushed their cart over Dragon Avenue just ahead of the dragon." % company, "victim")
     if kind == "rr_eruption":
         return ("The volcano is erupting: its lava is coming down to the diverter, which sends it across one "
                 "line or the other. Hold E at the diverter's wheel to swing it away from your line.", "neutral")
@@ -653,6 +681,12 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("rr_ferry_away", "victim"): ["FERRY", "they took our ferry", "wind it back!!", "near winch"],
     ("rr_ferry_away", "ally"): ["nice", "lol their ferry", "gj"],
     ("rr_ferry_away", "neutral"): ["ferry", "bayou lol"],
+    ("rr_dragon_called", "actor"): ["dragon on them lol", "gong!", "here comes the dragon"],
+    ("rr_dragon_called", "victim"): ["DRAGON", "get off the avenue", "they hit the gong", "ugh the parade"],
+    ("rr_dragon_called", "ally"): ["nice", "theyre stuck behind the dragon", "push now"],
+    ("rr_dragon_called", "neutral"): ["dragon!!", "off the avenue"],
+    ("rr_beat_dragon", "ally"): ["made it", "outdanced it", "close one", "go go"],
+    ("rr_beat_dragon", "victim"): ["they beat the dragon", "how", "contest it"],
     ("rr_eruption", "neutral"): ["ERUPTION", "lava!!", "diverter!", "get to the wheel", "volcano going off"],
     ("rr_lava_swing", "actor"): ["swung it", "lava's yours now", "enjoy the lava"],
     ("rr_lava_swing", "victim"): ["they swung it", "swing it back!!", "diverter!", "lava coming at us"],
@@ -779,6 +813,8 @@ def history_badges(history: Dict[str, Any], traits: Dict[str, float], rng
            ("rr_backburns", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
            ("rr_ferries", int(rounds / 8.0 * rng.uniform(0.0, 1.0) * (0.4 + objective)), "add"),
            ("rr_cast_offs", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
+           ("rr_dragon_calls", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
+           ("rr_beat_dragon", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + skill)), "add"),
            ("rr_lava_hits", int(rounds / 8.0 * rng.uniform(0.0, 0.7) * (0.4 + chaos)), "add"),
            ("rr_lava_saves", int(rounds / 8.0 * rng.uniform(0.0, 0.7) * (0.4 + support)), "add")]
     areas = [a["id"] for a in WORLD["areas"]]

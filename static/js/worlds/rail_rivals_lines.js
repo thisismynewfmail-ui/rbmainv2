@@ -235,9 +235,18 @@
   var CAR_COLOURS = ['#7a2e22', '#6a3a26', '#8a4a2a', '#5a2a22', '#4a3a30', '#2f3a4a'];
   var HERALDS = ['#efe2c4', '#e8b23a', '#f2f2ee', '#c8d8e8'];
 
+  /* A line can dress its sweep in a look of its own: a line's own script
+     registers Twists.sweepLooks[style] = { draw(renderer, time, dt, api),
+     sounds(time, api), text: {...the TEXT keys...}, held: reason, bell:
+     [sound, every], alarm, beat, stripes: [[r, g, b], [r, g, b]], load(spec,
+     api) } and the sweep draws, rings and talks with it (``api`` reads the
+     state: head(), length(), travel(s), closed(lane), anyClosed(), main(),
+     cross(), show(), state(), spec()). */
+  Twists.sweepLooks = Twists.sweepLooks || {};
+
   Twists.sweep = function (ctx) {
     var CALL_R = 4.6, GAP = 1.2;
-    var spec = {}, main = null, gates = [], calls = [], cross = {}, show = [-1e9, 1e9];
+    var spec = {}, main = null, gates = [], calls = [], cross = {}, show = [-1e9, 1e9], look = null;
     var st = { phase: 'idle' }, stAt = 0;
     var cars = [], carsN = -1;
     var bellAt = 0, whistled = false, rumbleAt = 0, joints = -1, puffs = [], puffAt = 0;
@@ -248,6 +257,7 @@
       var mk = (map && map.markers) || {};
       spec = (mk.extra || {}).sweep || {};
       stampede = spec.style === 'stampede';
+      look = Twists.sweepLooks[spec.style] || null;
       dust = [];
       main = spec.path ? new ctx.Lane(spec.path) : null;
       gates = (spec.gates || []).map(function (g) { return { g: g, up: 1 }; });
@@ -257,6 +267,7 @@
       st = { phase: 'idle', next: 60, call: 0 };
       stAt = now();
       puffs = [];
+      if (look && look.load) look.load(spec, api);
     }
     function apply(tw) {
       if (!tw.sweep) return;
@@ -272,6 +283,11 @@
       return head() - trainLen() < travel(cross[lane]) + 6;
     }
     function anyClosed() { return closed('a') || closed('b'); }
+    var api = { head: function () { return head(); }, length: function () { return trainLen(); },
+                travel: function (s) { return travel(s); }, closed: function (l) { return closed(l); },
+                anyClosed: function () { return anyClosed(); }, main: function () { return main; },
+                cross: function () { return cross; }, show: function () { return show; },
+                state: function () { return st; }, spec: function () { return spec; }, ctx: ctx };
     function waitLeft() { return Math.max(0, (st.next || 0) - (now() - stAt)); }
 
     // ------------------------------------------------------- the train
@@ -594,7 +610,8 @@
         var n = 6, seg = L / n;
         for (var i = 0; i < n; i++) {
           var u = (i + 0.5) * seg + 0.6;
-          var stripe = stampede ? (i % 2 ? [0.9, 0.84, 0.7] : [0.42, 0.27, 0.16]) : (i % 2 ? [0.95, 0.95, 0.92] : [0.82, 0.12, 0.1]);
+          var stripe = look && look.stripes ? look.stripes[i % 2]
+            : stampede ? (i % 2 ? [0.9, 0.84, 0.7] : [0.42, 0.27, 0.16]) : (i % 2 ? [0.95, 0.95, 0.92] : [0.82, 0.12, 0.1]);
           r.pushRaw('box', g.p[0] + dir[0] * u, g.p[1] + dir[1] * u, g.p[2] + dir[2] * u, -th, yaw, 0,
                     stampede ? 0.5 : 0.32, stampede ? 0.5 : 0.32, seg + 0.02, stripe, 1, 0, 0, 0, null);
         }
@@ -646,10 +663,12 @@
       var audio = ctx.client.audio, p = ctx.client.local.pos;
       var mid = main.at(cross.a !== undefined ? cross.a : main.length / 2);
       var toX = Math.hypot(mid[0] - p[0], mid[1] - p[2]);
-      if (anyClosed() && toX < 300 && time - bellAt > (stampede ? 0.32 : 0.55)) {
+      var bell = look && look.bell ? look.bell : [stampede ? 'rr_triangle' : 'rr_xbell', stampede ? 0.32 : 0.55];
+      if (anyClosed() && toX < 300 && time - bellAt > bell[1]) {
         bellAt = time;
-        audio.play(stampede ? 'rr_triangle' : 'rr_xbell', { volume: Math.max(0.12, 0.7 * (1 - toX / 300)) });
+        audio.play(bell[0], { volume: Math.max(0.12, 0.7 * (1 - toX / 300)) });
       }
+      if (look) { if (look.sounds) look.sounds(time, api); return; }
       if (st.phase !== 'run') { whistled = false; joints = -1; return; }
       if (stampede) { herdSounds(time, audio, p, toX); return; }
       var h = head();
@@ -699,7 +718,9 @@
     }
 
     function draw(renderer, time, dt) {
-      if (stampede) {
+      if (look) {
+        look.draw(renderer, time, dt, api);
+      } else if (stampede) {
         drawHerd(renderer, time, dt);
         drawDust(renderer, dt);
       } else {
@@ -736,7 +757,7 @@
                   beat: 'OUTRAN THE HERD!', beatThem: 'THEY OUTRAN THE HERD', held: 'HELD FOR THE STAMPEDE',
                   label: 'Opening the corral gate' }
     };
-    function text() { return stampede ? TEXT.stampede : TEXT.freight; }
+    function text() { return look && look.text ? look.text : (stampede ? TEXT.stampede : TEXT.freight); }
 
     function here(p) {
       var T = text();
@@ -771,7 +792,7 @@
                  n: msg.n || 0 };
           stAt = now();
           whistled = false;
-          var T = text(), alarm = stampede ? 'rr_triangle' : 'rr_xbell';
+          var T = text(), alarm = look && look.alarm ? look.alarm : (stampede ? 'rr_triangle' : 'rr_xbell');
           if (msg.by) {
             var ours = msg.team === me;
             ctx.say('sweep', ours ? T.calledUs : T.calledThem, ours ? 'go' : 'bad', alarm,
@@ -787,7 +808,8 @@
       }
       if (msg.k === 'beat') {
         var mine = msg.team === me;
-        ctx.say('beat' + msg.team, mine ? text().beat : text().beatThem, mine ? 'go' : 'bad', stampede ? 'rr_yeehaw' : 'rr_whistle');
+        ctx.say('beat' + msg.team, mine ? text().beat : text().beatThem, mine ? 'go' : 'bad',
+                look && look.beat ? look.beat : (stampede ? 'rr_yeehaw' : 'rr_whistle'));
         return true;
       }
       return false;
@@ -796,6 +818,7 @@
     return {
       load: load, apply: apply, draw: draw, here: here, hud: hud, message: message,
       held: function (reason) {
+        if (look && look.held === reason) return look.text.held;
         return reason === 'freight' ? TEXT.freight.held : reason === 'stampede' ? TEXT.stampede.held : '';
       },
       get labels() { return { call: text().label }; },

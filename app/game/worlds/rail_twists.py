@@ -450,6 +450,17 @@ SWEEP_STYLES = {
                  "job_lines": {"call": ["turning the herd loose", "stampede on them lol",
                                         "opening the corral gate"]},
                  "line": "the cattle trail", "box": "a corral gate"},
+    "dragon": {"what": "the dragon dance", "held": "dragon",
+               "welcome": ("Every minute or so the dragon dance comes down Dragon Avenue across both lines -- "
+                           "drums, gongs, firecrackers and forty feet of dragon. Your cart is held short of the "
+                           "avenue while it passes, and anybody in its way is knocked flat. Hold E at a "
+                           "festival gong to start the next dance down on their cart."),
+               "context": "the dragon dance",
+               "called_event": "rr_dragon_called", "beat_event": "rr_beat_dragon",
+               "call_badge": "rr_dragon_calls", "beat_badge": "rr_beat_dragon",
+               "award": ("called", "Gong Master", "struck the gong %d times"),
+               "job_lines": {"call": ["striking the gong", "dragon on them lol", "here comes the dragon"]},
+               "line": "Dragon Avenue", "box": "a festival gong"},
 }
 
 

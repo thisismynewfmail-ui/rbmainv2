@@ -360,6 +360,31 @@
     stroked(ctx, function (g) { g.moveTo(12, 40); g.lineTo(44, 40); g.moveTo(28, 24); g.lineTo(28, 56); }, '#c8a070', 5);
   });
 
+  emblem('em_rr_dragon', function (ctx) {
+    // the dance dragon's head, horns back, jaws open, a gold pearl before it
+    inked(ctx, poly([[30, 92], [26, 56], [44, 34], [78, 30], [104, 48], [108, 66], [88, 72], [96, 90], [62, 100]]),
+          '#d8282a', 5);
+    inked(ctx, poly([[44, 36], [30, 14], [56, 30]]), '#f2c42a', 4);
+    inked(ctx, poly([[66, 30], [62, 8], [80, 30]]), '#f2c42a', 4);
+    inked(ctx, circlePath(70, 52, 8), '#ffffff', 3);
+    inked(ctx, circlePath(72, 52, 3.5), INK, 2);
+    stroked(ctx, function (g) { g.moveTo(88, 72); g.quadraticCurveTo(110, 84, 118, 104); }, '#f2c42a', 4);
+    inked(ctx, circlePath(108, 22, 10), '#ffd24a', 4);
+  });
+
+  emblem('em_rr_firecracker', function (ctx) {
+    // a string of firecrackers popping, a cart wheel racing ahead of the smoke
+    stroked(ctx, function (g) { g.moveTo(20, 10); g.quadraticCurveTo(36, 50, 22, 98); }, '#8a6a3a', 4);
+    for (var i = 0; i < 5; i++) {
+      inked(ctx, poly([[26 + (i % 2) * 6, 22 + i * 16], [44 + (i % 2) * 6, 18 + i * 16], [46 + (i % 2) * 6, 28 + i * 16],
+                       [28 + (i % 2) * 6, 32 + i * 16]]), '#d8282a', 3);
+    }
+    inked(ctx, poly([[64, 60], [74, 44], [78, 62], [96, 54], [84, 70], [100, 82], [80, 80], [76, 100], [68, 80], [52, 86],
+                     [62, 70]]), '#ffd24a', 4);
+    inked(ctx, circlePath(96, 100, 14), '#6a5038', 5);
+    stroked(ctx, function (g) { g.moveTo(82, 100); g.lineTo(110, 100); g.moveTo(96, 86); g.lineTo(96, 114); }, '#c8a070', 4);
+  });
+
   // ------------------------------------------------------------- Prop Panic
   var PP_PINK = '#f06a8a', PP_GOLD = '#ffc83a', PP_BLUE = '#5aa0f0', PP_GREEN = '#6ac860';
 
