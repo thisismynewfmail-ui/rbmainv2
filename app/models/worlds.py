@@ -303,10 +303,11 @@ WORLDS: List[Dict[str, Any]] = [
         "description": (
             "Harrow County fell in a single night. You and up to twenty-three "
             "others hold out against the infected, wave after wave, in one of "
-            "twenty places across the county -- from Harrow's main street, "
+            "twenty-one places across the county -- from Harrow's main street, "
             "St. Agnes Medical, the Blackwater docks and the Cedar Pines "
             "campground to a drive-in, the zoo, a fireworks works, a tidal "
-            "abbey, a show cave deep under the hill and a riverboat casino, "
+            "abbey, a show cave deep under the hill, a riverboat casino and a "
+            "Renaissance faire, "
             "each with its own "
             "noise to bring the horde. Every wave is bigger than the last; every fifth "
             "brings a Tank. Eleven kinds of special infected hunt the slow, "
@@ -324,7 +325,7 @@ WORLDS: List[Dict[str, Any]] = [
         "colors": ["#5d8a4e", "#8a2a1c", "#e0a040"],
         "thumb": "lastlight",
         "features": ["24 players", "Endless waves", "Tank every 5th wave",
-                     "11 special infected", "20 shuffled locations",
+                     "11 special infected", "21 shuffled locations",
                      "Revive your team", "Spectate while dead"],
         # the newer places' moving scenery, weather and arrival scenes, and
         # their pictures on the world page (static/js/worlds/last_light*.js)
@@ -467,6 +468,15 @@ WORLDS: List[Dict[str, Any]] = [
                       "calliope to bring the horde down onto the landing under your "
                       "guns. Mind the river: they wade.",
              "script": "/static/js/worlds/last_light/riverboat.js"},
+            {"id": "renfaire", "name": "Harrowshire Faire",
+             "blurb": "The Renaissance faire on the hill farm, the last afternoon "
+                      "of the season. Hold the Drunken Dragon mead hall on the "
+                      "market cross, climb round the back of the castle (it is "
+                      "plywood) to the scaffold on its battlements, mind the mud "
+                      "pit -- and sound the heralds' fanfare from the royal box "
+                      "to bring the whole crowd onto the joust lists, between "
+                      "two stands full of guns. The knights are still riding.",
+             "script": "/static/js/worlds/last_light/renfaire.js"},
         ],
         # Know your enemy: the world page's bestiary, in the order they
         # turn up.  ``kind`` is the infected kind (engine/zombies.js draws

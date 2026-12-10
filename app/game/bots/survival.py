@@ -236,6 +236,19 @@ AREA_SPOTS: Dict[str, Dict[str, str]] = {
         "Mt. Zion church": "s", "the cemetery": "r", "the cotton gin": "sc", "the seed house": "pc",
         "Shotgun Row": "e", "the juke joint": "he", "the cotton field": "r",
     },
+    "renfaire": {
+        "the Drunken Dragon": "shp", "the maypole": "h", "Castle Harrowshire": "spc", "the crew yard": "e",
+        "the joust lists": "r", "the royal box": "sp", "the bleachers": "sc", "the red pavilion": "e",
+        "the blue pavilion": "e", "the stables": "he", "the chess board": "c", "the mud pit": "r",
+        "the dragon float": "pc", "the archery butts": "e", "the sword in the stone": "er",
+        "the fortune teller": "e", "the trebuchet": "pc", "Cheapside": "h", "the forge": "he",
+        "the armourer": "e", "the apothecary": "e", "Pudding Lane": "h", "the stocks": "e",
+        "the dunk tank": "e", "the privies": "e", "the petting zoo": "e", "the kids' kingdom": "pc",
+        "the faire gate": "r", "the parking field": "r", "the greenwood": "r",
+        "the Bard's Stage": "hp", "the mead tent": "he", "the tavern garden": "h", "the Da Vinci wheel": "e",
+        "the carousel": "e", "the tiltyard": "e", "the hay maze": "rc", "the pumpkin patch": "e",
+        "Mother Grimm's": "e", "the windmill": "pe", "the Black Knight's bridge": "e", "the barrow": "e",
+    },
 }
 
 # How a special gets called out, before the "by the diner" goes on the end.
