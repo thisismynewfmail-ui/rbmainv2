@@ -31,6 +31,10 @@ PLACES: List[Tuple[str, str]] = [
     ("the airship lurches through rough air over the Alps",
      "the LZ Aurelia (a luxury airship over the Alps: in rough air the ship lurches and throws "
      "everybody about -- out on the catwalks and the top of the hull, over the rail)"),
+    ("the cops raid the speakeasy",
+     "the Blue Parrot (a 1920s speakeasy under a Chicago barber shop: in a police raid the "
+     "cops' flashlights sweep the club and the gaming parlor, and anyone caught in a beam goes "
+     "in the paddy wagon until it is over)"),
 ]
 
 
@@ -105,6 +109,16 @@ WORLD: Dict[str, Any] = {
                   "slung under the bow and engine cars out on open catwalks. In rough air the "
                   "ship lurches and throws everybody about.",
          "script": "/static/js/worlds/whodunit/airship.js"},
+        {"id": "speakeasy", "name": "The Blue Parrot",
+         "blurb": "Chicago, 1927, a wet night on Halsted Street: through Sal's barber shop, the "
+                  "back room and the broom closet that is a stair down, to the Blue Parrot -- "
+                  "the band, the dance floor under the mirror ball, the long bar and the "
+                  "balcony round it, the kitchen, the wine cellar and the tunnel to the Chinese "
+                  "laundry's cellar next door. Upstairs the gaming parlor, Big Lou's office and "
+                  "the counting room, the lookout, the bathtub gin, the singer's room; the roof, "
+                  "the fire escape, the alley and the L. Then somebody blows a whistle: a raid, "
+                  "flashlights sweeping the club, and anyone caught goes in the paddy wagon.",
+         "script": "/static/js/worlds/whodunit/speakeasy.js"},
     ],
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [

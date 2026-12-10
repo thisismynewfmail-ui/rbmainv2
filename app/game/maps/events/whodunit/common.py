@@ -221,6 +221,9 @@ class Walls:
         # doors are only a little wider than a body keeps it slim, so the
         # bots' graph still finds its way through them)
         self.proud = 0.15
+        # a door's trim from the door's own sill (a wall several storeys
+        # high with doors on each), not from the wall's floor
+        self.trim_from_door = False
         self.walls: List[Dict[str, Any]] = []
 
     def add(self, axis: str, at: float, lo: float, hi: float, y0: float, y1: float, colour: str,
@@ -240,7 +243,8 @@ class Walls:
                      [h[:4] for h in w["holes"]])
             for a, c, bottom, top, kind in w["holes"]:
                 if kind == "door":
-                    trim(b, axis, at, t, a, c, w["floor"], top, self.trim, proud=self.proud)
+                    sill = max(w["floor"], bottom) if self.trim_from_door else w["floor"]
+                    trim(b, axis, at, t, a, c, sill, top, self.trim, proud=self.proud)
                 elif kind == "win" and bottom > w["y0"] + 1e-6:
                     if axis == "z":
                         b.box([at, (bottom + top) / 2.0, (a + c) / 2.0], [t * 0.3, top - bottom, c - a],
@@ -284,3 +288,114 @@ class Walls:
                 for side in sides:
                     out[side].append((a, c, bottom, top))
         return out
+
+
+# ======================================================= the newer places'
+# A rail, a banister up a flight, a ceiling's coat, a picture on a wall, a
+# flat ceiling light, a room's paint and floor: the pieces every place built
+# since the airship is furnished with.
+def rail(b: ArenaArea, axis: str, at: float, lo: float, hi: float, y: float, colour: str,
+         height: float = 3.2, t: float = 0.6, cap: str = BRASS, screen: float = 0.0,
+         screen_colour: str = GLASS) -> None:
+    """A rail along ``axis`` at ``at`` from ``lo`` to ``hi`` standing on
+    ``y``: solid, a cap no wider than it (an overhanging cap is a ledge the
+    bots' graph stands on), and, where a ceiling is close over it, a glass
+    ``screen`` on top so nobody climbs it to drop down a stairwell."""
+    if hi - lo < 0.05:
+        return
+    if axis == "x":
+        b.box([(lo + hi) / 2.0, y + height / 2.0, at], [hi - lo, height, t], colour)
+        b.box([(lo + hi) / 2.0, y + height + 0.1, at], [hi - lo, 0.2, t], cap, material="metal")
+        if screen:
+            b.box([(lo + hi) / 2.0, y + height + 0.2 + screen / 2.0, at], [hi - lo, screen, t],
+                  screen_colour, material="glass", alpha=0.3)
+    else:
+        b.box([at, y + height / 2.0, (lo + hi) / 2.0], [t, height, hi - lo], colour)
+        b.box([at, y + height + 0.1, (lo + hi) / 2.0], [t, 0.2, hi - lo], cap, material="metal")
+        if screen:
+            b.box([at, y + height + 0.2 + screen / 2.0, (lo + hi) / 2.0], [t, screen, hi - lo],
+                  screen_colour, material="glass", alpha=0.3)
+
+
+def rail_gaps(b: ArenaArea, axis: str, at: float, lo: float, hi: float, y: float, colour: str,
+              gaps: Sequence[Tuple[float, float]] = (), **kw: Any) -> None:
+    cursor = lo
+    for g0, g1 in sorted(gaps):
+        rail(b, axis, at, cursor, g0, y, colour, **kw)
+        cursor = g1
+    rail(b, axis, at, cursor, hi, y, colour, **kw)
+
+
+def flight_rail(b: ArenaArea, axis: str, at: float, near: float, far: float, y_near: float,
+                y_far: float, colour: str, cap: str = BRASS, rise: float = 2.0, first: int = 1) -> None:
+    """A banister up the side of a flight (kit.flight's arithmetic), a post
+    on every step from step ``first`` (the foot left clear for the turn)."""
+    import math
+    steps = max(1, int(math.ceil(abs(y_far - y_near) / rise - 1e-6)))
+    dy = (y_far - y_near) / steps
+    run = (far - near) / steps
+    for i in range(first, steps):
+        top = y_near + dy * (i + 1)
+        m = near + run * (i + 0.5)
+        if axis == "x":
+            b.box([m, top + 1.5, at], [abs(run), 3.0, 0.4], colour)
+            b.box([m, top + 3.1, at], [abs(run), 0.2, 0.4], cap, material="metal")
+        else:
+            b.box([at, top + 1.5, m], [0.4, 3.0, abs(run)], colour)
+            b.box([at, top + 3.1, m], [0.4, 0.2, abs(run)], cap, material="metal")
+
+
+def ceiling(b: ArenaArea, area: Tuple[float, float, float, float], y: float, colour: str,
+            decal: str = "") -> None:
+    """A coat on the underside of the slab whose underside is ``y``."""
+    x0, x1, z0, z1 = area
+    part = b.box([(x0 + x1) / 2.0, y - 0.02, (z0 + z1) / 2.0], [x1 - x0, 0.04, z1 - z0], colour,
+                 collide=False, decal=decal)
+    if decal:
+        part["dw"] = 1
+
+
+def wall_pic(b: ArenaArea, face: str, at: float, u: float, y: float, w: float, h: float, decal: str,
+             colour: str = "#f2f0ea", frame: str = "#5a3a24") -> None:
+    """A picture on the wall face ``face`` ("x-" is the face at x = ``at``
+    that looks +x, and so on), centred ``u`` along it and ``y`` up: a frame
+    a hair proud of the paint, the picture on the frame."""
+    import math
+    out = {"x-": (1.0, 0.0), "x+": (-1.0, 0.0), "z-": (0.0, 1.0), "z+": (0.0, -1.0)}[face]
+    turn = {"z-": 0.0, "z+": math.pi, "x-": math.pi / 2.0, "x+": -math.pi / 2.0}[face]
+    for d, size, c, dec in ((0.065, (w + 0.5, h + 0.5), frame, ""), (0.075, (w, h), colour, decal)):
+        p = [at + out[0] * d, y, u] if face[0] == "x" else [u, y, at + out[1] * d]
+        b.box(p, [size[0], size[1], 0.05 if dec == "" else 0.06], c, collide=False, decal=dec,
+              r=[0.0, turn, 0.0])
+
+
+def flat_lamp(b: ArenaArea, x: float, ceil_y: float, z: float, w: float = 2.4, d: float = 1.0,
+              rim: str = "#d8dce4", glow: str = "#ffe2a8") -> None:
+    """A flat light fixed to a ceiling whose underside is ``ceil_y``."""
+    b.box([x, ceil_y - 0.24, z], [w + 0.4, 0.12, d + 0.4], rim, collide=False, material="metal")
+    b.box([x, ceil_y - 0.45, z], [w, 0.3, d], glow, collide=False, material="neon")
+
+
+def paint_room(b: ArenaArea, walls: "Walls", inner: Tuple[float, float, float, float], y0: float,
+               y1: float, colour: str, sides: Sequence[str] = ("x-", "x+", "z-", "z+"),
+               extra: Dict[str, List] = None, floor: str = "", decal: str = "",
+               ceil: str = "", ceil_decal: str = "", floor_skip: Sequence = (),
+               ceil_skip: Sequence = ()) -> None:
+    """A room's walls painted (its doors and windows left open, ``extra``
+    holes too), its floor laid (round ``floor_skip`` rectangles) and its
+    ceiling coated (round ``ceil_skip``: the wells of stairs going up)."""
+    from ..kit import carve
+    from ..prop_panic.rooms import DECAL_TILE, covering, interior, tiled
+    holes = walls.holes_for(inner, y0, y1)
+    for k, v in (extra or {}).items():
+        holes.setdefault(k, []).extend(v)
+    interior(b, inner, y0, y1, colour, holes=holes, sides=list(sides))
+    pieces = carve(inner, list(floor_skip)) if floor_skip else [inner]
+    for piece in pieces:
+        if floor and decal:
+            tiled(b, piece, y0, floor, decal, DECAL_TILE.get(decal, 8.0))
+        elif floor:
+            covering(b, piece, y0, floor)
+    if ceil:
+        for piece in (carve(inner, list(ceil_skip)) if ceil_skip else [inner]):
+            ceiling(b, piece, y1, ceil, ceil_decal)
