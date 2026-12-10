@@ -39,6 +39,7 @@ SKY = {"top": "#3a4a78", "horizon": "#f2b48a", "sun": [-0.6, 0.45, -0.35],
 AMBIENT = "#b8aaa0"
 GROUND = "#c8a070"
 FOG = 900.0
+BAND = 790.0     # far scenery keeps within this of the centre along z (the next map is 1600 off)
 
 # ------------------------------------------------------------------ palette
 CLAY = ("#b8643a", "#c97a4a", "#a45a34", "#b8704a")
@@ -609,7 +610,7 @@ def _edge(b: kit.RelayArea) -> None:
         lo, hi = sorted((sz * hz, sz * (hz + m)))
         box(b, -hx, hx, WALL_LOW, WALL_GLASS, lo, hi, GLASS, alpha=0.1, material="glass")
     far = 1300.0
-    for lo, hi, z0, z1 in ((-far, far, hz + m, far), (-far, far, -far, -hz - m),
+    for lo, hi, z0, z1 in ((-far, far, hz + m, BAND), (-far, far, -BAND, -hz - m),
                            (-far, -hx - m, -hz - m, hz + m), (hx + m, far, -hz - m, hz + m)):
         box(b, lo, hi, -0.5, 0.0, z0, z1, LOESS_DARK, collide=False)
     rng = random.Random(0xC1B)

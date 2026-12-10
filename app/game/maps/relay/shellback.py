@@ -36,6 +36,7 @@ SKY = {"top": "#3a9ae8", "horizon": "#dcf4ff", "sun": [0.35, 0.72, 0.45],
 AMBIENT = "#a0bccc"
 GROUND = "#6e5e36"
 FOG = 950.0
+BAND = 790.0     # far scenery keeps within this of the centre along z (the next map is 1600 off)
 
 # ------------------------------------------------------------------ palette
 SCUTES = ("#6e5e36", "#7a6a3a", "#a08a4a", "#8a7a44", "#9a8648", "#7a6a3a", "#a89452",
@@ -756,7 +757,7 @@ def _edge(b: kit.RelayArea) -> None:
                      collide=False)
     # the sea, out to the horizon, and the turtle's body under it
     far = 1400.0
-    for x0, x1, z0, z1 in ((-far, far, hz + m, far), (-far, far, -far, -hz - m),
+    for x0, x1, z0, z1 in ((-far, far, hz + m, BAND), (-far, far, -BAND, -hz - m),
                            (-far, -hx - m, -hz - m, hz + m), (hx + m, far, -hz - m, hz + m)):
         box(b, x0, x1, -1.4, -1.0, z0, z1, SEA, collide=False, material="glass", alpha=0.8)
     b.sphere([0.0, -16.0, 0.0], [760.0, 30.0, 560.0], "#3a5a2a", collide=False)

@@ -43,6 +43,7 @@ SKY = {"top": "#2f86e0", "horizon": "#c8ecff", "sun": [0.3, 0.8, -0.5],
 AMBIENT = "#b4bccc"
 GROUND = "#dcd2be"
 FOG = 1100.0
+BAND = 790.0     # far scenery keeps within this of the centre along z (the next map is 1600 off)
 
 # ------------------------------------------------------------------ palette
 PAVE = "#e2d8c2"
@@ -1033,7 +1034,7 @@ def _edge(b: kit.RelayArea) -> None:
     panel(b, 0.0, 6.6, -hz, 2 * hx - 4.0, 1.0, "z+", KERB_RED)
     # the sea
     far = 1400.0
-    box(b, -far, far, -1.4, -1.0, -far, -hz - m, HARBOUR, collide=False, material="glass", alpha=0.85)
+    box(b, -far, far, -1.4, -1.0, -BAND, -hz - m, HARBOUR, collide=False, material="glass", alpha=0.85)
     for sx in (-1, 1):
         box(b, *sorted((sx * (hx + m), sx * far)), -1.4, -1.0, -hz - m, zc, HARBOUR, collide=False,
             material="glass", alpha=0.85)

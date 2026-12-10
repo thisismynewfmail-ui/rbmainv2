@@ -38,6 +38,7 @@ SKY = {"top": "#5c58b4", "horizon": "#ffc496", "sun": [-0.5, 0.6, -0.45],
 AMBIENT = "#c8b4b4"
 GROUND = "#9aa86a"
 FOG = 1000.0
+BAND = 790.0     # far scenery keeps within this of the centre along z (the next map is 1600 off)
 
 # ------------------------------------------------------------------ palette
 SAGE = "#8aa070"
@@ -845,7 +846,7 @@ def _edge(b: kit.RelayArea) -> None:
         b.sphere([x, 12.0, -hz - m - 15.0], [9.0, 6.0, 9.0], "#6a9a4a", collide=False)
     # the valley floor going on beyond the walls, rows of lavender on it
     far = 1300.0
-    for lo, hi, z0, z1 in ((-far, far, hz + m, far), (-far, far, -far, -hz - m),
+    for lo, hi, z0, z1 in ((-far, far, hz + m, BAND), (-far, far, -BAND, -hz - m),
                            (-far, -hx - m, -hz - m, hz + m), (hx + m, far, -hz - m, hz + m)):
         box(b, lo, hi, -0.5, 0.0, z0, z1, "#9aa070", collide=False)
     for k in range(14):
