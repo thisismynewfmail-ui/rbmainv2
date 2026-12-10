@@ -984,7 +984,16 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
         # a pad is stepped onto from the mark before it, and fires at its rim
         # -- run that approach too, not a launch from the pad's middle
         before = route[k - 1] if int(a.get("how", 0)) == 2 and k > 0 else None
-        ok, why = _run_leg(solid, a, b, pads, belts, fall_y, body_module, before, extra)
+        if any(key in a for key in ("zip", "cannon", "carry", "portal")):
+            # Sky Sprint's rides and portals (app/game/worlds/sky_obstacles.py):
+            # into the zone, along the ride -- which has to be clear -- and set
+            # down on something, then on to the next mark the usual way
+            from app.game.worlds import sky_obstacles
+            ok, why = sky_obstacles.prove_leg(
+                solid, a, b, extra, body_module,
+                lambda x, y: _run_leg(solid, x, y, pads, belts, fall_y, body_module, None, extra))
+        else:
+            ok, why = _run_leg(solid, a, b, pads, belts, fall_y, body_module, before, extra)
         if not ok:
             how = ("walk", "jump", "pad")[int(a.get("how", 0)) % 3]
             problems.append("%s: route %d -> %d (%s from %s): %s"
@@ -1005,6 +1014,10 @@ def _run_leg(solid: Solid, a, b, pads, belts, fall_y: float, body_module, before
     updrafts = extra.get("updrafts") or []
     lowg = extra.get("lowg") or []
     turntables = extra.get("turntables") or []
+    # Sky Sprint's ice: underfoot, the legs only ease the body round
+    # (app/game/worlds/sky_obstacles.py ice_velocity)
+    ice = extra.get("ice") or []
+    slide = None
 
     def in_rect(rect, p, pad=0.0):
         return rect[0] - pad <= p[0] <= rect[1] + pad and rect[2] - pad <= p[2] <= rect[3] + pad
@@ -1061,6 +1074,16 @@ def _run_leg(solid: Solid, a, b, pads, belts, fall_y: float, body_module, before
         speed = min(22.0, dist / dt)
         vx = dx / dist * speed if dist > 1e-6 else 0.0
         vz = dz / dist * speed if dist > 1e-6 else 0.0
+        if ice:
+            from app.game.worlds import sky_obstacles
+            zone = None if airborne else sky_obstacles.ice_under(ice, pos)
+            if zone is not None:
+                grip = float(zone.get("grip", sky_obstacles.ICE_GRIP))
+                want = sky_obstacles.ice_want(dx, dz, grip)
+                slide = sky_obstacles.ice_velocity(slide or want, want, grip, dt)
+                vx, vz = slide
+            elif not airborne:
+                slide = None
         if not airborne:
             for belt in belts:
                 x0, x1, z0, z1 = belt["rect"]
