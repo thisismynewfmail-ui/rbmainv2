@@ -442,6 +442,19 @@
             '#d8402a', 6);
   });
 
+  emblem('em_pp_masks', function (ctx) {
+    // comedy and tragedy, gilt ribbons
+    inked(ctx, function (g) { g.ellipse(48, 56, 26, 32, -0.2, 0, Math.PI * 2); }, '#f4ecd8', 4);
+    inked(ctx, function (g) { g.ellipse(84, 70, 24, 30, 0.25, 0, Math.PI * 2); }, '#c8243a', 4);
+    stroked(ctx, function (g) { g.moveTo(34, 66); g.quadraticCurveTo(48, 80, 62, 64); }, '#1a1a1a', 4);
+    inked(ctx, circlePath(38, 48, 4), '#1a1a1a', 2);
+    inked(ctx, circlePath(58, 46, 4), '#1a1a1a', 2);
+    stroked(ctx, function (g) { g.moveTo(72, 86); g.quadraticCurveTo(84, 74, 96, 86); }, '#1a1a1a', 4);
+    inked(ctx, circlePath(76, 62, 4), '#1a1a1a', 2);
+    inked(ctx, circlePath(94, 66, 4), '#1a1a1a', 2);
+    stroked(ctx, function (g) { g.moveTo(20, 100); g.quadraticCurveTo(64, 116, 108, 100); }, '#e0b040', 5);
+  });
+
   emblem('em_pp_cuckoo', function (ctx) {
     // a cuckoo clock, its little door open and the bird out, pointing
     inked(ctx, poly([[64, 12], [108, 46], [96, 46], [96, 104], [32, 104], [32, 46], [20, 46]]), '#7a4a2a', 4);

@@ -63,6 +63,9 @@ named after them:
 ``cuckoo``    Tock & Sons Curiosities: every cuckoo clock in the shop strikes the
               hour, and each cuckoo points out the nearest hider within reach
               of its clock.
+``scene``     the Theatre Royal: "Scene change!" -- every hider must change its
+              costume (its disguise) before the curtain goes up again; one
+              still in the same costume is shown up.
 """
 from __future__ import annotations
 
@@ -221,6 +224,16 @@ TWIST_TEXT["cuckoo"] = (
     "nearest hider within reach of its clock. Keep clear of the clocks when they chime.",
     "When the cuckoo clocks strike, each cuckoo points out the nearest hider near its clock.")
 CUCKOO_REACH = 24.0
+
+# ``scene`` -- the Theatre Royal: the stage manager calls a scene change.
+# Every hider's disguise is noted at the call; when the curtain goes up
+# again, any hider still in the same costume is shown up.  Changing is
+# allowed anywhere (the bots change into something else nearby).
+CYCLES["scene"] = ((50.0, 64.0), 8.0, 6.0)
+TWIST_TEXT["scene"] = (
+    "Scene changes: when the stage manager calls one, every hider has a few seconds to change "
+    "costume -- become something else -- or be shown up in the same one when the curtain rises.",
+    "At a scene change, any hider still in the same disguise when the curtain rises is shown up.")
 
 
 def _defaults() -> Dict[str, Any]:
@@ -1717,6 +1730,51 @@ class PropPanicWorld(ArenaWorld):
         mind.update({"spot": best, "hidden": False, "fleeing": True})
         self.doing(brain, "slipping away from the clocks before they strike")
         return True
+
+    # ---- scene changes (the Theatre Royal)
+    def _scene_setup(self, props: List[Player], moment: float) -> None:
+        self.tw["costumes"] = {}
+
+    def _scene_warn(self, props: List[Player], moment: float) -> None:
+        """Beginners, please: note everybody's costume."""
+        self.tw["costumes"] = {prop.pid: (prop.extra.get("dis") or self.starter) for prop in props}
+        self.tw["data"] = {}
+        self._event("pp_scene", None, self.seekers)
+
+    def _scene_start(self, props: List[Player], moment: float) -> None:
+        """Curtain up: anyone still in the costume they had at the call is
+        shown up."""
+        costumes = self.tw.get("costumes") or {}
+        caught = []
+        for prop in props:
+            was = costumes.get(prop.pid)
+            if was is not None and (prop.extra.get("dis") or self.starter) == was:
+                self._reveal(prop, "scene", 6.0)
+                caught.append(prop.pid)
+        self.broadcast({"t": "ppx", "k": "scene", "ids": caught})
+
+    def _scene_bot(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
+        """At the call, change into something else that fits."""
+        if not self.tw_warning():
+            return False
+        p = brain.p
+        was = (self.tw.get("costumes") or {}).get(p.pid)
+        if was is None or (p.extra.get("dis") or self.starter) != was:
+            return False
+        if moment < mind.get("scene_try", 0.0):
+            return False
+        mind["scene_try"] = moment + 0.8
+        if brain.rng.random() > self.pct("twist") * (0.6 + brain.skill * 0.4) or self.locked(p):
+            return False
+        near = [e for e in self._decor_near(p.pos[0], p.pos[2], 30.0)
+                if e["k"] != was and abs(e["p"][1] - p.pos[1]) < 3.0]
+        brain.rng.shuffle(near)
+        for entry in near:
+            if self.hull_fits(p.pos[0], p.pos[1], p.pos[2], hull_size(self.kinds, entry["k"], entry["q"])):
+                self._become(p, entry["k"], entry["q"], quiet=True)
+                self.doing(brain, "changing costume for the next scene")
+                return True
+        return False
 
     # ---- walking an NPC about (the inspector; the cat has her own)
     def _walk_to(self, start: Sequence[float], goal: Sequence[float]) -> List[List[float]]:

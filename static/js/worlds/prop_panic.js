@@ -1111,6 +1111,33 @@
       }
     };
 
+    // ---- scene changes (the Theatre Royal)
+    TWISTS.scene = {
+      warn: function () {
+        this.banner('SCENE CHANGE', 'Change your costume before the curtain goes up!', 'area', 3600);
+        this.sound2d('pp_scene_call', 0.9);
+        if (this.amProp()) this.toast('Scene change -- become something else, quick!', 'bad');
+      },
+      on: function () { this.sound2d('pp_curtain', 0.9); this.flash('#c8243a', 300); },
+      messages: {
+        scene: function (msg) {
+          (msg.ids || []).forEach(function (id) {
+            var p = api.posOf(id);
+            if (p) popBurst([p[0], p[1] + 1.5, p[2]], '#ffd23a', 14);
+          });
+          if ((msg.ids || []).some(function (id) { return String(id) === String(client.myId); }) && this.amProp()) {
+            this.toast('Caught in the same costume!', 'bad');
+          }
+        }
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>SCENE CHANGE</b> -- new costumes in ' + Math.ceil(st.warn || 0) + 's';
+        if (st.phase === 'on') return '<b>CURTAIN UP</b> -- whoever did not change is shown up';
+        return 'the stage manager calls scene changes';
+      },
+      reveal: 'Caught in the same costume at the scene change!'
+    };
+
     function drawFx(renderer, dt) {
       notes = notes.filter(function (n) {
         n.t += dt;
@@ -1570,6 +1597,15 @@
           this.later(180, function () { this.tone({ type: 'sine', freq: 622, dur: 0.24, gain: 0.08 * vol }); });
         });
       }
+    });
+    GA.register('pp_scene_call', function (vol) {
+      for (var i = 0; i < 3; i++) {
+        this.later(i * 220, function () { this.tone({ type: 'triangle', freq: 1046, dur: 0.15, gain: 0.07 * vol }); });
+      }
+    });
+    GA.register('pp_curtain', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 500, freqEnd: 200, dur: 1.2, gain: 0.12 * vol });
+      this.later(200, function () { this.tone({ type: 'sine', freq: 262, dur: 0.6, gain: 0.05 * vol }); });
     });
     GA.register('pp_powerup', function (vol) {
       this.tone({ type: 'sawtooth', freq: 80, freqEnd: 440, dur: 0.9, gain: 0.05 * vol });

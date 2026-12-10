@@ -264,6 +264,10 @@ BADGES: List[Tuple[Any, ...]] = [
     ("pp_cuckoo_call", "Cuckoo", "pp_cuckoo", [1, 5, 15, 40, 100],
      ["Tick", "Tock", "Quarter Past", "Half Past", "Thirteen O'Clock"],
      "At Tock & Sons Curiosities, found a hider a cuckoo pointed out.", "em_pp_cuckoo", "cuckoo calls"),
+    ("pp_quick_change", "Quick Change", "pp_scene", [1, 5, 15, 40, 100],
+     ["Understudy", "Chorus", "Lead", "Star", "Legend of the Stage"],
+     "At the Theatre Royal, found a hider caught in the same costume at a scene change.",
+     "em_pp_masks", "costumes caught"),
     ("pp_every_room", "Every Room", "pp_areas", ROOM_STEPS,
      ["Visitor", "Regular", "Know Every Room", "Owns the Place", "Keeper of Keys",
       "Every Room in Every House"][:len(ROOM_STEPS)],
@@ -274,7 +278,7 @@ BADGES: List[Tuple[Any, ...]] = [
 DERIVED = {"pp_areas": "pp_area_"}
 
 # the stats the newer places' twists keep (a find the twist gave away)
-TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine", "pp_gravity", "pp_cosmic", "pp_cuckoo"]
+TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine", "pp_gravity", "pp_cosmic", "pp_cuckoo", "pp_scene"]
 
 # ------------------------------------------------------------------- speech
 SPEECH: List[Tuple[str, str, int, str]] = [
@@ -311,6 +315,9 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("pp_cosmic", "Cosmic bowling", 35,
      "Lucky Strike Lanes: the blacklights come on and a hider that moves leaves a glowing "
      "trail of footprints."),
+    ("pp_scene", "Scene change", 35,
+     "The Theatre Royal: a scene change -- every hider must change costume before the curtain "
+     "rises."),
     ("pp_cuckoo", "The clocks strike", 35,
      "Tock & Sons Curiosities: every cuckoo clock strikes and each cuckoo points out the nearest "
      "hider."),
@@ -426,6 +433,11 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
                     "footprints.", "ally")
         return ("Cosmic bowling: the blacklights are coming on -- freeze, or leave a glowing "
                 "trail.", "victim")
+    if kind == "pp_scene":
+        if str(event.get("team") or "") == team:
+            return ("Scene change! Anything still in the same costume when the curtain rises is "
+                    "a hider.", "ally")
+        return ("Scene change! Change your disguise before the curtain goes up.", "victim")
     if kind == "pp_cuckoo":
         if str(event.get("team") or "") == team:
             return ("The clocks are about to strike: every cuckoo will point at the nearest "
@@ -467,6 +479,8 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("pp_cosmic", "ally"): ["cosmic!", "look for footprints", "follow the glow", "strike!"],
     ("pp_cosmic", "victim"): ["dont move", "freeze", "shhh", "nobody move"],
     ("pp_cuckoo", "ally"): ["cuckoo!", "watch the clocks", "follow the birds", "tick tock"],
+    ("pp_scene", "ally"): ["scene change!", "watch who changes", "curtain up", "places please"],
+    ("pp_scene", "victim"): ["change change change", "new costume", "quick change", "break a leg"],
     ("pp_cuckoo", "victim"): ["away from the clocks", "run", "not the cuckoo", "tick tock"],
 }
 
