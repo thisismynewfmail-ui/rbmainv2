@@ -1,4 +1,4 @@
-"""Plunder Bay -- a treasure haul between two pirate crews, on fifteen islands.
+"""Plunder Bay -- a treasure haul between two pirate crews, on sixteen islands.
 
 Each area is an island with a crew's galleon moored off each end
 (app/game/maps/events/plunder_bay/common.py): the ``hold`` mark on each
@@ -11,7 +11,10 @@ spots, the redcoats' (and the ghosts') ``patrol`` routes, the eruption's
 out of), the maelstrom's ``rim``, the geysers' ``geyser`` marks.  A place
 can dress a twist for itself (``extra["style"]``, ``extra["twist_text"]``):
 the Company's marines for redcoats, a frost kraken, a fireworks barge for
-the volcano.
+the volcano.  The newer islands' own twists (app/game/worlds/
+plunder_twists.py) read theirs: the T-Rex's ``rex`` trail, the crabs'
+``perch``es, the monkeys' ``monkey_den`` and ``monkey_hoard``, the sirens'
+``siren`` seats.
 """
 from __future__ import annotations
 
@@ -19,7 +22,7 @@ from typing import Any, Dict
 
 from ..kit import build_world
 from . import (crabcay, doubloon, frostfang, ghostfleet, glowtide, islarex, jollyroger, monkeytemple, monsoon,
-               reef, royale, skullcove, sulphur, thunderhead, whalebone)
+               reef, royale, sirenreef, skullcove, sulphur, thunderhead, whalebone)
 
 AREAS = [
     ("skullcove", skullcove, "Skull Cove"),
@@ -37,6 +40,7 @@ AREAS = [
     ("islarex", islarex, "Isla Rex"),
     ("crabcay", crabcay, "Crab Cay"),
     ("monkeytemple", monkeytemple, "Monkey King's Temple"),
+    ("sirenreef", sirenreef, "Siren's Reef"),
 ]
 
 
