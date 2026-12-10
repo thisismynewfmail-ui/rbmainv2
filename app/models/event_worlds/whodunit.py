@@ -28,6 +28,9 @@ PLACES: List[Tuple[str, str]] = [
      "another",
      "the Paragon Opera House (at the overture the house goes dark and a follow spot picks "
      "guests out: a murder in its light is seen by everybody)"),
+    ("the airship lurches through rough air over the Alps",
+     "the LZ Aurelia (a luxury airship over the Alps: in rough air the ship lurches and throws "
+     "everybody about -- out on the catwalks and the top of the hull, over the rail)"),
 ]
 
 
@@ -93,6 +96,15 @@ WORLD: Dict[str, Any] = {
                   "in the cellar under the stage. At the overture the house goes dark and the "
                   "follow spot picks out one guest after another.",
          "script": "/static/js/worlds/whodunit/opera.js"},
+        {"id": "airship", "name": "The LZ Aurelia",
+         "blurb": "A luxury airship crossing the Alps at sunset: the dining salon and the "
+                  "lounge with its aluminium piano along the leaning windows of the "
+                  "promenades, the cabins (the Bridal Suite's wardrobe goes somewhere), the "
+                  "smoking room behind its airlock, the keel corridor end to end, girder "
+                  "towers up through the gas cells to the top of the hull, the control car "
+                  "slung under the bow and engine cars out on open catwalks. In rough air the "
+                  "ship lurches and throws everybody about.",
+         "script": "/static/js/worlds/whodunit/airship.js"},
     ],
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [
