@@ -46,7 +46,8 @@ rollers twice as often, the bumpers harder), MIDNIGHT (the clockwork
 races), FULL BURN (the burners roar), GRAVITY FAILURE (everybody floats),
 ECLIPSE (the temple's traps quicken), THE DRAGON WAKES (the flames twice as
 often), FLASH FLOOD (the logs spin faster), AVALANCHE (the snowballs come twice as
-often) and BROADSIDE (the Black Squadron fires cannonballs across the decks).
+often), BROADSIDE (the Black Squadron fires cannonballs across the decks) and
+CRESCENDO (the orchestra swells: the notes called and the hammers quicken).
 
 **The newest kit** (app/game/worlds/sky_obstacles.py has how each moves):
 things you ride -- human-cannonball **cannons** (some on a swivel: get in
@@ -114,7 +115,7 @@ TWIST_RATES = {"reverse": {"hammer": 1.45}, "drop": {"beat": 2.0, "laser": 1.7},
                "gravity_off": {}, "eclipse": {"hammer": 1.7, "laser": 1.5}, "dragon_wakes": {"beat": 2.0},
                "flash_flood": {}, "avalanche": {"laser": 2.0},
                # the newest courses
-               "broadside": {"laser": 1.3}}
+               "broadside": {"laser": 1.3}, "crescendo": {"hammer": 1.5, "beat": 1.8}}
 BUMP_UP = 12.0
 ROLL_KNOCK = 36.0
 ROLL_UP = 14.0
@@ -1672,6 +1673,14 @@ class SkySprintWorld(ArenaWorld):
                 math.hypot(np_[0] - pos[0], np_[2] - pos[2]) < 2.2:
             brain.airborne = True
             brain.vy = JUMP_SPEED
+        # knocked down onto something under the line (a pianist's bench under
+        # the keys): the line within a jump -- jump back up to it
+        elif not brain.airborne and i > 0 and 2.3 < rise < 8.0 and \
+                pos[1] < min(route[i - 1]["p"][1], np_[1]) - 2.3 and \
+                math.hypot(np_[0] - pos[0], np_[2] - pos[2]) < 8.0:
+            brain.airborne = True
+            brain.vy = JUMP_SPEED
+            self.doing(brain, "jumping back up onto the course")
         # a colour called while we are on a colour floor: onto that colour;
         # at a ride's boarding mark or a portal's: the ride (or the portal)
         # takes it from here

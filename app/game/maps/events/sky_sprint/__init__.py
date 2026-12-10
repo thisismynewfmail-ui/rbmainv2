@@ -12,8 +12,8 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..kit import build_world
-from . import (airships, balloons, candy, clockwork, dragonroost, foundry, jade, moonbase, neon, pinball,
-               snowball, suntemple, timberfalls)
+from . import (airships, balloons, candy, clockwork, dragonroost, foundry, jade, moonbase, musicbox, neon,
+               pinball, snowball, suntemple, timberfalls)
 
 AREAS = [
     ("foundry", foundry, "The Foundry"),
@@ -30,6 +30,7 @@ AREAS = [
     ("snowball", snowball, "Snowball Summit"),
     # the newest (the courses of the newest kit: app/game/worlds/sky_obstacles.py)
     ("airships", airships, "Airship Armada"),
+    ("musicbox", musicbox, "Music Box Symphony"),
 ]
 
 

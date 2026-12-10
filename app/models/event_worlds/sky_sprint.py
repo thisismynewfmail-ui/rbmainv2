@@ -1,15 +1,15 @@
-"""Sky Sprint: an obstacle-course race in thirteen places in the sky.
+"""Sky Sprint: an obstacle-course race in fourteen places in the sky.
 
 Two teams race the same course from a start deck to a finish high above
 it: checkpoints, jump pads, conveyors, swinging hammers, sweeping arms,
 lasers, blinking and crumbling tiles, turntables, updrafts, bumpers,
 rolling balls and logs and boulders, crushers and flame jets -- and, on the
 newest courses, cannons that fire you, ziplines, swings and lifts that
-carry you over -- and a fall puts you back at your last checkpoint.  Every
-checkpoint and every place at the finish scores for your team, and a bonk
-glove knocks rivals off the course.  The rules are in
-app/game/worlds/sky_sprint.py (the newest obstacles' motion in
-sky_obstacles.py) and the thirteen courses in app/game/maps/events/sky_sprint/.
+carry you over, colour floors and punchers -- and a fall puts you back at
+your last checkpoint.  Every checkpoint and every place at the finish
+scores for your team, and a bonk glove knocks rivals off the course.  The
+rules are in app/game/worlds/sky_sprint.py (the newest obstacles' motion in
+sky_obstacles.py) and the fourteen courses in app/game/maps/events/sky_sprint/.
 """
 from __future__ import annotations
 
@@ -32,15 +32,17 @@ WORLD: Dict[str, Any] = {
         "you reach scores for your team, the first racer to each one scores more, and the "
         "finish pays out by place. Everybody carries a bonk glove: no damage, just a "
         "shove, and a rival shoved off the course is two more points. Power-ups turn up "
-        "along the way -- spring shoes, a rocket, a feather, a bubble. Thirteen courses, "
+        "along the way -- spring shoes, a rocket, a feather, a bubble. Fourteen courses, "
         "from an ironworks over molten iron to a pinball table, a clock tower at midnight, "
         "a balloon fiesta, a base on the Moon, a golden temple, a dragon's roost, an "
-        "autumn gorge, a ski mountain and a fleet of airships -- and every course has its "
+        "autumn gorge, a ski mountain, a fleet of airships and a music box the size of a "
+        "cathedral -- and every course has its "
         "twist: the Foundry's conveyors run backwards, Candy Clouds goes on a sugar rush, "
         "Neon Grid's beat drops, a typhoon howls across the Jade Temple's bridges, the "
         "pinballs go multiball, the clock strikes midnight, the burners roar, gravity "
         "switches off, the sun goes out, the dragon wakes, the river floods, the mountain "
-        "lets go an avalanche and the Black Squadron fires a broadside."),
+        "lets go an avalanche, the Black Squadron fires a broadside and the orchestra "
+        "swells into a crescendo."),
     "max_players": 16,
     "team_count": 2,
     "mode": "obby_race",
@@ -52,7 +54,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
                      "/static/js/worlds/sky_sprint_rigs.js", "/static/js/worlds/sky_sprint.js"],
     "features": ["16 players", "Obstacle course", "Team race", "Bonk glove", "Power-ups",
-                 "Checkpoints", "Cannons and ziplines", "13 twists", "13 rotating courses"],
+                 "Checkpoints", "Cannons and ziplines", "14 twists", "14 rotating courses"],
     "areas": [
         {"id": "foundry", "name": "The Foundry",
          "blurb": "An ironworks over a lake of molten iron: I-beams, conveyors, the hammer "
@@ -110,6 +112,12 @@ WORLD: Dict[str, Any] = {
                   "the rigging and zipline down to the frigate, then climb into her bow chaser "
                   "and get fired across to the flagship -- time it, or meet the clouds. "
                   "Broadside!"},
+        {"id": "musicbox", "name": "Music Box Symphony",
+         "script": "/static/js/worlds/sky_sprint/musicbox.js",
+         "blurb": "A music box the size of a cathedral, open in the twilight. Leap the notes, "
+                  "run the keyboard as the piano's hammers punch across it, ride the metronome "
+                  "over the top, keep your feet on the turning cylinder and dance the note floor "
+                  "-- stand on the called note or drop. Crescendo!"},
     ],
     "areas_note": "Two races on each course, then everybody moves on to another one.",
     "howto": [
@@ -131,12 +139,17 @@ WORLD: Dict[str, Any] = {
                  "fires where it points, so get in on your moment. Walk into a zipline's "
                  "grab and ride it down. Stand at the edge and a swing or a lift picks you "
                  "up when it docks. Jump to let go of a zipline or a swing."},
+        {"title": "Read the floor and the walls",
+         "text": "When a colour floor calls a colour, get onto that colour: every other tile "
+                 "drops away until the call is over. A puncher pulls back before it punches "
+                 "out of its wall -- go just after it fires, or keep out of its reach."},
     ],
     "howto_note": "Hammers, sweepers, lasers, crushers, flame jets and rollers run on a "
                   "clock: watch one go round once before you go. Blinking tiles flash before "
                   "they vanish, a crusher's eyes light before it drops, and embers glow in a "
                   "grate before it fires. A swivel cannon's aim is drawn as a dotted arc, "
-                  "and a swing's or a lift's lamp turns green when it is docked for you.",
+                  "and a swing's or a lift's lamp turns green when it is docked for you. A "
+                  "colour floor flashes the called colour before the rest drops.",
     "team_names": {"red": "Red Rockets", "blue": "Blue Comets"},
 }
 
@@ -181,9 +194,9 @@ BADGES: List[Tuple[Any, ...]] = [
     ("ss_rocketeer", "Rocketeer", "ss_rockets", [1, 10, 40, 120],
      ["Ignition", "Lift-Off", "Rocketeer", "Afterburner"],
      "Lit a rocket on the course.", "em_ss_rocket", "rockets"),
-    ("ss_every_course", "Every Course", "ss_areas", [1, 3, 6, 12, 13],
+    ("ss_every_course", "Every Course", "ss_areas", [1, 3, 6, 12, 14],
      ["Visitor", "Traveller", "Globetrotter", "Sky Nomad", "Every Course"],
-     "Won a race on each of Sky Sprint's thirteen courses.", "em_ss_map", "courses"),
+     "Won a race on each of Sky Sprint's fourteen courses.", "em_ss_map", "courses"),
 ]
 
 DERIVED = {"ss_areas": "ss_area_"}
@@ -199,7 +212,7 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("ss_twist", "The twist", 35,
      "The course's twist started: the belts reverse, a sugar rush, the beat drops, a typhoon, "
      "multiball, midnight, full burn, gravity off, an eclipse, the dragon wakes, a flash flood, "
-     "an avalanche, a broadside."),
+     "an avalanche, a broadside, a crescendo."),
     ("ss_hurry", "Hurry up", 30,
      "Half the field is home: the rest have a few seconds left."),
 ]
@@ -216,7 +229,8 @@ _TWISTS = {"reverse": "The conveyors are running backwards!",
            "dragon_wakes": "The dragon's awake -- every vent is firing!",
            "flash_flood": "Flash flood! The river's rising!",
            "avalanche": "Avalanche! The snowballs are coming!",
-           "broadside": "Broadside! Cannonballs across the decks!"}
+           "broadside": "Broadside! Cannonballs across the decks!",
+           "crescendo": "Crescendo! The orchestra's racing -- watch the notes!"}
 
 
 def describe(kind: str, event: Dict[str, Any], name: str, team: str
@@ -329,7 +343,9 @@ PROMPT = ("Sky Sprint is an obstacle-course race on BLOCKHAVEN for two teams, th
           "(fire vents, a dragon's tail, gold orbs, the dragon wakes), Timber Falls (spinning "
           "logs, the flume, saws, a flash flood), Snowball Summit (giant snowballs, ice "
           "floes, the wind ridge, an avalanche) and Airship Armada (ship to ship: the cargo "
-          "swing, a zipline, a cannon that fires you across, a broadside). Players talk in "
+          "swing, a zipline, a cannon that fires you across, a broadside) and Music Box "
+          "Symphony (piano hammers, the metronome swing, the note floor, a crescendo). "
+          "Players talk in "
           "short bursts: 'go go go', "
           "'that hammer', 'bonk', 'nooo', 'so close', 'gg'.")
 HISTORY = {"kills": 0.0, "deaths": 0.0, "round_minutes": 3.0, "win": 0.5}

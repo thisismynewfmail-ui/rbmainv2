@@ -82,6 +82,9 @@
     broadside: { warn: 'ENEMY FLEET OFF THE BOW', warnSub: 'The Black Squadron is running out its guns...',
                  on: 'BROADSIDE!', onSub: 'Cannonballs are flying across the decks -- jump them!',
                  off: 'The Black Squadron reloads', colour: '#ff7a3a', chip: 'BROADSIDE' },
+    crescendo: { warn: 'THE ORCHESTRA IS SWELLING', warnSub: 'Louder... faster...',
+                 on: 'CRESCENDO!', onSub: 'The notes are called twice as fast and the hammers race',
+                 off: 'The music softens', colour: '#ff7ac8', chip: 'CRESCENDO' },
     avalanche: { warn: 'THE MOUNTAIN RUMBLES', warnSub: 'Look up the slope...',
                  on: 'AVALANCHE!', onSub: 'The snowballs come twice as often',
                  off: 'The snow settles', colour: '#d8f0ff', chip: 'AVALANCHE' }
@@ -512,7 +515,10 @@
       },
       physics: function () { return client.physics || null; },
       twist: function () { return twist; },
-      clocks: function () { return loc; }
+      clocks: function () { return loc; },
+      // the course's machinery, so scenery can keep time with it (a
+      // conductor calling the note floor's colours, a metronome ticking)
+      extra: function () { return ex; }
     };
     function eye() {
       var cam = client.cameraPosition ? client.cameraPosition() : null;
@@ -1011,6 +1017,20 @@
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d, lt, d, '#ff5aa0');
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d * 0.65, lt + 0.06, d * 0.65, '#fff0f6');
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d * 0.3, lt + 0.12, d * 0.3, '#ffb8d8');
+      } else if (look === 'ribbon') {
+        // a ballerina's satin ribbon: pink, rippling as it sweeps the
+        // stage, a bow and a gold bead at its tip
+        n = 10; seg = len / n;
+        for (k = 0; k < n; k++) {
+          mid = seg * (k + 0.5);
+          var wav = Math.sin(time * 9 - k * 0.9);
+          put(r, 'box', c[0] + ux * mid, y + wav * 0.3 * k / n, c[2] + uz * mid, 0, yaw, wav * 0.45,
+              th * 0.3, th * 1.5, seg + 0.06, k % 2 ? '#ff8ab8' : '#ffb0d0');
+        }
+        var rbx = c[0] + ux * (len - 0.3), rbz = c[2] + uz * (len - 0.3);
+        put(r, 'box', rbx, y, rbz, 0, yaw + Math.PI / 2, 0.6, 0.3, 1.0, 1.3, '#ff5a9a');
+        put(r, 'box', rbx, y, rbz, 0, yaw + Math.PI / 2, -0.6, 0.3, 1.0, 1.3, '#ff5a9a');
+        put(r, 'sph', rbx, y, rbz, 0, 0, 0, 0.55, 0.55, 0.55, '#e8c060', 1, 1);
       } else if (look === 'neon') {
         var hue = ['#3ad8ff', '#ff3ad8', '#ffe83a', '#7aff5a'];
         var hueNow = hue[index % hue.length];
@@ -1115,7 +1135,7 @@
         for (var k = 0; k < sw.arms; k++) arm(r, sw, turn + k * 2 * Math.PI / sw.arms, time, k);
         // the collar the arms turn in
         put(r, 'cyl', sw.c[0], sw.c[1] + sw.h, sw.c[2], 0, -turn, 0, 3.4, sw.t + 0.5, 3.4,
-            sw.look === 'neon' ? '#1a1430' : (sw.look === 'bamboo' ? '#8a3a2a' : (sw.look === 'lolly' ? '#ffffff' : '#5a5e66')),
+            sw.look === 'neon' ? '#1a1430' : (sw.look === 'bamboo' ? '#8a3a2a' : (sw.look === 'lolly' ? '#ffffff' : (sw.look === 'ribbon' ? '#e8c060' : '#5a5e66'))),
             1, sw.look === 'neon' || !sw.look ? 1 : 0);
       });
     }
@@ -1173,6 +1193,32 @@
       (ex.belts || []).forEach(function (belt, i) {
         var speed = Math.hypot(belt.v[0], belt.v[1]);
         if (!speed) return;
+        if (belt.look === 'pins') {
+          // a music box's cylinder turning in its gap: steel pins standing
+          // out of the brass in their rows, coming up over the top to pluck
+          // the comb, and bands of darker brass round it
+          var alongP = belt.rect[1] - belt.rect[0] >= belt.rect[3] - belt.rect[2];
+          var RP = belt.r || 2, cyP = belt.cy === undefined ? belt.y - RP : belt.cy;
+          var lenP = alongP ? belt.rect[1] - belt.rect[0] : belt.rect[3] - belt.rect[2];
+          var x0P = alongP ? belt.rect[0] : (belt.rect[0] + belt.rect[1]) / 2;
+          var z0P = alongP ? (belt.rect[2] + belt.rect[3]) / 2 : belt.rect[2];
+          beltOff[i] = (beltOff[i] || 0) + dt * (alongP ? belt.v[1] : belt.v[0]) * sign / RP;
+          var nP = Math.min(96, Math.round(lenP * 1.8));
+          for (var q = 0; q < nP; q++) {
+            var thP = beltOff[i] + hash(q * 3.7 + i * 11) * Math.PI * 2;
+            var upP = Math.cos(thP) * (RP + 0.18);
+            if (upP < -RP * 0.2) continue;
+            var acP = Math.sin(thP) * (RP + 0.18), sP = (q + 0.5) / nP * lenP;
+            put(r, 'box', alongP ? x0P + sP : x0P + acP, cyP + upP, alongP ? z0P + acP : z0P + sP,
+                alongP ? thP : 0, 0, alongP ? 0 : -thP, 0.3, 0.42, 0.3, '#eef2fa', 1, 1);
+          }
+          for (var bP = 0; bP < 6; bP++) {
+            var sB = (bP + 0.5) / 6 * lenP;
+            put(r, 'cyl', alongP ? x0P + sB : x0P, cyP, alongP ? z0P : z0P + sB, alongP ? 0 : Math.PI / 2, 0,
+                alongP ? Math.PI / 2 : 0, RP * 2 + 0.12, 0.35, RP * 2 + 0.12, '#b8902a', 1, 1);
+          }
+          return;
+        }
         if (belt.look === 'log') {
           // a log turning in its gap: bark ridges running round it
           var alongX = belt.rect[1] - belt.rect[0] >= belt.rect[3] - belt.rect[2];
@@ -1229,7 +1275,8 @@
     var TT_LOOK = {
       gear: ['#c8a040', '#7a5a22', '#f0d070'], clock: ['#f4ecd8', '#2a2a2e', '#c8a040'],
       pinball: ['#2a1a4a', '#ff4ad8', '#3ad8ff'], moon: ['#9aa4ae', '#4a5664', '#e8f0ff'],
-      sun: ['#d8a83a', '#8a3a1a', '#3ac8a8'], snow: ['#f4faff', '#7ab8e8', '#ffffff']
+      sun: ['#d8a83a', '#8a3a1a', '#3ac8a8'], snow: ['#f4faff', '#7ab8e8', '#ffffff'],
+      ballet: ['#fbe0ea', '#e8c060', '#ff7ac8']
     };
     function drawTurntables(r, time) {
       (ex.turntables || []).forEach(function (tt) {
@@ -1702,7 +1749,16 @@
         var rate = (clk.rate && clk.rate[1]) || 1;
         if (cf.lamp) {
           var L = cf.lamp, lit = st.s > 0;
-          put(r, 'sph', L[0], L[1], L[2], 0, time, 0, 3.4, 3.4, 3.4, lit ? called : '#fff8e8', 1, 2, lit ? 1 : 0.25);
+          if (cf.look === 'notes') {
+            // a great note on its stand, lit in the colour called
+            var nc = lit ? called : '#fff8e8', sw = Math.sin(time * 1.5) * 0.08;
+            put(r, 'sph', L[0] - 1.3, L[1] - 3.0, L[2], 0, 0, -0.45 + sw, 4.6, 3.2, 2.0, nc, 1, 2, lit ? 1 : 0.3);
+            put(r, 'box', L[0] + 0.7, L[1] + 1.4, L[2], 0, 0, sw, 0.7, 8.8, 0.7, nc, 1, 2, lit ? 1 : 0.3);
+            put(r, 'box', L[0] + 2.0, L[1] + 4.6, L[2], 0, 0, -0.55 + sw, 3.2, 0.9, 0.7, nc, 1, 2, lit ? 1 : 0.3);
+            put(r, 'box', L[0] + 2.0, L[1] + 3.2, L[2], 0, 0, -0.55 + sw, 3.0, 0.9, 0.7, nc, 1, 2, lit ? 1 : 0.3);
+          } else {
+            put(r, 'sph', L[0], L[1], L[2], 0, time, 0, 3.4, 3.4, 3.4, lit ? called : '#fff8e8', 1, 2, lit ? 1 : 0.25);
+          }
           if (lit) {
             var pulse = (time * 2) % 1;
             put(r, 'torus', L[0], L[1], L[2], 0, 0, 0, 4 + pulse * 6, 0.5, 4 + pulse * 6, called, 0.6 * (1 - pulse), 2, 1);
@@ -2641,6 +2697,18 @@
         });
       }, this);
     });
+    GA.register('ss_twist_crescendo', function (vol) {
+      [196.0, 261.6, 329.6, 392.0, 523.3].forEach(function (f, i) {
+        this.later(i * 110, function () {
+          this.tone({ type: 'sawtooth', freq: f, freqEnd: f * 1.02, dur: 1.5 - i * 0.15, gain: 0.05 * vol });
+          this.tone({ type: 'sine', freq: f * 2, dur: 1.2 - i * 0.1, gain: 0.04 * vol });
+        });
+      }, this);
+      this.later(560, function () {
+        this.noise({ filter: 'bandpass', freq: 900, freqEnd: 3200, dur: 0.9, gain: 0.08 * vol });
+        this.tone({ type: 'triangle', freq: 1046.5, dur: 1.0, gain: 0.06 * vol });
+      });
+    });
     GA.register('ss_twist_typhoon', function (vol) {
       this.noise({ filter: 'bandpass', freq: 300, freqEnd: 1100, dur: 1.2, gain: 0.3 * vol });
       this.later(900, function () { this.noise({ filter: 'bandpass', freq: 1100, freqEnd: 260, dur: 1.3, gain: 0.25 * vol }); });
@@ -2766,7 +2834,10 @@
   // the shared figures, for the courses whose arrival scenes live in a
   // script of their own (static/js/worlds/sky_sprint/<course>.js, loaded
   // after this one)
-  global.SkySprintScenes = { racer: racer, titleText: titleText };
+  global.SkySprintScenes = { racer: racer, titleText: titleText,
+                             // the machinery's motion, for the courses' scenery
+                             phaseOf: phaseOf, colourState: colourState, carrierDeck: carrierDeck,
+                             puncherExt: puncherExt, tideLevel: tideLevel };
 
   // ------------------------------------------------ The Foundry
   Intro.register('ss_foundry', {

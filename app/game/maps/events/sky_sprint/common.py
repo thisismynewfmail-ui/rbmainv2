@@ -443,7 +443,7 @@ class Course:
                                    "y1": round(y1, 2), "g": g})
 
     def log(self, x0: float, x1: float, z0: float, z1: float, y: float, v: float,
-            colour: str = "#8a5a32", end: str = "#c8a070") -> None:
+            colour: str = "#8a5a32", end: str = "#c8a070", look: str = "log") -> None:
         """A log lying in a gap, rolling: its long way is the rect's longer
         side, and it carries whoever is on it across itself at ``v`` (a belt,
         to the rules -- the client draws it turning).  ``y`` is the top of
@@ -472,7 +472,7 @@ class Course:
         vx, vz = (0.0, v) if along_x else (v, 0.0)
         lo, hi = b.at(x0, top, z0), b.at(x1, top, z1)
         self.extra["belts"].append({"rect": [lo[0], hi[0], lo[2], hi[2]], "y": round(top, 2),
-                                    "v": [round(vx, 2), round(vz, 2)], "look": "log",
+                                    "v": [round(vx, 2), round(vz, 2)], "look": look,
                                     "r": round(radius, 2), "cy": round(cy, 2)})
 
     # ------------------------------------------------------- the newest kit
