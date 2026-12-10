@@ -223,8 +223,10 @@
     function twistSpec(kind) {
       var base = TWISTS[kind] || {};
       var own = twistImpl && twistFor === kind && twistImpl.text ? twistImpl.text : {};
+      var said = kind === twistKind && extra && extra.twist_text ? extra.twist_text : {};
       var out = {};
       Object.keys(TWISTS.storm).forEach(function (k) { out[k] = base[k] !== undefined ? base[k] : TWISTS.storm[k]; });
+      Object.keys(said).forEach(function (k) { out[k] = said[k]; });
       Object.keys(own).forEach(function (k) { out[k] = own[k]; });
       return out;
     }
@@ -272,18 +274,40 @@
       (document.querySelector('#game-root .hud') || document.body).appendChild(node);
       return node;
     }
+    // the mask's eye holes over the screen: the hotel's domino, or a
+    // calavera's round sockets ringed with marigold petals
+    function maskSvg(kind) {
+      var head = '<svg viewBox="0 0 160 90" preserveAspectRatio="none" style="width:100%;height:100%">';
+      if (kind === 'calavera') {
+        var petals = '';
+        [[60, 40], [100, 40]].forEach(function (c) {
+          for (var i = 0; i < 10; i++) {
+            var a = i * Math.PI / 5;
+            petals += '<ellipse cx="' + (c[0] + Math.cos(a) * 15.5).toFixed(1) + '" cy="' +
+              (c[1] + Math.sin(a) * 13).toFixed(1) + '" rx="2.6" ry="1.6" fill="' + (i % 2 ? '#e83a8a' : '#ff9a1a') + '"/>';
+          }
+        });
+        return head + '<path fill="rgba(244,238,226,0.9)" fill-rule="evenodd" d="M0 0H160V90H0Z ' +
+          'M47 40 A13 11 0 1 0 73 40 A13 11 0 1 0 47 40Z M87 40 A13 11 0 1 0 113 40 A13 11 0 1 0 87 40Z"/>' +
+          '<path fill="none" stroke="#1a1016" stroke-width="2.2" d="M47 40 A13 11 0 1 0 73 40 A13 11 0 1 0 47 40Z ' +
+          'M87 40 A13 11 0 1 0 113 40 A13 11 0 1 0 87 40Z"/>' + petals +
+          '<path fill="#1a1016" d="M77 60 L80 54 L83 60Z"/>' +
+          '<path fill="none" stroke="#1a1016" stroke-width="1.2" d="M58 72 Q80 80 102 72 M64 70 L64 77 M72 72 L72 79 ' +
+          'M80 73 L80 80 M88 72 L88 79 M96 70 L96 77"/></svg>';
+      }
+      return head + '<path fill="rgba(14,8,22,0.86)" fill-rule="evenodd" d="M0 0H160V90H0Z ' +
+        'M50 34 C58 26 72 28 76 40 C72 52 58 54 50 46 C46 42 46 38 50 34Z ' +
+        'M110 34 C102 26 88 28 84 40 C88 52 102 54 110 46 C114 42 114 38 110 34Z"/>' +
+        '<path fill="none" stroke="#e8c860" stroke-width="0.8" d="M50 34 C58 26 72 28 76 40 C72 52 58 54 50 46 C46 42 46 38 50 34Z ' +
+        'M110 34 C102 26 88 28 84 40 C88 52 102 54 110 46 C114 42 114 38 110 34Z"/></svg>';
+    }
     function ensureNodes() {
       if (!veil) veil = overlay('wd-veil', 'z-index:5;opacity:0;transition:opacity .4s;');
       if (!maskVeil) {
         maskVeil = overlay('wd-mask', 'z-index:6;opacity:0;transition:opacity .6s;' +
           'background:radial-gradient(ellipse 15% 11% at 39% 47%, transparent 92%, rgba(0,0,0,0) 100%),' +
           'radial-gradient(ellipse 15% 11% at 61% 47%, transparent 92%, rgba(0,0,0,0) 100%);');
-        maskVeil.innerHTML = '<svg viewBox="0 0 160 90" preserveAspectRatio="none" style="width:100%;height:100%">' +
-          '<path fill="rgba(14,8,22,0.86)" fill-rule="evenodd" d="M0 0H160V90H0Z ' +
-          'M50 34 C58 26 72 28 76 40 C72 52 58 54 50 46 C46 42 46 38 50 34Z ' +
-          'M110 34 C102 26 88 28 84 40 C88 52 102 54 110 46 C114 42 114 38 110 34Z"/>' +
-          '<path fill="none" stroke="#e8c860" stroke-width="0.8" d="M50 34 C58 26 72 28 76 40 C72 52 58 54 50 46 C46 42 46 38 50 34Z ' +
-          'M110 34 C102 26 88 28 84 40 C88 52 102 54 110 46 C114 42 114 38 110 34Z"/></svg>';
+        maskVeil.innerHTML = maskSvg(extra && extra.mask);
       }
       if (!reveal) {
         reveal = overlay('wd-reveal', 'z-index:30;display:flex;align-items:center;justify-content:center;' +
@@ -382,6 +406,7 @@
           if (global.console) console.error('twist ' + twistKind + ':', err);
         }
       }
+      if (maskVeil) maskVeil.innerHTML = maskSvg(extra.mask);
       reset();
       captureSky();
       applyLight();
@@ -795,6 +820,7 @@
 
     // ------------------------------------------------------- masks
     function maskedParts(player, parts) {
+      if (extra && extra.mask === 'calavera') return calaveraParts(player, parts);
       var cloak = '#1e1626', trim = '#e8c860';
       var top = player.pos[1] + 5.5;
       var out = [];
@@ -817,6 +843,45 @@
                  c: trim, r: [0, yaw, 0], m: 'metal' });
       out.push({ t: 'box', p: [p[0] + fx * 0.8 - fz * 0.95, p[1] + 5.5, p[2] + fz * 0.8 + fx * 0.95],
                  s: [0.12, 1.0, 0.06], c: '#8a2ac8', r: [0, yaw, 0.4] });
+      return out;
+    }
+    /* The Day of the Dead's masquerade: every guest in black with a painted
+       sugar skull for a face -- dark sockets, a stitched grin, petals on the
+       brow -- and a crown of marigolds. */
+    function calaveraParts(player, parts) {
+      var suit = '#1a1418';
+      var top = player.pos[1] + 5.5;
+      var out = [];
+      parts.forEach(function (part) {
+        if (part.p && part.p[1] > top) return;
+        var copy = {};
+        for (var key in part) copy[key] = part[key];
+        if (copy.dec) delete copy.dec;
+        if (copy.decSlot) delete copy.decSlot;
+        var y = part.p ? part.p[1] - player.pos[1] : 0;
+        copy.c = y > 4.0 ? '#f4eee2' : suit;
+        out.push(copy);
+      });
+      var yaw = player.yaw || 0;
+      var fx = Math.sin(yaw), fz = Math.cos(yaw), lx = -fz, lz = fx;
+      var p = player.pos;
+      function on(side, up, ahead, s, c, m) {
+        out.push({ t: 'box', p: [p[0] + fx * ahead + lx * side, p[1] + up, p[2] + fz * ahead + lz * side], s: s, c: c,
+                   r: [0, yaw, 0], m: m || '' });
+      }
+      [-0.38, 0.38].forEach(function (side) {
+        on(side, 4.95, 0.76, [0.5, 0.46, 0.06], '#1a1016');
+        on(side, 5.32, 0.76, [0.5, 0.08, 0.05], side < 0 ? '#ff7a1a' : '#e83a8a', 'neon');
+      });
+      on(0, 4.6, 0.76, [0.22, 0.24, 0.06], '#1a1016');
+      on(0, 4.32, 0.76, [0.9, 0.06, 0.05], '#1a1016');
+      [-0.3, -0.1, 0.1, 0.3].forEach(function (side) { on(side, 4.32, 0.77, [0.05, 0.22, 0.05], '#1a1016'); });
+      on(0, 5.5, 0.76, [0.16, 0.16, 0.05], '#3aa8e8');
+      [-0.7, -0.35, 0, 0.35, 0.7].forEach(function (side, i) {
+        out.push({ t: 'sph', p: [p[0] + lx * side - fx * Math.abs(side) * 0.3, p[1] + 5.75,
+                                 p[2] + lz * side - fz * Math.abs(side) * 0.3],
+                   s: [0.42, 0.36, 0.42], c: i % 2 ? '#e83a8a' : '#ff9a1a' });
+      });
       return out;
     }
 
