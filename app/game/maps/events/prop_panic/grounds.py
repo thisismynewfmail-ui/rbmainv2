@@ -262,6 +262,43 @@ def rig(b, kind: str, x: float, y: float, z: float, yaw: float = 0.0, **params: 
 
 
 # ======================================================== bots' places
+def solid_boxes(b) -> List[Tuple[List[float], List[float]]]:
+    """Every solid of the area the way the server's collision sees it, in
+    area coordinates: a part turned a quarter about the vertical has its
+    width and depth swapped (the shared Area._solids leaves every turned
+    part out, so a bot could be put down inside a turned bed); one tilted
+    any other way is not solid; a sphere, a cylinder and a cone are the
+    engine's fraction of their box, a ring is not solid at all."""
+    out = []
+    for part in b.parts[b.start:]:
+        if not part.get("col"):
+            continue
+        sx, sy, sz = part["s"]
+        turn = part.get("r")
+        if turn:
+            rx, ry, rz = turn
+            if abs(rx) > 1e-3 or abs(rz) > 1e-3:
+                continue
+            turns = ry / (math.pi / 2.0)
+            if abs(turns - round(turns)) > 1e-3:
+                continue
+            if int(round(turns)) % 2:
+                sx, sz = sz, sx
+        kind = part.get("t", "box")
+        if kind == "sph":
+            sx, sy, sz = sx * 0.78, sy * 0.78, sz * 0.78
+        elif kind == "cyl":
+            sx, sz = sx * 0.86, sz * 0.86
+        elif kind == "cone":
+            sx, sz = sx * 0.62, sz * 0.62
+        elif kind == "torus":
+            continue
+        px, py, pz = part["p"]
+        out.append(([px - sx / 2.0 - b.ox, py - sy / 2.0, pz - sz / 2.0 - b.oz],
+                    [px + sx / 2.0 - b.ox, py + sy / 2.0, pz + sz / 2.0 - b.oz]))
+    return out
+
+
 class Spots:
     """The hiding places and search stops of a place, checked as they go
     in: a spot must have a player's body of clear air over a floor, or it
@@ -276,25 +313,18 @@ class Spots:
 
     def boxes(self):
         if self._boxes is None:
-            self._boxes = self.b._solids()
+            self._boxes = solid_boxes(self.b)
         return self._boxes
 
     def floor(self, x: float, z: float, level: float) -> float:
         """The highest solid top under (x, z) at or below ``level`` + 1 --
-        like Area.surface, but a cellar dug under the ground counts."""
-        b = self.b
-        wx, wz = x + b.ox, z + b.oz
+        like Area.surface, but a cellar dug under the ground counts, and a
+        turned part is where the server has it."""
         below, best = level + 1.0, None
-        for part in b.parts[b.start:]:
-            if not part.get("col") or "r" in part:
+        for lo, hi in self.boxes():
+            if not (lo[0] <= x <= hi[0] and lo[2] <= z <= hi[2]):
                 continue
-            px, py, pz = part["p"]
-            sx, sy, sz = part["s"]
-            if part.get("t") == "cyl":
-                sx, sz = sx * 0.86, sz * 0.86
-            if abs(wx - px) > sx / 2.0 or abs(wz - pz) > sz / 2.0:
-                continue
-            top = py + sy / 2.0
+            top = hi[1]
             if top <= below and (best is None or top > best):
                 best = top
         return best if best is not None else 0.0
