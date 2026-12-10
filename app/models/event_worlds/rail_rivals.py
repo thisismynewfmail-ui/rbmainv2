@@ -187,6 +187,12 @@ FAMILY = ("horseshoe", {
     "face_y": 0.04, "stripes": [],
 })
 
+# the Every Line ladder: the old badge's four rungs (one to four railroads),
+# then half of them and all of them
+_EVERY_LINE = [1, 2, 3, 4] + \
+    ([int(round(len(WORLD["areas"]) / 2.0))] if len(WORLD["areas"]) > 8 else []) + \
+    ([len(WORLD["areas"])] if len(WORLD["areas"]) > 4 else [])
+
 BADGES: List[Tuple[Any, ...]] = [
     ("rr_gold_rush", "Gold Rush", "rr_wins", [1, 5, 15, 40, 100, 250],
      ["Prospector", "Claim Holder", "Gold Digger", "Rail Baron", "Tycoon",
@@ -308,10 +314,12 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Herd Laddie", "Drover", "Cattleman", "Coo Whisperer", "Laird of the Glen"],
      "Shooed a herd of Highland coos off your company's line at Glenmorrow Viaduct.",
      "em_rr_coo", "herds shooed"),
-    # (the id is the old "Four Lines" badge's: it counts every railroad now)
-    ("rr_four_lines", "Every Line", "rr_areas", [1, 4, 9, 17],
-     ["Day Tripper", "Branch Liner", "Main Liner", "Master of Every Line"],
-     "Won a race on each of Rail Rivals' seventeen railroads.", "em_rr_map", "railroads"),
+    # (the id is the old "Four Lines" badge's: it counts every railroad now,
+    # keeping the four rungs it had so that nobody loses a rank)
+    ("rr_four_lines", "Every Line", "rr_areas", _EVERY_LINE,
+     ["Day Tripper", "Branch Liner", "Three-Line Hand", "Main Liner",
+      "Trunk Liner"][:len(_EVERY_LINE) - 1] + ["Master of Every Line"],
+     "Won a race on each of Rail Rivals' railroads.", "em_rr_map", "railroads"),
 ]
 
 DERIVED = {"rr_areas": "rr_area_"}
