@@ -145,10 +145,11 @@ RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "claylegion", "name": "The Clay Legion", "thumb": "br_claylegion",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/claylegion.js",
-     "blurb": "Dawn in the dig hall over a buried clay army. Muster in the conservation lab on "
-              "the bridge over the pits, fight down among the ranks of terracotta soldiers, and "
-              "take the flags from beside the generals' chariots -- or crawl the tomb drain "
-              "under it all. One of them is watching you."},
+     "blurb": "Dawn in the great dig hall over a buried clay army. Muster in the conservation lab "
+              "under the visitors' gallery, fight down the trenches among the ranks of terracotta "
+              "soldiers or round the walks and out through the great doors, and take the flags "
+              "from beside the generals' chariots -- or crawl the tomb drain under it all. One of "
+              "them is watching you."},
     {"id": "tomorrow", "name": "The Tomorrow Fair", "thumb": "br_tomorrow",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/tomorrow.js",
