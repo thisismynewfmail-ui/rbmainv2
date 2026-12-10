@@ -41,6 +41,11 @@ WORLD: Dict[str, Any] = {
     "round_label": "One case",
     "colors": ["#c83a3a", "#3a7ac8", "#e8c860"],
     "thumb": "whodunit",
+    # the plugin and the old places' scenes; the moving scenery every place
+    # can use; the newer twists' client halves (each place built since
+    # brings a script of its own, added after these by world_defs())
+    "game_scripts": ["/static/js/worlds/whodunit.js", "/static/js/worlds/whodunit_rigs.js",
+                     "/static/js/worlds/whodunit_twists.js"],
     "features": ["16 players", "Murder mystery", "Secret roles", "Hidden knife",
                  "Clues and hints", "4 twists", "4 rotating places"],
     "areas": [
@@ -88,6 +93,12 @@ WORLD: Dict[str, Any] = {
     "team_names": {},
 }
 
+def _every_place(n: int) -> List[int]:
+    """The Every Scene ladder for ``n`` places: one, a quarter, half, all
+    of them (1, 3, 6, 12 for twelve) -- always rising, however many."""
+    return [1, max(2, round(n / 4.0)), max(3, round(n / 2.0)), n]
+
+
 # struck on a magnifying glass, the enamel in its lens and the handle
 # running off to the bottom right
 FAMILY = ("magnifier", {
@@ -134,9 +145,9 @@ BADGES: List[Tuple[Any, ...]] = [
     ("wd_still_breathing", "Still Breathing", "wd_survived", [1, 10, 40, 120, 300],
      ["Lucky", "Wary", "Still Breathing", "Unkillable", "Survivor"],
      "Lived out the clock as an innocent or the detective.", "em_wd_candle", "nights survived"),
-    ("wd_every_scene", "Every Scene", "wd_areas", [1, 2, 3, 4],
+    ("wd_every_scene", "Every Scene", "wd_areas", _every_place(len(WORLD["areas"])),
      ["Visitor", "Traveller", "Globetrotter", "Every Scene"],
-     "Won a case in each of Whodunit's four places.", "em_wd_map", "places"),
+     "Won a case in every one of Whodunit's places.", "em_wd_map", "places"),
 ]
 
 DERIVED = {"wd_areas": "wd_area_"}

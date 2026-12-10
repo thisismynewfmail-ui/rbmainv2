@@ -16,10 +16,25 @@
    hotel's masquerade puts every guest in the same mask and cloak, no names;
    the liner sails into fog.
 
-   Four arrival scenes are registered at the bottom. */
+   Four arrival scenes are registered at the bottom.  The places built since
+   bring their own (static/js/worlds/whodunit/<place>.js, with their moving
+   scenery and pictures); their twists' client halves are registered with
+   WdTwists (static/js/worlds/whodunit_twists.js) and the plugin hands them
+   the frame, the messages and the people to draw. */
 (function (global) {
   'use strict';
   var Arena = global.Arena || { register: function () {} };
+
+  /* The twists that are more than the lights going out: each registers
+     WdTwists.register(kind, function (api) { return { text, warn(msg),
+     start(msg), end(msg), message(msg), snapshot(ax), step(dt, time) ->
+     {dark, fog, veil}, draw(renderer, dt, time), nameTag(player),
+     avatarParts(player, parts, self), moveScale(), jolt() }; }) -- every
+     hook optional -- and the plugin makes one for the place being played. */
+  var WdTwists = global.WdTwists = global.WdTwists || {
+    kinds: {},
+    register: function (kind, factory) { this.kinds[kind] = factory; }
+  };
 
   var ROLES = {
     murderer: { name: 'MURDERER', colour: '#ff4a4a',
@@ -142,11 +157,84 @@
     var tw = { on: false, kind: '', until: 0, warnUntil: 0 };
     var dark = 0;                            // 0..1, eased
     var fogK = 0;                            // 0..1, eased
+    var fogTint = null, fogFar = 70;         // a twist's own fog: its colour and how far it lets you see
+    var lightTint = null;                    // a twist's own light (an alarm's red)
     var nextBolt = 0, thunderAt = 0, flashUntil = 0;
     var savedFar = 0, baseSky = null, baseAmbient = null;
     var clackAt = 0;
     var reveal = null, veil = null, maskVeil = null;
     var lastCase = 0;
+    var twistImpl = null;                    // the place's own twist (WdTwists), if it has one
+    var twistFor = '';
+    // the place's moving scenery (static/js/game/rigs.js; the kinds are in
+    // whodunit_rigs.js and each place's own script), and what it is told
+    var rigs = [];
+    var rigCtx = {
+      players: function () {
+        var out = [];
+        if (client.myId && client.local && client.local.alive !== false) {
+          out.push({ id: client.myId, pos: client.local.pos, yaw: client.local.yaw, me: true,
+                     moving: Math.hypot(client.local.vel ? client.local.vel[0] : 0,
+                                        client.local.vel ? client.local.vel[2] : 0) > 2 });
+        }
+        Object.keys(client.players || {}).forEach(function (id) {
+          var pl = client.players[id];
+          if (pl && pl.pos && pl.alive !== false && String(id) !== String(client.myId)) {
+            out.push({ id: id, pos: pl.pos, yaw: pl.yaw || 0 });
+          }
+        });
+        return out;
+      },
+      viewer: function () {
+        var cam = client.cameraPosition ? client.cameraPosition() : null;
+        var at = cam && cam.eye ? cam.eye : client.local.pos;
+        var yaw = client.local.yaw || 0, pitch = client.local.pitch || 0, cp = Math.cos(pitch);
+        return { eye: at, dir: [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp] };
+      },
+      sound: function (name, at, volume) {
+        if (!client.audio || !at) return;
+        client.audio.play(name, { volume: (volume || 1) * audible(at) });
+      },
+      sound2d: function (name, volume) {
+        if (client.audio) client.audio.play(name, { volume: volume === undefined ? 1 : volume });
+      },
+      physics: function () { return client.physics || null; },
+      // the case as the scenery sees it: the twist (and its warning), the
+      // phase, how dark it is, the bodies on the floor
+      twist: function () { return { kind: tw.kind, on: tw.on, until: tw.until, warn: now() < tw.warnUntil }; },
+      round: function () { return { phase: arena.phase, twist: tw.kind, on: tw.on }; },
+      dark: function () { return dark; },
+      bodies: function () { return (ax.bd || []).map(function (b) { return [b[1], b[2], b[3]]; }); },
+      extra: function () { return extra; }
+    };
+    function eye() {
+      var cam = client.cameraPosition ? client.cameraPosition() : null;
+      return cam && cam.eye ? cam.eye : client.local.pos;
+    }
+    function twistApi() {
+      return { arena: arena, client: client, extra: function () { return extra; },
+               centre: function () { return centre; }, local: local, play: play, now: now,
+               rgb: rgb, hash: hash, esc: esc, drawParts: drawParts, playerPos: playerPos,
+               nameOf: nameOf, inPlay: inPlay, eye: eye, role: function () { return role; },
+               ax: function () { return ax; }, rigs: function () { return rigs; } };
+    }
+    function twistSpec(kind) {
+      var base = TWISTS[kind] || {};
+      var own = twistImpl && twistFor === kind && twistImpl.text ? twistImpl.text : {};
+      var out = {};
+      Object.keys(TWISTS.storm).forEach(function (k) { out[k] = base[k] !== undefined ? base[k] : TWISTS.storm[k]; });
+      Object.keys(own).forEach(function (k) { out[k] = own[k]; });
+      return out;
+    }
+    function twistCall(name) {
+      if (!twistImpl || typeof twistImpl[name] !== 'function') return undefined;
+      try {
+        return twistImpl[name].apply(twistImpl, Array.prototype.slice.call(arguments, 1));
+      } catch (err) {
+        if (global.console) console.error('twist ' + twistFor + '.' + name + ':', err);
+        return undefined;
+      }
+    }
 
     function local(p) { return [p[0] + centre[0], p[1], p[2] + centre[2]]; }
     function myPos() { return client.local.pos; }
@@ -262,11 +350,13 @@
         r.setSky(baseSky);
         r.setAmbient(baseAmbient);
       }
+      // a twist's own light over the place (the red of an alarm)
+      if (lightTint) r.setAmbient(lightTint);
       if (fogK > 0.01) {
         if (!savedFar) savedFar = r.far || 900;
-        r.far = savedFar + (70 - savedFar) * fogK;
+        r.far = savedFar + (fogFar - savedFar) * fogK;
         var g = 0.66;
-        r.fogColor = [g * 0.95, g, g * 1.05];
+        r.fogColor = fogTint || [g * 0.95, g, g * 1.05];
       } else if (savedFar) {
         r.far = savedFar;
         savedFar = 0;
@@ -280,9 +370,21 @@
       centre = mk.centre || [0, 0, 0];
       extra = mk.extra || {};
       twistKind = extra.twist || '';
+      twistImpl = null;
+      twistFor = '';
+      if (twistKind && WdTwists.kinds[twistKind]) {
+        try {
+          twistImpl = WdTwists.kinds[twistKind](twistApi()) || null;
+          twistFor = twistKind;
+        } catch (err) {
+          if (global.console) console.error('twist ' + twistKind + ':', err);
+        }
+      }
       reset();
       captureSky();
       applyLight();
+      rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
+      twistCall('map', map);
     }
     function reset() {
       flying = {}; stuck = []; steps = []; bodyNames = {};
@@ -291,6 +393,7 @@
       dark = 0; fogK = 0; lastCase = 0;
       ax = {}; gunAt = null;
       if (maskVeil) maskVeil.style.opacity = '0';
+      twistCall('reset');
     }
 
     function applyState(s) {
@@ -306,7 +409,7 @@
 
     // ------------------------------------------------------- messages
     function twistMessage(msg) {
-      var spec = TWISTS[msg.twist] || TWISTS.storm;
+      var spec = twistSpec(msg.twist);
       tw.kind = msg.twist;
       if (msg.k === 'twist_warn') {
         tw.warnUntil = now() + (msg['in'] || 3);
@@ -315,6 +418,8 @@
         else if (msg.twist === 'tunnel') play('wd_whistle', null, 0.9);
         else if (msg.twist === 'masks') play('wd_waltz', null, 0.7);
         else if (msg.twist === 'fog') play('wd_foghorn', null, 0.9);
+        else if (spec.warnSound) play(spec.warnSound, null, 0.9);
+        twistCall('warn', msg);
         return;
       }
       if (msg.on) {
@@ -325,9 +430,13 @@
         if (msg.twist === 'tunnel') play('wd_rumble', null, 1);
         if (msg.twist === 'masks') play('wd_waltz', null, 0.9);
         if (msg.twist === 'fog') play('wd_foghorn', null, 0.6);
+        if (spec.onSound) play(spec.onSound, null, 1);
+        twistCall('start', msg);
       } else {
         tw.on = false;
         client.hud.toast(spec.off);
+        if (spec.offSound) play(spec.offSound, null, 0.8);
+        twistCall('end', msg);
       }
     }
 
@@ -335,6 +444,9 @@
       wds: function (msg) { applyState((msg.s || {}).wd); },
       wdx: function (msg) {
         var k = msg.k;
+        // the scenery hears it all: a scream, a shot, the lights going
+        if (rigs.length && global.Rigs) global.Rigs.notify(rigs, k, msg, rigCtx);
+        if (k === 'tw') { twistCall('message', msg); return; }
         if (k === 'role') {
           role = msg.role || '';
           partners = msg.partners || [];
@@ -587,6 +699,17 @@
       if (tw.on && (kind === 'storm' || kind === 'tunnel')) wantDark = kind === 'tunnel' ? 0.95 : 0.85;
       if (!tw.on && kind === 'storm' && t < tw.warnUntil) wantDark = 0.3 * (Math.sin(time * 20) > 0.6 ? 1 : 0);
       if (tw.on && kind === 'fog') wantFog = 1;
+      // a place's own twist says how dark it is and what is over the view
+      var own = twistCall('step', dt, time) || null;
+      if (own) {
+        if (own.dark !== undefined) wantDark = own.dark;
+        if (own.fog !== undefined) wantFog = own.fog;
+        fogTint = own.fogColor || null;
+        fogFar = own.fogFar || 70;
+        lightTint = own.ambient || null;
+      } else {
+        lightTint = null;
+      }
       dark += (wantDark - dark) * Math.min(1, dt * 4);
       fogK += (wantFog - fogK) * Math.min(1, dt * 1.5);
       if (kind === 'storm' && tw.on && t > nextBolt) {
@@ -598,7 +721,10 @@
       if (thunderAt && t > thunderAt) { thunderAt = 0; play('wd_thunder', null, 0.9); }
       applyLight();
       if (veil) {
-        if (kind === 'tunnel' && tw.on) {
+        if (own && own.veil) {
+          veil.style.background = own.veil;
+          veil.style.opacity = String(own.veilAlpha === undefined ? 1 : own.veilAlpha);
+        } else if (kind === 'tunnel' && tw.on) {
           veil.style.background = 'radial-gradient(ellipse at center, rgba(0,0,0,0) 30%, rgba(0,0,0,0.7) 100%)';
           veil.style.opacity = '1';
         } else if (kind === 'storm' && tw.on) {
@@ -634,8 +760,9 @@
         }).join('');
         var sub = chips;
         if (suspects.length) sub += ' &bull; suspects: <b style="color:#ff9a8a">' + suspects.map(esc).join(', ') + '</b>';
-        if (s.on && TWISTS[s.twist]) {
-          sub += ' &bull; <b style="color:' + TWISTS[s.twist].colour + '">' + TWISTS[s.twist].chip + '</b>';
+        if (s.on && s.twist) {
+          var chip = twistSpec(s.twist);
+          sub += ' &bull; <b style="color:' + chip.colour + '">' + chip.chip + '</b>';
         }
         if (s.gun) sub += ' &bull; <b style="color:#ffd27a">the revolver is on the floor</b>';
         info.sub = sub;
@@ -698,7 +825,7 @@
       onMap: loadMap,
       onArea: function () { arena.setRole(''); role = ''; partners = []; reset(); },
       onState: function (state) { applyState(state.wd); },
-      onSnapshot: function (msg) { ax = msg.ax || {}; },
+      onSnapshot: function (msg) { ax = msg.ax || {}; twistCall('snapshot', ax); },
       onMe: function (me) {
         if (me.role && me.role !== role) role = me.role;
         if (me.partners) partners = me.partners;
@@ -711,7 +838,8 @@
         role = '';
         arena.setRole('');
         if (maskVeil) maskVeil.style.opacity = '0';
-        tw.on = false; dark = 0; fogK = 0; applyLight();
+        if (tw.on) twistCall('end', {});
+        tw.on = false; dark = 0; fogK = 0; lightTint = null; fogTint = null; applyLight();
         var roles = msg.roles || {};
         var names = { murderer: 'the murderer', detective: 'the detective', hero: 'the hero' };
         var killers = (msg.rows || []).filter(function (r) { return roles[String(r.id)] === 'murderer'; })
@@ -767,6 +895,10 @@
       },
       draw: function (renderer, dt, time) {
         stepTwist(dt, time);
+        if (rigs.length && global.Rigs) {
+          global.Rigs.draw(rigs, renderer, dt, eye(), rigCtx, (client.map && client.map.fog) || 900);
+        }
+        twistCall('draw', renderer, dt, time);
         drawJourney(renderer, time);
         drawSea(renderer, time);
         drawBodies(renderer);
@@ -777,17 +909,29 @@
         drawGlimpse(renderer, time);
       },
       avatarParts: function (player, parts, self) {
+        var own = twistCall('avatarParts', player, parts, self);
+        if (own) parts = own;
         if (!masked() || self) return parts;
         return maskedParts(player, parts);
       },
+      moveScale: function () {
+        // collared by the coppers, or anything else that holds a guest fast
+        if (arena.me.held && arena.phase === 'active') return 0;
+        var v = twistCall('moveScale');
+        return v === undefined ? 1 : v;
+      },
+      canJump: function () { return !(arena.me.held && arena.phase === 'active'); },
       nameTag: function (player) {
+        var own = twistCall('nameTag', player);
+        if (own) return own;
         if (masked()) return { hide: true };
         if (now() < glimpse.until && glimpse.ids.indexOf(player.id) >= 0) return { colour: '#ff4a4a', sub: 'THE MURDERER' };
         if (arena.phase === 'active') return { sub: '' };
         return null;
       },
-      disguised: function () { return masked(); },
-      noPet: function () { return masked(); },
+      disguised: function (player) { return masked() || !!twistCall('disguised', player); },
+      noPet: function (id) { return masked() || !!twistCall('disguised', { id: id }); },
+      jolt: function () { return twistCall('jolt') || null; },
       hud: hud,
       prompt: prompt,
       scoreHead: function () {

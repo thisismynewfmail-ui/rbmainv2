@@ -45,6 +45,25 @@ def stair(b: ArenaArea, low: Tuple[float, float, float], high: Tuple[float, floa
     b.mark("stair", *high, to=b.at(*low))
 
 
+def rig(b: ArenaArea, kind: str, x: float, y: float, z: float, yaw: float = 0.0,
+        **params: Any) -> None:
+    """Something in the place that moves (static/js/worlds/whodunit_rigs.js
+    and the place's own script): like ``b.rig``, but a list of points under
+    a key ending in ``_path`` or named ``pts`` (a candle's wicks, a waiter's
+    beat) and a list of rectangles under ``inside`` ([x0, x1, z0, z1, y0,
+    y1]: where the rain never falls) move with the place too."""
+    out: Dict[str, Any] = {}
+    for key, value in params.items():
+        if (key.endswith("_path") or key == "pts" or key == "path") and isinstance(value, (list, tuple)):
+            out[key] = [b.at(*pt) for pt in value]
+        elif key == "inside" and isinstance(value, (list, tuple)):
+            out[key] = [[round(r[0] + b.ox, 2), round(r[1] + b.ox, 2), round(r[2] + b.oz, 2),
+                         round(r[3] + b.oz, 2)] + list(r[4:]) for r in value]
+        else:
+            out[key] = value
+    b.rig(kind, x, y, z, yaw=yaw, **out)
+
+
 def chandelier(drop: float = 3.4, arms: int = 6, metal: str = BRASS,
                lamp: str = "#ffe2a8") -> List[Part]:
     """A chandelier hanging ``drop`` under a ceiling at y = 0 (stamp it at
