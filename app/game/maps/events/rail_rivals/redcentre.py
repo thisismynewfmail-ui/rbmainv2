@@ -33,7 +33,7 @@ import random
 from ..kit import (WARM, WOOD, WOOD_DARK, ArenaArea, backdrop, building, flight, gable, ground, rect, sign_decal,
                    slab, threshold, wall_sign)
 from . import common, rails
-from .land import Land, densify, world_lane
+from .land import Land, densify, nearest_on, world_lane
 from .newlines import (blocked_by, lay_piece, levers_at, off_lines, rim, scatter, smooth, start_yard,
                        terminus)
 from .rails import fillet, mirror, storeyed, telegraph
@@ -215,7 +215,7 @@ RELIC = rect(160.0, 222.0, -8.0, 8.0)
 CLAYPAN = (186.0, 62.0)
 CARAVANS = rect(146.0, 206.0, -80.0, -54.0)
 OVAL = rect(-30.0, 50.0, 182.0, 230.0)
-DANGER = ((30.0, -24.0, "x-"), (ROAD_X + 9.0, 26.0, "x-"), (-296.0, -124.0, "x-"), (-296.0, 124.0, "x-"))
+DANGER = ((18.0, -44.0, "x-"), (ROAD_X + 9.0, 26.0, "x-"), (-296.0, -124.0, "x-"), (-296.0, 124.0, "x-"))
 DEPOTS = (("a", 0.40, 1.0, "COOLABAH NORTH", 1, HERITAGE_RED),
           ("a", 0.755, -1.0, "SPINIFEX SIDING", 2, PUB_GREEN),
           ("b", 0.40, -1.0, "COOLABAH SOUTH", 1, PUB_GREEN),
@@ -1034,7 +1034,11 @@ def _road(b: ArenaArea, land: Land) -> None:
         zc = best[1]
         RIGS["crossings"].append((ROAD_X, _profile(ROAD_X), zc))
         for side in (-1.0, 1.0):
+            # beside the road, and stepped back along it until it is well
+            # clear of the line (the line crosses the road on the skew)
             px, pz = ROAD_X + side * 6.5, zc - side * 9.0
+            while min(nearest_on(path2, [0.0] * len(path2), px, pz)[0] for path2 in LANES) < 5.5:
+                pz -= side * 1.0
             py = land.height(px, pz)
             b.cyl([px, py + 3.4, pz], [0.5, 6.8, 0.5], "#e8e4dc", material="metal")
             for tilt in (0.7, -0.7):
