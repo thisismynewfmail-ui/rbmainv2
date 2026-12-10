@@ -73,6 +73,13 @@ WORLD: Dict[str, Any] = {
                   "under the terrace, a roof garden of beehives, the market hall and the "
                   "quay below, with a barge at its moorings. The health inspector calls "
                   "unannounced -- and writes up anything in a room that doesn't belong there."},
+        {"id": "firehouse", "name": "Fire Station No. 9",
+         "script": "/static/js/worlds/prop_panic/firehouse.js",
+         "blurb": "An old brick firehouse half-way up a steep city hill above the bay: three "
+                  "engines in the bay, poles down from the bunk room, chili on the stove, a "
+                  "hose tower and a drill tower, painted houses climbing the hill and a cable "
+                  "car clanking up it. When the bell goes down the engine rolls out and down "
+                  "the hill -- anything standing in its way is knocked flying."},
     ],
     "areas_note": "Two rounds in each place -- one hiding, one seeking -- then the server "
                   "moves on somewhere else.",
@@ -96,7 +103,8 @@ WORLD: Dict[str, Any] = {
                  "thing; the museum's searchlight sets off the alarm on anything moving; "
                  "when Hollowmere Academy's bell tolls, every hider becomes the same thing; Le Grand "
                  "Chef's health inspector writes up anything in a room that doesn't belong "
-                 "there."},
+                 "there; Fire Station No. 9's engine knocks flying anything in its lane when "
+                 "it rolls out on a call."},
     ],
     "howto_note": "Seekers win by finding every hider before the clock runs out. One hider "
                   "left standing wins it for the hiders. In the last minute the house "
@@ -117,6 +125,8 @@ MINDS = {
                 "the headmaster's spell turns every hider into the same thing"),
     "chef": ("Le Grand Chef", "mind the inspector",
              "the health inspector writes up anything in a room that doesn't belong there"),
+    "firehouse": ("Fire Station No. 9", "mind the engine",
+                  "the fire engine rolls out on a call and knocks flying anything in its way"),
 }
 _WORDS = {4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
           11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
@@ -133,7 +143,7 @@ def _places(which: str) -> str:
 # how many things a hider can be across the places: len(catalogue.KINDS) in
 # app/game/maps/events/prop_panic/catalogue.py (kept here as a number, so the
 # web side never imports game code; tools/eventtests.py's selftest checks it)
-DISGUISES = 136
+DISGUISES = 179
 
 
 def _kinds() -> int:
