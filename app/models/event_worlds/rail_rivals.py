@@ -296,6 +296,10 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Nimble", "Light Foot", "Lion Dancer", "Firecracker", "Faster Than the Dragon"],
      "Pushed your company's cart over Dragon Avenue with the dragon dancing down on it.",
      "em_rr_firecracker", "dragons outdanced"),
+    ("rr_drover", "Drover", "rr_coos", [1, 5, 15, 40, 100],
+     ["Herd Laddie", "Drover", "Cattleman", "Coo Whisperer", "Laird of the Glen"],
+     "Shooed a herd of Highland coos off your company's line at Glenmorrow Viaduct.",
+     "em_rr_coo", "herds shooed"),
     # (the id is the old "Four Lines" badge's: it counts every railroad now)
     ("rr_four_lines", "Every Line", "rr_areas", [1, 4, 8, 16],
      ["Day Tripper", "Branch Liner", "Main Liner", "Master of Every Line"],
@@ -358,6 +362,9 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("rr_ferry_away", "Ferry cast off", 40,
      "Bayou Fifolet: somebody winds the other company's empty ferry away from its slip before "
      "their cart gets there."),
+    ("rr_coos", "Coos on the line", 35,
+     "Glenmorrow Viaduct: a herd of Highland coos has wandered onto a line and stopped the cart; "
+     "its company has to shoo them off."),
     ("rr_dragon_called", "Dragon dance!", 40,
      "Neon Night Market: somebody strikes a festival gong and the dragon dance starts down Dragon "
      "Avenue, shutting both crossings."),
@@ -576,6 +583,11 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         if mine:
             return ("Your teammate %s cast the other company's ferry off." % by, "ally")
         return ("%s cast a ferry off." % by, "neutral")
+    if kind == "rr_coos":
+        if cart:
+            return ("Highland coos have wandered onto your line near %s and your cart has stopped for "
+                    "them; shoo them off (hold E by the coos)." % (what or "the track"), "victim")
+        return ("The other cart has stopped for a herd of coos on its line.", "ally")
     if kind == "rr_dragon_called":
         if me:
             return ("You struck the gong: the dragon dance is coming down Dragon Avenue, both crossings "
@@ -688,6 +700,8 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("rr_ferry_away", "victim"): ["FERRY", "they took our ferry", "wind it back!!", "near winch"],
     ("rr_ferry_away", "ally"): ["nice", "lol their ferry", "gj"],
     ("rr_ferry_away", "neutral"): ["ferry", "bayou lol"],
+    ("rr_coos", "victim"): ["COOS", "shoo them", "moove", "coos on our track", "get the coos off"],
+    ("rr_coos", "ally"): ["coos on their line lol", "good coos", "push while the coos have them"],
     ("rr_dragon_called", "actor"): ["dragon on them lol", "gong!", "here comes the dragon"],
     ("rr_dragon_called", "victim"): ["DRAGON", "get off the avenue", "they hit the gong", "ugh the parade"],
     ("rr_dragon_called", "ally"): ["nice", "theyre stuck behind the dragon", "push now"],
@@ -821,6 +835,7 @@ def history_badges(history: Dict[str, Any], traits: Dict[str, float], rng
            ("rr_backburns", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
            ("rr_ferries", int(rounds / 8.0 * rng.uniform(0.0, 1.0) * (0.4 + objective)), "add"),
            ("rr_cast_offs", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
+           ("rr_coos", int(rounds / 8.0 * rng.uniform(0.0, 1.0) * (0.4 + objective)), "add"),
            ("rr_dragon_calls", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
            ("rr_beat_dragon", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + skill)), "add"),
            ("rr_lava_hits", int(rounds / 8.0 * rng.uniform(0.0, 0.7) * (0.4 + chaos)), "add"),

@@ -385,6 +385,18 @@
     stroked(ctx, function (g) { g.moveTo(82, 100); g.lineTo(110, 100); g.moveTo(96, 86); g.lineTo(96, 114); }, '#c8a070', 4);
   });
 
+  emblem('em_rr_coo', function (ctx) {
+    // a Highland coo's shaggy ginger head, long horns swept up, fringe over its eyes
+    stroked(ctx, function (g) { g.moveTo(44, 46); g.quadraticCurveTo(14, 46, 10, 18); }, '#f2e6c8', 7);
+    stroked(ctx, function (g) { g.moveTo(84, 46); g.quadraticCurveTo(114, 46, 118, 18); }, '#f2e6c8', 7);
+    inked(ctx, poly([[40, 40], [88, 40], [96, 62], [86, 96], [74, 112], [54, 112], [42, 96], [32, 62]]), '#c8642a', 5);
+    inked(ctx, poly([[38, 42], [64, 36], [90, 42], [88, 62], [78, 56], [70, 66], [62, 56], [52, 66], [46, 56], [40, 62]]),
+          '#e08a3e', 4);
+    inked(ctx, poly([[52, 98], [76, 98], [80, 112], [48, 112]]), '#8a4a2a', 4);
+    inked(ctx, circlePath(58, 106, 2.5), INK, 2);
+    inked(ctx, circlePath(70, 106, 2.5), INK, 2);
+  });
+
   // ------------------------------------------------------------- Prop Panic
   var PP_PINK = '#f06a8a', PP_GOLD = '#ffc83a', PP_BLUE = '#5aa0f0', PP_GREEN = '#6ac860';
 
