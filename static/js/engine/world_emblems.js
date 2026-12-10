@@ -816,6 +816,89 @@
     inked(ctx, function (g) { g.ellipse(64, 38, 4, 7, 0, 0, Math.PI * 2); }, '#fff1a8', 2);
   });
 
+  emblem('em_wd_curtain', function (ctx) {
+    // the curtain drawn back from a stage, a spotlight's circle on the boards
+    inked(ctx, poly([[14, 112], [114, 112], [104, 92], [24, 92]]), '#8a5a2a', 4);
+    inked(ctx, function (g) { g.ellipse(64, 98, 22, 7, 0, 0, Math.PI * 2); }, '#fff1a8', 2);
+    inked(ctx, poly([[56, 16], [72, 16], [86, 96], [42, 96]]), 'rgba(255,241,168,0.45)', 1);
+    inked(ctx, function (g) {
+      g.moveTo(8, 10); g.lineTo(50, 10); g.quadraticCurveTo(40, 50, 20, 70);
+      g.quadraticCurveTo(30, 86, 28, 104); g.lineTo(8, 104); g.closePath();
+    }, WD_RED);
+    inked(ctx, function (g) {
+      g.moveTo(120, 10); g.lineTo(78, 10); g.quadraticCurveTo(88, 50, 108, 70);
+      g.quadraticCurveTo(98, 86, 100, 104); g.lineTo(120, 104); g.closePath();
+    }, WD_RED);
+    inked(ctx, function (g) { g.rect(6, 4, 116, 10); }, WD_GOLD, 4);
+  });
+
+  emblem('em_wd_steady', function (ctx) {
+    // an airship heeling in rough air, the revolver held level beneath it
+    inked(ctx, function (g) {
+      g.save(); g.translate(64, 40); g.rotate(-0.2);
+      g.ellipse(0, 0, 50, 17, 0, 0, Math.PI * 2);
+      g.restore();
+    }, '#c8ccd4');
+    inked(ctx, poly([[98, 22], [118, 10], [116, 30]]), '#a8acb4', 3);
+    inked(ctx, poly([[50, 58], [74, 53], [76, 62], [52, 67]]), '#8a5a2a', 3);
+    stroked(ctx, function (g) {
+      g.moveTo(10, 84); g.quadraticCurveTo(26, 76, 40, 84); g.quadraticCurveTo(54, 92, 68, 84);
+    }, '#9fd8ff', 4);
+    inked(ctx, poly([[36, 100], [92, 100], [92, 110], [56, 110], [50, 122], [38, 122], [42, 108],
+                     [36, 108]]), '#3a3a40', 4);
+    inked(ctx, function (g) { g.rect(92, 102, 16, 5); }, WD_GOLD, 2);
+  });
+
+  emblem('em_wd_raid', function (ctx) {
+    // a copper's flashlight beam across a fedora and a pair of cuffs
+    inked(ctx, poly([[14, 30], [44, 18], [118, 84], [92, 112]]), 'rgba(255,241,168,0.55)', 1);
+    inked(ctx, function (g) { g.rect(6, 22, 18, 12); }, '#2a2a30', 3);
+    inked(ctx, function (g) { g.ellipse(64, 88, 34, 9, 0, 0, Math.PI * 2); }, '#3a3a44', 3);
+    inked(ctx, poly([[40, 88], [44, 60], [84, 60], [88, 88]]), '#4a4a54', 3);
+    inked(ctx, function (g) { g.rect(42, 70, 44, 7); }, WD_RED, 2);
+    stroked(ctx, function (g) { g.arc(30, 110, 10, 0, Math.PI * 2); }, '#c8ccd4', 5);
+    stroked(ctx, function (g) { g.arc(56, 110, 10, 0, Math.PI * 2); }, '#c8ccd4', 5);
+  });
+
+  emblem('em_wd_statues', function (ctx) {
+    // a marble bust under a tolling bell, a revolver laid before it
+    inked(ctx, poly([[50, 6], [78, 6], [92, 34], [36, 34]]), '#c89a3a', 3);
+    inked(ctx, function (g) { g.arc(64, 38, 6, 0, Math.PI * 2); }, '#8a6a24', 2);
+    stroked(ctx, function (g) { g.moveTo(24, 22); g.lineTo(14, 18); g.moveTo(104, 22); g.lineTo(114, 18); }, '#c89a3a', 4);
+    inked(ctx, poly([[40, 112], [44, 92], [52, 84], [76, 84], [84, 92], [88, 112]]), '#e8e4dc', 3);
+    inked(ctx, function (g) { g.ellipse(64, 66, 14, 18, 0, 0, Math.PI * 2); }, '#f2efe8', 3);
+    inked(ctx, function (g) { g.rect(30, 112, 68, 10); }, '#b8b4ac', 3);
+    inked(ctx, poly([[84, 104], [118, 104], [118, 110], [98, 110], [96, 120], [88, 120]]), '#5a5e66', 2);
+  });
+
+  emblem('em_wd_quake', function (ctx) {
+    // a diving helmet over a seismograph's jagged line
+    stroked(ctx, function (g) {
+      [[6, 100], [24, 100], [32, 80], [42, 118], [54, 88], [62, 104], [122, 104]].forEach(function (q, i) {
+        if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]);
+      });
+    }, '#6ad8ff', 5);
+    inked(ctx, function (g) { g.arc(64, 50, 34, 0, Math.PI * 2); }, '#c89a3a', 4);
+    inked(ctx, function (g) { g.arc(64, 50, 16, 0, Math.PI * 2); }, '#1e4a6a', 3);
+    inked(ctx, function (g) { g.rect(34, 80, 60, 12); }, '#8a6a2a', 3);
+    stroked(ctx, function (g) { g.moveTo(52, 50); g.lineTo(76, 50); g.moveTo(64, 38); g.lineTo(64, 62); }, '#c89a3a', 3);
+  });
+
+  emblem('em_wd_sandstorm', function (ctx) {
+    // a pierced brass lantern in the teeth of the wind, dunes, a crescent moon
+    inked(ctx, function (g) { g.arc(96, 26, 14, 0, Math.PI * 2); }, '#f2e8c8', 2);
+    inked(ctx, function (g) { g.arc(102, 22, 12, 0, Math.PI * 2); }, '#1e2a4a', 0);
+    inked(ctx, poly([[6, 116], [34, 96], [62, 112], [92, 92], [122, 110], [122, 122], [6, 122]]), '#d8a868', 3);
+    stroked(ctx, function (g) {
+      [[10, 40], [8, 60], [14, 78]].forEach(function (q, i) {
+        g.moveTo(q[0], q[1]); g.quadraticCurveTo(q[0] + 24, q[1] - 10 + i * 3, q[0] + 48 + i * 6, q[1] + 2);
+      });
+    }, '#e8b870', 4);
+    inked(ctx, poly([[56, 30], [80, 30], [86, 44], [86, 76], [78, 86], [58, 86], [50, 76], [50, 44]]), '#c89a3a', 3);
+    inked(ctx, function (g) { g.rect(60, 46, 16, 26); }, '#ffd27a', 2);
+    stroked(ctx, function (g) { g.moveTo(68, 16); g.lineTo(68, 30); }, '#8a6a24', 3);
+  });
+
   emblem('em_wd_map', function (ctx) {
     // four case files stacked, each stamped
     [[22, 24, WD_RED], [58, 30, WD_BLUE], [22, 68, WD_GOLD], [58, 74, '#5ad06a']].forEach(function (f) {

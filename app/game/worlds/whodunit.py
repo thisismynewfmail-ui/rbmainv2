@@ -68,7 +68,21 @@ TRAIL_SECONDS = 14.0
 GLIMPSE_SECONDS = 6.0
 SIGHT = 70.0
 SIGHT_DIM = 24.0
+SIGHT_LIT = 120.0          # a guest in the spotlight, seen from across the house
+SPOT_R = 8.5               # the follow spot's circle on the boards
+SPOT_SPEED = 26.0          # how fast the operator can swing it
+TURBULENCE_SHOVE = 30.0    # a lurch out on the catwalks (less in the cabins)
+RAID_R = 6.0               # a copper's flashlight on the floor
+RAID_SPEED = 15.0          # how fast he swings it
+RAID_COLLAR = 0.9          # seconds in the light before he has you
+RAID_HOLD = 2.4            # cuffed where you stand, then off to the wagon
+QUAKE_LINES = ["get inside the station!", "hold on", "its a quake", "the hull is groaning", "away from the trench"]
+SAND_LINES = ["get inside!", "the chergui!", "i cant see a thing", "sand in my eyes", "find a wall"]
+STATUE_SPEED = 2.4         # faster than this (a second) is moving, in the statues' hour
+STATUE_SHOWN = 1.8         # how long a guest seen moving stays shown after stopping
 HINTS = ("seen", "trail", "suspects", "glimpse")
+# the twists that put the lights out (or the fog in): nobody sees far
+DARK_TWISTS = ("storm", "tunnel", "fog", "overture", "raid", "statues", "sandstorm")
 DEFAULTS: Dict[str, Any] = {}
 # what a witness says, and what a bot that has worked it out says
 SEEN_LINES = ["its {name}!", "{name} has a knife", "{name} is the murderer", "RUN its {name}",
@@ -150,6 +164,7 @@ class WhodunitWorld(ArenaWorld):
         self.suspects: List[str] = []
         self.twist: Dict[str, Any] = {"kind": "", "on": False, "until": 0.0, "next": NEVER,
                                       "warn": 0.0}
+        self.tws: Dict[str, Any] = {}
         self.next_clue = NEVER
         self.live_at = NEVER
         self.next_id = 1
@@ -183,8 +198,13 @@ class WhodunitWorld(ArenaWorld):
         self.events_said = {}
         self.caught_by = ""
         self.step_at = {}
+        if self.twist.get("on"):
+            # a case that ended with the twist on: undo it (doors, cells)
+            self._twist_hook("end", engine.now())
         kind = str(extra.get("twist") or "")
         self.twist = {"kind": kind, "on": False, "until": 0.0, "next": NEVER, "warn": 0.0}
+        self.tws = {}                       # the twist's own state
+        self._twist_hook("reset")
         self.next_clue = NEVER
         for player in self.players.values():
             self.reset_player(player)
@@ -317,6 +337,62 @@ class WhodunitWorld(ArenaWorld):
 
     def can_hurt(self, attacker: Player, victim: Player) -> bool:
         return attacker is not victim
+
+    # a twist can carry a body (a lurch, a gale), slow it, or hold it fast
+    # (collared by the coppers): the bots' bodies obey these too
+    def bot_push(self, player: Player) -> Optional[Tuple[float, float]]:
+        push = player.extra.get("wd_push")
+        if push and push[2] >= engine.now():
+            return push[0], push[1]
+        return None
+
+    def push(self, player: Player, vx: float, vz: float, vy: float = 0.0,
+             hold: float = 0.35) -> None:
+        """Shove ``player`` (a person feels it as a knock; a bot's body
+        drifts for ``hold`` seconds)."""
+        if not player.alive:
+            return
+        moment = engine.now()
+        player.extra["launch_until"] = moment + 1.2
+        if player.brain is not None:
+            player.extra["wd_push"] = (vx, vz, moment + hold)
+            if vy > 4.0 and not player.brain.airborne:
+                player.brain.airborne = True
+                player.brain.vy = vy
+            return
+        player.send({"t": "knock", "v": [round(vx, 2), round(vy, 2), round(vz, 2)]})
+
+    def move_scale(self, player: Player) -> float:
+        if self.twist["on"]:
+            own = self._twist_hook("move", player)
+            if own is not None:
+                return float(own)
+        return 1.0
+
+    def held_still(self, player: Player) -> bool:
+        if super().held_still(player):
+            return True
+        return bool(player.extra.get("wd_held", 0.0) > engine.now() and self.in_play(player))
+
+    def teleport(self, player: Player, pos: Sequence[float], yaw: Optional[float] = None) -> None:
+        """Put ``player`` somewhere else at once (a fox fire's doing, the
+        coppers' wagon)."""
+        player.pos = [float(pos[0]), float(pos[1]), float(pos[2])]
+        player.vel = [0.0, 0.0, 0.0]
+        if yaw is not None:
+            player.yaw = float(yaw)
+        player.extra["launch_until"] = engine.now() + 1.5
+        if player.brain is not None:
+            brain = player.brain
+            brain.waypoints = []
+            brain.airborne = False
+            brain.vy = 0.0
+            brain.ground = list(player.pos)
+            mind = self._mind(player)
+            for key in ("spot", "via", "flee_to", "clue", "view", "view_at", "sweep"):
+                mind.pop(key, None)
+        else:
+            self.correct(player)
 
     # ============================================================ weapons
     def custom_fire(self, player: Player, stats: Dict[str, Any], direction: List[float],
@@ -456,6 +532,7 @@ class WhodunitWorld(ArenaWorld):
         self.badge(murderer, "wd_kills")
         if self.twist["on"]:
             self.badge(murderer, "wd_shadow")
+            self._twist_hook("murder", murderer, victim)
         self._bot_witness(murderer, victim, witnesses, moment)
         self._event("wd_body", None, "", victim=victim.username, where=self._place(victim.pos))
 
@@ -463,12 +540,11 @@ class WhodunitWorld(ArenaWorld):
         """Who saw it: anybody close enough with a clear view of the
         murderer -- not in the dark, the fog or behind a mask."""
         out = []
-        sight = self.sight()
         eye_m = [murderer.pos[0], murderer.pos[1] + 4.0, murderer.pos[2]]
         for other in self.playing():
             if other is murderer or other is victim or self.is_murderer(other):
                 continue
-            if math.dist(other.pos, murderer.pos) > sight:
+            if math.dist(other.pos, murderer.pos) > self.sight_between(other.pos, murderer.pos):
                 continue
             if self.line_of_sight([other.pos[0], other.pos[1] + EYE_HEIGHT, other.pos[2]], eye_m):
                 out.append(other)
@@ -488,6 +564,8 @@ class WhodunitWorld(ArenaWorld):
             self.badge(shooter, "wd_hero")
         if self.round_ends and self.round_ends - engine.now() < 10.0:
             self.badge(shooter, "wd_close")
+        if self.twist["on"]:
+            self._twist_hook("caught", shooter, murderer)
         self.broadcast({"t": "wdx", "k": "caught", "by": shooter.username, "who": murderer.username,
                         "hero": self.role(shooter) == "hero"})
         self._event("wd_caught", shooter, "", who=murderer.username)
@@ -566,7 +644,7 @@ class WhodunitWorld(ArenaWorld):
         playing = self.playing()
         self._step_knives(dt, moment)
         self._pickups(playing, moment)
-        self._twist_tick(playing, moment)
+        self._twist_tick(playing, moment, dt)
         if moment >= self.next_clue:
             self.next_clue = moment + self.rng.uniform(*CLUE_EVERY) * (1.3 if len(playing) < 5 else 1.0)
             self._spawn_clue()
@@ -606,6 +684,10 @@ class WhodunitWorld(ArenaWorld):
                      winner_name: str = "") -> None:
         if self.phase != "active":
             return
+        if self.twist.get("on"):
+            # the case is over: the lights up, the doors open, the cells
+            # unlocked before the results
+            self._twist_stop(engine.now())
         for player in self.players.values():
             murders = int(self.round_stats.get(player.pid, {}).get("kills", 0))
             if murders and self.is_murderer(player):
@@ -788,7 +870,29 @@ class WhodunitWorld(ArenaWorld):
         self._event("wd_hint", None, "", hint=kind)
 
     # ============================================================== twists
-    def _twist_tick(self, playing: List[Player], moment: float) -> None:
+    # A twist comes and goes through the case: a warning (``twist_warn``
+    # seconds, if the place gives one), the twist itself (``twist_for``) and
+    # a quiet spell (``twist_every``) before the next.  What a kind *does*
+    # is in its own methods, found by name -- ``_tw_<kind>_<stage>``:
+    #
+    #   warn(moment)                 the warning goes out
+    #   start(moment)                it begins
+    #   tick(playing, moment, dt)    every tick while it is on
+    #   end(moment)                  it is over (and at the end of a case)
+    #   snap(out)                    what the clients draw of it (snapshots)
+    #   sight(a, b) -> float | None  how far ``a`` sees ``b`` while it is on
+    #   bot(brain, role) -> bool     a bot's whole turn, when it takes it
+    #
+    # so a new place's twist is a handful of methods (and the client's half
+    # in static/js/worlds/whodunit_twists.js), nothing in the loop below.
+    def _twist_hook(self, stage: str, *args: Any) -> Any:
+        kind = self.twist.get("kind") or ""
+        if not kind:
+            return None
+        fn = getattr(self, "_tw_%s_%s" % (kind, stage), None)
+        return fn(*args) if fn is not None else None
+
+    def _twist_tick(self, playing: List[Player], moment: float, dt: float = 0.05) -> None:
         tw = self.twist
         kind = tw["kind"]
         if not kind:
@@ -799,29 +903,591 @@ class WhodunitWorld(ArenaWorld):
             if warn and not tw["warn"] and moment >= tw["next"] - warn:
                 tw["warn"] = moment
                 self.broadcast({"t": "wdx", "k": "twist_warn", "twist": kind, "in": warn})
+                self._twist_hook("warn", moment)
             if moment >= tw["next"]:
                 length = float(extra.get("twist_for") or 6.0)
-                tw.update({"on": True, "until": moment + length, "warn": 0.0})
+                tw.update({"on": True, "until": moment + length, "warn": 0.0, "since": moment})
                 self.counts["twists"] += 1
+                self._twist_hook("start", moment)
                 self.broadcast({"t": "wdx", "k": "twist", "twist": kind, "on": True, "for": length})
                 self._broadcast_state()
         else:
-            if kind == "tunnel":
-                roof = float(extra.get("roof_y", 99.0))
-                for player in playing:
-                    if player.pos[1] > roof:
-                        self.apply_damage(player, None, MAX_HEALTH * 3, "a tunnel")
-            if moment >= tw["until"]:
-                lo, hi = extra.get("twist_every") or [35.0, 50.0]
-                tw.update({"on": False, "next": moment + self.rng.uniform(lo, hi)})
-                self.broadcast({"t": "wdx", "k": "twist", "twist": kind, "on": False})
-                self._broadcast_state()
+            self._twist_hook("tick", playing, moment, dt)
+            if moment >= tw["until"] and tw["on"]:
+                self._twist_stop(moment)
+
+    def _twist_stop(self, moment: float) -> None:
+        """The twist is over: undo whatever it did, and the quiet spell
+        until the next one."""
+        tw = self.twist
+        if not tw.get("on"):
+            return
+        extra = self.area.get("extra") or {}
+        lo, hi = extra.get("twist_every") or [35.0, 50.0]
+        tw.update({"on": False, "next": moment + self.rng.uniform(lo, hi)})
+        self._twist_hook("end", moment)
+        self.broadcast({"t": "wdx", "k": "twist", "twist": tw["kind"], "on": False})
+        self._broadcast_state()
+
+    # ---------------------------------------------------------- the overture
+    # The Paragon Opera House.  The house lights go down and the follow spot
+    # comes up: dark everywhere (nobody makes anybody out past a few steps,
+    # and no name shows), but whoever the spot is on is lit for the whole
+    # house to see -- a guest in the light is safe as houses, and a murder
+    # done in it is seen by everyone with a view of the stage.  The spot is
+    # worked from the gods: it picks a guest out and follows them, then
+    # another, and sweeps the boards between.  ``spot_area`` [x0, x1, z0,
+    # z1] (world) and ``spot_y`` [lo, hi] are where it can reach (the house:
+    # the stalls, the boards, the boxes, the circle, the gods), ``spot_from``
+    # the lamp, ``spot_floors`` where it rests between guests (the first).
+    # When the overture is called, plenty of guests go in and take a seat.
+    def _tw_overture_reset(self) -> None:
+        self.tws = {"spot": None, "lit": set(), "lit_seen": {}}
+
+    def _tw_overture_start(self, moment: float) -> None:
+        for player in self.players.values():
+            if player.brain is not None:
+                self._mind(player).pop("to_light", None)
+        ex = self.area.get("extra") or {}
+        x0, x1, z0, z1 = ex.get("spot_area") or [-20.0, 20.0, -20.0, 20.0]
+        floors = ex.get("spot_floors") or [0.0]
+        self.tws.update({"spot": {"p": [(x0 + x1) / 2.0, floors[0], (z0 + z1) / 2.0],
+                                  "target": 0, "next": moment, "wander": 0.0},
+                         "lit": set()})
+
+    def _spot_inside(self, pos: Sequence[float]) -> bool:
+        """In the house: where the follow spot can reach (``spot_area``, and
+        between the heights ``spot_y``)."""
+        ex = self.area.get("extra") or {}
+        x0, x1, z0, z1 = ex.get("spot_area") or [-20.0, 20.0, -20.0, 20.0]
+        if not (x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1):
+            return False
+        lo, hi = ex.get("spot_y") or [-1e9, 1e9]
+        return lo <= pos[1] <= hi
+
+    def _tw_overture_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        spot = self.tws.get("spot")
+        if spot is None:
+            return
+        ex = self.area.get("extra") or {}
+        x0, x1, z0, z1 = ex.get("spot_area") or [-20.0, 20.0, -20.0, 20.0]
+        floors = ex.get("spot_floors") or [0.0]
+        if moment >= spot["next"]:
+            # the operator picks somebody out -- seldom the same one twice
+            # running -- or sweeps the boards for a moment
+            options = [p for p in playing if self._spot_inside(p.pos) and p.pid != spot["target"]]
+            if options and self.rng.random() < 0.8:
+                spot["target"] = self.rng.choice(options).pid
+                spot["next"] = moment + self.rng.uniform(3.0, 5.0)
+            else:
+                spot["target"] = 0
+                spot["wander"] = self.rng.uniform(0.0, 6.28)
+                spot["next"] = moment + self.rng.uniform(1.5, 2.5)
+        target = self.players.get(spot["target"]) if spot["target"] else None
+        if target is not None and self.in_play(target) and self._spot_inside(target.pos):
+            goal = list(target.pos)
+        else:
+            spot["target"] = 0
+            a = spot["wander"] + moment * 0.4
+            goal = [(x0 + x1) / 2.0 + math.sin(a) * (x1 - x0) * 0.38, floors[0],
+                    (z0 + z1) / 2.0 + math.sin(a * 1.7) * (z1 - z0) * 0.38]
+        p = spot["p"]
+        dx, dz = goal[0] - p[0], goal[2] - p[2]
+        d = math.hypot(dx, dz)
+        step = min(d, SPOT_SPEED * dt)
+        if d > 1e-6:
+            p[0] += dx / d * step
+            p[2] += dz / d * step
+        p[1] = goal[1]
+        lit = set()
+        for player in playing:
+            if math.hypot(player.pos[0] - p[0], player.pos[2] - p[2]) < SPOT_R and \
+                    abs(player.pos[1] - p[1]) < 4.0:
+                lit.add(player.pid)
+        self.tws["lit"] = lit
+
+    def _tw_overture_end(self, moment: float) -> None:
+        self.tws.update({"spot": None, "lit": set()})
+
+    def _tw_overture_murder(self, murderer: Player, victim: Player) -> None:
+        if murderer.pid in self.tws.get("lit", ()) or victim.pid in self.tws.get("lit", ()):
+            # the whole house saw that -- whoever had a view of it says who
+            self.broadcast({"t": "wdx", "k": "tw", "what": "spotlit",
+                            "where": self._place(victim.pos)})
+
+    def _tw_overture_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_curtain")
+
+    def _tw_overture_snap(self, out: Dict[str, Any]) -> None:
+        spot = self.tws.get("spot")
+        if spot is None or not self.twist["on"]:
+            return
+        out["sp"] = [round(spot["p"][0], 2), round(spot["p"][1], 2), round(spot["p"][2], 2),
+                     SPOT_R, spot["target"]]
+
+    def _lit_pos(self, pos: Sequence[float]) -> bool:
+        spot = self.tws.get("spot")
+        return spot is not None and math.hypot(pos[0] - spot["p"][0], pos[2] - spot["p"][2]) < SPOT_R \
+            and abs(pos[1] - spot["p"][1]) < 4.0
+
+    def _tw_overture_sight(self, a: Sequence[float], b: Sequence[float]) -> float:
+        # the house is dark; the one in the light is seen from the gods
+        return SIGHT_LIT if self._lit_pos(b) else SIGHT_DIM
+
+    def _tw_overture_warn(self, moment: float) -> None:
+        for player in self.players.values():
+            if player.brain is not None:
+                mind = self._mind(player)
+                mind.pop("to_light", None)
+                mind.pop("to_house", None)
+
+    def _tw_overture_bot(self, brain, role: str) -> bool:
+        """The overture is called: plenty of guests go in and take a seat
+        (the murderer among them); in the dark house the timid make for the
+        light -- nobody is murdered in the spotlight -- and say so."""
+        p = brain.p
+        mind = self._mind(p)
+        if not self.twist["on"] and not self.twist_warning():
+            return False
+        if not self._spot_inside(p.pos) and role != "detective":
+            if "to_house" not in mind:
+                keen = 0.55 if role != "murderer" else 0.35
+                mind["to_house"] = None
+                if brain.rng.random() < keen:
+                    seats = [m["p"] for m in self.marks.get("roam") or () if self._spot_inside(m["p"])
+                             and self._reachable(m["p"])]
+                    if seats:
+                        mind["to_house"] = list(brain.rng.choice(seats))
+            seat = mind.get("to_house")
+            if seat is not None and (self.twist["on"] or self.twist_warning()):
+                self._go(brain, seat, "house")
+                self.doing(brain, "taking a seat for the overture")
+                self.callout(brain, ["overture's starting", "take your seats", "shh its starting"],
+                             "seats", chance=0.15, every=90.0)
+                return True
+        if not self.twist["on"] or role == "murderer":
+            return False
+        spot = self.tws.get("spot")
+        if spot is None:
+            return False
+        if "to_light" not in mind:
+            keen = {"wallflower": 0.75, "buddy": 0.55, "collector": 0.35, "sleuth": 0.15,
+                    "wanderer": 0.3, "detective": 0.0}.get(mind.get("style", ""), 0.3)
+            mind["to_light"] = brain.rng.random() < keen * (1.2 - self.pct("bravery") * 0.6)
+        if not mind["to_light"] or not self._spot_inside(p.pos):
+            return False
+        sp = spot["p"]
+        if math.hypot(sp[0] - p.pos[0], sp[2] - p.pos[2]) > 70.0:
+            return False
+        threat, sure = self.prime_suspect(p)
+        if threat is not None and sure >= 0.7:
+            return False                    # running comes first
+        self._go(brain, [sp[0], p.pos[1], sp[2]], "light")
+        self.doing(brain, "keeping to the spotlight")
+        self.callout(brain, ["get in the light", "stay in the spotlight", "nobody kills in the light",
+                             "its so dark"], "light", chance=0.25, every=60.0)
+        return True
+
+    # -------------------------------------------------------- the turbulence
+    # The LZ Aurelia.  The captain warns of rough air; then the ship lurches,
+    # again and again: every guest is thrown sideways -- hard out on the
+    # catwalks and the top of the hull, where a lurch can put you over the
+    # rail, less in the cabins (``shelter``: [x0, x1, z0, z1, y0, y1] boxes,
+    # world).  ``roll`` is the axis the ship rolls about ("x": the shove is
+    # across the ship, along z).  Bots brace in the cabins and come in off
+    # the catwalks when the warning goes.
+    def _sheltered(self, pos: Sequence[float]) -> bool:
+        for box in (self.area.get("extra") or {}).get("shelter") or ():
+            x0, x1, z0, z1 = box[:4]
+            y0, y1 = (box[4], box[5]) if len(box) > 5 else (-1e9, 1e9)
+            if x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1 and y0 <= pos[1] <= y1:
+                return True
+        return False
+
+    def _tw_turbulence_start(self, moment: float) -> None:
+        self.tws.update({"next": moment + 0.8, "lurches": 0, "dir": self.rng.choice((-1.0, 1.0))})
+
+    def _tw_turbulence_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        if moment < self.tws.get("next", NEVER):
+            return
+        self.tws["next"] = moment + self.rng.uniform(1.5, 2.6)
+        self.tws["lurches"] = self.tws.get("lurches", 0) + 1
+        # mostly a roll from side to side, now and then a pitch fore and aft
+        pitch = self.rng.random() < 0.25
+        sign = -self.tws.get("dir", 1.0) if self.rng.random() < 0.7 else self.tws.get("dir", 1.0)
+        self.tws["dir"] = sign
+        power = self.rng.uniform(0.8, 1.15)
+        ax, az = (sign, 0.0) if pitch else (0.0, sign)
+        for player in playing:
+            hard = 1.0 if not self._sheltered(player.pos) else 0.45
+            v = TURBULENCE_SHOVE * power * hard
+            # a person is thrown off their feet; a bot's body slides (and
+            # keeps its feet at the rail's edge, the way a bot does)
+            self.push(player, ax * v, az * v, vy=(6.0 * hard if player.brain is None else 0.0), hold=0.3)
+        self.broadcast({"t": "wdx", "k": "tw", "what": "lurch", "x": ax, "z": az,
+                        "p": round(power, 2)})
+
+    def _tw_turbulence_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_steady")
+
+    # ------------------------------------------------------------- the quake
+    # Thalassa Deep.  A seaquake: the station lurches the way the airship
+    # does in rough air (the same shoves, softened in the modules -- the
+    # ``shelter`` boxes), and out on the seabed the current takes you,
+    # towards the trench.  Bots get inside; the station's lights flicker.
+    def _tw_quake_start(self, moment: float) -> None:
+        self._tw_turbulence_start(moment)
+
+    def _tw_quake_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        self._tw_turbulence_tick(playing, moment, dt)
+
+    def _tw_quake_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_quake")
+
+    def _tw_quake_bot(self, brain, role: str) -> bool:
+        return self._tw_turbulence_bot(brain, role)
+
+    # --------------------------------------------------------- the sandstorm
+    # Dar Zellij.  The chergui blows a wall of sand in off the desert: the
+    # medina goes brown and blind (a dark twist -- nobody sees far), and out
+    # in the open the gusts drive everyone before them down the lanes, over
+    # the roofs, across the square.  Indoors (the ``shelter`` boxes) you are
+    # out of it.  Bots get indoors; the nervous keep their heads down.
+    def _tw_sandstorm_start(self, moment: float) -> None:
+        self.tws.update({"next": moment + 0.8, "wind": self.rng.uniform(0.0, math.tau)})
+
+    def _tw_sandstorm_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        if moment < self.tws.get("next", NEVER):
+            return
+        self.tws["next"] = moment + self.rng.uniform(1.2, 2.2)
+        wind = self.tws.get("wind", 0.0) + self.rng.uniform(-0.45, 0.45)
+        ax, az = math.cos(wind), math.sin(wind)
+        power = self.rng.uniform(0.7, 1.1)
+        for player in playing:
+            if self._sheltered(player.pos):
+                continue
+            v = TURBULENCE_SHOVE * 0.8 * power
+            self.push(player, ax * v, az * v, vy=(3.0 if player.brain is None else 0.0), hold=0.3)
+        self.broadcast({"t": "wdx", "k": "tw", "what": "lurch", "x": round(ax, 2), "z": round(az, 2),
+                        "p": round(power, 2)})
+
+    def _tw_sandstorm_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_sandstorm")
+
+    def _tw_sandstorm_bot(self, brain, role: str) -> bool:
+        return self._tw_turbulence_bot(brain, role)
+
+    def _tw_turbulence_bot(self, brain, role: str) -> bool:
+        """Rough air: whoever is out on the catwalks or the top of the hull
+        comes in (a murderer might stay out there with somebody...), and
+        the nervous hold on where they are."""
+        if not self.twist["on"] and not self.twist_warning():
+            return False
+        p = brain.p
+        mind = self._mind(p)
+        if not self._sheltered(p.pos):
+            if role == "murderer" and mind.get("victim") and brain.rng.random() < 0.6:
+                return False                # out here with somebody: an opportunity
+            inside = [m["p"] for m in self.marks.get("roam") or () if self._sheltered(m["p"]) and
+                      self._reachable(m["p"])]
+            if inside:
+                if "in_from" not in mind or mind["in_from"][1] != self.counts["twists"]:
+                    q = min(inside, key=lambda q: math.dist(q, p.pos) + abs(q[1] - p.pos[1]) * 2.0)
+                    mind["in_from"] = (list(q), self.counts["twists"])
+                self._go(brain, mind["in_from"][0], "inside")
+                self.doing(brain, "getting in out of the rough air")
+                kind = self.twist["kind"]
+                self.callout(brain, QUAKE_LINES if kind == "quake" else SAND_LINES if kind == "sandstorm" else
+                             ["get inside!", "hold on to something", "whoa", "this ship is shaking"],
+                             "rough", chance=0.3, every=60.0)
+                return True
+            return False
+        if self.twist["on"] and role != "murderer" and \
+                (brain.t("jumpy", 0.2) > 0.45 or mind.get("style") == "wallflower"):
+            brain.waypoints = []
+            self.doing(brain, "holding on through the turbulence")
+            return True
+        return False
+
+    # -------------------------------------------------------------- the raid
+    # The Blue Parrot.  A whistle from the lookout, and the cops come in:
+    # the lights go, and flashlights (``raid_area``: [x0, x1, z0, z1, y]
+    # rooms, world) sweep the rooms, making for whoever they find.  Stand in
+    # one too long and you are collared -- held where you stand, then put in
+    # the paddy wagon (``wagon``: [x, y, z]) until the raid is over (and
+    # let out at ``wagon_out``).  A murder in a flashlight is seen by all.
+    # Bots hide (``hide`` marks) and keep out of the light.
+    def _raid_areas(self) -> List[Sequence[float]]:
+        return list((self.area.get("extra") or {}).get("raid_area") or ())
+
+    def _in_beam(self, pos: Sequence[float]) -> bool:
+        for bm in self.tws.get("beams") or ():
+            if math.hypot(pos[0] - bm["p"][0], pos[2] - bm["p"][2]) < RAID_R and \
+                    -1.0 < pos[1] - bm["p"][1] < 4.0:
+                return True
+        return False
+
+    def _tw_raid_reset(self) -> None:
+        self.tws.update({"beams": [], "jail": {}, "expo": {}})
+
+    def _tw_raid_start(self, moment: float) -> None:
+        areas = self._raid_areas()
+        beams = []
+        for i in range(int((self.area.get("extra") or {}).get("raid_beams", 3))):
+            if not areas:
+                break
+            k = i % len(areas)
+            r = areas[k]
+            x, z = self.rng.uniform(r[0], r[1]), self.rng.uniform(r[2], r[3])
+            beams.append({"p": [x, float(r[4]), z], "to": [x, float(r[4]), z], "area": k, "next": moment})
+        self.tws.update({"beams": beams, "jail": {}, "expo": {}})
+
+    def _wagon_spot(self, n: int) -> List[float]:
+        w = (self.area.get("extra") or {}).get("wagon") or self.area["centre"]
+        return [w[0] + ((n % 3) - 1) * 2.2, w[1], w[2] + ((n // 3) % 3 - 1) * 2.0]
+
+    def _tw_raid_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        areas = self._raid_areas()
+        jail = self.tws.setdefault("jail", {})
+        expo = self.tws.setdefault("expo", {})
+        for bm in self.tws.get("beams") or ():
+            r = areas[bm["area"]]
+            if moment >= bm["next"]:
+                bm["next"] = moment + self.rng.uniform(1.4, 3.2)
+                inside = [p for p in playing if p.pid not in jail and r[0] <= p.pos[0] <= r[1]
+                          and r[2] <= p.pos[2] <= r[3] and abs(p.pos[1] - r[4]) < 3.0]
+                if inside and self.rng.random() < 0.55:
+                    q = self.rng.choice(inside).pos
+                    bm["to"] = [q[0], float(r[4]), q[2]]
+                else:
+                    bm["to"] = [self.rng.uniform(r[0], r[1]), float(r[4]), self.rng.uniform(r[2], r[3])]
+            dx, dz = bm["to"][0] - bm["p"][0], bm["to"][2] - bm["p"][2]
+            d = math.hypot(dx, dz)
+            if d > 1e-6:
+                step = min(d, RAID_SPEED * dt)
+                bm["p"][0] += dx / d * step
+                bm["p"][2] += dz / d * step
+        for player in playing:
+            rec = jail.get(player.pid)
+            if rec is not None:
+                if not rec["in"] and moment >= rec["at"]:
+                    rec["in"] = True
+                    spot = self._wagon_spot(sum(1 for v in jail.values() if v["in"]) - 1)
+                    self.teleport(player, spot)
+                    if player.brain is None:
+                        player.send({"t": "wdx", "k": "tw", "what": "wagon"})
+                continue
+            e = expo.get(player.pid, 0.0)
+            e = e + dt if self._in_beam(player.pos) else max(0.0, e - dt * 0.6)
+            expo[player.pid] = e
+            if e >= RAID_COLLAR:
+                jail[player.pid] = {"at": moment + RAID_HOLD, "in": False}
+                player.extra["wd_held"] = moment + RAID_HOLD
+                self.broadcast({"t": "wdx", "k": "tw", "what": "collar", "id": player.pid,
+                                "where": self._place(player.pos)})
+
+    def _tw_raid_end(self, moment: float) -> None:
+        out = (self.area.get("extra") or {}).get("wagon_out")
+        n = 0
+        for pid, rec in (self.tws.get("jail") or {}).items():
+            player = self.players.get(pid)
+            if player is None or not player.alive:
+                continue
+            player.extra.pop("wd_held", None)
+            if rec.get("in") and out:
+                self.teleport(player, [out[0] + (n % 4) * 2.4 - 3.6, out[1], out[2] + (n // 4) * 2.4])
+                n += 1
+        self.tws.update({"beams": [], "jail": {}, "expo": {}})
+
+    def _tw_raid_snap(self, out: Dict[str, Any]) -> None:
+        if not self.twist["on"]:
+            return
+        out["rb"] = [[round(bm["p"][0], 2), round(bm["p"][1], 2), round(bm["p"][2], 2)]
+                     for bm in self.tws.get("beams") or ()]
+        jail = self.tws.get("jail") or {}
+        if jail:
+            out["rj"] = sorted(jail)
+
+    def _tw_raid_sight(self, a: Sequence[float], b: Sequence[float]) -> float:
+        # the lights are out; whoever is in a flashlight is seen across the room
+        return SIGHT_LIT if self._in_beam(b) else SIGHT_DIM
+
+    def _tw_raid_murder(self, murderer: Player, victim: Player) -> None:
+        if self._in_beam(murderer.pos) or self._in_beam(victim.pos):
+            self.broadcast({"t": "wdx", "k": "tw", "what": "seen", "where": self._place(victim.pos)})
+
+    def _tw_raid_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_raid")
+
+    def _tw_raid_bot(self, brain, role: str) -> bool:
+        """The whistle goes: a bot makes for a hiding place (or anywhere out
+        of the raided rooms) and stays put; in the raid it steps out of any
+        flashlight coming its way; in the wagon it waits."""
+        if not self.twist["on"] and not self.twist_warning():
+            return False
+        p = brain.p
+        mind = self._mind(p)
+        if p.pid in (self.tws.get("jail") or {}):
+            brain.waypoints = []
+            self.doing(brain, "sitting in the paddy wagon")
+            return True
+        if self.twist["on"]:
+            for bm in self.tws.get("beams") or ():
+                d = math.hypot(p.pos[0] - bm["p"][0], p.pos[2] - bm["p"][2])
+                if d < RAID_R + 5.0 and abs(p.pos[1] - bm["p"][1]) < 4.0:
+                    ax, az = (p.pos[0] - bm["p"][0]) / max(d, 0.1), (p.pos[2] - bm["p"][2]) / max(d, 0.1)
+                    away = [p.pos[0] + ax * 8.0, p.pos[1], p.pos[2] + az * 8.0]
+                    if getattr(self.host, "nav", None) is not None and self._reachable(away):
+                        brain.waypoints = [away]
+                        self.doing(brain, "keeping out of the flashlight")
+                        return True
+        if role == "murderer" and brain.rng.random() < 0.5:
+            return False
+        key = ("hide_to", self.counts["twists"])
+        if mind.get("hide_key") != key:
+            mind["hide_key"] = key
+            spots = [m["p"] for m in self.marks.get("hide") or () if self._reachable(m["p"])]
+            mind["hide_to"] = min(spots, key=lambda q: math.dist(q, p.pos) + abs(q[1] - p.pos[1]) * 2.0) \
+                if spots and brain.rng.random() < 0.8 else None
+        to = mind.get("hide_to")
+        if to is None:
+            return False
+        if math.dist(to, p.pos) < 3.0:
+            brain.waypoints = []
+            self.doing(brain, "hiding from the cops")
+        else:
+            self._go(brain, to, "hide")
+            self.doing(brain, "running from the cops")
+            self.callout(brain, ["cops!", "its a raid", "hide the hooch", "run for it", "this way"],
+                         "raid", chance=0.3, every=60.0)
+        return True
+
+    # ---------------------------------------------------------- the statues
+    # Villa Luminosa.  The tower bell tolls the statues' hour: the lights in
+    # the villa and the lanterns in the garden go out, and in the dark the
+    # guests must stand as still as the marble in the gallery -- whoever
+    # moves (walks, runs, jumps) shows up, a glow on them and their name over
+    # their head, seen from anywhere in the villa while they keep moving and
+    # for a moment after.  A murder done on the move is seen by everybody; a
+    # murderer who keeps stock still is one more statue among the statues.
+    # The bots freeze where they stand (the jumpy ones can't help a step or
+    # two); the murderer, now and then, chances it.
+    def _tw_statues_reset(self) -> None:
+        self.tws = {"shown": {}, "was": {}, "moving": set()}
+
+    def _tw_statues_start(self, moment: float) -> None:
+        self.tws.update({"shown": {}, "moving": set(),
+                         "was": {pl.pid: (moment, list(pl.pos)) for pl in self.players.values()}})
+
+    def _tw_statues_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        was, shown = self.tws.setdefault("was", {}), self.tws.setdefault("shown", {})
+        moving = set()
+        for player in playing:
+            then = was.get(player.pid)
+            if then is None:
+                was[player.pid] = (moment, list(player.pos))
+                continue
+            span = moment - then[0]
+            if span < 0.25:
+                if shown.get(player.pid, 0.0) > moment and player.pid in self.tws.get("moving", ()):
+                    moving.add(player.pid)
+                continue
+            q = then[1]
+            speed = math.hypot(player.pos[0] - q[0], player.pos[2] - q[2]) / span
+            climb = abs(player.pos[1] - q[1]) / span
+            was[player.pid] = (moment, list(player.pos))
+            if speed > STATUE_SPEED or climb > 5.0:
+                if shown.get(player.pid, 0.0) < moment:
+                    self.broadcast({"t": "wdx", "k": "tw", "what": "moved", "id": player.pid})
+                shown[player.pid] = moment + STATUE_SHOWN
+                moving.add(player.pid)
+        for pid in [k for k, v in shown.items() if v < moment]:
+            del shown[pid]
+        self.tws["moving"] = moving
+
+    def _tw_statues_end(self, moment: float) -> None:
+        self.tws.update({"shown": {}, "moving": set(), "was": {}})
+
+    def _statue_shown(self, pos: Sequence[float]) -> bool:
+        shown = self.tws.get("shown") or {}
+        for pid in shown:
+            pl = self.players.get(pid)
+            if pl is not None and math.dist(pl.pos, pos) < 1.5:
+                return True
+        return False
+
+    def _tw_statues_sight(self, a: Sequence[float], b: Sequence[float]) -> float:
+        return SIGHT_LIT if self._statue_shown(b) else SIGHT_DIM
+
+    def _tw_statues_murder(self, murderer: Player, victim: Player) -> None:
+        if murderer.pid in (self.tws.get("shown") or {}):
+            self.broadcast({"t": "wdx", "k": "tw", "what": "seen", "where": self._place(victim.pos)})
+
+    def _tw_statues_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_statues")
+
+    def _tw_statues_snap(self, out: Dict[str, Any]) -> None:
+        if self.twist["on"]:
+            out["sv"] = sorted(self.tws.get("shown") or {})
+
+    def _tw_statues_bot(self, brain, role: str) -> bool:
+        """The bell: a bot freezes where it stands for the hour.  The jumpy
+        ones fidget a step or two; the murderer, if somebody is near enough
+        to be worth it, sometimes goes for them."""
+        if not self.twist["on"]:
+            return False
+        p = brain.p
+        mind = self._mind(p)
+        key = ("statue", self.counts["twists"])
+        if mind.get("statue_key") != key:
+            mind["statue_key"] = key
+            chance = {"murderer": 0.45, "detective": 0.1}.get(role, 0.12)
+            if brain.t("jumpy", 0.2) > 0.45:
+                chance += 0.3
+            mind["statue_bold"] = brain.rng.random() < chance
+        if mind.get("statue_bold"):
+            if role == "murderer":
+                near = [q for q in self.players.values() if q is not p and self.in_play(q)
+                        and math.dist(q.pos, p.pos) < 10.0]
+                if near:
+                    return False
+            elif brain.rng.random() < 0.02:
+                mind["statue_bold"] = False
+            else:
+                return False
+        brain.waypoints = []
+        self.doing(brain, "standing stock still")
+        self.callout(brain, ["dont move", "shh", "statues", "nobody move"], "statues", chance=0.15, every=60.0)
+        return True
+
+    def _tw_tunnel_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        roof = float((self.area.get("extra") or {}).get("roof_y", 99.0))
+        for player in playing:
+            if player.pos[1] > roof:
+                self.apply_damage(player, None, MAX_HEALTH * 3, "a tunnel")
+
+    def twist_on(self, *kinds: str) -> bool:
+        return bool(self.twist["on"]) and (not kinds or self.twist["kind"] in kinds)
+
+    def twist_warning(self) -> bool:
+        """A twist is on its way (its warning has gone out)."""
+        return not self.twist["on"] and bool(self.twist.get("warn"))
 
     def sight(self) -> float:
         """How far anybody can see right now (the lights, the fog)."""
-        if self.twist["on"] and self.twist["kind"] in ("storm", "tunnel", "fog"):
+        if self.twist["on"] and self.twist["kind"] in DARK_TWISTS:
             return SIGHT_DIM
         return SIGHT
+
+    def sight_between(self, a: Sequence[float], b: Sequence[float]) -> float:
+        """How far somebody at ``a`` can make out somebody at ``b`` right now:
+        the place's own sight, or what its twist says (a spotlight, a
+        sandstorm outside but not in)."""
+        if self.twist["on"]:
+            own = self._twist_hook("sight", a, b)
+            if own is not None:
+                return float(own)
+        return self.sight()
 
     def masked(self) -> bool:
         return self.twist["on"] and self.twist["kind"] == "masks"
@@ -922,6 +1588,7 @@ class WhodunitWorld(ArenaWorld):
                          for k in self.knives.values()]
         if self.masked():
             out["mk"] = 1
+        self._twist_hook("snap", out)
         return out
 
     def me_state(self, player: Player) -> Dict[str, Any]:
@@ -992,9 +1659,10 @@ class WhodunitWorld(ArenaWorld):
     def _bot_witness(self, murderer: Player, victim: Player, witnesses: List[Player],
                      moment: float) -> None:
         masked = self.masked()
-        eyes = self.sight() * (0.4 + 0.6 * self.pct("eyes"))
+        keen = 0.4 + 0.6 * self.pct("eyes")
         for w in witnesses:
-            if w.brain is None or math.dist(w.pos, murderer.pos) > eyes:
+            if w.brain is None or \
+                    math.dist(w.pos, murderer.pos) > self.sight_between(w.pos, murderer.pos) * keen:
                 continue
             mind = self._mind(w)
             mind["fled_from"] = list(murderer.pos)
@@ -1048,7 +1716,8 @@ class WhodunitWorld(ArenaWorld):
                 continue
             mind = self._mind(m)
             eye = [m.pos[0], m.pos[1] + EYE_HEIGHT, m.pos[2]]
-            if math.dist(m.pos, shooter.pos) < self.sight() and self.line_of_sight(eye, origin):
+            if math.dist(m.pos, shooter.pos) < self.sight_between(m.pos, shooter.pos) and \
+                    self.line_of_sight(eye, origin):
                 mind.setdefault("armed_seen", {})[shooter.pid] = moment
             # the shot's path past them: close enough to feel it
             ab = [end[i] - origin[i] for i in range(3)]
@@ -1078,7 +1747,7 @@ class WhodunitWorld(ArenaWorld):
         if moment < getattr(self, "_look_at", 0.0):
             return
         self._look_at = moment + 0.5
-        sight = self.sight()
+        keen = 0.4 + 0.6 * self.pct("eyes")
         for m in self.playing():
             if not self.knife_out(m) or self.masked():
                 continue
@@ -1086,7 +1755,7 @@ class WhodunitWorld(ArenaWorld):
             for bot in self.playing():
                 if bot.brain is None or bot is m or self.is_murderer(bot):
                     continue
-                if math.dist(bot.pos, m.pos) > sight * (0.4 + 0.6 * self.pct("eyes")):
+                if math.dist(bot.pos, m.pos) > self.sight_between(bot.pos, m.pos) * keen:
                     continue
                 if self.line_of_sight([bot.pos[0], bot.pos[1] + EYE_HEIGHT, bot.pos[2]], eye_m):
                     self._suspect(bot, m, 0.9, moment)
@@ -1118,6 +1787,8 @@ class WhodunitWorld(ArenaWorld):
         if self._unperch(brain):
             return
         role = self.role(p)
+        if self._twist_hook("bot", brain, role):
+            return                          # the twist has this bot's turn
         if role == "murderer":
             self._bot_murderer(brain)
         elif role in ("detective", "hero"):
@@ -1197,18 +1868,47 @@ class WhodunitWorld(ArenaWorld):
         since = mind.setdefault("perch_since", moment)
         if moment - since < 2.0:
             return False
-        below = [m["p"] for kind in ("roam", "stair") for m in self.marks.get(kind) or ()
-                 if m["p"][1] < p.pos[1] - 2.5 and
-                 math.hypot(m["p"][0] - p.pos[0], m["p"][2] - p.pos[2]) > 6.0]
-        if not below:
-            return False
-        q = min(below, key=lambda q: math.hypot(q[0] - p.pos[0], q[2] - p.pos[2]) +
-                abs(q[1] - p.pos[1]))
-        to = [q[0], p.pos[1], q[2]]
+        # the floor right beside the perch, if the graph has one: step off
+        # towards it (a waypoint below is what lets a body walk off an edge)
+        to = self._floor_beside(p.pos)
+        if to is None:
+            below = [m["p"] for kind in ("roam", "stair") for m in self.marks.get(kind) or ()
+                     if m["p"][1] < p.pos[1] - 2.5 and
+                     math.hypot(m["p"][0] - p.pos[0], m["p"][2] - p.pos[2]) > 6.0]
+            if not below:
+                return False
+            q = min(below, key=lambda q: math.hypot(q[0] - p.pos[0], q[2] - p.pos[2]) +
+                    abs(q[1] - p.pos[1]))
+            to = [q[0], p.pos[1], q[2]]
         mind.update({"unperch_until": moment + 3.0, "perch_y": p.pos[1], "perch_to": to})
         brain.waypoints = [to]
         self.doing(brain, "climbing down")
         return True
+
+    def _floor_beside(self, pos: Sequence[float]) -> Optional[List[float]]:
+        """The nearest standing spot in the bots' graph a short drop below
+        ``pos`` and a few strides from it (the floor beside a rail, a
+        counter, a bunk), or None."""
+        nav = getattr(self.host, "nav", None)
+        if nav is None or not getattr(nav, "ready", False):
+            return None
+        ix, iz = nav.column(pos[0], pos[2])
+        best, best_d = None, 1e9
+        for dx in range(-3, 4):
+            for dz in range(-3, 4):
+                for node in nav.cols.get((ix + dx) * nav.nz + (iz + dz)) or ():
+                    drop = pos[1] - nav.py[node]
+                    if 2.5 < drop < 24.0:
+                        across = math.hypot(nav.px[node] - pos[0], nav.pz[node] - pos[2])
+                        # far enough off that the whole body clears the edge
+                        # (a spot right under the perch's corner leaves it
+                        # standing there with a foot still on top)
+                        if across < 2.0:
+                            continue
+                        d = across + drop * 0.2
+                        if d < best_d:
+                            best, best_d = node, d
+        return nav.point(best) if best is not None else None
 
     def _via(self, p: Player, point: Sequence[float]) -> Optional[List[float]]:
         """Bound for another floor: the staircase to take first (the maps
@@ -1264,7 +1964,7 @@ class WhodunitWorld(ArenaWorld):
         return abs(math.atan2(math.sin(off), math.cos(off))) < cone
 
     def _sees(self, a: Player, b: Player, reach: Optional[float] = None) -> bool:
-        if math.dist(a.pos, b.pos) > (reach or self.sight()):
+        if math.dist(a.pos, b.pos) > (reach or self.sight_between(a.pos, b.pos)):
             return False
         return self.line_of_sight([a.pos[0], a.pos[1] + EYE_HEIGHT, a.pos[2]],
                                   [b.pos[0], b.pos[1] + 3.0, b.pos[2]])
@@ -1986,10 +2686,10 @@ class WhodunitWorld(ArenaWorld):
         """Who would see it done: anybody with an eye on the murderer from
         about as far as a witness could tell who it was."""
         out = []
-        reach = min(58.0, self.sight())
         for other in self.playing():
             if other is murderer or other is victim or self.is_murderer(other):
                 continue
+            reach = min(58.0, self.sight_between(other.pos, murderer.pos))
             if math.dist(other.pos, murderer.pos) < reach and self._sees(other, murderer, reach):
                 out.append(other)
         return out
