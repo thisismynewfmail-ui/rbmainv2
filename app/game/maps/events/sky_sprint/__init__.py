@@ -13,7 +13,7 @@ from typing import Any, Dict
 
 from ..kit import build_world
 from . import (airships, balloons, candy, clockwork, dragonroost, foundry, jade, moonbase, musicbox, neon,
-               pinball, snowball, suntemple, timberfalls)
+               pinball, snowball, spookspire, suntemple, timberfalls)
 
 AREAS = [
     ("foundry", foundry, "The Foundry"),
@@ -31,6 +31,7 @@ AREAS = [
     # the newest (the courses of the newest kit: app/game/worlds/sky_obstacles.py)
     ("airships", airships, "Airship Armada"),
     ("musicbox", musicbox, "Music Box Symphony"),
+    ("spookspire", spookspire, "Spook Spire"),
 ]
 
 

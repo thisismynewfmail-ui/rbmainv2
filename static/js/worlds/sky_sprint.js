@@ -85,6 +85,9 @@
     crescendo: { warn: 'THE ORCHESTRA IS SWELLING', warnSub: 'Louder... faster...',
                  on: 'CRESCENDO!', onSub: 'The notes are called twice as fast and the hammers race',
                  off: 'The music softens', colour: '#ff7ac8', chip: 'CRESCENDO' },
+    witching_hour: { warn: 'THE CLOCK IS STRIKING TWELVE', warnSub: 'Something is stirring in the crypt...',
+                     on: 'THE WITCHING HOUR!', onSub: 'Ghosts swoop across the bridges and the mirrors lie more often',
+                     off: 'The ghosts fade away', colour: '#8a5ad8', chip: 'WITCHING HOUR' },
     avalanche: { warn: 'THE MOUNTAIN RUMBLES', warnSub: 'Look up the slope...',
                  on: 'AVALANCHE!', onSub: 'The snowballs come twice as often',
                  off: 'The snow settles', colour: '#d8f0ff', chip: 'AVALANCHE' }
@@ -1017,6 +1020,24 @@
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d, lt, d, '#ff5aa0');
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d * 0.65, lt + 0.06, d * 0.65, '#fff0f6');
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d * 0.3, lt + 0.12, d * 0.3, '#ffb8d8');
+      } else if (look === 'ghost') {
+        // a ghost reaching out round a tower on its long wisp of an arm: only
+        // the outer half shows, a sheet with a face on its end
+        n = 6;
+        for (k = 0; k < n; k++) {
+          var gu = 0.5 + 0.5 * (k + 0.5) / n, gm = len * gu, gwob = Math.sin(time * 4 + k + index * 2) * 0.25;
+          var gs = th * (0.6 + k * 0.14);
+          put(r, 'sph', c[0] + ux * gm, y + gwob, c[2] + uz * gm, 0, 0, 0, gs, gs, gs, '#e8f0ff', 0.3 + k * 0.06, 3, 0.4);
+        }
+        var gx = c[0] + ux * len, gz = c[2] + uz * len, gbob = Math.sin(time * 3 + index) * 0.3;
+        var gdir = sw.w >= 0 ? 1 : -1, gtx = -uz * gdir, gtz = ux * gdir;
+        put(r, 'sph', gx, y + 1.0 + gbob, gz, 0, 0, 0, 2.3, 2.3, 2.3, '#f4f8ff', 0.85, 3, 0.5);
+        put(r, 'cone', gx, y - 0.6 + gbob, gz, 0, yaw, 0, 2.8, 2.6, 2.8, '#f4f8ff', 0.8, 3, 0.4);
+        for (var ge = -1; ge <= 1; ge += 2) {
+          put(r, 'sph', gx + gtx * 1.0 + ux * ge * 0.45, y + 1.2 + gbob, gz + gtz * 1.0 + uz * ge * 0.45, 0, 0, 0,
+              0.4, 0.62, 0.3, '#1a1a2a', 1, 0);
+        }
+        put(r, 'sph', gx + gtx * 1.08, y + 0.5 + gbob, gz + gtz * 1.08, 0, 0, 0, 0.5, 0.62, 0.3, '#1a1a2a', 1, 0);
       } else if (look === 'ribbon') {
         // a ballerina's satin ribbon: pink, rippling as it sweeps the
         // stage, a bow and a gold bead at its tip
@@ -1356,7 +1377,7 @@
         // it smashes at the bottom, so nothing just pops in or out of the air
         var cyc = Math.floor((loc.lc + rl.ph) / rl.period);
         // a gold orb bursts into coins; a pinball just drops out of play
-        var puff = rl.look === 'orb' ? 'coin' : (rl.look === 'pinball' ? '' : 'dust');
+        var puff = rl.look === 'orb' ? 'coin' : (rl.look === 'pinball' || rl.look === 'ghost' ? '' : 'dust');
         if (ball && letGo[rl.id] !== cyc) {
           letGo[rl.id] = cyc;
           if (client.particles && puff) client.particles.burst(puff, [rl.a[0], rl.a[1] + 0.4, rl.a[2]], { radius: rl.r * 1.4 });
@@ -1386,6 +1407,25 @@
             var q = onRim(roll + st * Math.PI / 2, 0.02);
             put(r, 'box', q[0], q[1], q[2], 0, yaw + Math.PI / 2, 0, R * (logl ? 3.3 : 2.1), 0.12, 0.25,
                 tank ? '#2a2a32' : (logl ? '#4a2e16' : '#5a3a1a'));
+          }
+          return;
+        }
+        if (look === 'ghost') {
+          // a ghost swooping across: a sheet with its arms out, wailing, a
+          // wisp trailing behind it
+          var gb = Math.sin(time * 6 + rl.id) * 0.3, cyw = Math.cos(yaw), syw = Math.sin(yaw);
+          put(r, 'sph', p[0], p[1] + 0.6 + gb, p[2], 0, 0, 0, R * 1.4, R * 1.4, R * 1.4, '#f0f6ff', 0.85, 3, 0.6);
+          put(r, 'cone', p[0], p[1] - 0.7 + gb, p[2], 0, yaw, 0, R * 1.8, R * 1.7, R * 1.8, '#f0f6ff', 0.8, 3, 0.5);
+          for (var gs2 = -1; gs2 <= 1; gs2 += 2) {
+            put(r, 'sph', p[0] + fx * R * 0.62 + cyw * gs2 * R * 0.3, p[1] + 0.85 + gb, p[2] + fz * R * 0.62 - syw * gs2 * R * 0.3,
+                0, 0, 0, 0.36, 0.56, 0.3, '#1a1a2a', 1, 0);
+            put(r, 'box', p[0] + cyw * gs2 * R * 0.95, p[1] + gb, p[2] - syw * gs2 * R * 0.95, 0, yaw, gs2 * 0.6,
+                0.5, 0.5, R * 1.2, '#f0f6ff', 0.75, 3, 0.4);
+          }
+          for (var gw = 1; gw < 6; gw++) {
+            var gws = R * (1.2 - gw * 0.15);
+            put(r, 'sph', p[0] - fx * gw * 1.1, p[1] + Math.sin(time * 5 + gw) * 0.3, p[2] - fz * gw * 1.1, 0, 0, 0,
+                gws, gws, gws, '#e8f0ff', 0.4 - gw * 0.06, 3, 0.3);
           }
           return;
         }
@@ -1527,9 +1567,35 @@
       toy: { barrel: '#2a5ae8', band: '#ffd23a', carriage: '#e8302a', ring: '#f4f4f8', fire: '#ffe85a' },
       brass: { barrel: '#c8a040', band: '#8a6a2a', carriage: '#3a2a1a', ring: '#5a4a32', fire: '#ffb84a' }
     };
+    /* A witch's cauldron on three legs over a fire, green brew bubbling:
+       climb in and it fires you straight up in a burst of green smoke. */
+    function drawCauldron(r, c, time, t) {
+      var pc = c.p, fy = c.zy, boom = booms[c.id], hot = boom && t - boom < 0.7;
+      put(r, 'sph', pc[0], fy + 2.2, pc[2], 0, 0, 0, 4.6, 3.8, 4.6, '#1e1e24', 1, 1);
+      put(r, 'torus', pc[0], fy + 3.8, pc[2], 0, 0, 0, 4.2, 0.5, 4.2, '#2a2a32', 1, 1);
+      put(r, 'cyl', pc[0], fy + 3.7, pc[2], 0, 0, 0, 3.6, 0.1, 3.6, '#6aff8a', 0.9, 2, 0.8);
+      for (var lg = 0; lg < 3; lg++) {
+        var la = lg * Math.PI * 2 / 3;
+        put(r, 'box', pc[0] + Math.cos(la) * 1.6, fy + 0.5, pc[2] + Math.sin(la) * 1.6, 0, -la, 0.3, 0.4, 1.2, 0.4, '#1e1e24', 1, 1);
+      }
+      for (var bb = 0; bb < 5; bb++) {
+        var bu = (time * 0.8 + bb / 5) % 1, bs = 0.5 + bu * 0.4;
+        put(r, 'sph', pc[0] + Math.sin(bb * 2.1) * 1.0, fy + 3.8 + bu * 1.5, pc[2] + Math.cos(bb * 1.7) * 1.0, 0, 0, 0,
+            bs, bs, bs, '#8aff9a', 0.7 * (1 - bu), 2, 0.6);
+      }
+      put(r, 'cone', pc[0], fy + 0.45, pc[2], 0, time * 3, 0, 1.4, 1.0 + 0.3 * Math.sin(time * 14), 1.4, '#ff8a2a', 0.85, 2, 1);
+      if (ride && ride.kind === 'cannon' && ride.spec === c && !ride.fired) {
+        put(r, 'sph', pc[0], fy + 4.4, pc[2], 0, 0, 0, 2.6, 1.2, 2.6, '#8aff9a', 0.4 + 0.3 * Math.sin(time * 30), 2, 1);
+      }
+      if (hot) {
+        var ha = (t - boom) / 0.7;
+        put(r, 'sph', pc[0], fy + 4 + ha * 7, pc[2], 0, 0, 0, 3 + ha * 5, 3 + ha * 7, 3 + ha * 5, '#6aff8a', 0.5 * (1 - ha), 2, 1);
+      }
+    }
     function drawCannons(r, time) {
       var t = now();
       (ex.cannons || []).forEach(function (c) {
+        if (c.look === 'cauldron') { drawCauldron(r, c, time, t); return; }
         var yaw = cannonYaw(c, loc.hc), look = CANNON_LOOK[c.look] || CANNON_LOOK.iron;
         var p = c.p, L = c.barrel || 4, cp = Math.cos(c.pitch), dir = [Math.sin(yaw) * cp, Math.sin(c.pitch), Math.cos(yaw) * cp];
         var base = c.zy;
@@ -1717,6 +1783,22 @@
         var d = portalDest(pt, loc.bt), look = PORTAL_LOOK[pt.look] || PORTAL_LOOK[''];
         var c = pt.c, R = (pt.r || 2) * 1.25, yaw = pt.face === undefined ? (pt.yaw || 0) : pt.face;
         var col = d.ok ? look.yes : look.no, cy = c[1] + R * 1.15;
+        if (pt.look === 'mirror') {
+          var mc = d.ok ? '#bfe8ff' : '#ff5a6a';
+          put(r, 'cyl', c[0], cy + 0.4, c[2], Math.PI / 2, yaw, 0, R * 2, 0.1, R * 2.9, mc, 0.6, 3, d.ok ? 0.3 : 0.7);
+          put(r, 'torus', c[0], cy + 0.4, c[2], Math.PI / 2, yaw, 0, R * 2.2, 0.35, R * 3.1, look.rim, 1, 1);
+          var shm = ((time * 0.5 + pt.id * 0.37) % 1.5) - 0.25;
+          if (shm > 0 && shm < 1) {
+            put(r, 'box', c[0], cy + 0.4 + (0.5 - shm) * R * 2.4, c[2], 0, yaw, 0.6, R * 1.5, 0.22, 0.14, '#ffffff', 0.55, 2, 1);
+          }
+          if (pt.alt) {
+            var mx = phaseOf(loc.bt, pt.period, pt.ph), mon = pt.on === undefined ? 0.5 : pt.on;
+            if ((Math.abs(mx - mon) < 0.04 || mx > 0.96) && Math.sin(time * 50) > 0) {
+              put(r, 'cyl', c[0], cy + 0.4, c[2], Math.PI / 2, yaw, 0, R * 2.1, 0.14, R * 3.0, '#ffffff', 0.6, 2, 1);
+            }
+          }
+          return;
+        }
         // the swirl: a disc stood on edge across the way in, turning
         put(r, 'cyl', c[0], cy, c[2], Math.PI / 2, yaw, time * (d.ok ? 1.5 : -3), R * 2, 0.12, R * 2.6, col, 0.55, 2, 0.8);
         for (var k = 0; k < 3; k++) {
@@ -1804,10 +1886,10 @@
         var jig = tell ? Math.sin(time * 60) * 0.06 : 0;
         // the shaft from the wall to the back of the head
         var front = Math.max(0, e) * pu.reach, backF = front - depth;
-        if (backF > 0.05) {
+        var lk = pu.look || '';
+        if (backF > 0.05 && lk !== 'coffin') {
           rod(r, [o[0], cyy, o[2]], [o[0] + d[0] * backF, cyy, o[2] + d[1] * backF], Math.min(pu.h, pu.w) * 0.35, look[2], 1, 1);
         }
-        var lk = pu.look || '';
         if (lk === 'glove') {
           put(r, 'sph', cx + d[0] * 0.3 + jig, cyy, cz + d[1] * 0.3, 0, yaw, 0, pu.w * 0.95, pu.h * 0.9, depth * 1.3, look[0], 1, 3, 0.1);
           put(r, 'cyl', cx - d[0] * depth * 0.45, cyy, cz - d[1] * depth * 0.45, Math.PI / 2, yaw, 0, pu.w * 0.7, depth * 0.4, pu.h * 0.6, look[1]);
@@ -1825,6 +1907,15 @@
                 pu.w * 0.16, pu.h * 0.55, 0.12, '#c8a040', 1, 1);
             put(r, 'box', cx + d[0] * (depth / 2 + 0.02), cyy + pu.h * 0.22, cz + d[1] * (depth / 2 + 0.02), 0, yaw, 0,
                 pu.w * 0.45, pu.h * 0.1, 0.12, '#c8a040', 1, 1);
+            // its shoulders and foot, the handles down its sides, and a green
+            // glow in the niche while it is pulling back to come out
+            put(r, 'box', cx, hi[1] + 0.2, cz, 0, yaw, 0, pu.w * 0.7, 0.4, depth - 0.3, look[0]);
+            put(r, 'box', cx, lo[1] - 0.15, cz, 0, yaw, 0, pu.w * 0.7, 0.3, depth - 0.3, look[0]);
+            for (var hk = -1; hk <= 1; hk += 2) {
+              put(r, 'box', cx + Math.cos(yaw) * hk * (pu.w / 2 + 0.05), cyy, cz - Math.sin(yaw) * hk * (pu.w / 2 + 0.05), 0, yaw, 0,
+                  0.12, 0.3, depth * 0.6, '#c8a040', 1, 1);
+            }
+            if (tell) put(r, 'box', o[0] + d[0] * 0.2, cyy, o[2] + d[1] * 0.2, 0, yaw, 0, pu.w, pu.h, 0.3, '#6aff8a', 0.6, 2, 1);
           }
         }
       });
@@ -1858,9 +1949,11 @@
     /* Somebody went off in a cannon: a bang, smoke, the barrel kicks. */
     function fired(c, yaw, who) {
       booms[c.id] = now();
-      var m = cannonMuzzle(c, yaw);
-      playAt('ss_cannon', m, 1.0);
-      if (client.particles) {
+      var m = cannonMuzzle(c, yaw), witch = c.look === 'cauldron';
+      playAt(witch ? 'ss_spookspire_whoosh' : 'ss_cannon', m, 1.0);
+      if (client.particles && witch) {
+        client.particles.burst('soul', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
+      } else if (client.particles) {
         client.particles.burst('explosion', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
         for (var i = 0; i < 12; i++) {
           client.particles.spawn({ p: [m[0], m[1] + 2.7, m[2]], v: [Math.sin(yaw) * (6 + Math.random() * 8) + (Math.random() - 0.5) * 4,
@@ -2707,6 +2800,22 @@
       this.later(560, function () {
         this.noise({ filter: 'bandpass', freq: 900, freqEnd: 3200, dur: 0.9, gain: 0.08 * vol });
         this.tone({ type: 'triangle', freq: 1046.5, dur: 1.0, gain: 0.06 * vol });
+      });
+    });
+    GA.register('ss_twist_witching_hour', function (vol) {
+      [0, 560, 1120].forEach(function (ms) {
+        this.later(ms, function () {
+          this.tone({ type: 'sine', freq: 196, freqEnd: 194, dur: 1.6, gain: 0.16 * vol });
+          this.tone({ type: 'sine', freq: 466, dur: 1.0, gain: 0.05 * vol });
+          this.tone({ type: 'triangle', freq: 98, dur: 1.8, gain: 0.09 * vol });
+        });
+      }, this);
+      this.later(1700, function () {
+        [0, 80, 160, 240, 320, 400].forEach(function (ms, i) {
+          this.later(ms, function () {
+            this.tone({ type: 'sawtooth', freq: 980 - i * 50, freqEnd: 760 - i * 50, dur: 0.07, gain: 0.05 * vol });
+          });
+        }, this);
       });
     });
     GA.register('ss_twist_typhoon', function (vol) {

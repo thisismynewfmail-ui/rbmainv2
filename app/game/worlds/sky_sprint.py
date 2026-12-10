@@ -46,8 +46,10 @@ rollers twice as often, the bumpers harder), MIDNIGHT (the clockwork
 races), FULL BURN (the burners roar), GRAVITY FAILURE (everybody floats),
 ECLIPSE (the temple's traps quicken), THE DRAGON WAKES (the flames twice as
 often), FLASH FLOOD (the logs spin faster), AVALANCHE (the snowballs come twice as
-often), BROADSIDE (the Black Squadron fires cannonballs across the decks) and
-CRESCENDO (the orchestra swells: the notes called and the hammers quicken).
+often), BROADSIDE (the Black Squadron fires cannonballs across the decks),
+CRESCENDO (the orchestra swells: the notes called and the hammers quicken) and
+THE WITCHING HOUR (ghosts swoop across the bridges, the coffins and the
+ectoplasm quicken, the mirrors lie more often).
 
 **The newest kit** (app/game/worlds/sky_obstacles.py has how each moves):
 things you ride -- human-cannonball **cannons** (some on a swivel: get in
@@ -115,7 +117,8 @@ TWIST_RATES = {"reverse": {"hammer": 1.45}, "drop": {"beat": 2.0, "laser": 1.7},
                "gravity_off": {}, "eclipse": {"hammer": 1.7, "laser": 1.5}, "dragon_wakes": {"beat": 2.0},
                "flash_flood": {}, "avalanche": {"laser": 2.0},
                # the newest courses
-               "broadside": {"laser": 1.3}, "crescendo": {"hammer": 1.5, "beat": 1.8}}
+               "broadside": {"laser": 1.3}, "crescendo": {"hammer": 1.5, "beat": 1.8},
+               "witching_hour": {"beat": 1.6, "hammer": 1.35}}
 BUMP_UP = 12.0
 ROLL_KNOCK = 36.0
 ROLL_UP = 14.0
