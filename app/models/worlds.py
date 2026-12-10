@@ -153,10 +153,12 @@ RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "tomorrow", "name": "The Tomorrow Fair", "thumb": "br_tomorrow",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/tomorrow.js",
-     "blurb": "A world's fair of the future, the way 1964 saw it, at night. Muster in the "
-              "flying saucer, run the Avenue of Nations under the monorail and the jetpack man, "
-              "and take the flags from the Mars and Neptune pavilions -- or ride the dark "
-              "ride's tunnel under the fair."},
+     "blurb": "A world's fair of the future, the way 1964 saw it, at night: neon on everything, "
+              "the monorail looping overhead, fireworks and searchlights over the lagoon. "
+              "Muster under the flying saucer, run the Avenue of Nations or the people mover's "
+              "walk above it, and take the flag from under the planet over the Pavilion of Mars "
+              "or Neptune -- or ride the dark ride's tunnel up through its floor. Tomo the robot "
+              "salutes every capture."},
     {"id": "canopy", "name": "Kapok Canopy", "thumb": "br_canopy",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/canopy.js",
