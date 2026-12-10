@@ -137,9 +137,10 @@ RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "lavande", "name": "Sainte-Lavande", "thumb": "br_lavande",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/lavande.js",
-     "blurb": "Provence at golden hour: hills striped purple with lavender, sunflowers and the "
-              "mistral. Muster in the distillery under its copper stills, cross the rows or "
-              "walk the old aqueduct, and take the flags from the abbey cloisters -- or come up "
+     "blurb": "Provence at the golden end of a summer's day, the hills striped purple and the "
+              "sunflowers taller than you. Muster in the distillery among its copper stills, "
+              "cross the rows, the riverbed or the perched village -- or walk the Roman aqueduct "
+              "high over it all -- and take the flags from the abbey cloisters, or come up "
               "through the crypt."},
     {"id": "claylegion", "name": "The Clay Legion", "thumb": "br_claylegion",
      "captures": 3, "minutes": 15,
