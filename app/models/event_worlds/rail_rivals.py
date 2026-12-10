@@ -35,7 +35,8 @@ WORLD: Dict[str, Any] = {
         "firedamp in Lantern Deep, the unfinished rails of Golden Spike "
         "Summit, the through freight at Thunder Junction, the zig-zag points "
         "of Cloud Tea Zigzag, the bushfires of the Red Centre, the chain ferries "
-        "of Bayou Fifolet, Fire Mountain's lava diverter, the Neon Night Market's dragon dance and more."),
+        "of Bayou Fifolet, Fire Mountain's lava diverter, the Neon Night Market's dragon dance, the Highland "
+        "coos on the line at Glenmorrow Viaduct and more."),
     "max_players": 16,
     "team_count": 2,
     "mode": "payload_race",
@@ -46,7 +47,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/rail_rivals.js",
                      "/static/js/worlds/rail_rivals_lines.js"],
     "features": ["16 players", "Payload race", "Brake levers", "Coal boosts",
-                 "Depot respawns", "16 rotating railroads", "A twist on every line"],
+                 "Depot respawns", "17 rotating railroads", "A twist on every line"],
     "areas": [
         {"id": "dustbowl", "name": "Dustbowl Gulch",
          "blurb": "A gold town at the mouth of a red canyon. The lines cross "
@@ -146,6 +147,13 @@ WORLD: Dict[str, Any] = {
                   "the pagoda lit up on Temple Hill. Down Dragon Avenue, across both lines, comes the dragon "
                   "dance -- drums, firecrackers and forty feet of dragon -- and the crossings shut while it "
                   "passes. Strike a festival gong to start the next dance down on THEIR cart."},
+        {"id": "highland", "name": "Glenmorrow Viaduct",
+         "script": "/static/js/worlds/rail_rivals/highland.js",
+         "blurb": "A Highland railway on a soft wet afternoon: heather on the hills, mist on the bens, showers "
+                  "blowing through and a rainbow after them, white cottages round the junction, a castle on its "
+                  "island in the loch -- and at the end of both lines the glen, crossed on two great stone "
+                  "viaducts with the river and the distillery far below. The Highland coos keep wandering onto "
+                  "the line in front of the carts: shoo them off (hold E by them) and keep pushing."},
     ],
     "areas_note": "Two races on each line -- the teams swap tracks for the second -- "
                   "then the server moves on to another railroad.",
@@ -301,9 +309,9 @@ BADGES: List[Tuple[Any, ...]] = [
      "Shooed a herd of Highland coos off your company's line at Glenmorrow Viaduct.",
      "em_rr_coo", "herds shooed"),
     # (the id is the old "Four Lines" badge's: it counts every railroad now)
-    ("rr_four_lines", "Every Line", "rr_areas", [1, 4, 8, 16],
+    ("rr_four_lines", "Every Line", "rr_areas", [1, 4, 9, 17],
      ["Day Tripper", "Branch Liner", "Main Liner", "Master of Every Line"],
-     "Won a race on each of Rail Rivals' sixteen railroads.", "em_rr_map", "railroads"),
+     "Won a race on each of Rail Rivals' seventeen railroads.", "em_rr_map", "railroads"),
 ]
 
 DERIVED = {"rr_areas": "rr_area_"}
@@ -786,7 +794,7 @@ PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, 
           "there wins. Standing next to your cart pushes it; an enemy next to it stops "
           "it (contested). Brake levers beside the tracks lock a cart until its own "
           "team releases them; coal from the heaps makes a cart run fast; every depot "
-          "a cart passes moves its team's respawn up the line. There are sixteen "
+          "a cart passes moves its team's respawn up the line. There are seventeen "
           "railroads and each has a twist: Dustbowl Gulch's signal tower, Silverpine "
           "Pass's snowdrifts, Redrock Mesa's lift bridges over the gorge, Lantern "
           "Deep's firedamp, the freight, the stampede, the gushers, the unfinished rails, "
@@ -794,7 +802,7 @@ PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, 
           "other lot), Red Centre's bushfires, fought with firebreak tanks and drip "
           "torches, Bayou Fifolet's chain ferries, wound across from the winch houses, "
           "Fire Mountain's lava, sent across one line or the other at the diverter, and the Neon Night "
-          "Market's dragon dance, started down Dragon Avenue with a festival gong. Players talk in short bursts: 'push', 'on the cart', "
+          "Market's dragon dance, started down Dragon Avenue with a festival gong, and Glenmorrow Viaduct's Highland coos, shooed off the line. Players talk in short bursts: 'push', 'on the cart', "
           "'contest', 'brakes!', 'release it', 'coal', 'bridge up', 'gas'.")
 HISTORY = {"kills": 0.85, "deaths": 0.85, "round_minutes": 5.5, "win": 0.48}
 

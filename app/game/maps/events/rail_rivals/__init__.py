@@ -9,8 +9,8 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..kit import build_world
-from . import (bayou, dustbowl, firemountain, goldspike, gusher, lantern, longhorn, nightmarket, pelican,
-               redcentre, redrock, sidewinder, silverpine, thunder, union, zigzag)
+from . import (bayou, dustbowl, firemountain, goldspike, gusher, highland, lantern, longhorn, nightmarket,
+               pelican, redcentre, redrock, sidewinder, silverpine, thunder, union, zigzag)
 
 AREAS = [
     ("dustbowl", dustbowl, "Dustbowl Gulch"),
@@ -32,6 +32,7 @@ AREAS = [
     ("bayou", bayou, "Bayou Fifolet"),
     ("firemountain", firemountain, "Fire Mountain"),
     ("nightmarket", nightmarket, "Neon Night Market"),
+    ("highland", highland, "Glenmorrow Viaduct"),
 ]
 
 
