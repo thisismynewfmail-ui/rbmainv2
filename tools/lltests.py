@@ -90,6 +90,16 @@ def test_catalogue(areas: List[str]) -> None:
     game = read("static/js/worlds/last_light.js")
     thumbs = read("static/js/worlds/last_light_thumbs.js")
     rigs_js = read("static/js/worlds/last_light_rigs.js")
+    # a place with a script of its own (static/js/worlds/last_light/<id>.js)
+    # keeps its arrival scene, moving scenery and picture there
+    for area in world.get("areas") or []:
+        if area.get("script"):
+            check("catalogue %s: its own script is loaded with the game" % area["id"],
+                  area["script"] in (world.get("game_scripts") or []))
+            own = read(area["script"].lstrip("/"))
+            game += own
+            thumbs += own
+            rigs_js += own
     zombies = read("static/js/engine/zombies.js")
     scenes = set(re.findall(r"""Intro\.register\(\s*['"]([a-z0-9_]+)['"]""", game))
     cards = set(re.findall(r"""registerWorld\(\s*['"]([a-z0-9_]+)['"]""", thumbs))

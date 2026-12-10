@@ -528,6 +528,15 @@ from . import event_worlds as _event_worlds  # noqa: E402
 
 WORLDS.extend(_event_worlds.world_defs())
 
+# every area that brings its own script has it loaded with the game, after
+# the world's own (Blackout Relay and Last Light list theirs above; an event
+# world's are added by event_worlds.world_defs())
+for _world in WORLDS:
+    _own = [u for u in area_scripts(_world.get("areas") or [])
+            if u not in (_world.get("game_scripts") or [])]
+    if _own:
+        _world["game_scripts"] = list(_world.get("game_scripts") or []) + _own
+
 WORLDS = [db.AttrDict(w) for w in WORLDS]
 WORLDS_BY_ID: Dict[str, Dict[str, Any]] = {w["id"]: w for w in WORLDS}
 
