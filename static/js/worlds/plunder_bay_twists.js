@@ -575,5 +575,223 @@
     });
   }
 
+  // =============================================================== the sirens
+  /* Siren's Reef: the sirens are creatures of the snapshots (code 5), and
+     the island draws each one on her rock (sirenreef.js, rig
+     'sirenreef_siren') from what this hands it in ``PBSirens``: siren id ->
+     {p, state, since, yaw}.  This draws the song itself: notes streaming
+     from each singing siren to whoever she has a hold on (tw.ch: [who,
+     charm in twentieths, which siren, the drag's direction]) -- and what
+     the charm does to your own body: the drag (through the physics, so it
+     never walks you through rock), heavy feet when she has you all the way,
+     and a rose haze closing in at the edges of your sight. */
+  var SIRENS = global.PBSirens = global.PBSirens || {};
+  var SONG = ['#ff8ad8', '#c88aff', '#ffd27a', '#8ae8ff'];
+
+  function songOf(api, id) {
+    var ch = ((api.ax() || {}).tw || {}).ch || [];
+    for (var i = 0; i < ch.length; i++) if (ch[i][0] === id) return ch[i];
+    return null;
+  }
+
+  function sirenDrag(c) {
+    if (c >= 0.99) return 15;
+    if (c <= 0.3) return 0;
+    return 9 * Math.pow((c - 0.3) / 0.7, 1.3);
+  }
+
+  var haze = null;
+  function hazeNode() {
+    if (haze || !global.document || !global.document.body) return haze;
+    haze = global.document.createElement('div');
+    haze.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;pointer-events:none;z-index:4;opacity:0;' +
+      'transition:opacity 0.25s linear;background:radial-gradient(ellipse at center, rgba(255,160,220,0) 38%, ' +
+      'rgba(255,120,200,0.35) 70%, rgba(150,60,170,0.75) 100%);';
+    global.document.body.appendChild(haze);
+    return haze;
+  }
+  function setHaze(k) {
+    var node = k > 0.01 ? hazeNode() : haze;
+    if (node) node.style.opacity = String(Math.max(0, Math.min(1, k)).toFixed(3));
+  }
+
+  /* A note of the song: a head, a stem and (for some) a flag. */
+  function note(api, r, x, y, z, s, colour, a, k) {
+    api.put(r, 'sph', x, y, z, 0, 0, 0.4, 0.62 * s, 0.46 * s, 0.4 * s, colour, a, 2, 1);
+    api.put(r, 'box', x + 0.28 * s, y + 0.75 * s, z, 0, 0, 0, 0.1 * s, 1.5 * s, 0.1 * s, colour, a, 2, 1);
+    if (k % 2) api.put(r, 'box', x + 0.5 * s, y + 1.3 * s, z, 0, 0, -0.6, 0.12 * s, 0.6 * s, 0.1 * s, colour, a, 2, 1);
+  }
+
+  EXT.register('sirens', {
+    text: { warn: 'A SONG ON THE WIND', warnSub: 'The sirens are stirring on their rocks...',
+            on: 'THE SIRENS ARE SINGING!', onSub: 'Put rock between you and them -- or strike them silent',
+            off: 'The sirens fall silent', colour: '#ff8ad8', chip: 'SIRENS' },
+    npcKinds: { 5: 'siren' },
+    reset: function () {
+      Object.keys(SIRENS).forEach(function (k) { delete SIRENS[k]; });
+      this.sungAt = 0;
+      this.mine = 0;
+      setHaze(0);
+    },
+    message: function (msg, api) {
+      if (msg.k !== 'tw_sirens') return;
+      var me = api.client.myId, n = api.npcs()[msg.id];
+      var parts = api.particles();
+      if (msg.s === 'sing') {
+        if (!msg.quiet) api.client.audio.play('pb_siren_song', { volume: 0.8 });
+      } else if (msg.s === 'spell') {
+        if (msg.who === me) {
+          api.banner('SHE HAS YOU!', 'You are walking to her -- strike her silent, or get rock between you', 'bad', 2600);
+          api.flash('rgba(255,120,210,0.35)', 400);
+        } else if (api.teamOf(msg.who) === api.myTeam()) {
+          api.toast(api.esc(api.nameOf(msg.who)) + ' is walking into the sea -- strike the siren!', 'bad');
+        }
+      } else if (msg.s === 'free') {
+        if (msg.who === me) api.toast('The spell breaks', 'good');
+      } else if (msg.s === 'take') {
+        if (n) {
+          api.playAt('pb_siren_take', n.p, 1);
+          if (parts) parts.burst('dust', [n.p[0], api.waterLevel() + 0.2, n.p[2]], { radius: 4 });
+        }
+        if (msg.who !== me) api.toast(api.esc(api.nameOf(msg.who)) + ' was taken under by the sirens');
+      } else if (msg.s === 'dive') {
+        if (n) {
+          api.playAt('pb_siren_shriek', n.p, 1);
+          if (parts) {
+            parts.burst('dust', [n.p[0], api.waterLevel() + 0.3, n.p[2]], { radius: 3 });
+            for (var i = 0; i < 16; i++) {
+              parts.spawn({ p: [n.p[0], api.waterLevel() + 0.4, n.p[2]], v: [(Math.random() - 0.5) * 10, 6 + Math.random() * 9, (Math.random() - 0.5) * 10],
+                life: 0.9, size: 0.7, grow: -0.4, gravity: -30, blend: 'normal', shape: 'spark',
+                colors: ['#ffffff', '#cfefff', '#9ad8e8'] });
+            }
+          }
+        }
+        if (msg.by === me) {
+          api.banner('SHE DIVES!', msg.pearl ? '...and throws up a pearl -- grab it' : 'Silent, for a while', 'good', 2000);
+        }
+      } else if (msg.s === 'flinch') {
+        // struck, not yet silenced: her song falters, she shrieks
+        if (n) api.playAt('pb_siren_shriek', n.p, 0.35);
+        if (SIRENS[msg.id]) SIRENS[msg.id].flinch = global.Rigs && global.Rigs.clock ? global.Rigs.clock() : Date.now() / 1000;
+        if (msg.by === me && msg.left !== undefined && msg.left < 0.5) api.toast('She is faltering -- hit her again!', 'good');
+      } else if (msg.s === 'up') {
+        if (n) api.playAt('pb_siren_surface', n.p, 0.8);
+      } else if (msg.s === 'end') {
+        setHaze(0);
+      }
+    },
+    drawNpc: function (r, n, id, time, t, api) {
+      if (n.kind !== 'siren') return false;
+      // the island draws her: hand it what it needs
+      var s = SIRENS[id] || (SIRENS[id] = { since: t });
+      if (s.state !== n.state) { s.state = n.state; s.since = t; }
+      s.p = n.p; s.yaw = n.yaw; s.seen = t;
+      return true;
+    },
+    draw: function (r, dt, time, api) {
+      var tw = api.twist(), on = tw && tw.on && tw.kind === 'sirens';
+      var t = api.now(), npcs = api.npcs();
+      Object.keys(SIRENS).forEach(function (k) { if (t - (SIRENS[k].seen || 0) > 2) delete SIRENS[k]; });
+      var ch = ((api.ax() || {}).tw || {}).ch || [];
+      // the song: notes streaming from her to everybody she has a hold on
+      ch.forEach(function (e, i) {
+        var n = npcs[e[2]], pos = api.playerPos(e[0]);
+        if (!n || !pos) return;
+        var c = e[1] / 20, a = 0.25 + 0.6 * c;
+        var sx = n.p[0], sy = n.p[1] + 4.6, sz = n.p[2];
+        var dx = pos[0] - sx, dy = pos[1] + 4.5 - sy, dz = pos[2] - sz, dl = Math.hypot(dx, dz) || 1;
+        var count = Math.min(14, 3 + Math.floor(dl / 7));
+        for (var k = 0; k < count; k++) {
+          var u = (k / count + t * 0.25 + i * 0.13) % 1;
+          var wob = Math.sin(u * 12 + t * 3 + k) * 1.2;
+          note(api, r, sx + dx * u - dz / dl * wob, sy + dy * u + Math.sin(u * Math.PI) * 4 + Math.cos(t * 4 + k) * 0.4,
+               sz + dz * u + dx / dl * wob, 0.8 + 0.5 * c, SONG[(k + i) % SONG.length], a * Math.sin(u * Math.PI), k);
+        }
+        if (e[1] >= 20) {
+          // all the way charmed: a rose ring at their feet, and the tag
+          api.put(r, 'torus', pos[0], pos[1] + 0.3, pos[2], 0, t * 2, 0, 5.5, 0.8, 5.5, '#ff8ad8', 0.45 + 0.3 * Math.sin(t * 6), 2, 1);
+          if (e[0] !== api.client.myId && r.queueTag) {
+            r.queueTag('pb_siren_' + e[0], 'CHARMED', '#ff8ad8', 'walking to the siren', [pos[0], pos[1] + 9.5, pos[2]], 1.0);
+          }
+        }
+      });
+      // a burst of song from each singing siren now and then
+      if (on && t - (this.sungAt || 0) > 3.2) {
+        this.sungAt = t;
+        var me = api.myPos(), best = null, bd = 1e9;
+        Object.keys(SIRENS).forEach(function (k) {
+          var s = SIRENS[k];
+          if (s.state !== 'sing' || !s.p) return;
+          var d = Math.hypot(s.p[0] - me[0], s.p[2] - me[2]);
+          if (d < bd) { bd = d; best = s; }
+        });
+        if (best && bd < 140) api.playAt('pb_siren_song', best.p, 0.7);
+      }
+      // your own charm: the haze at the edges of your sight
+      var mine = songOf(api, api.client.myId);
+      var target = mine && api.inPlay() ? mine[1] / 20 : 0;
+      this.mine = (this.mine || 0) + (target - (this.mine || 0)) * Math.min(1, dt * 4);
+      setHaze(this.mine > 0.15 ? Math.pow(this.mine, 1.4) * (0.75 + 0.25 * Math.sin(t * 3)) : 0);
+    },
+    afterStep: function (local, result, dt, api) {
+      var mine = songOf(api, api.client.myId);
+      if (!mine) return;
+      var speed = sirenDrag(mine[1] / 20);
+      if (speed <= 0) return;
+      var vx = mine[3] * speed, vz = mine[4] * speed;
+      var ph = api.physics();
+      if (ph && ph.moveOnce) {
+        ph.moveOnce({ pos: local.pos, vel: [vx, 0, vz], size: local.size }, dt);
+      } else {
+        local.pos[0] += vx * dt;
+        local.pos[2] += vz * dt;
+      }
+    },
+    moveScale: function (api) {
+      var mine = songOf(api, api.client.myId);
+      return mine && mine[1] >= 20 ? 0.3 : 1;
+    },
+    prompt: function (api) {
+      var mine = songOf(api, api.client.myId);
+      if (!mine) return '';
+      if (mine[1] >= 20) return 'SHE HAS YOU -- strike her silent, or get rock between you and her';
+      if (mine[1] >= 6) return 'THE SIREN\'S SONG IS PULLING YOU -- get out of her line, or strike her silent';
+      return '';
+    }
+  });
+
+  if (GA && GA.register) {
+    // a wordless song: a slow line of pure tones with a tremble in them
+    var hum = function (vol, at, f, dur) {
+      this.later(at, function () {
+        this.tone({ type: 'sine', freq: f, freqEnd: f * 1.01, dur: dur, gain: 0.07 * vol });
+        this.tone({ type: 'triangle', freq: f * 2, freqEnd: f * 2.02, dur: dur * 0.8, gain: 0.02 * vol });
+      });
+    };
+    GA.register('pb_twist_sirens', function (vol) {
+      [523, 587, 659, 784, 659, 587, 523, 440].forEach(function (f, i) { hum.call(this, vol, i * 260, f, 0.5); }, this);
+      this.noise({ filter: 'lowpass', freq: 700, dur: 2.4, gain: 0.06 * vol });
+    });
+    GA.register('pb_siren_song', function (vol) {
+      var line = [[659, 0.5], [784, 0.4], [880, 0.7], [784, 0.4], [659, 0.9]];
+      var at = 0;
+      line.forEach(function (n) { hum.call(this, vol, at, n[0], n[1] + 0.2); at += n[1] * 1000; }, this);
+    });
+    GA.register('pb_siren_shriek', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 1400, freqEnd: 2400, dur: 0.35, gain: 0.05 * vol });
+      this.later(120, function () { this.noise({ filter: 'bandpass', freq: 1800, freqEnd: 600, dur: 0.6, gain: 0.25 * vol }); });
+      this.later(300, function () { this.noise({ filter: 'lowpass', freq: 900, freqEnd: 200, dur: 0.8, gain: 0.3 * vol }); });
+    });
+    GA.register('pb_siren_surface', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 1200, freqEnd: 300, dur: 0.7, gain: 0.2 * vol });
+      hum.call(this, vol * 0.7, 300, 659, 0.6);
+    });
+    GA.register('pb_siren_take', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 1500, freqEnd: 120, dur: 1.4, gain: 0.4 * vol });
+      hum.call(this, vol, 200, 440, 0.8);
+      hum.call(this, vol, 700, 392, 1.0);
+    });
+  }
+
   void TAU; void hash; void clamp; void lerp;
 })(window);

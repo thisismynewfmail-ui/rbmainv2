@@ -75,7 +75,10 @@ of crabs sweeping the island to the sea that nips and slows anybody on the
 ground and carries off whatever is lying loose; **the monkeys** of the
 Monkey King's Temple, a troop of thieves that snatch loose treasure and
 rob the carriers, then run it up to their hoards -- hit one and it drops
-what it carries.
+what it carries; **the sirens' song** of Siren's Reef, four sirens on their
+rocks whose song charms whoever can hear it (rock between you and them
+stops it) and drags them into the sea -- strike one silent and she dives
+and throws up a pearl.
 
 The tentacles and the redcoats are the world's own creatures (:class:`Npc`):
 ``hostiles_for`` lists them and ``entity`` resolves them, so the bots see,

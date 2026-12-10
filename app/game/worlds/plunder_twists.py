@@ -54,8 +54,10 @@ NAMES: Dict[str, str] = {}
 # kind -> [(name, ok(counts), detail(counts))]
 TESTS: Dict[str, List[Tuple[str, Callable[[Dict[str, int]], bool],
                             Callable[[Dict[str, int]], Any]]]] = {}
-# the creature states in which a creature is fighting (seen, shot, chased)
-FIGHTING = ("idle", "wind", "walk", "aim", "run", "hunt", "sing", "grab")
+# the creature states in which a creature is fighting (seen, shot, chased);
+# a singing siren is not one of them -- a body only turns on her once her
+# song has hold of it (or it decides to)
+FIGHTING = ("idle", "wind", "walk", "aim", "run", "hunt", "grab")
 
 KINDS: Dict[str, type] = {}
 
@@ -1184,3 +1186,401 @@ class Monkeys(Twist):
     def join(self, player) -> None:
         if self.on_now:
             player.send({"t": "pbx", "k": "tw_monkeys", "s": "out", "quiet": 1})
+
+
+# ====================================================================== the sirens
+# Siren's Reef: the sirens sit out on their rocks in the coves (``siren``
+# marks: where each one sits), combing their hair -- until they sing.  Then
+# whoever can hear one is charmed a little more every moment: quicker the
+# nearer they are, quicker with gold in their hands (she sings to the
+# gold), and not at all with rock, a wall or a hull between them and her --
+# the song goes in straight lines, so the reef's columns, the wreck and the
+# arches throw shadows of silence across the island.  Past a little charm
+# the song drags you towards her, harder the deeper it goes; all the way
+# charmed you walk to her whether you like it or not -- and if you get
+# there she takes you under, and what you carried stays at the foot of her
+# rock.  Strike a singing siren -- any hit will do -- and she shrieks and
+# dives, silent for a while, and throws up a pearl.
+creature("siren", 5, half=1.5, height=5.6, head=4.0, name="the sirens", aim=(2.2, 4.4))
+
+SIREN_EAR = 120.0           # the song carries this far
+SIREN_RATE = 0.15           # charm a second close by, in the open, empty-handed
+SIREN_GOLD = {"chest": 1.6, "idol": 1.8}     # she sings to the gold (anything else 1.25)
+SIREN_FADE = 0.12           # charm lost a second out of every song
+SIREN_HOLD = 0.3            # the song drags once the charm is past this
+SIREN_PULL = 9.0            # the drag just short of all the way charmed (a walk is 22)
+SIREN_DRAG = 15.0           # all the way: walking to her
+SIREN_SLOW = 0.3            # and fighting it this hard
+SIREN_TAKE = 6.5            # all the way charmed and this close: taken under
+SIREN_HUSH = (8.0, 11.0)    # a struck siren is under this long
+SIREN_NERVE = 130.0         # the hurt that sends her under (a few good hits)
+SIREN_LISTEN = 0.4          # how often a listener's line to each siren is looked at again
+SIREN_MOUTH = 7.0           # where the song rises from over her seat; a listener's ear over
+SIREN_EARS = 5.0            # their feet (the song carries over low rock, not walls)
+
+
+def _sirens_ok(c: Dict[str, int]) -> bool:
+    return c.get("siren_songs", 0) >= 1 and c.get("siren_charmed", 0) + c.get("siren_hushed", 0) >= 1
+
+
+@register
+class Sirens(Twist):
+    kind = "sirens"
+    title = "the sirens' song"
+    npc_kinds = ("siren",)
+    tests = (("the sirens sing, charm and are struck silent", _sirens_ok,
+              lambda c: "%d songs, %d charmed, %d all the way, %d taken under, %d struck silent, %d pearls" % (
+                  c.get("siren_songs", 0), c.get("siren_charmed", 0), c.get("siren_spell", 0),
+                  c.get("siren_taken", 0), c.get("siren_hushed", 0), c.get("siren_pearls", 0))),)
+
+    def setup(self, area, extra, points) -> None:
+        super().setup(area, extra, points)
+        self.seats = self.marks("siren")
+        self.charm: Dict[int, float] = {}            # listener -> how charmed (0..1)
+        self.ears: Dict[int, Tuple[float, List[Tuple[int, float]]]] = {}   # listener -> (until, heard)
+        self.pulls: Dict[int, Tuple[float, float, int]] = {}    # listener -> (ux, uz, the siren)
+        self.spell: Dict[int, int] = {}              # listener all the way charmed -> by which siren
+        self.felt: set = set()                       # listeners charmed this song (counted once)
+        self.song = 0
+        w = self.w
+        for k, seat in enumerate(self.seats):
+            npc = w._new_npc("siren", seat, 100.0)
+            npc.state = "sit"
+            npc.yaw = math.atan2(-seat[0], -seat[2])          # facing in over the island
+            npc.data.update({"k": k, "seat": list(seat), "up": 0.0, "struck": -1, "nerve": SIREN_NERVE})
+
+    def sirens(self):
+        return [n for n in self.w.npcs.values() if n.alive and n.kind == "siren"]
+
+    # -------------------------------------------------------------- the song
+    def on(self, moment: float) -> None:
+        self.song += 1
+        self.felt = set()
+        self.ears = {}
+        for npc in self.sirens():
+            if npc.state != "away":
+                npc.state = "sing"
+        self.count("siren_songs")
+        self.say("sirens", s="sing")
+
+    def off(self, moment: float) -> None:
+        for npc in self.sirens():
+            if npc.state != "away":
+                npc.state = "sit"
+        self.ears = {}
+        self.say("sirens", s="end")
+
+    def tick(self, dt: float, moment: float) -> None:
+        w = self.w
+        for npc in self.sirens():
+            if npc.state == "away" and moment >= npc.data.get("up", 0.0):
+                npc.state = "sing" if self.on_now else "sit"
+                npc.pos = list(npc.data["seat"])
+                npc.data["nerve"] = SIREN_NERVE
+                self.say("sirens", s="up", id=npc.pid)
+        if not self.on_now and not self.charm:
+            return
+        for p in list(w.players.values()):
+            if not w.in_play(p):
+                self.charm.pop(p.pid, None)
+                self.spell.pop(p.pid, None)
+                self.pulls.pop(p.pid, None)
+                continue
+            c = self.charm.get(p.pid, 0.0)
+            heard = self.hear(p, moment) if self.on_now else []
+            if heard:
+                item = w._carried(p)
+                gold = 1.0 if item is None else SIREN_GOLD.get(item["kind"], 1.25)
+                c = min(1.0, c + sum(sv for _, sv in heard) * SIREN_RATE * gold * dt)
+            else:
+                c = max(0.0, c - SIREN_FADE * dt)
+            if c <= 0.0:
+                self.charm.pop(p.pid, None)
+                self.spell.pop(p.pid, None)
+                self.pulls.pop(p.pid, None)
+                continue
+            self.charm[p.pid] = c
+            if heard:
+                self.aim(p, heard)
+            if c >= SIREN_HOLD and p.pid not in self.felt:
+                self.felt.add(p.pid)
+                self.count("siren_charmed")
+            pull = self.pulls.get(p.pid)
+            if c >= 0.999 and pull is not None:
+                if p.pid not in self.spell:
+                    self.spell[p.pid] = pull[2]
+                    self.count("siren_spell")
+                    self.say("sirens", s="spell", id=pull[2], who=p.pid)
+                npc = w.npcs.get(pull[2])
+                if npc is not None and npc.alive and npc.state == "sing":
+                    seat = npc.data["seat"]
+                    if flat(p.pos, seat) < SIREN_TAKE and abs(p.pos[1] - seat[1]) < 7.0:
+                        self.take(p, npc, moment)
+                        continue
+            elif p.pid in self.spell and c < 0.85:
+                self.spell.pop(p.pid, None)
+                self.say("sirens", s="free", who=p.pid)
+            if p.brain is not None and pull is not None and c > SIREN_HOLD:
+                speed = self.drag(c)
+                p.extra["pb_push"] = (pull[0] * speed, pull[1] * speed, moment + 0.3)
+
+    def drag(self, c: float) -> float:
+        if c >= 0.999:
+            return SIREN_DRAG
+        if c <= SIREN_HOLD:
+            return 0.0
+        return SIREN_PULL * ((c - SIREN_HOLD) / (1.0 - SIREN_HOLD)) ** 1.3
+
+    def hear(self, p, moment: float) -> List[Tuple[int, float]]:
+        """The singing sirens this listener can hear, and how strongly: in
+        reach, and nothing solid on the line from her mouth to their ear
+        (looked at again every so often, not every tick)."""
+        cached = self.ears.get(p.pid)
+        if cached is not None and moment < cached[0]:
+            return [(pid, sv) for pid, sv in cached[1]
+                    if self.w.npcs.get(pid) is not None and self.w.npcs[pid].state == "sing"]
+        heard: List[Tuple[int, float]] = []
+        self.count("siren_listens")
+        ear = [p.pos[0], p.pos[1] + SIREN_EARS, p.pos[2]]
+        for npc in self.sirens():
+            if npc.state != "sing":
+                continue
+            seat = npc.data["seat"]
+            d = math.dist(ear, [seat[0], seat[1] + SIREN_MOUTH, seat[2]])
+            if d >= SIREN_EAR:
+                continue
+            if not self.line(npc, ear):
+                continue
+            heard.append((npc.pid, (1.0 - d / SIREN_EAR) ** 0.5))
+        self.ears[p.pid] = (moment + SIREN_LISTEN + (p.pid % 5) * 0.03, heard)
+        if heard:
+            self.count("siren_heard")
+        return heard
+
+    def line(self, npc, ear: Sequence[float]) -> bool:
+        """Is the line from her mouth to ``ear`` clear?  Looked along in
+        short legs (each leg asks the world only about what is near it)."""
+        seat = npc.data["seat"]
+        a = [seat[0], seat[1] + SIREN_MOUTH, seat[2]]
+        delta = [ear[0] - a[0], ear[1] - a[1], ear[2] - a[2]]
+        dist = math.sqrt(delta[0] ** 2 + delta[1] ** 2 + delta[2] ** 2)
+        if dist < 0.5:
+            return True
+        u = [delta[0] / dist, delta[1] / dist, delta[2] / dist]
+        start = 2.4                                   # clear of her own rock
+        leg = 12.0
+        while start < dist - 0.4:
+            span = min(leg, dist - 0.4 - start)
+            o = [a[0] + u[0] * start, a[1] + u[1] * start, a[2] + u[2] * start]
+            if self.w.ray_world(o, u, span) < span - 0.05:
+                return False
+            start += span
+        return True
+
+    def aim(self, p, heard: List[Tuple[int, float]]) -> None:
+        """Which way the song drags a listener: towards each siren they
+        hear, the louder the more; and which of them has the strongest
+        hold (the one who takes them, at the end)."""
+        w = self.w
+        vx = vz = 0.0
+        best, best_s = 0, -1.0
+        for pid, sv in heard:
+            npc = w.npcs.get(pid)
+            if npc is None:
+                continue
+            seat = npc.data["seat"]
+            dx, dz = seat[0] - p.pos[0], seat[2] - p.pos[2]
+            dl = math.hypot(dx, dz) or 1.0
+            vx += dx / dl * sv
+            vz += dz / dl * sv
+            if sv > best_s:
+                best, best_s = pid, sv
+        vl = math.hypot(vx, vz)
+        if vl < 1e-3 or not best:
+            return
+        self.pulls[p.pid] = (vx / vl, vz / vl, best)
+
+    def take(self, p, npc, moment: float) -> None:
+        """She takes them under: they drown at the foot of her rock, and
+        whatever they carried lies there in the shallows."""
+        self.count("siren_taken")
+        self.say("sirens", s="take", id=npc.pid, who=p.pid)
+        self.charm.pop(p.pid, None)
+        self.spell.pop(p.pid, None)
+        self.pulls.pop(p.pid, None)
+        self.w.apply_damage(p, None, 1000.0, "the sirens")
+
+    # ------------------------------------------------------------- the sirens
+    def npc_tick(self, npc, dt: float, moment: float) -> None:
+        if npc.state == "away":
+            return
+        # she turns to whoever she has the strongest hold on, or looks in
+        # over the island
+        seat = npc.data["seat"]
+        best, best_c = None, 0.25
+        for pid, pull in self.pulls.items():
+            if pull[2] != npc.pid:
+                continue
+            c = self.charm.get(pid, 0.0)
+            who = self.w.players.get(pid)
+            if who is not None and c > best_c:
+                best, best_c = who, c
+        if best is not None:
+            want = math.atan2(best.pos[0] - seat[0], best.pos[2] - seat[2])
+        else:
+            want = math.atan2(-seat[0], -seat[2])
+        turn = (want - npc.yaw + math.pi) % math.tau - math.pi
+        npc.yaw += max(-2.0 * dt, min(2.0 * dt, turn))
+
+    def npc_hurt(self, npc, attacker, amount: float, weapon: str) -> float:
+        """A hit makes her flinch and her song falter; enough of them and she
+        shrieks and dives, and stays under a while.  Sending a singing siren
+        under throws up a pearl (the first time each song) and is a feat."""
+        if npc.state == "away":
+            return 0.0
+        w = self.w
+        moment = engine.now()
+        npc.data["nerve"] = npc.data.get("nerve", SIREN_NERVE) - max(1.0, amount)
+        if npc.data["nerve"] > 0.0:
+            self.count("siren_flinches")
+            if attacker is not None:
+                attacker.send({"t": "dealt", "a": round(amount, 1), "hs": False, "target": npc.pid,
+                               "hp": int(100 * npc.data["nerve"] / SIREN_NERVE)})
+            self.say("sirens", s="flinch", id=npc.pid, by=attacker.pid if attacker is not None else 0,
+                     left=round(npc.data["nerve"] / SIREN_NERVE, 2))
+            return 0.0
+        singing = npc.state == "sing"
+        npc.state = "away"
+        npc.data["up"] = moment + w.rng.uniform(*SIREN_HUSH)
+        self.count("siren_hushed")
+        for pid in [pid for pid, pull in self.pulls.items() if pull[2] == npc.pid]:
+            self.ears.pop(pid, None)
+        pearl = 0
+        if singing and npc.data.get("struck") != self.song:
+            npc.data["struck"] = self.song
+            seat = npc.data["seat"]
+            origin = [seat[0], seat[1] + 3.0, seat[2]]
+            if attacker is not None:
+                # towards whoever struck her, coming down a little short of them
+                ax, az = attacker.pos[0], attacker.pos[2]
+                d = math.hypot(ax - seat[0], az - seat[2]) or 1.0
+                k = max(0.35, 1.0 - 6.0 / d)
+                to = [seat[0] + (ax - seat[0]) * k, seat[2] + (az - seat[2]) * k]
+            else:
+                a = math.atan2(-seat[0], -seat[2])
+                to = [seat[0] + math.sin(a) * 14.0, seat[2] + math.cos(a) * 14.0]
+            item = self.throw("gem", origin, to, w.rng.uniform(1.3, 1.7), moment, src="sunken", feat=False)
+            pearl = item["id"]
+            self.count("siren_pearls")
+            if attacker is not None:
+                w._feat(attacker)
+        if attacker is not None:
+            attacker.score += 2
+            attacker.send({"t": "dealt", "a": round(amount, 1), "hs": False, "target": npc.pid, "hp": 0})
+        self.say("sirens", s="dive", id=npc.pid, by=attacker.pid if attacker is not None else 0, pearl=pearl)
+        return 0.0
+
+    # ---------------------------------------------------------------- the bots
+    def bot_tick(self, moment: float) -> None:
+        if not self.charm:
+            return
+        w = self.w
+        for brain in self.bots():
+            p = brain.p
+            c = self.charm.get(p.pid, 0.0)
+            pull = self.pulls.get(p.pid)
+            if c < 0.2 or pull is None:
+                continue
+            npc = w.npcs.get(pull[2])
+            if npc is None or not npc.alive:
+                continue
+            singing = npc.state == "sing"
+            # whoever she has a hold on fights her, if they can see her
+            if singing and brain.target != npc.pid and brain._sees(npc):
+                brain.target = npc.pid
+                brain.target_since = moment
+            if p.pid in self.spell and singing:
+                # all the way charmed: it walks to her
+                seat = npc.data["seat"]
+                brain.waypoints = [[seat[0], seat[1], seat[2]]]
+                brain.dest_key = "pb_siren"
+                brain.repath_at = moment + 0.8
+                w._mind(p)["dodge_until"] = moment + 0.5
+                w.doing(brain, "walking into the sea, singing")
+
+    def bot_job(self, brain, mind: Dict[str, Any], moment: float, item) -> bool:
+        if not self.on_now:
+            return False
+        w = self.w
+        p = brain.p
+        c = self.charm.get(p.pid, 0.0)
+        pull = self.pulls.get(p.pid)
+        if pull is None or c < 0.35:
+            return False
+        npc = w.npcs.get(pull[2])
+        if npc is None or npc.state != "sing":
+            return False
+        seat = npc.data["seat"]
+        if item is not None:
+            # charmed with the gold in hand: give it to a crewmate further
+            # from her before she has you
+            if c > 0.55 and moment >= mind.get("siren_toss", 0.0):
+                mind["siren_toss"] = moment + 2.0
+                if self.toss_to_mate(brain, item, moment, away=seat):
+                    return True
+            return False
+        # empty-handed and charmed: silence her if she can be seen, else
+        # get out of her line
+        dist = flat(p.pos, seat)
+        if brain._sees(npc) and dist < 70.0:
+            if brain.target != npc.pid:
+                brain.target = npc.pid
+                brain.target_since = moment
+            if dist > 12.0 and not self.reaches(brain):
+                brain.go([seat[0], seat[1], seat[2]], "pb_siren%d" % npc.pid)
+            w.doing(brain, "trying to silence a siren")
+            w.callout(brain, ["SIRENS", "stop your ears", "shoot the siren", "don't listen to her",
+                              "she's singing", "block your ears lads"], "pb_siren", chance=0.4, every=25.0)
+            return True
+        spot = self.flee_point(brain, seat, reach=30.0)
+        if spot is not None:
+            brain.go(spot, "pb_unsong")
+            w.doing(brain, "getting out of the siren's song")
+            return True
+        return False
+
+    def reaches(self, brain) -> bool:
+        """Has this bot something in hand that hits from afar?"""
+        weapon = brain.p.weapon()
+        stats = ((weapon or {}).get("data") or {}).get("stats") or {}
+        return bool(stats) and stats.get("kind") != "melee" and not stats.get("melee")
+
+    def bot_urgent(self, brain) -> bool:
+        return brain.p.pid in self.spell
+
+    def haul_weight(self, pos: Sequence[float], p) -> float:
+        if not self.on_now:
+            return 1.0
+        near = min((flat(pos, n.data["seat"]) for n in self.sirens() if n.state == "sing"), default=999.0)
+        if near < 30.0:
+            return 0.35
+        if near < 55.0:
+            return 0.7
+        return 1.0
+
+    def move_scale(self, player) -> float:
+        return SIREN_SLOW if player.pid in self.spell else 1.0
+
+    # -------------------------------------------------------------- the client
+    def snapshot(self) -> Any:
+        out = []
+        for pid, c in self.charm.items():
+            pull = self.pulls.get(pid)
+            if pull is None or c < 0.1:
+                continue
+            out.append([pid, int(round(c * 20)), pull[2], round(pull[0], 2), round(pull[1], 2)])
+        return {"ch": out} if out else None
+
+    def join(self, player) -> None:
+        if self.on_now:
+            player.send({"t": "pbx", "k": "tw_sirens", "s": "sing", "quiet": 1})
