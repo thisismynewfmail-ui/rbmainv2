@@ -342,6 +342,24 @@
     stroked(ctx, function (g) { g.moveTo(70, 62); g.lineTo(96, 62); }, RR_GOLD, 7);
   });
 
+  emblem('em_rr_lava', function (ctx) {
+    // a volcano pouring a river of lava across a line of rails
+    inked(ctx, poly([[16, 84], [50, 22], [78, 22], [112, 84]]), '#4a4440', 5);
+    inked(ctx, poly([[52, 22], [58, 12], [70, 12], [76, 22]]), '#ff6a1a', 4);
+    stroked(ctx, function (g) { g.moveTo(64, 24); g.quadraticCurveTo(54, 60, 74, 108); }, '#ff7a1a', 12);
+    stroked(ctx, function (g) { g.moveTo(64, 24); g.quadraticCurveTo(54, 60, 74, 108); }, '#ffd24a', 4);
+    stroked(ctx, function (g) { g.moveTo(8, 96); g.lineTo(120, 96); g.moveTo(8, 106); g.lineTo(120, 106); }, RR_IRON, 4);
+  });
+
+  emblem('em_rr_diverter', function (ctx) {
+    // the diverter's fork, its gate swung, the big wheel beside it
+    stroked(ctx, function (g) { g.moveTo(64, 10); g.lineTo(64, 48); g.lineTo(24, 96); g.moveTo(64, 48); g.lineTo(104, 96); },
+            '#ff7a1a', 10);
+    inked(ctx, poly([[60, 50], [68, 50], [92, 82], [84, 88]]), '#5a5a5a', 4);
+    inked(ctx, circlePath(28, 40, 16), '#6a5038', 5);
+    stroked(ctx, function (g) { g.moveTo(12, 40); g.lineTo(44, 40); g.moveTo(28, 24); g.lineTo(28, 56); }, '#c8a070', 5);
+  });
+
   // ------------------------------------------------------------- Prop Panic
   var PP_PINK = '#f06a8a', PP_GOLD = '#ffc83a', PP_BLUE = '#5aa0f0', PP_GREEN = '#6ac860';
 

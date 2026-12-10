@@ -1997,3 +1997,320 @@ class Ferry(Twist):
         cranked = max([o.get("cranked", 0) for o in observations] or [0])
         return [("a ferry carries a cart across the bayou", crossings >= 1, crossings),
                 ("somebody winds a ferry", cranked > 0, cranked)]
+
+
+# ================================================================ the lava
+LAVA_EVERY = (45.0, 62.0)      # between one eruption dying down and the next
+LAVA_WARN = 6.0                # the rumble and the smoke before the vent pours
+LAVA_SPEED = 13.0              # how fast lava runs down its channel
+LAVA_FLOW = 26.0               # how long the vent pours
+LAVA_HOT = 9.0                 # a stretch stays molten this long after the last lava past it
+LAVA_HOLD = 6.0                # how far short of a channel's edge a cart stops
+LAVA_SOON = 1.5                # a cart stops this many seconds before the lava gets to the line
+LAVA_HEAT = 140.0              # damage a second in molten lava
+GATE_R = 4.6
+GATE_HOLD = 2.0
+GATE_REST = 4.0                # a gate just swung cannot be swung back for this long
+LAVA_FIRST = 0.4               # the first eruption comes this fraction of the usual wait into the race
+
+
+@register
+class Lava(Twist):
+    """Fire Mountain: the volcano erupts every minute or so and its lava
+    runs down a stone channel to the diverter (``extra["lava"]``: the
+    ``main`` channel from the vent to the fork, the ``branches`` from the
+    fork -- each with the ``lane`` it crosses on its way down -- the
+    channels' ``half`` width, the diverter's ``gate`` and its ``name``).
+    The diverter's gate sends the lava down one branch or the other, and
+    whichever line that branch crosses is cut while the lava runs over it:
+    a cart short of it waits, and anybody in the lava burns.
+
+    Hold E at the diverter to swing its gate -- anybody can, any time, so
+    while the vent pours both companies fight to keep the lava pointed at
+    the other line."""
+
+    kind = "lava"
+    welcome = ("The volcano erupts every minute or so and its lava runs down to the diverter. Whichever "
+               "line the diverter's gate points at is cut while the lava runs over it. Hold E at the "
+               "diverter to swing the gate -- keep it pointed at their line.")
+    jobs = ("swing",)
+    award = ("swing", "Lava Wrangler", "swung the diverter %d times")
+    job_lines = {"swing": ["swinging the diverter", "lava's coming our way, on it", "gate!!", "sending it at them"]}
+
+    def setup(self, area, extra, points, moment):
+        from .rail_rivals import Lane, _crossing
+        spec = extra.get("lava") or {}
+        self.half = float(spec.get("half", 5.0))
+        self.main = Lane(spec.get("main") or [[0, 0, 0], [0, 0, 1]])
+        self.branches: List[Dict[str, Any]] = []
+        for i, row in enumerate(spec.get("branches") or []):
+            band = Lane(row["path"])
+            lane = str(row.get("lane") or "a")
+            path = self.w.lanes.get(lane)
+            d, s = _crossing(path, band) if path is not None else (0.0, 0.0)
+            self.branches.append({"i": i, "band": band, "lane": lane, "d": d, "s": s,
+                                  "name": str(row.get("name") or "the channel"), "feeds": [], "hit": False})
+        gate = spec.get("gate") or [0, 0, 0]
+        self.gate_p = list(gate)
+        self.gate = int(spec.get("start", 0))
+        self.gate_rest = 0.0
+        self.swung_by: Optional[Tuple[int, str, float]] = None
+        self.name = str(spec.get("name") or "the diverter")
+        self.phase = "idle"
+        self.t0 = 0.0
+        self.warn_until = 0.0
+        self.next_at = moment + 1e9
+        self.end_at = 0.0
+        self.eruptions = 0
+        self.swings = 0
+        self.held_seen = 0
+        self.hits = 0
+
+    def on_live(self, moment):
+        self.next_at = moment + self.w.rng.uniform(*LAVA_EVERY) * LAVA_FIRST
+
+    # ------------------------------------------------------------ lava
+    def fork_at(self) -> float:
+        return self.t0 + self.main.length / LAVA_SPEED
+
+    def pouring(self, moment: float) -> bool:
+        return self.phase == "flow" and moment < self.t0 + LAVA_FLOW
+
+    def molten_main(self, s: float, moment: float, soon: float = 0.0) -> bool:
+        if self.phase != "flow":
+            return False
+        reach = self.t0 + s / LAVA_SPEED
+        return reach - soon <= moment <= reach + LAVA_FLOW + LAVA_HOT
+
+    def molten(self, br: Dict[str, Any], s: float, moment: float, soon: float = 0.0) -> bool:
+        """Has lava come past ``s`` on this branch within LAVA_HOT seconds (or
+        will it within ``soon``)?"""
+        for ta, tb in br["feeds"]:
+            tb = moment if tb is None else tb
+            if ta + s / LAVA_SPEED - soon <= moment <= tb + s / LAVA_SPEED + LAVA_HOT:
+                return True
+        return False
+
+    def front(self, br: Dict[str, Any], moment: float) -> float:
+        """How far down the branch the lava has got (-1 if it has none)."""
+        out = -1.0
+        for ta, tb in br["feeds"]:
+            if moment >= ta:
+                out = max(out, (moment - ta) * LAVA_SPEED)
+        return min(out, br["band"].length) if out >= 0 else -1.0
+
+    def crossing_cut(self, br: Dict[str, Any], moment: float, soon: float = 0.0) -> bool:
+        return self.molten(br, br["s"], moment, soon)
+
+    def _feed(self, moment: float) -> None:
+        """Lava reaching the fork goes down the branch the gate points at."""
+        feeding = self.phase == "flow" and self.fork_at() <= moment < self.fork_at() + LAVA_FLOW
+        for br in self.branches:
+            open_feed = br["feeds"] and br["feeds"][-1][1] is None
+            if feeding and br["i"] == self.gate:
+                if not open_feed:
+                    br["feeds"].append([moment, None])
+            elif open_feed:
+                br["feeds"][-1][1] = moment
+
+    def tick(self, playing, dt, moment):
+        if not self.branches:
+            return
+        if self.phase == "idle" and moment >= self.next_at:
+            self.phase = "warn"
+            self.warn_until = moment + LAVA_WARN
+            self.eruptions += 1
+            for br in self.branches:
+                br["feeds"] = []
+                br["hit"] = False
+            self.send({"t": "rrx", "k": "lava", "state": "warn", "in": LAVA_WARN, "gate": self.gate})
+            self.event("rr_eruption", None, "", what=self.branches[self.gate]["name"])
+            self.w._broadcast_state()
+        if self.phase == "warn" and moment >= self.warn_until:
+            self.phase = "flow"
+            self.t0 = moment
+            longest = max(br["band"].length for br in self.branches)
+            self.end_at = self.fork_at() + LAVA_FLOW + longest / LAVA_SPEED + LAVA_HOT
+            self.send({"t": "rrx", "k": "lava", "state": "flow", "gate": self.gate})
+            self.w._broadcast_state()
+        if self.phase != "flow":
+            return
+        self._feed(moment)
+        if moment >= self.end_at:
+            self.phase = "idle"
+            self.next_at = moment + self.w.rng.uniform(*LAVA_EVERY)
+            self.send({"t": "rrx", "k": "lava", "state": "out"})
+            self.w._broadcast_state()
+            return
+        # anybody in molten lava burns
+        for player in playing:
+            hot = False
+            s, off = self.main.project(player.pos[0], player.pos[2])
+            if off <= self.half and abs(player.pos[1] - self.main.height(s)) < 4.0 and self.molten_main(s, moment):
+                hot = True
+            for br in self.branches:
+                if hot:
+                    break
+                s, off = br["band"].project(player.pos[0], player.pos[2])
+                if off <= self.half and abs(player.pos[1] - br["band"].height(s)) < 4.0 and self.molten(br, s, moment):
+                    hot = True
+            if hot:
+                self.w.apply_damage(player, None, LAVA_HEAT * dt, "the lava")
+        # the lava gets to a line: credit whoever pointed it there
+        for br in self.branches:
+            cart = self.cart_on(br["lane"])
+            if cart is not None and cart.held == "lava" and self.crossing_cut(br, moment):
+                self.held_seen += 1
+            if br["hit"] or not self.crossing_cut(br, moment):
+                continue
+            br["hit"] = True
+            self.hits += 1
+            team = self.lane_team(br["lane"])
+            self.send({"t": "rrx", "k": "lava", "state": "cut", "branch": br["i"], "lane": br["lane"]})
+            if self.swung_by is not None:
+                pid, by_team, when = self.swung_by
+                pl = self.w.players.get(pid)
+                if pl is not None and by_team != team and cart is not None and \
+                        -10.0 < br["d"] - cart.d < 220.0:
+                    self.score(pl, 10, "", "rr_lava_hits")
+                    self.event("rr_lava_hit", pl, team, what=br["name"])
+
+    # ------------------------------------------------------------ carts
+    def limit(self, cart, moment):
+        stops = []
+        for br in self.branches:
+            if br["lane"] != cart.lane or not self.crossing_cut(br, moment, LAVA_SOON):
+                continue
+            stop = br["d"] - self.half - LAVA_HOLD
+            if cart.d <= stop + 0.05:
+                stops.append((stop, "lava"))
+        return min(stops) if stops else None
+
+    def drive(self, cart, pushers, contested, braked, dt, moment):
+        for br in self.branches:
+            if br["lane"] != cart.lane or not self.crossing_cut(br, moment):
+                continue
+            if br["d"] - self.half - LAVA_HOLD + 0.05 < cart.d < br["d"] + self.half + 2.0:
+                return 0.0                      # caught in it: it sits there till it crusts over
+        return None
+
+    # -------------------------------------------------------- holding E
+    def what_here(self, player, moment):
+        if player.extra.get("coal") or self.carrying(player):
+            return None
+        if self.near(player, self.gate_p, GATE_R, 4.0) and moment >= self.gate_rest:
+            return ("swing", self.gate, GATE_HOLD)
+        return None
+
+    def do(self, player, kind, key, moment):
+        if kind != "swing":
+            return False
+        if moment < self.gate_rest or key != self.gate:
+            return True
+        old = self.branches[self.gate] if self.gate < len(self.branches) else None
+        self.gate = (self.gate + 1) % max(1, len(self.branches))
+        self.gate_rest = moment + GATE_REST
+        self.swung_by = (player.pid, player.team, moment)
+        self.swings += 1
+        self.score(player, 3, "swing")
+        if self.phase == "flow":
+            self._feed(moment)                  # (so the state sent now shows the lava going the new way)
+        new = self.branches[self.gate]
+        # pulled the lava off your own line while it ran: a save
+        if old is not None and self.pouring(moment) and old["lane"] == self.w.lane_for(player.team) and old["feeds"]:
+            self.score(player, 6, "", "rr_lava_saves")
+        self.send({"t": "rrx", "k": "gate", "gate": self.gate, "by": player.username, "team": player.team,
+                   "lane": new["lane"]})
+        if self.phase in ("warn", "flow"):
+            self.event("rr_lava_swing", player, self.lane_team(new["lane"]), what=new["name"])
+        self.w._broadcast_state()
+        return True
+
+    def drown_what(self, player):
+        return "the lava"
+
+    # ------------------------------------------------------------ state
+    def state(self, moment):
+        out: Dict[str, Any] = {"phase": self.phase, "gate": self.gate,
+                               "rest": round(max(0.0, self.gate_rest - moment), 1),
+                               "next": round(max(0.0, self.next_at - moment), 1)}
+        if self.phase == "warn":
+            out["left"] = round(max(0.0, self.warn_until - moment), 1)
+        if self.phase == "flow":
+            out["t"] = round(moment - self.t0, 2)
+            out["feeds"] = [[[round(ta - self.t0, 2), (round(tb - self.t0, 2) if tb is not None else -1)]
+                             for ta, tb in br["feeds"]] for br in self.branches]
+        return {"lava": out}
+
+    def context(self):
+        lines = []
+        if self.phase in ("warn", "flow") and self.branches:
+            br = self.branches[self.gate]
+            lines.append("The volcano is erupting; the diverter sends the lava at %s's line. Hold E at the "
+                         "diverter to swing it." % self.w.team_name(self.lane_team(br["lane"])))
+        return lines
+
+    # ------------------------------------------------------------- bots
+    def _danger(self, pos, moment: float) -> Optional[Tuple[Any, float]]:
+        if self.phase != "flow":
+            return None
+        s, off = self.main.project(pos[0], pos[2])
+        if off <= self.half + 3.0 and self.molten_main(s, moment, 3.0):
+            return self.main, s
+        for br in self.branches:
+            s, off = br["band"].project(pos[0], pos[2])
+            if off <= self.half + 3.0 and self.molten(br, s, moment, 3.0):
+                return br["band"], s
+        return None
+
+    def urgent(self, brain):
+        return self._danger(brain.p.pos, now()) is not None
+
+    def flee(self, brain):
+        p = brain.p
+        danger = self._danger(p.pos, now())
+        if danger is None:
+            return None
+        band, s = danger
+        x, z, yaw = band.at(s)
+        rx, rz = math.cos(yaw), -math.sin(yaw)
+        side = 1.0 if (p.pos[0] - x) * rx + (p.pos[2] - z) * rz >= 0 else -1.0
+        self.w.doing(brain, "getting out of the lava")
+        out = self.half + 8.0
+        return [x + rx * side * out, p.pos[1], z + rz * side * out]
+
+    def bot_job(self, brain, own, rival, moment):
+        if not self.branches or self.phase == "idle":
+            return None
+        p = brain.p
+        rng = brain.rng
+        twist = self.w.pct("twist")
+        br = self.branches[self.gate]
+        if br["lane"] != own.lane:
+            return None                          # (it is pointed at them already)
+        if flat(self.gate_p, p.pos) > 260.0:
+            return None
+        nearest = self.w._nearest_of_team(p.team, self.gate_p) is p
+        if nearest or brain.role in ("flex", "raider") or rng.random() < 0.15 + twist * 0.4:
+            return {"k": "swing", "at": list(self.gate_p), "r": GATE_R - 1.6, "key": "gate",
+                    "say": "swinging the diverter off our line", "for": 25.0}
+        return None
+
+    def job_valid(self, job, team):
+        if job["k"] != "swing":
+            return None
+        if self.phase == "idle" or not self.branches:
+            return False
+        return self.branches[self.gate]["lane"] == self.w.lane_for(team)
+
+    # ------------------------------------------------------------ tests
+    def observe(self):
+        return {"eruptions": self.eruptions, "swings": self.swings, "held": self.held_seen, "hits": self.hits}
+
+    def selftest(self, observations):
+        eruptions = max([o.get("eruptions", 0) for o in observations] or [0])
+        swings = max([o.get("swings", 0) for o in observations] or [0])
+        hits = max([o.get("hits", 0) for o in observations] or [0])
+        return [("the volcano erupts", eruptions >= 1, eruptions),
+                ("lava cuts a line or the diverter is swung", hits > 0 or swings > 0,
+                 {"hits": hits, "swings": swings})]

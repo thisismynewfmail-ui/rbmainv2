@@ -266,6 +266,14 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Line Cutter", "Saboteur", "Shore Pirate", "Bayou Pirate", "Lafitte's Heir"],
      "Sent the other company's ferry off before their cart reached the slip, or wound their loaded "
      "ferry back across the bayou.", "em_rr_castoff", "ferries cast off"),
+    ("rr_lava_master", "Lava Master", "rr_lava_hits", [1, 5, 15, 40, 100],
+     ["Spark", "Firebrand", "Lava Master", "Volcano Tamer", "Voice of the Mountain"],
+     "Swung the diverter on Fire Mountain so the lava ran across the other company's line in front of "
+     "their cart.", "em_rr_lava", "lines cut with lava"),
+    ("rr_lava_saver", "Lava Saver", "rr_lava_saves", [1, 5, 15, 40, 100],
+     ["Quick Hands", "Gatekeeper", "Lava Saver", "Flow Turner", "Keeper of the Diverter"],
+     "Swung the diverter on Fire Mountain to pull the lava off your own company's line while it ran.",
+     "em_rr_diverter", "lava flows turned"),
     # (the id is the old "Four Lines" badge's: it counts every railroad now)
     ("rr_four_lines", "Every Line", "rr_areas", [1, 3, 7, 14],
      ["Day Tripper", "Branch Liner", "Main Liner", "Master of Every Line"],
@@ -328,6 +336,12 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("rr_ferry_away", "Ferry cast off", 40,
      "Bayou Fifolet: somebody winds the other company's empty ferry away from its slip before "
      "their cart gets there."),
+    ("rr_eruption", "Eruption!", 40,
+     "Fire Mountain: the volcano erupts and its lava starts down the channel to the diverter."),
+    ("rr_lava_swing", "Diverter swung", 35,
+     "Fire Mountain: somebody swings the diverter's gate while the volcano is erupting."),
+    ("rr_lava_hit", "Lava on the line", 40,
+     "Fire Mountain: the lava runs across a company's line in front of its cart."),
 ]
 
 
@@ -535,6 +549,27 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         if mine:
             return ("Your teammate %s cast the other company's ferry off." % by, "ally")
         return ("%s cast a ferry off." % by, "neutral")
+    if kind == "rr_eruption":
+        return ("The volcano is erupting: its lava is coming down to the diverter, which sends it across one "
+                "line or the other. Hold E at the diverter's wheel to swing it away from your line.", "neutral")
+    if kind == "rr_lava_swing":
+        if me:
+            return ("You swung the diverter: the lava goes at %s's line now." % company, "actor")
+        if cart:
+            return ("%s swung the diverter at YOUR line. Swing it back (hold E at the diverter's wheel)." % by,
+                    "victim")
+        if mine:
+            return ("Your teammate %s swung the diverter at the other line." % by, "ally")
+        return ("%s swung the diverter." % by, "neutral")
+    if kind == "rr_lava_hit":
+        if me:
+            return ("Your lava is running across %s's line in front of their cart." % company, "actor")
+        if cart:
+            return ("Lava is running across YOUR line at %s: the cart waits until it crusts over. Keep out of it."
+                    % (what or "the channel"), "victim")
+        if mine:
+            return ("%s's lava is across the other line." % by, "ally")
+        return ("Lava is running across a line.", "neutral")
     if kind == "round_end" and event.get("world") == WORLD["id"]:
         return None
     return None
@@ -611,6 +646,14 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("rr_ferry_away", "victim"): ["FERRY", "they took our ferry", "wind it back!!", "near winch"],
     ("rr_ferry_away", "ally"): ["nice", "lol their ferry", "gj"],
     ("rr_ferry_away", "neutral"): ["ferry", "bayou lol"],
+    ("rr_eruption", "neutral"): ["ERUPTION", "lava!!", "diverter!", "get to the wheel", "volcano going off"],
+    ("rr_lava_swing", "actor"): ["swung it", "lava's yours now", "enjoy the lava"],
+    ("rr_lava_swing", "victim"): ["they swung it", "swing it back!!", "diverter!", "lava coming at us"],
+    ("rr_lava_swing", "ally"): ["nice swing", "hold the wheel", "keep it there"],
+    ("rr_lava_swing", "neutral"): ["diverter", "lava"],
+    ("rr_lava_hit", "actor"): ["lava on their line lol", "melted", "gg"],
+    ("rr_lava_hit", "victim"): ["LAVA", "our line is lava", "swing it", "ugh"],
+    ("rr_lava_hit", "ally"): ["nice", "lava lol", "push push"],
 }
 
 # ----------------------------------------------------------------- the bots
@@ -727,7 +770,9 @@ def history_badges(history: Dict[str, Any], traits: Dict[str, float], rng
            ("rr_firebreaks", int(rounds / 8.0 * rng.uniform(0.0, 0.8) * (0.4 + support)), "add"),
            ("rr_backburns", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
            ("rr_ferries", int(rounds / 8.0 * rng.uniform(0.0, 1.0) * (0.4 + objective)), "add"),
-           ("rr_cast_offs", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add")]
+           ("rr_cast_offs", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + chaos)), "add"),
+           ("rr_lava_hits", int(rounds / 8.0 * rng.uniform(0.0, 0.7) * (0.4 + chaos)), "add"),
+           ("rr_lava_saves", int(rounds / 8.0 * rng.uniform(0.0, 0.7) * (0.4 + support)), "add")]
     areas = [a["id"] for a in WORLD["areas"]]
     rng.shuffle(areas)
     for area in areas[:min(len(areas), wins // 3)]:
