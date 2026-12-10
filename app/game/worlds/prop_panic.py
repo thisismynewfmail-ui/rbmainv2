@@ -51,6 +51,9 @@ named after them:
 ``inspector`` Le Grand Chef: the health inspector tours a few rooms; in each
               one, a hider who is something that room does not have is
               written up.
+``engine``    Fire Station No. 9: the station bell goes down and the engine
+              rolls out on a call, down the hill and back; a hider standing
+              in its lane is knocked flying -- thrown clear and shown up.
 """
 from __future__ import annotations
 
@@ -118,7 +121,8 @@ DEFAULTS: Dict[str, Any] = {}
 # (``every``, a range), a warning ``warn`` seconds long that everybody sees
 # and hears coming, then ``length`` seconds of the thing itself.  Each one's
 # moments are methods named after it (``_<kind>_warn``, ``_start``,
-# ``_during``, ``_end``, ``_bot``, ``_sus``); see _cycle_tick.
+# ``_during``, ``_end``, ``_bot``, ``_hold``, ``_sus``, ``_spot``); see
+# _cycle_tick.
 CYCLES: Dict[str, Tuple[Tuple[float, float], float, float]] = {}
 # what a newcomer is told about the place's twist, and what a bot knows of it
 TWIST_TEXT: Dict[str, Tuple[str, str]] = {}
@@ -150,6 +154,21 @@ TWIST_TEXT["inspector"] = (
 INSPECTOR_SPEED = 11.0
 INSPECTOR_LOOK = 4.5       # seconds he stands in a room, writing
 INSPECTOR_STOPS = 4
+
+# ``engine`` -- Fire Station No. 9: the bell goes down, the bay turns red and
+# the engine rolls out on a call -- off its apron, down the hill, round the
+# turning circle at the bottom and back up into its bay, along the map's
+# extra["engine_route"].  A hider standing in its way is knocked flying:
+# thrown clear of the lane and shown up for a while.  (A smart hider keeps
+# out of the lane anyway; a smart seeker watches it.)
+CYCLES["engine"] = ((50.0, 64.0), 6.0, 30.0)
+TWIST_TEXT["engine"] = (
+    "When the station bell goes down, the fire engine rolls out of its bay and down the hill "
+    "and back -- anything standing in its way is knocked flying. Keep out of its lane.",
+    "The fire engine rolls out on a call and knocks flying any hider standing in its lane.")
+ENGINE_SPEED = 22.0
+ENGINE_HALF = (3.4, 8.4)    # half the engine's width and half its length
+ENGINE_THROW = 8.5         # how far from the middle of the lane a hider lands
 
 
 def _defaults() -> Dict[str, Any]:
@@ -1175,6 +1194,180 @@ class PropPanicWorld(ArenaWorld):
                 return True
         return False
 
+    # ---- the engine (Fire Station No. 9)
+    def _engine_setup(self, props: List[Player], moment: float) -> None:
+        """The route out and back, as legs; the lane is the route, as wide as
+        the engine."""
+        route = [list(pt) for pt in (self.area.get("extra") or {}).get("engine_route") or []]
+        legs, total = [], 0.0
+        for a, b in zip(route, route[1:]):
+            d = math.hypot(b[0] - a[0], b[2] - a[2])
+            if d > 1e-6:
+                legs.append((a, b, d))
+                total += d
+        self.tw["legs"] = legs
+        self.tw["route_len"] = total
+        self.tw["engine"] = {}
+
+    def _engine_pose(self, s: float) -> Optional[Tuple[List[float], float]]:
+        """Where the engine is, and the way it faces, ``s`` along its route."""
+        for a, b, d in self.tw.get("legs") or []:
+            if s <= d:
+                u = s / d
+                return ([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u],
+                        math.atan2(b[0] - a[0], b[2] - a[2]))
+            s -= d
+        return None
+
+    def in_lane(self, pos: Sequence[float], margin: float = 1.5) -> bool:
+        """Is ``pos`` in the engine's way (within its half-width, and a
+        margin, of the route)?"""
+        reach = ENGINE_HALF[0] + margin
+        for a, b, d in self.tw.get("legs") or []:
+            if abs(pos[1] - a[1]) > 6.0 and abs(pos[1] - b[1]) > 6.0:
+                continue
+            ux, uz = (b[0] - a[0]) / d, (b[2] - a[2]) / d
+            t = max(0.0, min(d, (pos[0] - a[0]) * ux + (pos[2] - a[2]) * uz))
+            if math.hypot(pos[0] - (a[0] + ux * t), pos[2] - (a[2] + uz * t)) <= reach:
+                return True
+        return False
+
+    def _engine_warn(self, props: List[Player], moment: float) -> None:
+        self.tw["data"] = {}
+        self.tw["length"] = self.tw.get("route_len", 0.0) / ENGINE_SPEED + 0.6
+        self._event("pp_engine", None, self.seekers)
+
+    def _engine_start(self, props: List[Player], moment: float) -> None:
+        self.tw["engine"] = {"s": 0.0, "hit": set(), "p": None, "yaw": 0.0}
+        if not self.tw.get("legs"):
+            self.tw["until"] = moment
+
+    def _engine_during(self, props: List[Player], moment: float, dt: float) -> None:
+        eng = self.tw.get("engine")
+        if not eng:
+            return
+        eng["s"] += ENGINE_SPEED * dt
+        pose = self._engine_pose(eng["s"])
+        if pose is None:
+            eng["p"] = None
+            self.tw["until"] = moment          # back in its bay
+            return
+        (x, y, z), yaw = pose
+        eng["p"], eng["yaw"] = [x, y, z], yaw
+        fx, fz = math.sin(yaw), math.cos(yaw)
+        hw, hl = ENGINE_HALF
+        for prop in props:
+            if prop.pid in eng["hit"]:
+                continue
+            dx, dz = prop.pos[0] - x, prop.pos[2] - z
+            along, across = dx * fx + dz * fz, dx * fz - dz * fx
+            if abs(along) > hl + 1.0 or abs(across) > hw + 1.2 or abs(prop.pos[1] - y) > 4.0:
+                continue
+            eng["hit"].add(prop.pid)
+            self._engine_throw(prop, (x, y, z), fx, fz, along, across)
+
+    def _engine_throw(self, prop: Player, at: Sequence[float], fx: float, fz: float,
+                      along: float, across: float) -> None:
+        """Knock a hider out of the engine's way: onto the nearest clear
+        ground beside the lane (on the side it stood), shown up."""
+        key = prop.extra.get("dis") or self.starter
+        size = hull_size(self.kinds, key, int(prop.extra.get("q", 0)))
+        first = 1.0 if across >= 0.0 else -1.0
+        landed = None
+        for side in (first, -first):
+            for dist in (ENGINE_THROW, ENGINE_THROW + 3.0, ENGINE_THROW + 6.0):
+                for ahead in (along, along + 3.0, along - 3.0):
+                    px = at[0] + fx * ahead + fz * side * dist
+                    pz = at[2] + fz * ahead - fx * side * dist
+                    py = self._floor_at(px, prop.pos[1], pz)
+                    if py is None or self.in_lane([px, py, pz], 0.5):
+                        continue
+                    if self.hull_fits(px, py, pz, size):
+                        landed = [px, py, pz]
+                        break
+                if landed:
+                    break
+            if landed:
+                break
+        before = [round(v, 2) for v in prop.pos]
+        if landed is not None:
+            prop.pos[0], prop.pos[1], prop.pos[2] = landed
+            if prop.brain is None:
+                self.correct(prop)
+        self._reveal(prop, "engine", 5.0)
+        self.broadcast({"t": "ppx", "k": "bumped", "id": prop.pid, "from": before,
+                        "p": [round(v, 2) for v in prop.pos]})
+
+    def _floor_at(self, x: float, y: float, z: float, up: float = 2.5,
+                  down: float = 10.0) -> Optional[float]:
+        """The top of the highest solid under (x, z) between ``down`` below
+        ``y`` and ``up`` above it (a kerb, a step), if any."""
+        best = None
+        for lo, hi in self._colliders_near([x - 0.2, y - down, z - 0.2], [x + 0.2, y + up, z + 0.2]):
+            if lo[0] <= x <= hi[0] and lo[2] <= z <= hi[2] and y - down <= hi[1] <= y + up:
+                if best is None or hi[1] > best:
+                    best = hi[1]
+        return best
+
+    def _engine_end(self, props: List[Player], moment: float) -> None:
+        self.tw["engine"] = {}
+
+    def _engine_snap(self, props: List[Player], moment: float) -> Optional[Dict[str, Any]]:
+        eng = self.tw.get("engine") or {}
+        if not eng.get("p"):
+            return None
+        p = eng["p"]
+        return {"engine": [round(p[0], 2), round(p[1], 2), round(p[2], 2), round(eng["yaw"], 3)]}
+
+    def _engine_spot(self, props: List[Player], moment: float, spot: Sequence[float]) -> float:
+        """A hiding place in the engine's lane is a poor one."""
+        return -70.0 * self.pct("twist") if self.in_lane(spot, 2.5) else 0.0
+
+    def _engine_bot(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
+        """Hearing the bell, a hider standing in the lane gets out of it."""
+        if not (self.tw_warning() or self.tw_on()):
+            return False
+        p = brain.p
+        if mind.get("eng_seen") == self.tw.get("at") or not self.in_lane(p.pos, 2.0):
+            return False
+        mind["eng_seen"] = self.tw.get("at")
+        if brain.rng.random() > self.pct("twist") * (0.6 + brain.skill * 0.5):
+            return False
+        best, best_d = None, 70.0
+        taken = {i for i, pid in self.claims.items() if pid != p.pid}
+        for i, h in enumerate(self.hides):
+            d = math.dist(h, p.pos)
+            if i in taken or d >= best_d or self.in_lane(h, 3.0):
+                continue
+            best, best_d = i, d
+        if best is None:
+            return False
+        for i, pid in list(self.claims.items()):
+            if pid == p.pid:
+                self.claims.pop(i)
+        self.claims[best] = p.pid
+        mind.update({"spot": best, "hidden": False, "fleeing": True})
+        self.doing(brain, "getting out of the engine's way")
+        return True
+
+    def _engine_hold(self, props: List[Player], moment: float, brain, mind: Dict[str, Any]) -> bool:
+        """On the move with the engine coming: wait at the kerb rather than
+        step out in front of it."""
+        eng = self.tw.get("engine") or {}
+        if not self.tw_on() or not eng.get("p"):
+            return False
+        p = brain.p
+        if moment < float(mind.get("eng_hold", 0.0)):
+            return True
+        if self.in_lane(p.pos, 1.0) or math.dist(eng["p"], p.pos) > 40.0:
+            return False
+        ahead = brain.waypoints[0] if getattr(brain, "waypoints", None) else None
+        if ahead is None or not self.in_lane(ahead, 2.0):
+            return False
+        mind["eng_hold"] = moment + 1.5
+        self.doing(brain, "waiting for the engine to go by")
+        return True
+
     # ---- walking an NPC about (the inspector; the cat has her own)
     def _walk_to(self, start: Sequence[float], goal: Sequence[float]) -> List[List[float]]:
         nav = getattr(self.host, "nav", None)
@@ -1823,6 +2016,8 @@ class PropPanicWorld(ArenaWorld):
                 score -= 12.0 * (walk - left + 4.0)
             if avoid is not None and math.dist(h, avoid) < 30.0:
                 score -= 80.0
+            if self.twist in CYCLES:
+                score += self._tw_call("spot", [], moment, h) or 0.0
             for hunter in self.players.values():
                 if hunter.team == self.seekers and self.in_play(hunter) and \
                         math.dist(hunter.pos, h) < 30.0 and self.phase == "active":

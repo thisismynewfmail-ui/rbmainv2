@@ -209,6 +209,10 @@ BADGES: List[Tuple[Any, ...]] = [
       "The Critic"],
      "In Le Grand Chef, found a hider the health inspector had written up.", "em_pp_clipboard",
      "violations"),
+    ("pp_call_out", "Call Out", "pp_engine", [1, 5, 15, 40, 100],
+     ["Probie", "Call Out", "Engine Company", "Lieutenant", "Fire Chief"],
+     "In Fire Station No. 9, found a hider the fire engine had knocked flying.", "em_pp_helmet",
+     "call outs"),
     ("pp_every_room", "Every Room", "pp_areas", ROOM_STEPS,
      ["Visitor", "Regular", "Know Every Room", "Owns the Place", "Keeper of Keys",
       "Every Room in Every House"][:len(ROOM_STEPS)],
@@ -219,7 +223,7 @@ BADGES: List[Tuple[Any, ...]] = [
 DERIVED = {"pp_areas": "pp_area_"}
 
 # the stats the newer places' twists keep (a find the twist gave away)
-TWIST_STATS = ["pp_transfig", "pp_inspector"]
+TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine"]
 
 # ------------------------------------------------------------------- speech
 SPEECH: List[Tuple[str, str, int, str]] = [
@@ -247,6 +251,9 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("pp_inspector", "Health inspector", 35,
      "Le Grand Chef: the health inspector tours the restaurant and writes up anything out of "
      "place."),
+    ("pp_engine", "Call out", 35,
+     "Fire Station No. 9: the bell goes down and the engine rolls out, knocking flying any "
+     "hider in its way."),
 ]
 
 
@@ -341,6 +348,12 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
                     "ally")
         return ("The health inspector is coming through %s -- be something the room "
                 "really has." % rooms, "victim")
+    if kind == "pp_engine":
+        if str(event.get("team") or "") == team:
+            return ("The station bell went down: the engine is rolling out. Watch its lane for "
+                    "anything that gets knocked flying.", "ally")
+        return ("The station bell went down: the engine is about to roll out and down the "
+                "hill -- get out of its lane.", "victim")
     return None
 
 
@@ -369,6 +382,8 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("pp_transfig", "victim"): ["noo", "where do these go", "run to the potions room", "not again"],
     ("pp_inspector", "ally"): ["inspector!", "follow the inspector", "he found one", "violation lol"],
     ("pp_inspector", "victim"): ["act natural", "quick, be a whisk", "shh inspector", "uh oh"],
+    ("pp_engine", "ally"): ["call out!", "watch the lane", "the engine got one", "nee naw"],
+    ("pp_engine", "victim"): ["move move", "out of the road", "not the engine", "aaa"],
 }
 
 # ----------------------------------------------------------------- the bots

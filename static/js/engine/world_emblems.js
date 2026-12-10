@@ -442,6 +442,23 @@
             '#d8402a', 6);
   });
 
+  emblem('em_pp_helmet', function (ctx) {
+    // a fireman's helmet, its long back brim and the brass shield with a 9
+    inked(ctx, function (g) {
+      g.moveTo(14, 84); g.quadraticCurveTo(40, 92, 64, 88); g.quadraticCurveTo(96, 84, 116, 96);
+      g.quadraticCurveTo(100, 104, 64, 100); g.quadraticCurveTo(30, 100, 14, 84); g.closePath();
+    }, '#1a1a1a');
+    inked(ctx, function (g) {
+      g.moveTo(26, 86); g.quadraticCurveTo(28, 34, 64, 30); g.quadraticCurveTo(98, 34, 100, 88); g.closePath();
+    }, '#c8241e');
+    stroked(ctx, function (g) { g.moveTo(64, 32); g.lineTo(64, 86); g.moveTo(46, 38); g.lineTo(42, 86);
+                                g.moveTo(82, 38); g.lineTo(86, 86); }, '#8a1410', 3);
+    inked(ctx, poly([[22, 50], [44, 46], [48, 80], [26, 84]]), '#d8b048', 4);
+    inked(ctx, circlePath(35, 65, 8), '#f4ecd8', 3);
+    stroked(ctx, function (g) { g.arc(35, 62, 3, 0, Math.PI * 2); g.moveTo(38, 62); g.lineTo(36, 71); },
+            '#1a1a1a', 2);
+  });
+
   // --------------------------------------------------------- Calamity Coast
   var CC_RED = '#e8502a', CC_BLUE = '#2a8ad8', CC_GOLD = '#f2c230', CC_SEA = '#3a8ac8', CC_ICE = '#bfe6ff';
 

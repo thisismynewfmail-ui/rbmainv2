@@ -214,6 +214,7 @@
     function loadMap(map) {
       var mk = (map && map.markers) || {};
       var extra = mk.extra || {};
+      mapExtra = extra;
       kinds = extra.props || {};
       turned = {};
       starter = extra.starter || '';
@@ -589,6 +590,7 @@
        it gave away, gravity() -> scale, ambient() -> colour. */
     var TWISTS = {};
     var tw = { kind: '', phase: 'idle', at: 0, until: 0, msg: {} };
+    var mapExtra = {};
     function nowS() { return performance.now() / 1000; }
 
     function twistSpec() { return TWISTS[twistKind] || null; }
@@ -659,7 +661,8 @@
         var p = client.players[id];
         return p ? p.pos : null;
       },
-      rgb: rgb, esc: esc
+      rgb: rgb, esc: esc,
+      extra: function () { return mapExtra; }
     };
 
     function article(name) {
@@ -821,6 +824,127 @@
         insp.shown[1] += (insp.at[1] - insp.shown[1]) * k;
         insp.shown[2] += (insp.at[2] - insp.shown[2]) * k;
         drawInspector(renderer, time);
+      }
+    };
+
+    // ---- the engine (Fire Station No. 9): it rolls out on a call
+    var eng = { at: null, shown: null, yaw: 0, route: [], siren: 0 };
+    function drawEngine(renderer, time) {
+      var s = eng.shown;
+      if (!s) return;
+      var yaw = eng.yaw, cs = Math.cos(yaw), sn = Math.sin(yaw);
+      function at(lx, ly, lz) { return [s[0] + lx * cs + lz * sn, s[1] + ly, s[2] - lx * sn + lz * cs]; }
+      function box(lx, ly, lz, sx, sy, sz, colour, o) {
+        var p = at(lx, ly, lz);
+        renderer.pushRaw((o && o.kind) || 'box', p[0], p[1], p[2], (o && o.rx) || 0, yaw + ((o && o.ry) || 0),
+                         (o && o.rz) || 0, sx, sy, sz, rgb(colour), (o && o.a !== undefined) ? o.a : 1, 0,
+                         (o && o.m) || 0, 0, null);
+      }
+      var red = '#c8241e', chrome = '#d8dce2';
+      // wheels, the body, the cab at the front (+z), its windows
+      [[-3.0, 5.6], [3.0, 5.6], [-3.0, -3.2], [3.0, -3.2], [-3.0, -5.8], [3.0, -5.8]].forEach(function (w) {
+        box(w[0], 1.3, w[1], 1.0, 2.6, 2.6, '#1a1a1a', { kind: 'cyl', rz: Math.PI / 2 });
+        box(w[0] * 1.04, 1.3, w[1], 1.04, 1.2, 1.2, chrome, { kind: 'cyl', rz: Math.PI / 2, m: 1 });
+      });
+      box(0, 1.0, 0, 6.4, 0.8, 16.0, '#2a2a2a');
+      box(0, 3.4, -2.0, 6.8, 4.0, 12.0, red, { m: 1 });
+      box(0, 4.2, 6.2, 6.8, 5.6, 4.4, red, { m: 1 });
+      box(0, 5.6, 8.42, 6.0, 2.2, 0.06, '#9ad0e8', { m: 3, a: 0.8 });
+      box(3.42, 5.6, 6.6, 0.06, 1.8, 2.6, '#9ad0e8', { m: 3, a: 0.8 });
+      box(-3.42, 5.6, 6.6, 0.06, 1.8, 2.6, '#9ad0e8', { m: 3, a: 0.8 });
+      box(0, 2.6, 6.2, 6.9, 0.5, 4.5, '#f4f4f4');
+      box(0, 2.6, -2.0, 6.9, 0.5, 12.1, '#f4f4f4');
+      box(0, 1.6, 8.6, 6.8, 1.0, 0.5, chrome, { m: 1 });
+      box(-2.4, 2.6, 8.46, 1.0, 0.8, 0.1, '#fff4c8', { m: 2 });
+      box(2.4, 2.6, 8.46, 1.0, 0.8, 0.1, '#fff4c8', { m: 2 });
+      // two of the crew in the cab, helmets on
+      [-1.4, 1.4].forEach(function (x) {
+        box(x, 5.4, 6.4, 1.1, 1.1, 1.1, '#f5cd30', { kind: 'cyl' });
+        box(x, 6.2, 6.4, 1.5, 0.5, 1.7, '#1a1a1a', { kind: 'sph' });
+      });
+      // the ladder on top, the hose bed, the panels' chrome
+      box(-1.6, 5.7, -2.0, 0.24, 0.3, 13.0, chrome, { m: 1 });
+      box(1.6, 5.7, -2.0, 0.24, 0.3, 13.0, chrome, { m: 1 });
+      for (var r = 0; r < 9; r++) box(0, 5.7, -8.0 + r * 1.5, 3.2, 0.16, 0.2, chrome, { m: 1 });
+      box(0, 5.5, -2.0, 3.8, 0.2, 13.4, '#3a3a3a');
+      for (var k = 0; k < 4; k++) box(-3.42, 3.4, -6.0 + k * 2.6, 0.06, 2.6, 2.2, chrome, { m: 1 });
+      for (var k2 = 0; k2 < 4; k2++) box(3.42, 3.4, -6.0 + k2 * 2.6, 0.06, 2.6, 2.2, chrome, { m: 1 });
+      // the light bar, red and white, flashing in turn
+      var flip = Math.sin(time * 18) > 0;
+      box(-1.6, 7.25, 6.6, 2.6, 0.5, 0.9, flip ? '#ff2a2a' : '#5a0a0a', { m: flip ? 2 : 0 });
+      box(1.6, 7.25, 6.6, 2.6, 0.5, 0.9, flip ? '#5a0a0a' : '#ff2a2a', { m: flip ? 0 : 2 });
+      box(0, 7.25, 6.6, 0.6, 0.5, 0.9, Math.sin(time * 9) > 0 ? '#ffffff' : '#8a8a8a', { m: 2 });
+      // headlight beams on the road ahead
+      var a = at(0, 2.6, 8.6), b = at(0, 0.4, 22.0);
+      var mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+      renderer.pushRaw('box', mid[0], mid[1], mid[2], 0, yaw, 0, 6.0, 0.2, 13.0, rgb('#fff4c8'), 0.12, 0, 2, 0, null);
+    }
+    function drawLane(renderer, time) {
+      var route = eng.route, blink = Math.sin(time * 10) > 0;
+      for (var i = 0; i + 1 < route.length; i++) {
+        var a = route[i], b = route[i + 1];
+        var dx = b[0] - a[0], dz = b[2] - a[2], d = Math.hypot(dx, dz);
+        if (d < 1) continue;
+        var yaw = Math.atan2(dx, dz);
+        for (var u = 3; u < d; u += 7) {
+          var k = u / d;
+          renderer.pushRaw('box', a[0] + dx * k, a[1] + (b[1] - a[1]) * k + 0.12, a[2] + dz * k, 0, yaw, 0,
+                           5.6, 0.06, 1.4, rgb((Math.floor(u / 7) % 2 === 0) === blink ? '#ff3a2a' : '#f4f4f4'),
+                           0.85, 0, 2, 0, null);
+        }
+      }
+    }
+    TWISTS.engine = {
+      reset: function () {
+        var ex = this.extra ? this.extra() : {};
+        eng = { at: null, shown: null, yaw: 0, route: (ex && ex.engine_route) || [], siren: 0 };
+      },
+      warn: function () {
+        this.banner('CALL OUT!', 'The engine is rolling -- clear the lane', 'area', 3200);
+        this.sound2d('pp_firebell', 0.9);
+        if (this.amProp()) this.toast('Get out of the engine\'s lane!', 'bad');
+      },
+      on: function () { this.sound2d('pp_siren', 0.7); },
+      off: function () { eng.at = null; eng.shown = null; },
+      messages: {
+        bumped: function (msg) {
+          popBurst(msg.from || msg.p, '#ffd23a', 18);
+          play('pp_thud', msg.from || msg.p, 1);
+          if (String(msg.id) === String(client.myId)) this.toast('Knocked flying by the engine!', 'bad');
+        }
+      },
+      snapshot: function (ax) {
+        if (!ax.engine) { eng.at = null; return; }
+        eng.at = [ax.engine[0], ax.engine[1], ax.engine[2]];
+        var dy = ((ax.engine[3] - eng.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        eng.yaw += dy * 0.6;
+        if (!eng.shown || Math.hypot(eng.shown[0] - eng.at[0], eng.shown[2] - eng.at[2]) > 24) eng.shown = eng.at.slice();
+      },
+      hud: function (st) {
+        if (st.phase === 'warn') return '<b>CALL OUT</b> -- the engine rolls in ' + Math.ceil(st.warn || 0) + 's: clear the lane';
+        if (st.phase === 'on') return '<b>THE ENGINE IS OUT</b> -- keep out of its way';
+        return 'the station gets calls';
+      },
+      reveal: 'Knocked flying by the fire engine!',
+      mark: function (renderer, pos, sz, top, time) {
+        // stars going round a dizzy head
+        for (var i = 0; i < 3; i++) {
+          var a = time * 4 + i * Math.PI * 2 / 3;
+          rawBox(renderer, pos[0] + Math.cos(a) * 1.1, top + 0.6 + Math.sin(time * 6 + i) * 0.15, pos[2] + Math.sin(a) * 1.1,
+                 0.45, 0.45, 0.45, '#ffe23a', { m: 2, kind: 'sph' });
+        }
+      },
+      draw: function (renderer, dt, time) {
+        if (tw.phase === 'warn' && eng.route.length) drawLane(renderer, time);
+        if (!eng.at) return;
+        if (!eng.shown) eng.shown = eng.at.slice();
+        var k = Math.min(1, dt * 10);
+        eng.shown[0] += (eng.at[0] - eng.shown[0]) * k;
+        eng.shown[1] += (eng.at[1] - eng.shown[1]) * k;
+        eng.shown[2] += (eng.at[2] - eng.shown[2]) * k;
+        eng.siren -= dt;
+        if (eng.siren <= 0) { eng.siren = 1.7; play('pp_siren', eng.shown, 0.9); }
+        drawEngine(renderer, time);
       }
     };
 
@@ -1251,6 +1375,23 @@
       }, this);
     });
     // the health inspector: the shop bell, his "hmm", the rubber stamp
+    GA.register('pp_firebell', function (vol) {
+      for (var i = 0; i < 10; i++) {
+        this.later(i * 110, function () {
+          this.tone({ type: 'square', freq: 1760, dur: 0.08, gain: 0.05 * vol });
+          this.tone({ type: 'sine', freq: 2640, dur: 0.1, gain: 0.04 * vol });
+        });
+      }
+    });
+    GA.register('pp_siren', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 620, freqEnd: 940, dur: 0.8, gain: 0.04 * vol });
+      this.later(800, function () { this.tone({ type: 'sawtooth', freq: 940, freqEnd: 620, dur: 0.8, gain: 0.04 * vol }); });
+    });
+    GA.register('pp_thud', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 500, freqEnd: 90, dur: 0.3, gain: 0.3 * vol });
+      this.tone({ type: 'sine', freq: 110, freqEnd: 50, dur: 0.3, gain: 0.12 * vol });
+      this.later(160, function () { this.tone({ type: 'triangle', freq: 1320, freqEnd: 1760, dur: 0.25, gain: 0.04 * vol }); });
+    });
     GA.register('pp_doorbell', function (vol) {
       [1568, 1319].forEach(function (f, i) {
         this.later(i * 180, function () { this.tone({ type: 'triangle', freq: f, dur: 0.6, gain: 0.08 * vol }); });
