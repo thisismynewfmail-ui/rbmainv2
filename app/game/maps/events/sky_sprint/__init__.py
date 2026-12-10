@@ -12,8 +12,8 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..kit import build_world
-from . import (airships, balloons, candy, clockwork, dragonroost, foundry, honeycomb, icepalace, jade, moonbase,
-               musicbox, neon, pinball, snowball, spookspire, suntemple, timberfalls)
+from . import (airships, balloons, candy, clockwork, dragonroost, foundry, gamenight, honeycomb, icepalace, jade,
+               moonbase, musicbox, neon, pinball, snowball, spookspire, suntemple, timberfalls)
 
 AREAS = [
     ("foundry", foundry, "The Foundry"),
@@ -34,6 +34,7 @@ AREAS = [
     ("spookspire", spookspire, "Spook Spire"),
     ("icepalace", icepalace, "Aurora Ice Palace"),
     ("honeycomb", honeycomb, "Honeycomb Meadow"),
+    ("gamenight", gamenight, "Game Night"),
 ]
 
 

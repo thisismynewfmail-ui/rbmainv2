@@ -1,4 +1,4 @@
-"""Sky Sprint: an obstacle-course race in seventeen places in the sky.
+"""Sky Sprint: an obstacle-course race in eighteen places in the sky.
 
 Two teams race the same course from a start deck to a finish high above
 it: checkpoints, jump pads, conveyors, swinging hammers, sweeping arms,
@@ -9,7 +9,7 @@ carry you over, colour floors, punchers, portals, tides and ice -- and a fall
 puts you back at your last checkpoint.  Every checkpoint and every place at
 the finish scores for your team, and a bonk glove knocks rivals off the
 course.  The rules are in app/game/worlds/sky_sprint.py (the newest
-obstacles' motion in sky_obstacles.py) and the seventeen courses in
+obstacles' motion in sky_obstacles.py) and the eighteen courses in
 app/game/maps/events/sky_sprint/.
 """
 from __future__ import annotations
@@ -33,11 +33,12 @@ WORLD: Dict[str, Any] = {
         "you reach scores for your team, the first racer to each one scores more, and the "
         "finish pays out by place. Everybody carries a bonk glove: no damage, just a "
         "shove, and a rival shoved off the course is two more points. Power-ups turn up "
-        "along the way -- spring shoes, a rocket, a feather, a bubble. Seventeen courses, "
+        "along the way -- spring shoes, a rocket, a feather, a bubble. Eighteen courses, "
         "from an ironworks over molten iron to a pinball table, a clock tower at midnight, "
         "a balloon fiesta, a base on the Moon, a golden temple, a dragon's roost, an "
         "autumn gorge, a ski mountain, a fleet of airships, a music box the size of a "
-        "cathedral, a haunted spire, an ice queen's palace and a giant beehive -- and every "
+        "cathedral, a haunted spire, an ice queen's palace, a giant beehive and a games "
+        "table spread across the evening sky -- and every "
         "course has its "
         "twist: the Foundry's conveyors run backwards, Candy Clouds goes on a sugar rush, "
         "Neon Grid's beat drops, a typhoon howls across the Jade Temple's bridges, the "
@@ -45,7 +46,7 @@ WORLD: Dict[str, Any] = {
         "switches off, the sun goes out, the dragon wakes, the river floods, the mountain "
         "lets go an avalanche, the Black Squadron fires a broadside, the orchestra "
         "swells into a crescendo, the spire's clock strikes the witching hour, the ice "
-        "queen breathes a deep freeze and the bees swarm."),
+        "queen breathes a deep freeze, the bees swarm and the dice roll."),
     "max_players": 16,
     "team_count": 2,
     "mode": "obby_race",
@@ -57,7 +58,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
                      "/static/js/worlds/sky_sprint_rigs.js", "/static/js/worlds/sky_sprint.js"],
     "features": ["16 players", "Obstacle course", "Team race", "Bonk glove", "Power-ups",
-                 "Checkpoints", "Cannons and ziplines", "17 twists", "17 rotating courses"],
+                 "Checkpoints", "Cannons and ziplines", "18 twists", "18 rotating courses"],
     "areas": [
         {"id": "foundry", "name": "The Foundry",
          "blurb": "An ironworks over a lake of molten iron: I-beams, conveyors, the hammer "
@@ -139,6 +140,12 @@ WORLD: Dict[str, Any] = {
                   "stand on the cell the queen's lamp calls as the rest of the comb drops out, "
                   "wade the honey vat between the rises and catch the bee taxi up to the "
                   "queen. The swarm!"},
+        {"id": "gamenight", "name": "Game Night",
+         "script": "/static/js/worlds/sky_sprint/gamenight.js",
+         "blurb": "A games table spread across the evening sky. Climb the domino stair, slip "
+                  "between the rooks as they charge across the chessboard, take the ladder square "
+                  "(not the snake!), jump the spinner's arrow and let the dice cup throw you onto "
+                  "the castle of cards. The dice roll!"},
     ],
     "areas_note": "Two races on each course, then everybody moves on to another one.",
     "howto": [
@@ -222,9 +229,9 @@ BADGES: List[Tuple[Any, ...]] = [
     ("ss_rocketeer", "Rocketeer", "ss_rockets", [1, 10, 40, 120],
      ["Ignition", "Lift-Off", "Rocketeer", "Afterburner"],
      "Lit a rocket on the course.", "em_ss_rocket", "rockets"),
-    ("ss_every_course", "Every Course", "ss_areas", [1, 3, 6, 12, 17],
+    ("ss_every_course", "Every Course", "ss_areas", [1, 3, 6, 12, 18],
      ["Visitor", "Traveller", "Globetrotter", "Sky Nomad", "Every Course"],
-     "Won a race on each of Sky Sprint's seventeen courses.", "em_ss_map", "courses"),
+     "Won a race on each of Sky Sprint's eighteen courses.", "em_ss_map", "courses"),
 ]
 
 DERIVED = {"ss_areas": "ss_area_"}
@@ -240,7 +247,8 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("ss_twist", "The twist", 35,
      "The course's twist started: the belts reverse, a sugar rush, the beat drops, a typhoon, "
      "multiball, midnight, full burn, gravity off, an eclipse, the dragon wakes, a flash flood, "
-     "an avalanche, a broadside, a crescendo, the witching hour, a deep freeze, the swarm."),
+     "an avalanche, a broadside, a crescendo, the witching hour, a deep freeze, the swarm, "
+     "the dice roll."),
     ("ss_hurry", "Hurry up", 30,
      "Half the field is home: the rest have a few seconds left."),
 ]
@@ -261,7 +269,8 @@ _TWISTS = {"reverse": "The conveyors are running backwards!",
            "crescendo": "Crescendo! The orchestra's racing -- watch the notes!",
            "witching_hour": "The witching hour! Ghosts on the bridges -- and don't trust the mirrors!",
            "deep_freeze": "Deep freeze! Every floor's turned to ice!",
-           "swarm": "The swarm! Bees everywhere -- jump them!"}
+           "swarm": "The swarm! Bees everywhere -- jump them!",
+           "dice_roll": "The dice are rolling -- jump them, and watch those rooks!"}
 
 
 def describe(kind: str, event: Dict[str, Any], name: str, team: str
@@ -379,7 +388,8 @@ PROMPT = ("Sky Sprint is an obstacle-course race on BLOCKHAVEN for two teams, th
           "Spire (coffins, the ectoplasm vault, ghosts, lying mirrors, a witch's cauldron, the "
           "witching hour) and the Aurora Ice Palace (an ice ballroom, chandelier swings, a "
           "luge, black ice, a deep freeze) and Honeycomb Meadow (the comb floor, the honey vat, "
-          "the bee taxi, the swarm). "
+          "the bee taxi, the swarm) and Game Night (the dominoes, the rooks, snakes and "
+          "ladders, the spinner, the dice cup, the castle of cards, the dice roll). "
           "Players talk in "
           "short bursts: 'go go go', "
           "'that hammer', 'bonk', 'nooo', 'so close', 'gg'.")

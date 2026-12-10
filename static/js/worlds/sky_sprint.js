@@ -88,6 +88,9 @@
     swarm: { warn: 'THE HIVE IS HUMMING', warnSub: 'Something has upset the bees...',
              on: 'THE SWARM!', onSub: 'Bees swarm across the decks -- jump them -- and the honey rises faster',
              off: 'The bees settle down', colour: '#ffb020', chip: 'THE SWARM' },
+    dice_roll: { warn: 'SOMEBODY IS SHAKING THE DICE', warnSub: 'Rattle... rattle... rattle...',
+                 on: 'THE DICE ROLL!', onSub: 'Giant dice tumble across the boards -- jump them -- and the rooks charge faster',
+                 off: 'The dice settle', colour: '#ffd23a', chip: 'DICE ROLL' },
     deep_freeze: { warn: 'THE AIR IS GROWING COLD', warnSub: 'The ice queen draws a breath...',
                    on: 'DEEP FREEZE!', onSub: 'Every floor on the course is ice -- you slide everywhere',
                    off: 'The floors thaw', colour: '#5ad8ff', chip: 'DEEP FREEZE' },
@@ -1026,6 +1029,25 @@
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d, lt, d, '#ff5aa0');
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d * 0.65, lt + 0.06, d * 0.65, '#fff0f6');
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d * 0.3, lt + 0.12, d * 0.3, '#ffb8d8');
+      } else if (look === 'spinner') {
+        // a board game's spinner: a red arrow, its head on one arm, its
+        // flights on the other
+        put(r, 'box', c[0] + ux * len * 0.5, y, c[2] + uz * len * 0.5, 0, yaw, 0, th * 1.3, th * 0.45, len, '#e8302a');
+        put(r, 'box', c[0] + ux * len * 0.5, y + th * 0.24, c[2] + uz * len * 0.5, 0, yaw, 0, th * 0.35, 0.04, len - 1.0, '#ffffff');
+        var tipx = c[0] + ux * len, tipz = c[2] + uz * len;
+        if (index % 2 === 0) {
+          for (var ah = -1; ah <= 1; ah += 2) {
+            var aa = Math.atan2(ux, uz) + ah * 0.62, vx = Math.sin(aa), vz = Math.cos(aa);
+            put(r, 'box', tipx - vx * 1.5, y, tipz - vz * 1.5, 0, aa, 0, th * 0.9, th * 0.45, 3.2, '#e8302a');
+          }
+          put(r, 'box', tipx - ux * 1.2, y, tipz - uz * 1.2, 0, yaw + Math.PI / 4, 0, 1.9, th * 0.44, 1.9, '#e8302a');
+        } else {
+          for (var fl = -1; fl <= 1; fl += 2) {
+            var fa = Math.atan2(ux, uz) + Math.PI + fl * 0.5, wx = Math.sin(fa), wz = Math.cos(fa);
+            put(r, 'box', tipx - ux * 0.6 + wx * 1.0, y, tipz - uz * 0.6 + wz * 1.0, 0, fa, 0, th * 0.3, th * 1.6, 2.2, '#ffd23a');
+          }
+          put(r, 'sph', tipx, y, tipz, 0, 0, 0, th * 1.4, th * 1.4, th * 1.4, '#ffd23a', 1, 1);
+        }
       } else if (look === 'ghost') {
         // a ghost reaching out round a tower on its long wisp of an arm: only
         // the outer half shows, a sheet with a face on its end
@@ -1162,8 +1184,8 @@
         for (var k = 0; k < sw.arms; k++) arm(r, sw, turn + k * 2 * Math.PI / sw.arms, time, k);
         // the collar the arms turn in
         put(r, 'cyl', sw.c[0], sw.c[1] + sw.h, sw.c[2], 0, -turn, 0, 3.4, sw.t + 0.5, 3.4,
-            sw.look === 'neon' ? '#1a1430' : (sw.look === 'bamboo' ? '#8a3a2a' : (sw.look === 'lolly' ? '#ffffff' : (sw.look === 'ribbon' ? '#e8c060' : '#5a5e66'))),
-            1, sw.look === 'neon' || !sw.look ? 1 : 0);
+            sw.look === 'neon' ? '#1a1430' : (sw.look === 'bamboo' ? '#8a3a2a' : (sw.look === 'lolly' ? '#ffffff' : (sw.look === 'ribbon' || sw.look === 'spinner' ? '#e8c060' : '#5a5e66'))),
+            1, sw.look === 'neon' || sw.look === 'spinner' || !sw.look ? 1 : 0);
       });
     }
 
@@ -1449,6 +1471,10 @@
           }
           return;
         }
+        if (look === 'dice') {
+          drawDie(r, p, R, fx, fz, roll, rl.id);
+          return;
+        }
         if (look === 'cannonball') {
           // a round shot: black iron, a trail of smoke and sparks behind it
           put(r, 'sph', p[0], p[1], p[2], 0, 0, 0, R * 2, R * 2, R * 2, '#1e1e24', 1, 1);
@@ -1474,6 +1500,33 @@
           client.particles.spawn({ p: [p[0], p[1] - R + 0.3, p[2]], v: [(Math.random() - 0.5) * 4, 3, (Math.random() - 0.5) * 4],
             life: 0.6, size: 0.6, grow: 0.5, gravity: -10, spin: 2, blend: 'normal', shape: 'smoke', colors: ['#ffffff', '#e8f4ff'] });
         }
+      });
+    }
+
+    /* A die tumbling along (fx, fz): a white cube turning over and over,
+       every face with its pips (opposite faces add up to seven). */
+    var DIE_FACES = [[[0, 1, 0], 1], [[0, -1, 0], 6], [[1, 0, 0], 2], [[-1, 0, 0], 5], [[0, 0, 1], 3], [[0, 0, -1], 4]];
+    var DIE_PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [-1, 1], [1, -1], [1, 1]],
+                     5: [[-1, -1], [-1, 1], [0, 0], [1, -1], [1, 1]], 6: [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 0], [1, 1]] };
+    function drawDie(r, p, R, fx, fz, roll, id) {
+      // it turns about the level axis across its way: about x going along
+      // z, about z going along x
+      var alongZ = Math.abs(fz) >= Math.abs(fx), th = alongZ ? (fz >= 0 ? roll : -roll) : (fx >= 0 ? -roll : roll);
+      var c = Math.cos(th), sn = Math.sin(th);
+      function turn(v) {
+        return alongZ ? [v[0], v[1] * c - v[2] * sn, v[1] * sn + v[2] * c] : [v[0] * c - v[1] * sn, v[0] * sn + v[1] * c, v[2]];
+      }
+      var cy = p[1] + R * 0.15, h = R * 0.95;
+      put(r, 'box', p[0], cy, p[2], alongZ ? th : 0, 0, alongZ ? 0 : th, h * 2, h * 2, h * 2, '#fbf8f0');
+      DIE_FACES.forEach(function (fc) {
+        var nrm = fc[0], pips = DIE_PIPS[fc[1]], k = h * 0.5;
+        var ua = nrm[0] ? [0, 1, 0] : [1, 0, 0], va = nrm[2] ? [0, 1, 0] : [0, 0, 1];
+        if (nrm[1]) { ua = [1, 0, 0]; va = [0, 0, 1]; }
+        pips.forEach(function (pp) {
+          var q = turn([nrm[0] * h * 1.01 + (ua[0] * pp[0] + va[0] * pp[1]) * k, nrm[1] * h * 1.01 + (ua[1] * pp[0] + va[1] * pp[1]) * k,
+                        nrm[2] * h * 1.01 + (ua[2] * pp[0] + va[2] * pp[1]) * k]);
+          put(r, 'sph', p[0] + q[0], cy + q[1], p[2] + q[2], 0, 0, 0, h * 0.34, h * 0.34, h * 0.34, fc[1] === 1 ? '#e8302a' : '#1a1a1e');
+        });
       });
     }
 
@@ -1612,10 +1665,47 @@
         put(r, 'sph', pc[0], fy + 4 + ha * 7, pc[2], 0, 0, 0, 3 + ha * 5, 3 + ha * 7, 3 + ha * 5, '#6aff8a', 0.5 * (1 - ha), 2, 1);
       }
     }
+    /* A dice cup on a stand: climb in, it rattles you about, then tips
+       you out like a die. */
+    function drawCup(r, c, time, t) {
+      var yaw = cannonYaw(c, loc.hc), p = c.p, L = c.barrel || 3, cp = Math.cos(c.pitch);
+      var dir = [Math.sin(yaw) * cp, Math.sin(c.pitch), Math.cos(yaw) * cp], base = c.zy;
+      var inside = ride && ride.kind === 'cannon' && ride.spec === c && !ride.fired;
+      var boom = booms[c.id], age = boom ? t - boom : 9;
+      var jig = inside ? Math.sin(time * 40) * 0.3 : 0, kick = age < 0.5 ? Math.sin(age / 0.5 * Math.PI) * 0.8 : 0;
+      put(r, 'cyl', p[0], base + 0.3, p[2], 0, -yaw, 0, 5.2, 0.6, 5.2, '#6a3a1a');
+      put(r, 'cyl', p[0], base + 0.65, p[2], 0, -yaw, 0, 4.6, 0.1, 4.6, '#2a7a4a');
+      put(r, 'cyl', p[0], (base + 0.7 + p[1]) / 2, p[2], 0, 0, 0, 1.0, p[1] - base - 0.7, 1.0, '#e8b830', 1, 1);
+      var back = [p[0] - dir[0] * (L * 0.3 + kick), p[1] - dir[1] * (L * 0.3 + kick) + jig * 0.3, p[2] - dir[2] * (L * 0.3 + kick)];
+      var tip = [p[0] + dir[0] * (L - kick), p[1] + dir[1] * (L - kick) + jig * 0.3, p[2] + dir[2] * (L - kick)];
+      var pitch = Math.atan2(Math.hypot(dir[0], dir[2]), dir[1]);
+      rod(r, back, tip, 3.6, '#7a3a1c', 1, 0);
+      put(r, 'sph', back[0], back[1], back[2], 0, 0, 0, 3.6, 3.6, 3.6, '#7a3a1c');
+      put(r, 'torus', tip[0], tip[1], tip[2], pitch, yaw, 0, 3.8, 0.7, 3.8, '#e8b830', 1, 1);
+      put(r, 'cyl', tip[0] - dir[0] * 0.25, tip[1] - dir[1] * 0.25, tip[2] - dir[2] * 0.25, pitch, yaw, 0, 3.1, 0.1, 3.1, '#1e1008');
+      var mid = lerp3(back, tip, 0.42);
+      put(r, 'cyl', mid[0], mid[1], mid[2], pitch, yaw, 0, 3.8, 0.5, 3.8, '#e8302a');
+      put(r, 'cyl', mid[0], mid[1], mid[2], pitch, yaw, 0, 3.85, 0.16, 3.85, '#ffd23a');
+      // dice rattling at its mouth while somebody is in it; thrown out with them
+      if (inside) {
+        for (var dk = 0; dk < 2; dk++) {
+          var dq = lerp3(back, tip, 0.85);
+          put(r, 'box', dq[0] + (dk ? 0.7 : -0.7), dq[1] + 0.4 + Math.abs(Math.sin(time * 30 + dk)) * 0.6, dq[2],
+              time * 9 + dk, 0, 0, 1.0, 1.0, 1.0, '#fbf8f0');
+        }
+      }
+      if (age < 0.9) {
+        for (var dd = 0; dd < 3; dd++) {
+          var at = cannonRider(c, yaw, age * (0.5 + dd * 0.12)).p;
+          put(r, 'box', at[0] + (dd - 1) * 1.4, at[1] + 1.6 + dd * 0.4, at[2] + (dd - 1) * 0.9, age * 14 + dd, 0, age * 9, 1.1, 1.1, 1.1, '#fbf8f0');
+        }
+      }
+    }
     function drawCannons(r, time) {
       var t = now();
       (ex.cannons || []).forEach(function (c) {
         if (c.look === 'cauldron') { drawCauldron(r, c, time, t); return; }
+        if (c.look === 'cup') { drawCup(r, c, time, t); return; }
         var yaw = cannonYaw(c, loc.hc), look = CANNON_LOOK[c.look] || CANNON_LOOK.iron;
         var p = c.p, L = c.barrel || 4, cp = Math.cos(c.pitch), dir = [Math.sin(yaw) * cp, Math.sin(c.pitch), Math.cos(yaw) * cp];
         var base = c.zy;
@@ -1796,6 +1886,7 @@
 
     var PORTAL_LOOK = {
       mirror: { yes: '#7ad8ff', no: '#ff3a5a', rim: '#c8a040' }, door: { yes: '#8aff7a', no: '#ff5a3a', rim: '#5a3a2a' },
+      square: { yes: '#5aff6a', no: '#ff3a3a', rim: '#e8b830' },
       '': { yes: '#8a7aff', no: '#ff4a8a', rim: '#ffffff' }
     };
     function drawPortals(r, time) {
@@ -1803,6 +1894,37 @@
         var d = portalDest(pt, loc.bt), look = PORTAL_LOOK[pt.look] || PORTAL_LOOK[''];
         var c = pt.c, R = (pt.r || 2) * 1.25, yaw = pt.face === undefined ? (pt.yaw || 0) : pt.face;
         var col = d.ok ? look.yes : look.no, cy = c[1] + R * 1.15;
+        if (pt.look === 'square') {
+          // a square of snakes and ladders: its edge lit green while it is
+          // a ladder (a little ladder stands on it), red while it is a snake
+          // (a snake rears out of it, hissing)
+          var sq = (pt.r || 2) * 2.1, fy = c[1] + 0.14, glow = 0.7 + 0.3 * Math.sin(time * 6);
+          for (var e = 0; e < 4; e++) {
+            var ea = e * Math.PI / 2;
+            put(r, 'box', c[0] + Math.cos(ea) * sq / 2, fy, c[2] + Math.sin(ea) * sq / 2, 0, ea, 0, 0.4, 0.16, sq + 0.4, col, glow, 2, 1);
+          }
+          put(r, 'cyl', c[0], c[1] + 3.2, c[2], 0, 0, 0, sq * 0.85, 6.2, sq * 0.85, col, 0.1 + 0.05 * Math.sin(time * 3), 2, 0.6);
+          if (d.ok) {
+            for (var lr = -1; lr <= 1; lr += 2) put(r, 'box', c[0], c[1] + 1.7, c[2] + lr * 0.75, 0, 0, 0, 0.25, 3.2, 0.25, '#e8a85a');
+            for (var lg = 0; lg < 4; lg++) put(r, 'box', c[0], c[1] + 0.5 + lg * 0.8, c[2], 0, 0, 0, 0.2, 0.2, 1.5, '#ffd27a');
+          } else {
+            var rear = 0.5 + 0.5 * Math.sin(time * 5);
+            put(r, 'torus', c[0], c[1] + 0.35, c[2], 0, time, 0, 2.4, 0.7, 2.4, '#3aa84a');
+            put(r, 'cyl', c[0], c[1] + 1.3, c[2], 0, 0, 0.15 * Math.sin(time * 4), 0.8, 1.8, 0.8, '#3aa84a');
+            put(r, 'sph', c[0], c[1] + 2.4 + rear * 0.3, c[2], 0, 0, 0, 1.3, 0.9, 1.6, '#3aa84a');
+            for (var se = -1; se <= 1; se += 2) {
+              put(r, 'sph', c[0] - 0.4, c[1] + 2.6 + rear * 0.3, c[2] + se * 0.35, 0, 0, 0, 0.3, 0.3, 0.3, '#ff3a2a', 1, 2, 1);
+            }
+            if (Math.sin(time * 9) > 0.3) put(r, 'box', c[0] - 0.9, c[1] + 2.3 + rear * 0.3, c[2], 0, 0, 0, 0.8, 0.06, 0.12, '#ff3a5a');
+          }
+          if (pt.alt) {
+            var sx2 = phaseOf(loc.bt, pt.period, pt.ph), son = pt.on === undefined ? 0.5 : pt.on;
+            if ((Math.abs(sx2 - son) < 0.04 || sx2 > 0.96) && Math.sin(time * 50) > 0) {
+              put(r, 'box', c[0], c[1] + 0.2, c[2], 0, 0, 0, sq, 0.1, sq, '#ffffff', 0.5, 2, 1);
+            }
+          }
+          return;
+        }
         if (pt.look === 'mirror') {
           var mc = d.ok ? '#bfe8ff' : '#ff5a6a';
           put(r, 'cyl', c[0], cy + 0.4, c[2], Math.PI / 2, yaw, 0, R * 2, 0.1, R * 2.9, mc, 0.6, 3, d.ok ? 0.3 : 0.7);
@@ -1894,6 +2016,7 @@
     var PUNCH_LOOK = {
       glove: ['#e5352c', '#f4f1ea', '#c8c8d0'], hammer: ['#f4ecd8', '#8a5a2a', '#c8a040'],
       coffin: ['#4a3a5a', '#8a7a9a', '#2a1a2a'], ram: ['#5a5e66', '#c8a040', '#3a3e46'],
+      rook: ['#f4ecd8', '#e8b830', '#c8c0b0'], rookd: ['#2e2630', '#e8b830', '#4a4048'],
       boot: ['#5a3a1e', '#2a1a10', '#8a8e96'], '': ['#e8b830', '#1e1e22', '#5a5e66']
     };
     function drawPunchers(r, time) {
@@ -1907,6 +2030,29 @@
         // the shaft from the wall to the back of the head
         var front = Math.max(0, e) * pu.reach, backF = front - depth;
         var lk = pu.look || '';
+        if (lk === 'rook' || lk === 'rookd') {
+          // a rook off its square: it rocks back on its base (the tell),
+          // charges straight across the file and glides home
+          var rc = look[0], R2 = Math.min(pu.w, depth) * 0.5, by = lo[1], rh = pu.h, rxp = cx + jig, rzp = cz;
+          var lean = tell ? Math.sin(time * 30) * 0.05 : 0;
+          put(r, 'cyl', rxp, by + 0.4, rzp, 0, 0, 0, R2 * 2, 0.8, R2 * 2, rc);
+          put(r, 'cyl', rxp, by + 0.95, rzp, 0, 0, 0, R2 * 1.7, 0.3, R2 * 1.7, rc);
+          put(r, 'cyl', rxp, by + 0.8 + (rh - 2.2) / 2, rzp, lean, 0, 0, R2 * 1.4, rh - 2.2, R2 * 1.4, rc);
+          put(r, 'cyl', rxp, by + rh - 1.0, rzp, 0, 0, 0, R2 * 1.85, 1.0, R2 * 1.85, rc);
+          for (var mm = 0; mm < 4; mm++) {
+            var ma = mm * Math.PI / 2 + Math.PI / 4;
+            put(r, 'box', rxp + Math.cos(ma) * R2 * 0.68, by + rh - 0.1, rzp + Math.sin(ma) * R2 * 0.68, 0, -ma, 0, 0.9, 0.8, 0.9, rc);
+          }
+          put(r, 'cyl', rxp, by + rh * 0.55, rzp, 0, 0, 0, R2 * 1.46, 0.3, R2 * 1.46, look[1], 1, 1);
+          if (tell) put(r, 'torus', rxp, by + rh - 0.4, rzp, 0, 0, 0, R2 * 2.2, 0.3, R2 * 2.2, '#ff3a2a', 0.85, 2, 1);
+          if (x >= 0.62 && x < 0.7) {
+            for (var st = 1; st < 4; st++) {
+              put(r, 'cyl', rxp - d[0] * st * 1.3, by + rh * 0.45, rzp - d[1] * st * 1.3, 0, 0, 0, R2 * 1.7, rh * 0.8, R2 * 1.7,
+                  rc, 0.22 / st, 3, 0.2);
+            }
+          }
+          return;
+        }
         if (backF > 0.05 && lk !== 'coffin') {
           rod(r, [o[0], cyy, o[2]], [o[0] + d[0] * backF, cyy, o[2] + d[1] * backF], Math.min(pu.h, pu.w) * 0.35, look[2], 1, 1);
         }
@@ -1992,10 +2138,12 @@
     /* Somebody went off in a cannon: a bang, smoke, the barrel kicks. */
     function fired(c, yaw, who) {
       booms[c.id] = now();
-      var m = cannonMuzzle(c, yaw), witch = c.look === 'cauldron';
-      playAt(witch ? 'ss_spookspire_whoosh' : 'ss_cannon', m, 1.0);
+      var m = cannonMuzzle(c, yaw), witch = c.look === 'cauldron', cup = c.look === 'cup';
+      playAt(witch ? 'ss_spookspire_whoosh' : (cup ? 'ss_gamenight_rattle' : 'ss_cannon'), m, 1.0);
       if (client.particles && witch) {
         client.particles.burst('soul', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
+      } else if (client.particles && cup) {
+        client.particles.burst('confetti', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
       } else if (client.particles) {
         client.particles.burst('explosion', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
         for (var i = 0; i < 12; i++) {
@@ -2014,8 +2162,9 @@
       var look = PORTAL_LOOK[pt && pt.look] || PORTAL_LOOK[''], col = ok ? look.yes : look.no, t = now();
       if (from) flashes.push({ p: from, t: t, c: col });
       if (to) flashes.push({ p: to, t: t, c: col });
-      if (from) playAt('ss_tele', from, 0.8);
-      if (to) playAt('ss_tele', to, 0.8);
+      var tele = pt && pt.look === 'square' ? (ok ? 'ss_gamenight_ladder' : 'ss_gamenight_hiss') : 'ss_tele';
+      if (from) playAt(tele, from, 0.8);
+      if (to) playAt(tele, to, 0.8);
       if (client.particles && to) client.particles.burst('pickup', [to[0], to[1] + 2.5, to[2]]);
     }
 
@@ -2844,6 +2993,23 @@
       this.later(560, function () {
         this.noise({ filter: 'bandpass', freq: 900, freqEnd: 3200, dur: 0.9, gain: 0.08 * vol });
         this.tone({ type: 'triangle', freq: 1046.5, dur: 1.0, gain: 0.06 * vol });
+      });
+    });
+    GA.register('ss_twist_dice_roll', function (vol) {
+      // a cup of dice shaken, then thrown and clattering across the board
+      for (var i = 0; i < 7; i++) {
+        this.later(i * 90, function () { this.noise({ filter: 'bandpass', freq: 2400, freqEnd: 1800, dur: 0.06, gain: 0.12 * vol }); });
+      }
+      [0, 130, 230, 310, 370].forEach(function (ms, i) {
+        this.later(700 + ms, function () {
+          this.noise({ filter: 'bandpass', freq: 1500 - i * 120, dur: 0.07, gain: (0.16 - i * 0.02) * vol });
+          this.tone({ type: 'triangle', freq: 520 - i * 40, dur: 0.06, gain: 0.05 * vol });
+        });
+      }, this);
+      this.later(1150, function () {
+        [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) {
+          this.later(i * 70, function () { this.tone({ type: 'square', freq: f, dur: 0.25, gain: 0.04 * vol }); });
+        }, this);
       });
     });
     GA.register('ss_twist_swarm', function (vol) {
