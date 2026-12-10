@@ -145,6 +145,11 @@ BADGES: List[Tuple[Any, ...]] = [
     ("wd_still_breathing", "Still Breathing", "wd_survived", [1, 10, 40, 120, 300],
      ["Lucky", "Wary", "Still Breathing", "Unkillable", "Survivor"],
      "Lived out the clock as an innocent or the detective.", "em_wd_candle", "nights survived"),
+    # the newer places' twists, a badge for each
+    ("wd_curtain_call", "Curtain Call", "wd_curtain", [1, 3, 10, 25],
+     ["Understudy", "Leading Role", "Curtain Call", "Standing Ovation"],
+     "Caught the murderer while the house lights were down for the overture.", "em_wd_curtain",
+     "overture catches"),
     ("wd_every_scene", "Every Scene", "wd_areas", _every_place(len(WORLD["areas"])),
      ["Visitor", "Traveller", "Globetrotter", "Every Scene"],
      "Won a case in every one of Whodunit's places.", "em_wd_map", "places"),

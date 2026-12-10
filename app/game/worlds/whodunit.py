@@ -68,9 +68,12 @@ TRAIL_SECONDS = 14.0
 GLIMPSE_SECONDS = 6.0
 SIGHT = 70.0
 SIGHT_DIM = 24.0
+SIGHT_LIT = 120.0          # a guest in the spotlight, seen from across the house
+SPOT_R = 8.5               # the follow spot's circle on the boards
+SPOT_SPEED = 26.0          # how fast the operator can swing it
 HINTS = ("seen", "trail", "suspects", "glimpse")
 # the twists that put the lights out (or the fog in): nobody sees far
-DARK_TWISTS = ("storm", "tunnel", "fog")
+DARK_TWISTS = ("storm", "tunnel", "fog", "overture")
 DEFAULTS: Dict[str, Any] = {}
 # what a witness says, and what a bot that has worked it out says
 SEEN_LINES = ["its {name}!", "{name} has a knife", "{name} is the murderer", "RUN its {name}",
@@ -520,6 +523,7 @@ class WhodunitWorld(ArenaWorld):
         self.badge(murderer, "wd_kills")
         if self.twist["on"]:
             self.badge(murderer, "wd_shadow")
+            self._twist_hook("murder", murderer, victim)
         self._bot_witness(murderer, victim, witnesses, moment)
         self._event("wd_body", None, "", victim=victim.username, where=self._place(victim.pos))
 
@@ -551,6 +555,8 @@ class WhodunitWorld(ArenaWorld):
             self.badge(shooter, "wd_hero")
         if self.round_ends and self.round_ends - engine.now() < 10.0:
             self.badge(shooter, "wd_close")
+        if self.twist["on"]:
+            self._twist_hook("caught", shooter, murderer)
         self.broadcast({"t": "wdx", "k": "caught", "by": shooter.username, "who": murderer.username,
                         "hero": self.role(shooter) == "hero"})
         self._event("wd_caught", shooter, "", who=murderer.username)
@@ -913,6 +919,134 @@ class WhodunitWorld(ArenaWorld):
         self._twist_hook("end", moment)
         self.broadcast({"t": "wdx", "k": "twist", "twist": tw["kind"], "on": False})
         self._broadcast_state()
+
+    # ---------------------------------------------------------- the overture
+    # The Paragon Opera House.  The house lights go down and the follow spot
+    # comes up: dark everywhere (nobody makes anybody out past a few steps,
+    # and no name shows), but whoever the spot is on is lit for the whole
+    # house to see -- a guest in the light is safe as houses, and a murder
+    # done in it is seen by everyone with a view of the stage.  The spot is
+    # worked from the gods: it picks a guest out and follows them, then
+    # another, and sweeps the boards between.  ``spot_area`` [x0, x1, z0,
+    # z1] (world) is where it can reach, ``spot_from`` the lamp, and
+    # ``spot_floors`` the floors it lights ([y, ...]: a guest lit is on one).
+    def _tw_overture_reset(self) -> None:
+        self.tws = {"spot": None, "lit": set(), "lit_seen": {}}
+
+    def _tw_overture_start(self, moment: float) -> None:
+        for player in self.players.values():
+            if player.brain is not None:
+                self._mind(player).pop("to_light", None)
+        ex = self.area.get("extra") or {}
+        x0, x1, z0, z1 = ex.get("spot_area") or [-20.0, 20.0, -20.0, 20.0]
+        floors = ex.get("spot_floors") or [0.0]
+        self.tws.update({"spot": {"p": [(x0 + x1) / 2.0, floors[0], (z0 + z1) / 2.0],
+                                  "target": 0, "next": moment, "wander": 0.0},
+                         "lit": set()})
+
+    def _spot_inside(self, pos: Sequence[float]) -> bool:
+        ex = self.area.get("extra") or {}
+        x0, x1, z0, z1 = ex.get("spot_area") or [-20.0, 20.0, -20.0, 20.0]
+        if not (x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1):
+            return False
+        return any(abs(pos[1] - y) < 4.0 for y in ex.get("spot_floors") or [0.0])
+
+    def _tw_overture_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        spot = self.tws.get("spot")
+        if spot is None:
+            return
+        ex = self.area.get("extra") or {}
+        x0, x1, z0, z1 = ex.get("spot_area") or [-20.0, 20.0, -20.0, 20.0]
+        floors = ex.get("spot_floors") or [0.0]
+        if moment >= spot["next"]:
+            # the operator picks somebody out -- seldom the same one twice
+            # running -- or sweeps the boards for a moment
+            options = [p for p in playing if self._spot_inside(p.pos) and p.pid != spot["target"]]
+            if options and self.rng.random() < 0.8:
+                spot["target"] = self.rng.choice(options).pid
+                spot["next"] = moment + self.rng.uniform(3.0, 5.0)
+            else:
+                spot["target"] = 0
+                spot["wander"] = self.rng.uniform(0.0, 6.28)
+                spot["next"] = moment + self.rng.uniform(1.5, 2.5)
+        target = self.players.get(spot["target"]) if spot["target"] else None
+        if target is not None and self.in_play(target) and self._spot_inside(target.pos):
+            goal = list(target.pos)
+        else:
+            spot["target"] = 0
+            a = spot["wander"] + moment * 0.4
+            goal = [(x0 + x1) / 2.0 + math.sin(a) * (x1 - x0) * 0.38, floors[0],
+                    (z0 + z1) / 2.0 + math.sin(a * 1.7) * (z1 - z0) * 0.38]
+        p = spot["p"]
+        dx, dz = goal[0] - p[0], goal[2] - p[2]
+        d = math.hypot(dx, dz)
+        step = min(d, SPOT_SPEED * dt)
+        if d > 1e-6:
+            p[0] += dx / d * step
+            p[2] += dz / d * step
+        p[1] = goal[1]
+        lit = set()
+        for player in playing:
+            if math.hypot(player.pos[0] - p[0], player.pos[2] - p[2]) < SPOT_R and \
+                    abs(player.pos[1] - p[1]) < 4.0:
+                lit.add(player.pid)
+        self.tws["lit"] = lit
+
+    def _tw_overture_end(self, moment: float) -> None:
+        self.tws.update({"spot": None, "lit": set()})
+
+    def _tw_overture_murder(self, murderer: Player, victim: Player) -> None:
+        if murderer.pid in self.tws.get("lit", ()) or victim.pid in self.tws.get("lit", ()):
+            # the whole house saw that -- whoever had a view of it says who
+            self.broadcast({"t": "wdx", "k": "tw", "what": "spotlit",
+                            "where": self._place(victim.pos)})
+
+    def _tw_overture_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_curtain")
+
+    def _tw_overture_snap(self, out: Dict[str, Any]) -> None:
+        spot = self.tws.get("spot")
+        if spot is None or not self.twist["on"]:
+            return
+        out["sp"] = [round(spot["p"][0], 2), round(spot["p"][1], 2), round(spot["p"][2], 2),
+                     SPOT_R, spot["target"]]
+
+    def _lit_pos(self, pos: Sequence[float]) -> bool:
+        spot = self.tws.get("spot")
+        return spot is not None and math.hypot(pos[0] - spot["p"][0], pos[2] - spot["p"][2]) < SPOT_R \
+            and abs(pos[1] - spot["p"][1]) < 4.0
+
+    def _tw_overture_sight(self, a: Sequence[float], b: Sequence[float]) -> float:
+        # the house is dark; the one in the light is seen from the gods
+        return SIGHT_LIT if self._lit_pos(b) else SIGHT_DIM
+
+    def _tw_overture_bot(self, brain, role: str) -> bool:
+        """In the dark house the timid make for the light -- nobody is
+        murdered in the spotlight -- and say so."""
+        if not self.twist["on"] or role == "murderer":
+            return False
+        spot = self.tws.get("spot")
+        if spot is None:
+            return False
+        p = brain.p
+        mind = self._mind(p)
+        if "to_light" not in mind:
+            keen = {"wallflower": 0.75, "buddy": 0.55, "collector": 0.35, "sleuth": 0.15,
+                    "wanderer": 0.3, "detective": 0.0}.get(mind.get("style", ""), 0.3)
+            mind["to_light"] = brain.rng.random() < keen * (1.2 - self.pct("bravery") * 0.6)
+        if not mind["to_light"] or not self._spot_inside(p.pos):
+            return False
+        sp = spot["p"]
+        if math.hypot(sp[0] - p.pos[0], sp[2] - p.pos[2]) > 70.0:
+            return False
+        threat, sure = self.prime_suspect(p)
+        if threat is not None and sure >= 0.7:
+            return False                    # running comes first
+        self._go(brain, [sp[0], p.pos[1], sp[2]], "light")
+        self.doing(brain, "keeping to the spotlight")
+        self.callout(brain, ["get in the light", "stay in the spotlight", "nobody kills in the light",
+                             "its so dark"], "light", chance=0.25, every=60.0)
+        return True
 
     def _tw_tunnel_tick(self, playing: List[Player], moment: float, dt: float) -> None:
         roof = float((self.area.get("extra") or {}).get("roof_y", 99.0))

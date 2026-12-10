@@ -715,6 +715,22 @@
     inked(ctx, function (g) { g.ellipse(64, 38, 4, 7, 0, 0, Math.PI * 2); }, '#fff1a8', 2);
   });
 
+  emblem('em_wd_curtain', function (ctx) {
+    // the curtain drawn back from a stage, a spotlight's circle on the boards
+    inked(ctx, poly([[14, 112], [114, 112], [104, 92], [24, 92]]), '#8a5a2a', 4);
+    inked(ctx, function (g) { g.ellipse(64, 98, 22, 7, 0, 0, Math.PI * 2); }, '#fff1a8', 2);
+    inked(ctx, poly([[56, 16], [72, 16], [86, 96], [42, 96]]), 'rgba(255,241,168,0.45)', 1);
+    inked(ctx, function (g) {
+      g.moveTo(8, 10); g.lineTo(50, 10); g.quadraticCurveTo(40, 50, 20, 70);
+      g.quadraticCurveTo(30, 86, 28, 104); g.lineTo(8, 104); g.closePath();
+    }, WD_RED);
+    inked(ctx, function (g) {
+      g.moveTo(120, 10); g.lineTo(78, 10); g.quadraticCurveTo(88, 50, 108, 70);
+      g.quadraticCurveTo(98, 86, 100, 104); g.lineTo(120, 104); g.closePath();
+    }, WD_RED);
+    inked(ctx, function (g) { g.rect(6, 4, 116, 10); }, WD_GOLD, 4);
+  });
+
   emblem('em_wd_map', function (ctx) {
     // four case files stacked, each stamped
     [[22, 24, WD_RED], [58, 30, WD_BLUE], [22, 68, WD_GOLD], [58, 74, '#5ad06a']].forEach(function (f) {
