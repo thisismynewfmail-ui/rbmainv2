@@ -67,6 +67,11 @@ A place can reword its twist's warnings (``extra["twist_text"]``) and say
 how its creatures and bombs look (``extra["style"]``) -- a frosted kraken,
 fireworks for lava bombs -- without the rules changing.
 
+The islands built after those bring twists of their own, each an object
+(app/game/worlds/plunder_twists.py) that the haul hands every moment a
+twist can matter: **the T-Rex** of Isla Rex, which comes out of its lair
+and hunts whoever carries treasure.
+
 The tentacles and the redcoats are the world's own creatures (:class:`Npc`):
 ``hostiles_for`` lists them and ``entity`` resolves them, so the bots see,
 chase and shoot them like anybody else.

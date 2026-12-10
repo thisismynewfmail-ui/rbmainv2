@@ -32,6 +32,294 @@
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
   function lerp(a, b, k) { return a + (b - a) * k; }
 
-  // (the twists are added below, island by island)
-  void EXT; void GA; void TAU; void hash; void clamp; void lerp;
+  /* Parts in a creature's own frame: (dx, dy, dz) from its feet, +z the way
+     it faces, turned by ``yaw`` -- the same as the plugin's redcoats. */
+  function framer(api, r, x, y, z, yaw, fade) {
+    var c = Math.cos(yaw), s = Math.sin(yaw);
+    return {
+      at: function (dx, dy, dz) { return [x + dx * c + dz * s, y + dy, z - dx * s + dz * c]; },
+      part: function (kind, dx, dy, dz, sx, sy, sz, colour, rx, ry, rz, mat, em) {
+        var q = this.at(dx, dy, dz);
+        api.put(r, kind, q[0], q[1], q[2], rx || 0, yaw + (ry || 0), rz || 0, sx, sy, sz, colour,
+                fade === undefined ? 1 : fade, mat || 0, em || 0);
+      }
+    };
+  }
+
+  // ================================================================ the T-Rex
+  /* Isla Rex: the Rex is a creature of the snapshots (code 3).  A blocky
+     tyrant in olive and moss, stripes down its back, a cream belly: legs
+     that stride and plant (the body rides on the planted one), a tail that
+     sways, little arms that paw the air; head down and jaws wide before a
+     bite.  The one it hunts has a red ring at their feet. */
+  var REX = { back: '#4e6e34', flank: '#5f8240', stripe: '#3a5226', belly: '#c9b98a', tooth: '#f4efe0',
+              claw: '#2e2e26', eye: '#ffd23a', mouth: '#a8343a' };
+
+  function drawRex(api, r, n, id, time, t) {
+    var fade = 1;
+    if (n.state === 'down' || n.state === 'gone') {
+      n.downAt = n.downAt || t;
+      fade = Math.max(0, 1 - (t - n.downAt - 1.6) / 1.2);
+      if (fade <= 0) return true;
+    }
+    var p = n.p, yaw = n.yaw || 0;
+    // how fast it is going, and the stride
+    var last = n.rexLast || p.slice(), dt = Math.max(1e-3, t - (n.rexT || t - 0.016));
+    var speed = Math.hypot(p[0] - last[0], p[2] - last[2]) / dt;
+    n.rexLast = p.slice(); n.rexT = t;
+    n.rexSpeed = (n.rexSpeed || 0) + (Math.min(22, speed) - (n.rexSpeed || 0)) * Math.min(1, dt * 6);
+    var going = n.rexSpeed;
+    n.phase = (n.phase || 0) + dt * (0.6 + going * 0.32);
+    var ph = n.phase;
+    var down = n.state === 'down' || n.state === 'gone';
+    var winding = n.state === 'wind';
+    if (winding) { n.windAt = n.windAt || t; } else n.windAt = 0;
+    var wk = winding ? Math.min(1, (t - n.windAt) / 0.8) : 0;
+    var stride = Math.min(1, going / 12) * 0.62;
+    var legA = [Math.sin(ph) * stride, Math.sin(ph + Math.PI) * stride];
+    // the planted leg sets the hips' height
+    var L1 = 4.6, L2 = 4.4, hipY = 0;
+    var legs = legA.map(function (a) {
+      var b = a + 0.55;
+      var h = L1 * Math.cos(a) + L2 * Math.cos(b) + 0.9;
+      hipY = Math.max(hipY, h);
+      return { a: a, b: b };
+    });
+    var F = framer(api, r, p[0], p[1], p[2], yaw, fade);
+    if (down) {
+      // on its side, legs out, the tail flat; it fades away
+      var D = framer(api, r, p[0], p[1], p[2], yaw, fade);
+      D.part('box', 0, 2.8, 0, 6.0, 5.6, 11, REX.flank, 0, 0, Math.PI / 2);
+      D.part('box', 2.6, 2.6, 0.6, 1.2, 5.0, 8.4, REX.belly, 0, 0, Math.PI / 2);
+      D.part('box', -0.6, 2.4, 8.4, 4.2, 4.4, 7.2, REX.back, 0.2, 0, Math.PI / 2);
+      D.part('box', 1.6, 1.0, 9.6, 3.6, 1.2, 6.0, REX.flank, 0.5, 0, Math.PI / 2);
+      for (var dk = 0; dk < 5; dk++) D.part('box', -0.4, 2.0 - dk * 0.25, -6.5 - dk * 3.2, 4.2 - dk * 0.7, 3.8 - dk * 0.6, 3.6, dk % 2 ? REX.back : REX.flank, 0, 0, Math.PI / 2);
+      D.part('box', 3.8, 3.2, -1.0, 4.4, 2.0, 2.4, REX.flank, 0, 0, 0.2);
+      D.part('box', 6.6, 3.2, -0.4, 2.4, 1.6, 3.6, REX.claw);
+      D.part('box', -0.2, 3.6, 10.4, 0.2, 0.6, 1.0, '#1a1a1a');
+      return true;
+    }
+    var bob = Math.abs(Math.sin(ph)) * 0.35 * Math.min(1, going / 6);
+    var hip = [0, hipY + bob, -1.0];
+    // legs: thigh, shin, foot with three claws
+    legs.forEach(function (lg, k) {
+      var side = k ? 2.5 : -2.5;
+      var kneeY = hip[1] - L1 * Math.cos(lg.a), kneeZ = hip[2] - L1 * Math.sin(lg.a);
+      F.part('box', side, (hip[1] + kneeY) / 2, (hip[2] + kneeZ) / 2, 2.6, L1 + 0.6, 3.4, REX.flank, lg.a);
+      var ankY = kneeY - L2 * Math.cos(lg.b), ankZ = kneeZ - L2 * Math.sin(lg.b);
+      F.part('box', side, (kneeY + ankY) / 2, (kneeZ + ankZ) / 2, 1.7, L2 + 0.4, 1.9, REX.back, lg.b);
+      var fy = Math.max(0.45, ankY - 0.2);
+      F.part('box', side, fy, ankZ + 1.5, 2.6, 0.9, 4.2, REX.back);
+      for (var c = -1; c <= 1; c++) F.part('cone', side + c * 0.8, fy, ankZ + 3.9, 0.5, 0.9, 0.5, REX.claw, Math.PI / 2);
+      if (!n.planted) n.planted = [0, 0];
+      var plantedNow = Math.sin(ph + (k ? Math.PI : 0)) < -0.2;
+      if (plantedNow && !n.planted[k] && going > 3) {
+        var fq = F.at(side, 0.2, ankZ + 1.5);
+        stepFx(api, fq, going);
+      }
+      n.planted[k] = plantedNow;
+    });
+    // body, belly, stripes
+    var tilt = -0.2 + (winding ? 0.15 * wk : 0) + Math.min(0.12, going * 0.006);
+    var body = [0, hip[1] + 2.3, hip[2] + 1.6];
+    F.part('box', body[0], body[1], body[2], 6.2, 6.0, 10.4, REX.flank, tilt);
+    F.part('box', 0, body[1] - 2.3, body[2] + 0.8, 5.4, 2.4, 8.6, REX.belly, tilt);
+    F.part('box', 0, body[1] + 3.05, body[2], 4.6, 0.3, 9.6, REX.back, tilt);
+    for (var s = 0; s < 4; s++) F.part('box', 0, body[1] + 3.1, body[2] - 3.6 + s * 2.4, 6.3, 0.5, 0.7, REX.stripe, tilt);
+    // the neck and the head: low and forward on the hunt, reared back with
+    // the jaws wide before a bite, snapping shut
+    var huntK = n.state === 'hunt' ? 1 : 0;
+    var headPitch = -0.08 + Math.sin(ph * 2) * 0.05 + huntK * 0.12 - wk * 0.55;
+    var snap = winding && wk >= 1 ? Math.min(1, (t - n.windAt - 0.8) / 0.12) : 0;
+    var jaw = winding ? (wk < 1 ? wk * 0.95 : 0.95 * (1 - snap)) : 0.08 + 0.05 * Math.sin(time * 1.7 + id) + (n.roarUntil && t < n.roarUntil ? 0.7 : 0);
+    if (n.roarUntil && t < n.roarUntil) headPitch -= 0.35;
+    var neck = [0, body[1] + 2.2, body[2] + 5.4];
+    F.part('box', 0, neck[1], neck[2], 4.4, 5.2, 4.4, REX.flank, -0.55 + headPitch * 0.5);
+    var hp = headPitch, hc = Math.cos(hp), hs = Math.sin(hp);
+    var pv = [0, neck[1] + 2.0, neck[2] + 1.6];
+    function H(dy, dz) { return [pv[1] + dy * hc + dz * hs, pv[2] - dy * hs + dz * hc]; }
+    var q = H(0.8, 3.2);
+    F.part('box', 0, q[0], q[1], 4.8, 3.6, 6.8, REX.back, -hp);
+    q = H(0.2, 6.6); F.part('box', 0, q[0], q[1], 4.0, 2.0, 3.2, REX.flank, -hp);
+    q = H(2.5, 2.4); F.part('box', 0, q[0], q[1], 3.6, 0.5, 4.0, REX.stripe, -hp);
+    [-1, 1].forEach(function (e) {
+      q = H(1.6, 2.0); F.part('box', e * 2.45, q[0], q[1], 0.16, 0.8, 1.0, REX.eye, -hp, 0, 0, 2, 0.6);
+      q = H(1.6, 2.2); F.part('box', e * 2.5, q[0], q[1], 0.12, 0.5, 0.35, '#1a1a1a', -hp);
+      q = H(2.2, 2.0); F.part('box', e * 2.1, q[0], q[1], 1.0, 0.5, 1.6, REX.stripe, -hp);
+      for (var tk = 0; tk < 4; tk++) { q = H(-0.95, 3.4 + tk * 1.1); F.part('cone', e * 1.7, q[0], q[1], 0.4, 0.8, 0.4, REX.tooth, -hp + Math.PI); }
+    });
+    // the lower jaw on its hinge
+    var ja = hp + jaw;
+    var hinge = H(-0.7, 0.9), jc = Math.cos(ja), js = Math.sin(ja);
+    F.part('box', 0, hinge[0] - 0.5 * jc - 3.0 * js, hinge[1] + 0.5 * js - 3.0 * jc, 3.8, 1.2, 6.2, REX.flank, -ja);
+    if (jaw > 0.2) {
+      F.part('box', 0, hinge[0] - 0.1 * jc - 2.6 * js, hinge[1] + 0.1 * js - 2.6 * jc, 3.2, 0.3, 5.2, REX.mouth, -ja);
+      for (var lt = 0; lt < 3; lt++) {
+        F.part('cone', -1.5, hinge[0] + 0.3 * jc - (2.0 + lt * 1.3) * js, hinge[1] - 0.3 * js - (2.0 + lt * 1.3) * jc, 0.35, 0.7, 0.35, REX.tooth, -ja);
+        F.part('cone', 1.5, hinge[0] + 0.3 * jc - (2.0 + lt * 1.3) * js, hinge[1] - 0.3 * js - (2.0 + lt * 1.3) * jc, 0.35, 0.7, 0.35, REX.tooth, -ja);
+      }
+    }
+    // the little arms, pawing
+    [-1, 1].forEach(function (e, k) {
+      var paw = Math.sin(time * 5 + k * 2) * 0.3 + (winding ? -0.6 : 0);
+      F.part('box', e * 2.9, body[1] - 0.2, body[2] + 4.4, 0.8, 2.2, 0.8, REX.flank, 0.7 + paw);
+      F.part('box', e * 2.9, body[1] - 1.4, body[2] + 5.6, 0.6, 1.6, 0.6, REX.flank, 1.4 + paw);
+      F.part('cone', e * 2.9, body[1] - 1.9, body[2] + 6.5, 0.4, 0.6, 0.4, REX.claw, 2.0);
+    });
+    // the tail: six segments swinging, a little up at the tip
+    var tx = 0, ty = hip[1] + 2.0, tz = hip[2] - 4.4, ang = 0;
+    for (var k = 0; k < 6; k++) {
+      ang += Math.sin(time * 1.9 - k * 0.55 + id) * (0.06 + k * 0.035) + (going > 8 ? Math.sin(ph) * 0.03 : 0);
+      var len = 3.4 - k * 0.22, w = 4.6 - k * 0.65, h = 4.2 - k * 0.55;
+      var nx = tx - Math.sin(ang) * len * 0.5, nz = tz - Math.cos(ang) * len * 0.5;
+      ty += -0.25 + k * 0.08;
+      F.part('box', nx, ty, nz, w, h, len + 0.3, k % 2 ? REX.back : REX.flank, -0.06 + k * 0.04, ang);
+      F.part('box', nx, ty + h / 2, nz, w * 0.6, 0.3, len * 0.6, REX.stripe, -0.06 + k * 0.04, ang);
+      tx = nx - Math.sin(ang) * len * 0.5; tz = nz - Math.cos(ang) * len * 0.5;
+    }
+    // hit: a flash of red over it
+    if (n.hp !== undefined) {
+      if (n.lastHp !== undefined && n.hp < n.lastHp - 0.001) n.hurtAt = t;
+      n.lastHp = n.hp;
+      if (n.hurtAt && t - n.hurtAt < 0.15) {
+        api.put(r, 'sph', p[0], p[1] + 9, p[2], 0, 0, 0, 12, 16, 16, '#ff4a3a', 0.25, 2, 1);
+      }
+      if (n.hp < 1) api.hpBar(r, [p[0], p[1] + 18.5, p[2]], n.hp, '#9ad04a');
+    }
+    return true;
+  }
+
+  function stepFx(api, at, going) {
+    var parts = api.particles();
+    if (parts) {
+      for (var i = 0; i < 5; i++) {
+        parts.spawn({ p: [at[0] + (Math.random() - 0.5) * 2, at[1] + 0.3, at[2] + (Math.random() - 0.5) * 2],
+          v: [(Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6], life: 0.8, size: 1.4, grow: 1.2,
+          gravity: -4, spin: 1, blend: 'normal', shape: 'smoke', colors: ['#a88a60', '#8a7050', '#c8b088'] });
+      }
+    }
+    var me = api.myPos(), d = Math.hypot(me[0] - at[0], me[2] - at[2]);
+    if (d < 70) {
+      api.playAt('pb_rex_step', at, 0.7);
+      if (d < 45) api.shake(0.35 * (1 - d / 45), 0.22);
+    }
+  }
+
+  EXT.register('rex', {
+    text: { warn: 'THE GROUND IS SHAKING', warnSub: 'Something huge is waking up behind the falls...',
+            on: 'THE T-REX!', onSub: 'It hunts whoever carries the treasure -- run, toss it, or bring it down',
+            off: 'The Rex lumbers back into its lair', colour: '#9ad04a', chip: 'T-REX' },
+    npcKinds: { 3: 'trex' },
+    startShake: true,
+    reset: function () { this.hunted = 0; this.beat = 0; },
+    message: function (msg, api) {
+      var t = api.now(), npcs = api.npcs(), n = npcs[msg.id];
+      if (msg.k === 'tw_rex') {
+        if (msg.s === 'out' && !msg.quiet) {
+          api.client.audio.play('pb_rex_roar', { volume: 0.9 });
+          api.shake(0.7, 1.4);
+        } else if (msg.s === 'lock') {
+          if (msg.at === api.client.myId) {
+            api.banner('THE T-REX HAS YOUR SCENT!', 'Toss it to a crewmate, break its line of sight -- or climb', 'bad', 2600);
+            api.flash('rgba(200,40,20,0.35)', 300);
+            api.client.audio.play('pb_rex_heart', { volume: 0.8 });
+          }
+        } else if (msg.s === 'roar') {
+          if (n) {
+            n.roarUntil = t + 1.4;
+            api.playAt('pb_rex_roar', n.p, 1);
+            var me = api.myPos(), d = Math.hypot(me[0] - n.p[0], me[2] - n.p[2]);
+            if (d < 60) api.shake(0.5 * (1 - d / 60), 0.9);
+          }
+        } else if (msg.s === 'down') {
+          api.toast('The T-Rex is down -- it coughed up its hoard!', 'good');
+        } else if (msg.s === 'home') {
+          api.toast('The Rex lumbers back into its lair');
+        }
+      } else if (msg.k === 'tw_bite') {
+        api.ring({ at: msg.at, r: msg.r || 5.5, until: t + (msg['in'] || 0.8), kind: 'bite', colour: '#ff5a3a' });
+        if (n) api.playAt('pb_rex_growl', n.p, 0.8);
+      }
+    },
+    blast: function (msg, api) {
+      if (msg.w !== 'bite') return false;
+      var p = msg.p, parts = api.particles();
+      api.playAt('pb_rex_chomp', p, 1);
+      var me = api.myPos(), d = Math.hypot(me[0] - p[0], me[2] - p[2]);
+      if (d < 40) api.shake(0.8 * (1 - d / 40), 0.4);
+      if (parts) {
+        parts.burst('explosion', [p[0], p[1] + 1, p[2]], { radius: 3 });
+        for (var i = 0; i < 18; i++) {
+          parts.spawn({ p: [p[0], p[1] + 1, p[2]], v: [(Math.random() - 0.5) * 16, 6 + Math.random() * 10, (Math.random() - 0.5) * 16],
+            life: 0.9, size: 0.6, grow: -0.3, gravity: -40, spin: 4, blend: 'normal', shape: 'spark',
+            colors: ['#8a6a3a', '#5a8a3a', '#c8b088'] });
+        }
+      }
+      return true;
+    },
+    drawNpc: function (r, n, id, time, t, api) {
+      if (n.kind !== 'trex') return false;
+      return drawRex(api, r, n, id, time, t);
+    },
+    downText: function (msg) {
+      if (msg.kind !== 'trex') return null;
+      return { title: 'YOU BROUGHT DOWN THE T-REX!', sub: 'It coughed up its hoard -- grab it!', sound: 'pb_rex_roar' };
+    },
+    draw: function (r, dt, time, api) {
+      var tw = (api.ax() || {}).tw || {};
+      var target = tw.t || 0;
+      if (!target) return;
+      var pos = api.playerPos(target);
+      if (!pos) return;
+      var t = api.now(), pulse = 0.5 + 0.5 * Math.sin(t * 9);
+      api.put(r, 'torus', pos[0], pos[1] + 0.3, pos[2], 0, t * 2, 0, 6.5, 0.9, 6.5, '#ff3a2a', 0.5 + 0.4 * pulse, 2, 1);
+      if (target === api.client.myId) {
+        if (t - (this.beat || 0) > 1.1) {
+          this.beat = t;
+          api.client.audio.play('pb_rex_heart', { volume: 0.55 });
+        }
+      } else if (r.queueTag) {
+        r.queueTag('pb_rex_hunt', 'HUNTED', '#ff5a3a', 'the T-Rex is on them', [pos[0], pos[1] + 9.5, pos[2]], 1.0);
+      }
+    },
+    prompt: function (api) {
+      var tw = (api.ax() || {}).tw || {};
+      if (tw.t && tw.t === api.client.myId) return 'THE T-REX IS AFTER YOU -- R tosses it to a crewmate; get up high where it cannot bite';
+      return '';
+    }
+  });
+
+  if (GA && GA.register) {
+    GA.register('pb_twist_rex', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 120, freqEnd: 52, dur: 2.2, gain: 0.16 * vol });
+      this.tone({ type: 'square', freq: 90, freqEnd: 40, dur: 2.0, gain: 0.06 * vol });
+      this.noise({ filter: 'lowpass', freq: 900, freqEnd: 160, dur: 2.4, gain: 0.5 * vol });
+      this.later(200, function () { this.noise({ filter: 'bandpass', freq: 420, freqEnd: 180, dur: 1.8, gain: 0.3 * vol }); });
+    });
+    GA.register('pb_rex_roar', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 150, freqEnd: 60, dur: 1.5, gain: 0.14 * vol });
+      this.tone({ type: 'sawtooth', freq: 157, freqEnd: 63, dur: 1.4, gain: 0.08 * vol });
+      this.noise({ filter: 'bandpass', freq: 600, freqEnd: 220, dur: 1.5, gain: 0.4 * vol });
+    });
+    GA.register('pb_rex_growl', function (vol) {
+      this.tone({ type: 'sawtooth', freq: 70, freqEnd: 58, dur: 0.7, gain: 0.12 * vol });
+      this.noise({ filter: 'lowpass', freq: 300, dur: 0.7, gain: 0.3 * vol });
+    });
+    GA.register('pb_rex_step', function (vol) {
+      this.tone({ type: 'sine', freq: 55, freqEnd: 30, dur: 0.35, gain: 0.5 * vol });
+      this.noise({ filter: 'lowpass', freq: 220, freqEnd: 60, dur: 0.3, gain: 0.35 * vol });
+    });
+    GA.register('pb_rex_chomp', function (vol) {
+      this.noise({ filter: 'highpass', freq: 1800, freqEnd: 600, dur: 0.12, gain: 0.5 * vol });
+      this.tone({ type: 'square', freq: 220, freqEnd: 80, dur: 0.15, gain: 0.12 * vol });
+      this.later(60, function () { this.noise({ filter: 'lowpass', freq: 700, dur: 0.3, gain: 0.4 * vol }); });
+    });
+    GA.register('pb_rex_heart', function (vol) {
+      [0, 180].forEach(function (ms, i) {
+        this.later(ms, function () { this.tone({ type: 'sine', freq: i ? 52 : 60, freqEnd: 38, dur: 0.16, gain: 0.45 * vol }); });
+      }, this);
+    });
+  }
+
+  void TAU; void hash; void clamp; void lerp;
 })(window);
