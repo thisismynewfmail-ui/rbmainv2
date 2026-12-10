@@ -80,6 +80,13 @@ WORLD: Dict[str, Any] = {
                   "hose tower and a drill tower, painted houses climbing the hill and a cable "
                   "car clanking up it. When the bell goes down the engine rolls out and down "
                   "the hill -- anything standing in its way is knocked flying."},
+        {"id": "orbital", "name": "The Starlight Orbital",
+         "script": "/static/js/worlds/prop_panic/orbital.js",
+         "blurb": "A space-age luxury hotel in orbit, the Earth turning below the windows: a "
+                  "zero-g pool under a glass roof, an atrium with a fountain and an orrery, the "
+                  "bridge, a reactor in its pit, hydroponics, an arcade, a casino, a cinema, "
+                  "cabins and suites, a crawlway down the hull. When the gravity plates fail, "
+                  "any hider with nothing over it floats up for all to see."},
     ],
     "areas_note": "Two rounds in each place -- one hiding, one seeking -- then the server "
                   "moves on somewhere else.",
@@ -104,7 +111,8 @@ WORLD: Dict[str, Any] = {
                  "when Hollowmere Academy's bell tolls, every hider becomes the same thing; Le Grand "
                  "Chef's health inspector writes up anything in a room that doesn't belong "
                  "there; Fire Station No. 9's engine knocks flying anything in its lane when "
-                 "it rolls out on a call."},
+                 "it rolls out on a call; when the Starlight Orbital's gravity fails, any hider "
+                 "with nothing over it floats up."},
     ],
     "howto_note": "Seekers win by finding every hider before the clock runs out. One hider "
                   "left standing wins it for the hiders. In the last minute the house "
@@ -127,6 +135,8 @@ MINDS = {
              "the health inspector writes up anything in a room that doesn't belong there"),
     "firehouse": ("Fire Station No. 9", "mind the engine",
                   "the fire engine rolls out on a call and knocks flying anything in its way"),
+    "orbital": ("The Starlight Orbital", "stay under something",
+                "the gravity fails and any hider with nothing over it floats up"),
 }
 _WORDS = {4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
           11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
