@@ -48,7 +48,7 @@
           <div class="ll-place">
             <div class="ll-shot"><canvas class="world-shot" width="512" height="288"
                  data-world="{{ area.get('thumb') or ('ll_' + area.id) }}"
-                 data-world-script="{{ world.get('thumb_script') or '' }}"
+                 data-world-script="{{ area.get('script') or world.get('thumb_script') or '' }}"
                  data-name="{{ area.name }}"></canvas></div>
             <b>{{ area.name }}</b>
             <p class="tiny muted">{{ area.blurb }}</p>

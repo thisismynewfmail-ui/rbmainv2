@@ -103,12 +103,12 @@ Basic Shotgun and a Basic Stick.
 
 | World | URL | Mode | Round size |
 | --- | --- | --- | --- |
-| **Blackout Relay** | `/blackout_relay` | Capture the flag across a rotation of sixteen maps, a new one rolled every round: deploy waves, outpost lockdown, tunnels, overtime | 24 |
+| **Blackout Relay** | `/blackout_relay` | Capture the flag across a rotation of twenty-four maps, a new one rolled every round: deploy waves, outpost lockdown, tunnels, overtime | 24 |
 | **Last Light** | `/last_light` | Co-op zombie survival: endless waves, a Tank every fifth, three tries at an area before the server shuffles to another | 24 |
 | **Rail Rivals** | `/rail_rivals` | Payload race: two companies push their own ore carts down two crossing railroads; brakes, coal, depots and a twist on every line | 16 |
 | **Prop Panic** | `/prop_panic` | Prop hunt: hiders turn into the furniture, seekers pop the props that are not what they seem; sides swap every round, a twist in every place | 16 |
 | **Whodunit** | `/whodunit` | Murder mystery: secret roles -- a murderer with a hidden knife, a detective with a revolver, everybody else innocent; clues fill a case file that gives up hints, and a twist in every place | 16 |
-| **Sky Sprint** | `/sky_sprint` | Obstacle-course race in the sky on twelve courses: two teams race pads, belts, hammers, sweepers, lasers, blinking tiles, turntables, updrafts, bumpers, rolling balls, crushers and flame jets past checkpoints to the finish, a bonk glove to shove rivals off, power-ups and a twist on every course | 16 |
+| **Sky Sprint** | `/sky_sprint` | Obstacle-course race in the sky on twenty courses: two teams race pads, belts, hammers, sweepers, lasers, blinking tiles, turntables, updrafts, bumpers, rolling balls, crushers, flame jets, cannons, ziplines, swings and lifts, portals, colour floors, punchers, ice and tides past checkpoints to the finish, a bonk glove to shove rivals off, power-ups and a twist on every course | 16 |
 | **Plunder Bay** | `/plunder_bay` | Treasure haul: two pirate crews race to carry an island's treasure into their own ship's hold -- loose gold, chests dug up where X marks the spot, the cursed idol -- with your own weapons and the ship's cannon, tosses and raids, and a twist on every island | 16 |
 
 When a world's instance fills up the host opens another one, so the browser can
@@ -190,11 +190,12 @@ more.
 Points go to the escort as well as the runner -- staying within thirty units
 of your own carrier pays, as does killing an attacker near your own flag.
 
-**The rotation.** Ironvale is one of sixteen maps. When a round ends the
-server rolls another at random and everybody goes there for the next, with
-that map's own arrival sequence (`static/js/worlds/blackout_relay.js`) and
-its own card on the world page (`app/models/worlds.py`, `RELAY_AREAS`). The
-fifteen others are shorter and steeper -- first to three captures, or fifteen
+**The rotation.** Ironvale is one of twenty-four maps. When a round ends
+the server rolls another at random and everybody goes there for the next, with
+that map's own arrival sequence (`static/js/worlds/blackout_relay.js`, or the
+map's own script in `static/js/worlds/blackout_relay/`) and its own card on
+the world page (`app/models/worlds.py`, `RELAY_AREAS`). The twenty-three
+others are shorter and steeper -- first to three captures, or fifteen
 minutes -- and every one keeps the rules above: a relay in the middle that
 both teams deploy from, a flag at each end, outposts to fall back to, a way
 round underneath, and red's half the mirror image of blue's. They are built
@@ -234,6 +235,31 @@ client is only sent the one being played.
 * **Saddleback Observatory** -- twin summits under the aurora: domes that open
   and turn, cable cars overhead, cliff bands that only give at the trails,
   and something on the saddle watching you back.
+* **Patang Stepwells** -- kite day over a desert town of blue houses: the
+  Palace of Winds to muster in, a bazaar and its flat roofs, and the flags on
+  islands at the bottom of the great stepwells' criss-cross steps.
+* **Shellback** -- a fishing town on the back of a sea turtle the size of a
+  mountain, swimming the open ocean; its head comes up past the rim to watch
+  whoever has a flag, and the Hollow runs inside the shell.
+* **Corniche Grand Prix** -- race day on the Riviera: cars screaming round
+  the mountain and over the bridge, pit garages, pastel streets, yachts, and
+  the flags in the ballrooms of the headland hotels.
+* **Sainte-Lavande** -- Provence at the end of a summer's day: lavender rows,
+  sunflowers taller than you, a distillery, a perched village, a Roman
+  aqueduct over it all and a crypt under the abbey.
+* **The Clay Legion** -- dawn in the dig hall over a buried terracotta army:
+  trenches between the ranks, the generals' chariots, a tomb drain -- and one
+  of the soldiers is watching you.
+* **The Tomorrow Fair** -- a 1964 world's fair of the future at night: a
+  flying saucer to muster under, the monorail overhead, fireworks over the
+  lagoon and a robot who salutes every capture.
+* **Kapok Canopy** -- a rainforest at dawn: rope walkways eighteen up, a river
+  and a waterfall with a cave behind it, the flag in a treehouse lodge inside a
+  hollow giant, and a jaguar on the bough watching the carriers.
+* **Breaker's Beach** -- a shipbreaking beach at sunset: muster in the cut
+  ends of a supertanker, cross the dunes and the plate yard while the torches
+  spark, and take the flag from a beached freighter's bow; the goats in the
+  shanty town's alley bleat at whoever passes.
 
 **Living props.** Anything that moves on these maps -- the cat, the planets,
 the dishes, the windmill sails, the bascule bridge, the cable cars, the
@@ -881,6 +907,21 @@ flame jets between bursts. Fall off (into the lava, the chocolate, the
 grid, the river or the clouds) and you are back at the **last checkpoint
 you reached**, not the start.
 
+**The newest courses** add eight kinds of obstacle of their own. Climb into
+a **cannon** and it fires you along an arc onto the next deck -- some
+swivel, so time it. A **zipline** or a **slide** carries you down a cable
+or a chute. **Swings, trapezes and lifts** -- a metronome, a chandelier, a
+vine, a cloud, a bee -- dock on a clock and carry you across. A **portal**
+takes you through, but some lie for part of every beat, and a lying one
+sends you back. On a **colour floor** a colour is called and every tile of
+the others drops out. **Punchers** shoot out of the walls after a little
+pull-back you can see coming. **Ice** keeps your momentum, so steer early.
+**Tides** -- water, honey, ectoplasm, rain -- rise and fall; wade across at
+the low, or get washed back to your checkpoint. All of it runs on the same
+clocks for everybody, bots included, and `tools/mapcheck.py` rides every
+cannon, zipline, carrier and portal when it proves a course's route
+(`app/game/worlds/sky_obstacles.py` holds the shared math).
+
 **Points** go to your team: one for every checkpoint you reach, three more
 for the first racer to each one, and at the finish 12, 9, 7, 5, 4, 3, 2
 and 1 by place. Once half the field is home a **hurry-up** gives the rest
@@ -965,21 +1006,71 @@ burst of coins). Each course has its own twist, with a warning first:
   rink's two turning discs, the crevasse's falling blocks of ice and two
   snow cannons up to the summit cross. *Avalanche*: the snowballs come twice
   as often.
+* **Airship Armada** -- the Royal Sky Fleet at anchor over the clouds: the
+  cargo swing off the first ship, the rigging, a zipline down to the frigate
+  and her bow chaser -- a swivel cannon that fires you across to the
+  flagship (time it, or meet the clouds) -- and the lift. *Broadside*: the
+  Black Squadron opens fire and cannonballs roll across the decks.
+* **Music Box Symphony** -- a music box the size of a cathedral, open in the
+  twilight: the notes off the sheet music, a three-octave keyboard with the
+  piano's hammers punching across it, the metronome that swings you over the
+  top, the turning cylinder over a deep pit, the jewel tray, the note floor
+  (stand on the note that is called, or drop), the ballerina's turning stage
+  and the drums up to the bandstand. *Crescendo*: the orchestra races and the
+  hammers come faster.
+* **Spook Spire** -- a haunted tower in the clouds at midnight: the
+  graveyard's pumpkins, coffin lids punching across the crypt, the vault the
+  ectoplasm rises through, ghosts round the balconies, a mirror gallery where
+  not every mirror tells the truth, and the witch's cauldron that fires you
+  up to the belfry. *The witching hour*: ghosts on the bridges, and the
+  mirrors lie.
+* **Aurora Ice Palace** -- an ice queen's palace under the northern lights:
+  crystal steps up a frozen waterfall, the ballroom's polished ice round the
+  turning sculptures (mind the holes), chandeliers to swing the great hall
+  on, the luge round the crystal tower and black ice up to the throne, with
+  a penguin orchestra in the gallery and a yeti asleep under the floor.
+  *Deep freeze*: the queen breathes and every floor turns to ice.
+* **Honeycomb Meadow** -- a summer meadow under a giant beehive: daisies and
+  the great bloom that bounces you, the comb floor where only the cell the
+  queen's lamp calls stays up, the honey vat to wade between its rises and
+  the bee taxi up to the queen's chamber. *The swarm*: bees everywhere --
+  jump them.
+* **Game Night** -- a games table spread across the evening sky: the domino
+  stair, rooks charging across the chessboard, snakes and ladders (take the
+  ladder square, not the snake), the spinner's arrow, the dice cup that
+  throws you onto the castle of cards, and the King of Hearts at the finish.
+  *The dice roll*: dice come tumbling across the board.
+* **The Giant's Beanstalk** -- from Jack's garden to the giant's castle on
+  the clouds: round the stalk on its leaves, a vine swing, a pea pod that
+  flicks you into the clouds, his boots kicking out of their rack, his chair
+  and his table (a rolling pea, a fork coming down) and the golden goose,
+  who lays a golden egg for every racer home. *Fee-fi-fo-fum*: the giant
+  wakes and his boots stomp down out of the sky.
+* **The Weatherworks** -- the factory in the clouds where the weather is
+  made: cloud puffs and a cloud lift up to the rain hall, the rain tank to
+  wade between fillings, the frost room's ice round its drains, the weather
+  tower and the rainbow slide down to the sun machine. *The storm*: hail
+  rolls across the decks.
 
 **Badges** (struck on a cloud): Sky High (races won), Over the Line
 (finishes), First Across (first place), Podium (top three), Waypoints
 (checkpoints), Trailblazer (first to a checkpoint), Flawless (a finish
 without a fall), Bonk! (bonks), Ring Out (rivals bonked off), Power Up
 (power-ups), Rocketeer (rockets lit) and Every Course (a race won on each of
-the twelve).
+the twenty).
 
 **Bots** race the same course by the same rules: each course carries its
 line, marked mark by mark (walk, jump or pad), and a bot follows it --
 waiting at a mark for the hammer to pass, the arm to come round, the tile to
 come back, the crusher to lift, the flames to die down, the ball to roll by
 or the crumbled bridge to rebuild, then going, hopping the arms, beams and
-rollers as they arrive. They lean into the wind, ride the belts, pads,
-turntables and updrafts,
+rollers as they arrive. On the newest courses they step into a cannon when
+it is aimed at the next mark, wait at the dock for the swing or the lift,
+wait for a portal that will stay truthful, cross a colour floor only when it
+will stay whole (and run for the called colour if they are caught), wait
+for the punch lane to clear, slide on the ice like anybody and wade a tide
+at the low. They lean into the wind, ride the belts, pads, turntables and
+updrafts,
 detour for a power-up, light a rocket on a long straight, bonk a rival near
 an edge, and now and then misjudge a jump (the less skilled, more often) and
 go back to their checkpoint like anybody. Home, they do not stand in a heap
@@ -1108,6 +1199,66 @@ studded top, the same as the floors everywhere else.
   boardwalk with its high strikers. *The fireworks*: somebody lights the
   barge in the bay and its whole show comes down on the fair -- rockets
   (rings again) and the prize gold with them.
+* **Isla Rex** -- a lost world in the steam of a jungle afternoon: basalt
+  cliffs with a waterfall pouring out in front of the Rex's bone-ringed
+  lair, its river forking round the Altar of Teeth -- a stepped mesa with
+  fangs at its corners and the idol on its crown -- and running out under
+  the Fossil Arch; kapok lookouts, naturalists' camps, nests of giant eggs,
+  sauropods browsing beyond the cliffs. *The T-Rex*: it bursts out through
+  the falls and hunts along its trail, carriers first, running down whoever
+  is close in the open -- the lookouts, the arch and the altar's crown are
+  too high for it; bring it down and it coughs up what it swallowed.
+* **Crab Cay** -- a coral cay at the golden hour: a rainforest plateau
+  honeycombed with burrows, the Crab Road from pier to pier with crab
+  fences, crab bridges and give-way signs, the Crab King's Shell -- a spiral
+  shell as big as a house with the idol inside -- crabbers' stilt villages,
+  tide pools and a shelf of blowholes. *The crab tide*: the migration pours
+  off the plateau and sweeps the island to the sea, nipping and slowing
+  whoever is on the ground, snatching what they carry and carrying loose
+  treasure seaward; anything a step up is out of its way.
+* **Monkey King's Temple** -- a lost temple city at dawn, mist in the jungle
+  and light coming through it in shafts: the temple-mountain in its jade
+  moat, banyan roots pouring over its terraces and the golden Monkey King on
+  the crown with the idol at his feet; his fallen head, the Gallery of a
+  Thousand Monkeys, face towers and lotus tanks. *The monkeys*: the King's
+  troop snatches the treasure -- out of a carrier's hands or off the ground
+  -- and runs it up to its hiding places; hit one and it drops what it has.
+* **Siren's Reef** -- black basalt columns at the end of a storm: a
+  merchantman broken in two with the Pearl Throne in the gap, the headland
+  lighthouse, the drowned sailors' chapel, a sea arch out to the Pulpit
+  where a sailor stands lashed to a mast -- and in each of four coves a
+  siren on her rock. *The sirens' song*: whoever hears one is charmed and
+  dragged to her rock, to be taken under and leave their loot at her feet;
+  the song goes in straight lines, so rock, the wreck and the chapel throw
+  shadows of silence, and a siren struck dives.
+* **Typhoon Stilts** -- a fishing village on stilts in a lagoon with a
+  typhoon coming in: the Wind Shrine with its great gong, plank-and-tin
+  houses, rail-less boardwalks, the market deck, washing, fish racks and
+  sampans. *The typhoon*: a gust from a quarter called just before shoves
+  everybody in the open off the boardwalks, tears chests out of hands and
+  skitters loose treasure downwind; the houses and the stalls are the lee.
+* **Starfall Key** -- an island a star fell on, at night: a terraced crater
+  round a black lake, the star on its islet still glowing in its cracks,
+  the observatory on the rim, a henge, the star-miners' camps; the aurora is
+  out and a comet hangs over the sea. *The meteor shower*: shooting stars
+  come down in rings on whoever is in the open, each leaving a lump of
+  star-gold -- treasure only while it is hot; left lying it cools into rock.
+* **Waterspout Shoals** -- turquoise shoals at hazy noon ringed by
+  thunderheads: the salvagers' platform at the lip of a blue hole with its
+  derrick and diving bell, a capsized sloop you can climb into, a ship's
+  stern made into a house among the mangroves; almost all of it is wading
+  water. *The waterspouts*: funnels wander over the shoals, dragging at
+  everybody near, flinging whoever they reach (and what they carry),
+  throwing treasure about and bringing more up off the bottom; a cannonball
+  through one breaks it.
+* **Shipwright's Slip** -- a shipyard on launch day: sawdust terraces up the
+  hill, the rope walk, the forge, bunting everywhere, and on the great slip
+  down the middle the new hull on her cradle, dressed overall, the idol on
+  the shipwrights' altar above her; the stands, the launch basin, the dry
+  docks, the saluting battery. *The launch*: the mallets knock out the
+  shores and she thunders down the slip -- whoever is on the ways is crushed
+  and their treasure swept into the basin -- and the wave runs out over the
+  low quays, knocking everybody off their feet; high ground is safe.
 
 **Badges** (struck on a doubloon): Jolly Roger (hauls won), Plunderer
 (doubloons banked), X Marks the Spot (chests dug up), Heavy Lifter (chests
@@ -1116,8 +1267,12 @@ pirates cut down up close), Dead Shot (rival pirates brought down from
 range), Broadside (cannon hits), Good
 Catch (catches), Old Salt (taking on the sea: sunken treasure, blows on the
 kraken, redcoats, marines and ghosts downed, gold thrown up by the eruption,
-the maelstrom, the geysers and the fireworks) and Every Port (a haul won on
-each of the twelve islands).
+the maelstrom, the geysers and the fireworks, the hoard the Rex coughs up,
+the coins the crabs turn up, the loot knocked out of a thieving monkey, the
+sirens struck silent, the chests the typhoon tears loose, star-gold picked up
+while it is still hot, the treasure a waterspout throws about -- or the
+waterspout itself, broken with a cannonball -- and the gold the launch sweeps
+down the slip) and Every Port (a haul won on each of the twenty islands).
 
 **Bots** are haulers, raiders or guards, and fight with their own hotbars
 like everybody else. Haulers go for the best treasure
@@ -1130,8 +1285,13 @@ repel boarders, go out to meet a crewmate being chased home, and man the
 cannons, leading their target. Everybody steps out of a ring about to come
 down, fights the tentacles, the redcoats and the ghosts, goes for the
 sunken and erupted gold, keeps off the trench rims, and shouts it in quick chat
-(*got a chest*, *cover me*, *raiders!*, *FIRE*, *yoink*). The Bots Zone's
-**Plunder Bay** subtab sets how many haul, how many of the rest raid or
+(*got a chest*, *cover me*, *raiders!*, *FIRE*, *yoink*). On the newer
+islands they get up out of the Rex's reach and shoot it, climb out of the
+crab tide, shoot the monkey running off with the gold, put rock between them
+and a singing siren, get into the lee before a gust, dodge the meteor rings
+and grab the star-gold while it is hot, keep clear of the waterspouts and
+turn the cannons on them, and clear the ways when the launch is called. The
+Bots Zone's **Plunder Bay** subtab sets how many haul, how many of the rest raid or
 guard, how far they chase a carrier, how readily they fire the cannons, and
 the callouts.
 
@@ -1295,6 +1455,21 @@ the dark navy inside the logo — and the whole edge band was un-matted against
 the artwork it belongs to, taking alpha from how much of that colour survived
 and colour from the artwork itself. It is delivered at 720px wide for a ~190px
 slot, and the bar is sized by padding around it rather than by a fixed height.
+
+**An area's own script.** A world's client scripts (`static/js/worlds/<world>.js`,
+its `_rigs.js` and `_thumbs.js`) hold the areas it opened with. An area built
+since brings everything the client needs for it in one script of its own,
+`static/js/worlds/<world>/<area>.js`, named by the area's `script` in the world's
+registry entry: its moving scenery (`Rigs.register`, every kind prefixed with the
+area's id so two areas never clash), its arrival scene (`AreaIntro.register`) and
+its picture for the world page (`Thumbs.registerWorld`), each section guarded so
+the script loads anywhere. The Game View loads every area's script after the
+world's own (`area_scripts()` in `app/models/worlds.py` adds them to
+`game_scripts`, for Blackout Relay, Last Light and every event world alike); the
+world page's locations gallery asks for an area's own script when it draws that
+area's picture, so the page fetches only the pictures it shows. The tests
+(`relaytests`, `lltests`, `eventtests`) and `tools/shots.py` read them the same
+way.
 
 ### Processes and ports
 
@@ -1604,8 +1779,10 @@ captured, teammates revived, the best wave cleared, crates opened) and
 the count climbs. Every level adds metal and ornament: a rim, laurels,
 ribbons and a gem, wings, then a crown and a ring of glowing beads.
 
-* 8 for **Blackout Relay** (Flag Runner, Homeguard, Interceptor, Relay
-  Frontline, Relay Champion, Bulwark, Overtime Clutch, Sudden Death), 10 for
+* 9 for **Blackout Relay** (Flag Runner, Homeguard, Interceptor, Relay
+  Frontline, Relay Champion, Bulwark, Overtime Clutch, Sudden Death,
+  Cartographer -- a round won on every map of the rotation for its top rank),
+  10 for
   **Last Light** (Holdout, Field Medic, Infected Slayer, Special Hunter, Tank
   Buster, Bomb Squad, Sharpshooter, Wave Breaker, Untouchable, Grand Tour),
   2 for crates and 1 for the Hallowed Harvest.

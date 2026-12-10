@@ -255,7 +255,20 @@
       leaves: { n: 70, fall: 6, size: [0.6, 0.06, 0.5], colour: '#d88a3a', a: 0.95, drift: 4.0, spin: 1 },
       dust:   { n: 60, fall: 0.3, size: [0.14, 0.14, 0.14], colour: '#e8d8b0', a: 0.55, drift: 3.0 },
       sparks: { n: 50, fall: 1.0, size: [0.12, 0.12, 0.12], colour: '#9fe8ff', a: 0.9, glow: 1, drift: 1.4 },
-      mist:   { n: 40, fall: 0.2, size: [9.0, 2.6, 9.0], colour: '#eef2f4', a: 0.1, drift: 2.2, sph: 1 }
+      mist:   { n: 40, fall: 0.2, size: [9.0, 2.6, 9.0], colour: '#eef2f4', a: 0.1, drift: 2.2, sph: 1 },
+      // the kinds the maps built since ask for; ``colours`` scatters each
+      // drop over a few colours instead of one
+      lavender: { n: 90, fall: 4, size: [0.42, 0.06, 0.34], colour: '#a88ae8', a: 0.95, drift: 4.2, spin: 1,
+                  colours: ['#a88ae8', '#8a6ad8', '#c8b0f4', '#7a5ac8'] },
+      confetti: { n: 110, fall: 5, size: [0.44, 0.05, 0.3], colour: '#ff5aa8', a: 1.0, drift: 3.0, spin: 1,
+                  colours: ['#ff5aa8', '#2ad4c8', '#ffd23a', '#ff8a2a', '#8a6aff', '#ffffff'] },
+      spray:  { n: 120, fall: 14, size: [0.12, 0.12, 0.12], colour: '#e8f6ff', a: 0.55, drift: 7.0 },
+      haze:   { n: 70, fall: 0.4, size: [0.2, 0.2, 0.2], colour: '#ffb070', a: 0.5, drift: 3.6,
+                colours: ['#ffb070', '#e89060', '#f4c890'] },
+      pollen: { n: 90, fall: 0.5, size: [0.16, 0.16, 0.16], colour: '#ffe27a', a: 0.85, glow: 1, drift: 1.8,
+                colours: ['#ffe27a', '#fff2c0', '#ffd04a'] },
+      fireflies: { n: 60, fall: 0.15, size: [0.22, 0.22, 0.22], colour: '#d8ff6a', a: 0.95, glow: 1, drift: 1.2 },
+      bubbles: { n: 70, fall: -3.2, size: [0.4, 0.4, 0.4], colour: '#cfefff', a: 0.4, drift: 0.9, sph: 1 }
     };
 
     function drawWeather(renderer, dt, time) {
@@ -270,6 +283,7 @@
       var at = eye();
       updateRoofs(at);
       var col = rgb(kind.colour);
+      var cols = kind.colours ? kind.colours.map(rgb) : null;
       for (var i = 0; i < drops.length; i++) {
         var d = drops[i];
         d.o[1] -= kind.fall * d.s * dt;
@@ -286,7 +300,7 @@
         var spin = kind.spin ? time * 3 + d.p : 0;
         renderer.pushRaw(kind.sph ? 'sph' : 'box', x, y, z, spin * 0.7, spin, 0,
                          kind.size[0] * (kind.sph ? d.s : 1), kind.size[1] * (kind.sph ? d.s : 1),
-                         kind.size[2] * (kind.sph ? d.s : 1), col,
+                         kind.size[2] * (kind.sph ? d.s : 1), cols ? cols[i % cols.length] : col,
                          kind.a * (kind.glow ? 0.6 + 0.4 * Math.sin(time * 4 + d.p) : 1), 0,
                          kind.glow ? 2 : 0, 0, null);
       }
@@ -2228,7 +2242,10 @@
     }
   });
 
+  // the shared figures, for the maps whose arrival scenes live in a script
+  // of their own (static/js/worlds/blackout_relay/<map>.js, loaded after
+  // this one)
   global.BlackoutRelayScenes = { runner: runner, pennant: pennant, sky: sky, bolt: bolt,
                                  rainOver: rainOver, makeRain: makeRain, neonTitle: neonTitle,
-                                 stencilPlate: stencilPlate };
+                                 stencilPlate: stencilPlate, brick: brick, gear: gear };
 })(window);

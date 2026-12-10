@@ -78,6 +78,13 @@ def world_defs() -> List[Dict[str, Any]]:
         entry.setdefault("game_scripts", ["/static/js/worlds/%s.js" % world_id])
         for area in entry.get("areas") or []:
             area.setdefault("thumb", "%s_%s" % (entry.get("prefix", world_id), area["id"]))
+        # an area that brings its own script (its arrival scene, moving
+        # scenery and picture: static/js/worlds/<world>/<area>.js) is loaded
+        # after the world's own
+        extra = [a["script"] for a in entry.get("areas") or [] if a.get("script")]
+        if extra:
+            entry["game_scripts"] = list(entry["game_scripts"]) + \
+                [u for u in extra if u not in entry["game_scripts"]]
         out.append(entry)
     return out
 

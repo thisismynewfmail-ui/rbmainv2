@@ -45,8 +45,22 @@ and rolling logs (belts, to these rules).  Their twists: MULTIBALL (the
 rollers twice as often, the bumpers harder), MIDNIGHT (the clockwork
 races), FULL BURN (the burners roar), GRAVITY FAILURE (everybody floats),
 ECLIPSE (the temple's traps quicken), THE DRAGON WAKES (the flames twice as
-often), FLASH FLOOD (the logs spin faster) and AVALANCHE (the snowballs
-come twice as often).
+often), FLASH FLOOD (the logs spin faster), AVALANCHE (the snowballs come twice as
+often), BROADSIDE (the Black Squadron fires cannonballs across the decks),
+CRESCENDO (the orchestra swells: the notes called and the hammers quicken) and
+THE WITCHING HOUR (ghosts swoop across the bridges, the coffins and the
+ectoplasm quicken, the mirrors lie more often).
+
+**The newest kit** (app/game/worlds/sky_obstacles.py has how each moves):
+things you ride -- human-cannonball **cannons** (some on a swivel: get in
+on your moment), **ziplines** and slides, and **carriers** (swings,
+trapezes, lifts, clouds) that dock at the edge on the hammer clock and
+carry you over -- **portals** (some lie now and then), **colour floors**
+(a colour is called on the beat and the other colours drop out),
+**punchers** that punch out of the walls, **ice** you slide on and
+**tides** that rise and wash you back.  A person's browser rides them; a
+bot is carried here, held still while it rides (``held_still``).  Any
+hazard marked ``tw`` only runs while the twist is on.
 """
 from __future__ import annotations
 
@@ -56,6 +70,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from .. import instance as engine
 from ..instance import JUMP_SPEED, Player, normalise
 from ..maps.events import sky_sprint as ss_map
+from . import sky_obstacles as obs
 from .arena import NEVER, ArenaWorld
 
 CP_POINTS = 1
@@ -100,7 +115,13 @@ TWIST_RATES = {"reverse": {"hammer": 1.45}, "drop": {"beat": 2.0, "laser": 1.7},
                "sugar_rush": {}, "typhoon": {"wind": 1.4},
                "multiball": {"laser": 2.0}, "midnight": {"hammer": 1.8}, "full_burn": {"beat": 2.0},
                "gravity_off": {}, "eclipse": {"hammer": 1.7, "laser": 1.5}, "dragon_wakes": {"beat": 2.0},
-               "flash_flood": {}, "avalanche": {"laser": 2.0}}
+               "flash_flood": {}, "avalanche": {"laser": 2.0},
+               # the newest courses
+               "broadside": {"laser": 1.3}, "crescendo": {"hammer": 1.5, "beat": 1.8},
+               "witching_hour": {"beat": 1.6, "hammer": 1.35}, "deep_freeze": {}, "swarm": {"beat": 1.5},
+               "dice_roll": {"hammer": 1.3, "beat": 1.25},
+               "fee_fi_fo_fum": {"hammer": 1.35},
+               "storm": {"beat": 1.5, "laser": 1.3}}
 BUMP_UP = 12.0
 ROLL_KNOCK = 36.0
 ROLL_UP = 14.0
@@ -399,6 +420,8 @@ class SkySprintWorld(ArenaWorld):
     # ================================================================ setup
     def world_setup(self) -> None:
         self.route: List[Dict[str, Any]] = []
+        self.ride_next: Dict[Tuple[str, int], int] = {}
+        self.portal_next: Dict[int, int] = {}
         self.cps: List[Dict[str, Any]] = []
         self.pads: List[Dict[str, Any]] = []
         self.boosts: List[Dict[str, Any]] = []
@@ -428,11 +451,22 @@ class SkySprintWorld(ArenaWorld):
                                        # racers through cleanly: ticks spent ducking under a
                                        # raised crusher or over a grate between bursts, and
                                        # rollers hopped
-                                       "ducks": 0, "dodges": 0, "hops": 0, "crossings": 0}
+                                       "ducks": 0, "dodges": 0, "hops": 0, "crossings": 0,
+                                       # the newest kit: rides taken, portals gone through,
+                                       # colour floors (dropped through, or stood on the
+                                       # called colour), punches (landed, or timed past),
+                                       # slides on ice, tides (washed back, or waited out)
+                                       "cannons": 0, "zips": 0, "carries": 0, "teleports": 0,
+                                       "colour_falls": 0, "colour_safe": 0, "punches": 0,
+                                       "punch_dodges": 0, "slides": 0, "washes": 0, "tide_waits": 0,
+                                       "colour_cross": 0, "wades": 0}
         self.events_said: Dict[str, float] = {}
         self.landmarks: List[Tuple[List[float], str]] = []
         self.next_progress = 0.0
         self.areas_played: set = set()
+        # the areas somebody finished a race on: every machine on the line
+        # there has had a racer get past it
+        self.areas_finished: set = set()
 
     def round_setup(self) -> None:
         area = self.area
@@ -442,6 +476,17 @@ class SkySprintWorld(ArenaWorld):
         self.ROUND_SECONDS = float(extra.get("round_seconds") or SkySprintWorld.ROUND_SECONDS)
         points = area.get("points") or {}
         self.route = sorted([dict(m) for m in points.get("route") or []], key=lambda m: m["i"])
+        # where on the line each ride and each portal sets a bot down
+        self.ride_next: Dict[Tuple[str, int], int] = {}
+        self.portal_next: Dict[int, int] = {}
+        for k, node in enumerate(self.route):
+            ride = obs.ride_of(node)
+            if ride is not None:
+                self.ride_next[ride] = k + 1
+            portals = node.get("portal")
+            if portals is not None:
+                for ident in (portals if isinstance(portals, list) else [portals]):
+                    self.portal_next[int(ident)] = k + 1
         self.cps = sorted([dict(m) for m in points.get("cp") or []], key=lambda m: m["i"])
         self.pads = [dict(m) for m in points.get("pad") or []]
         self.boosts = [dict(m) for m in points.get("boost") or []]
@@ -483,7 +528,8 @@ class SkySprintWorld(ArenaWorld):
         for key in ("ss_cp", "ss_spot", "ss_done", "ss_place", "ss_pw", "ss_rocket",
                     "ss_bonked_by", "ss_hit_at", "ss_boost", "ss_push", "ss_mind", "ss_prog",
                     "ss_node", "ss_slow", "ss_seen_boost", "ss_on_pad", "ss_drift", "ss_belt",
-                    "ss_on_tt"):
+                    "ss_on_tt", "ss_ride", "ss_riding", "ss_tele_at", "ss_slide", "ss_on_ice",
+                    "ss_colour", "ss_lane"):
             player.extra.pop(key, None)
 
     # ============================================================ spawning
@@ -546,6 +592,7 @@ class SkySprintWorld(ArenaWorld):
         self._clocks(dt, moment)
         self._twist_tick(moment)
         self._blink_tick()
+        self._colour_tick()
         playing = self.playing()
         self._crumble_tick(playing, moment)
         self._spots_tick(moment)
@@ -572,6 +619,7 @@ class SkySprintWorld(ArenaWorld):
         # the course runs while everybody waits at the gate
         self._clocks(dt, moment)
         self._blink_tick()
+        self._colour_tick()
         # and everybody waits ON the start deck: it has no rails, and the
         # sky has ground at the bottom of it, so anybody below it now (a
         # browser that moved before it heard it was held) goes back up --
@@ -591,6 +639,14 @@ class SkySprintWorld(ArenaWorld):
         if not self.twist["on"]:
             return 1.0
         return TWIST_RATES.get(self.twist["kind"], {}).get(what, 1.0)
+
+    def _live(self, spec: Dict[str, Any]) -> bool:
+        """A hazard marked ``tw`` (the broadside's cannonballs, the giant's
+        boots) only runs while the course's twist is on."""
+        return not spec.get("tw") or self.twist["on"]
+
+    def _twist_is(self, kind: str) -> bool:
+        return self.twist["on"] and self.twist["kind"] == kind
 
     def time_up(self) -> None:
         self._finish("time ran out")
@@ -657,6 +713,32 @@ class SkySprintWorld(ArenaWorld):
                 self.set_dynamic_keys([key for key in due
                                        if not self._in_the_way(dyn[key].get("boxes") or [])], True)
 
+    def _colour_tick(self) -> None:
+        """The colour floors: while a floor is dropped, every tile of a colour
+        other than the one called is gone; the rest of the time they are all
+        there -- coming back, as a blinking tile does, never into anybody."""
+        floors = self.extra.get("colours") or []
+        if not floors:
+            return
+        dyn = self.area.get("dynamic") or {}
+        off: List[str] = []
+        on: List[str] = []
+        for cf in floors:
+            state, colour, _ = obs.colour_state(cf, self.bt)
+            for tile in cf["tiles"]:
+                key, ci = tile[0], tile[1]
+                want = state != 2 or ci == colour
+                if self.dyn_on.get(key, True) == want:
+                    continue
+                if not want:
+                    off.append(key)
+                elif not self._in_the_way((dyn.get(key) or {}).get("boxes") or []):
+                    on.append(key)
+        if off:
+            self.set_dynamic_keys(off, False)
+        if on:
+            self.set_dynamic_keys(on, True)
+
     def _in_the_way(self, boxes: Sequence[Sequence[Sequence[float]]]) -> bool:
         """Is anybody's body inside one of these boxes, deeper than the step
         a solid coming on lifts them up?"""
@@ -705,8 +787,9 @@ class SkySprintWorld(ArenaWorld):
     def _player_tick(self, player: Player, dt: float, moment: float) -> None:
         pos = player.pos
         extra = self.extra
-        # off the course: back to the last checkpoint
-        if pos[1] < float(extra.get("fall_y", -40.0)):
+        # off the course: back to the last checkpoint (a ride's path never
+        # counts: whoever is on one is carried)
+        if pos[1] < float(extra.get("fall_y", -40.0)) and not self._riding(player, moment):
             self._fell(player, moment)
             return
         cp = int(player.extra.get("ss_cp", 0))
@@ -781,6 +864,22 @@ class SkySprintWorld(ArenaWorld):
                 if _off_leg(pos, rl["a"], rl["b"]) < rl["r"] + 8.0:
                     near = True
                     break
+        if not near:
+            # the newest kit: punchers, the rides' zones and landings, ice
+            for pu in self.extra.get("punchers") or []:
+                if math.dist(pu["o"], pos) < float(pu["reach"]) + 8.0:
+                    near = True
+                    break
+        if not near:
+            for key in ("zips", "cannons", "carriers"):
+                for spec in self.extra.get(key) or []:
+                    if _in_rect(spec["zone"], pos, 6.0) or math.dist(spec.get("land") or spec["p"], pos) < 10.0:
+                        near = True
+                        break
+                if near:
+                    break
+        if not near and (self.extra.get("ice") or self._twist_is("deep_freeze")):
+            near = self._twist_is("deep_freeze") or any(_in_rect(z["rect"], pos, 4.0) for z in self.extra["ice"])
         if self._gravity(player) < 0.99:
             near = True
         if near or self._power(player, "feather") or self._power(player, "spring"):
@@ -788,6 +887,10 @@ class SkySprintWorld(ArenaWorld):
 
     def _fell(self, player: Player, moment: float) -> None:
         self.counts["falls"] += 1
+        for cf in self.extra.get("colours") or []:
+            if _in_rect(cf["rect"], player.pos) and obs.colour_state(cf, self.bt)[0] == 2:
+                self.counts["colour_falls"] += 1
+                break
         if player.extra.get("ss_done") is None:
             self._stat(player, "falls")
         hit = player.extra.pop("ss_bonked_by", None)
@@ -808,7 +911,16 @@ class SkySprintWorld(ArenaWorld):
             self.callout(player.brain, ["nooo", "missed it", "ugh", "again??", "that jump"],
                          "fell", chance=0.25, every=40.0)
 
+    def _riding(self, player: Player, moment: float) -> bool:
+        """On a ride: a bot carried here, or a person whose browser says so."""
+        if player.extra.get("ss_ride"):
+            return True
+        riding = player.extra.get("ss_riding")
+        return bool(riding) and riding[2] > moment
+
     def _send_back(self, player: Player, moment: float) -> None:
+        for key in ("ss_ride", "ss_riding", "ss_slide", "ss_on_ice"):
+            player.extra.pop(key, None)
         cp = int(player.extra.get("ss_cp", 0))
         if player.extra.get("ss_done") is not None and self.cps:
             mark = self.cps[-1]["p"]
@@ -862,6 +974,7 @@ class SkySprintWorld(ArenaWorld):
             player.extra["ss_place"] = place
             gain += PLACE_POINTS[place - 1] if place <= len(PLACE_POINTS) else 0
             self.counts["finishes"] += 1
+            self.areas_finished.add(self.area_id)
             self._stat(player, "finished")
             self.badge(player, "ss_finishes")
             if place == 1:
@@ -921,6 +1034,8 @@ class SkySprintWorld(ArenaWorld):
             hit = other.extra.get("ss_bonked_by")
             if hit and moment - hit[1] < BONK_GRACE:
                 continue
+            if self._riding(other, moment):
+                continue                  # on a ride: hanging on, out of reach
             dx, dz = other.pos[0] - player.pos[0], other.pos[2] - player.pos[2]
             d = math.hypot(dx, dz)
             if d > BONK_REACH or abs(other.pos[1] - player.pos[1]) > 4.0 or d < 1e-3:
@@ -1018,6 +1133,68 @@ class SkySprintWorld(ArenaWorld):
                 self.counts["pads"] += 1
                 player.extra["launch_until"] = moment + 2.6
             return
+        if kind == "ride":
+            # a person's browser put them on a ride (it carries them there):
+            # the movement check gives them the ride's length to be carried
+            ride = message.get("r")
+            if ride in ("zip", "cannon", "carry") and self.in_play(player):
+                try:
+                    length = max(0.5, min(9.0, float(message.get("d", 4.0))))
+                    ident = int(message.get("i", 0))
+                except (TypeError, ValueError):
+                    return
+                self.counts[{"zip": "zips", "cannon": "cannons", "carry": "carries"}[ride]] += 1
+                player.extra["ss_riding"] = (ride, ident, moment + length)
+                player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0),
+                                                   moment + length + obs.RIDE_GRACE)
+                player.extra["tp_grace"] = moment + 0.6
+                self.broadcast({"t": "ssx", "k": "ride", "id": player.pid, "r": ride, "i": ident},
+                               exclude=player.pid)
+            return
+        if kind == "boom":
+            # their cannon fired: everybody hears it
+            if self.in_play(player):
+                self.broadcast({"t": "ssx", "k": "boom", "c": message.get("c", 0), "id": player.pid,
+                                "yaw": message.get("yaw", 0.0)}, exclude=player.pid)
+                player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0), moment + 6.0)
+            return
+        if kind == "off":
+            # let go of a zipline, or jumped off a swing
+            player.extra.pop("ss_riding", None)
+            player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0), moment + 2.0)
+            return
+        if kind == "tele":
+            # through a portal: the old spot is behind them in no time at all
+            if self.in_play(player):
+                self.counts["teleports"] += 1
+                player.extra["tp_grace"] = moment + 1.2
+                player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0), moment + 1.2)
+                self.broadcast({"t": "ssx", "k": "tele", "id": player.pid, "i": message.get("i", 0),
+                                "ok": bool(message.get("ok", True)), "from": message.get("from"),
+                                "to": message.get("to")}, exclude=player.pid)
+            return
+        if kind == "punch":
+            # punched by a piston on their own screen
+            if self.in_play(player):
+                self.counts["punches"] += 1
+                self.counts["hits"] += 1
+                self._stat(player, "hits")
+                player.extra["launch_until"] = moment + 1.8
+                self.broadcast({"t": "ssx", "k": "punch", "id": player.pid, "u": message.get("u", 0)},
+                               exclude=player.pid)
+            return
+        if kind == "wash":
+            # caught under a tide on their own screen
+            if self.phase == "active" and self.in_play(player) and not self._power(player, "shield"):
+                self.counts["washes"] += 1
+                self.broadcast({"t": "ssx", "k": "wash", "id": player.pid})
+                self._send_back(player, moment)
+            return
+        if kind == "slide":
+            if self.in_play(player):
+                self.counts["slides"] += 1
+                player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0), moment + 3.0)
+            return
         super().on_action(player, message)
 
     # ============================================================ the bots
@@ -1040,6 +1217,11 @@ class SkySprintWorld(ArenaWorld):
         to theirs): pads, belts, speed strips, wind, jelly, hammers,
         sweepers and lasers -- and, for the bot's own legs, when to jump."""
         brain = player.brain
+        # on a ride (a cannon, a zipline, a swing): carried, nothing else
+        # touches it; at a ride's boarding zone or in a portal: taken
+        if self._ride_tick(player, moment) or self._ride_board(player, moment) or \
+                self._portal_tick(player, moment):
+            return
         pos = player.pos
         grounded = not brain.airborne
         extra = self.extra
@@ -1149,7 +1331,30 @@ class SkySprintWorld(ArenaWorld):
                     self._knock(player, hit[0] * f, BUMP_UP, hit[1] * f, moment)
                     self.broadcast({"t": "ssx", "k": "bump", "id": player.pid, "b": bm["id"]})
                     break
+            for pu in extra.get("punchers") or []:
+                if not self._live(pu):
+                    continue
+                hit = obs.puncher_hit(pu, self.hc, pos)
+                if hit:
+                    player.extra["ss_hit_at"] = moment
+                    self.counts["punches"] += 1
+                    self.counts["hits"] += 1
+                    self._knock(player, hit[0] * obs.PUNCH_KNOCK, obs.PUNCH_UP, hit[1] * obs.PUNCH_KNOCK, moment)
+                    self.broadcast({"t": "ssx", "k": "punch", "id": player.pid, "u": pu["id"]})
+                    break
+                if obs.puncher_lane(pu, pos) and abs(pos[1] - pu["o"][1]) < 1.0:
+                    self.counts["punch_dodges"] += 1
+            for td in extra.get("tides") or []:
+                if obs.tide_hit(td, self.bt, pos):
+                    self.counts["washes"] += 1
+                    self.broadcast({"t": "ssx", "k": "wash", "id": player.pid})
+                    self._send_back(player, moment)
+                    return
+                if _in_rect(td["rect"], pos) and pos[1] < float(td["hi"]) - 0.4:
+                    self.counts["wades"] += 1
             for rl in extra.get("rollers") or []:
+                if not self._live(rl):
+                    continue
                 hit = roller_hit(rl, self.lc, pos)
                 if hit:
                     player.extra["ss_hit_at"] = moment
@@ -1161,6 +1366,8 @@ class SkySprintWorld(ArenaWorld):
                 if _on_roll_line(rl, pos):
                     self.counts["crossings"] += 1
             for cr in extra.get("crushers") or []:
+                if not self._live(cr):
+                    continue
                 if crusher_hit(cr, self.hc, pos):
                     self.counts["squashes"] += 1
                     self.broadcast({"t": "ssx", "k": "squash", "id": player.pid})
@@ -1179,9 +1386,21 @@ class SkySprintWorld(ArenaWorld):
         if self.phase == "active" and player.extra.get("ss_done") is None:
             self._bot_legs(player, moment)
 
+    def held_still(self, player: Player) -> bool:
+        # a bot on a ride is carried: its own legs keep still meanwhile
+        if player.brain is not None and player.extra.get("ss_ride"):
+            return True
+        return super().held_still(player)
+
     def bot_push(self, player: Player) -> Optional[Tuple[float, float]]:
         moment = engine.now()
+        if player.extra.get("ss_ride"):
+            return None
         vx = vz = 0.0
+        slide = self._bot_ice(player)
+        if slide:
+            vx += slide[0]
+            vz += slide[1]
         push = player.extra.get("ss_push")
         if push and push[2] > moment:
             vx += push[0]
@@ -1199,6 +1418,191 @@ class SkySprintWorld(ArenaWorld):
             vx += drift[0] * keep
             vz += drift[1] * keep
         return (vx, vz) if (vx or vz) else None
+
+    def _ice_grip(self, pos: Sequence[float], grounded: bool) -> Optional[float]:
+        """How much grip there is underfoot, if it is ice (or anything at all,
+        in the deep freeze)."""
+        if not grounded:
+            return None
+        zone = obs.ice_under(self.extra.get("ice") or [], pos)
+        if zone is not None:
+            return float(zone.get("grip", obs.ICE_GRIP))
+        if self._twist_is("deep_freeze"):
+            return obs.FREEZE_GRIP
+        return None
+
+    def _bot_ice(self, player: Player) -> Optional[Tuple[float, float]]:
+        """On ice a bot's legs only ease it round: what its brain asks of them
+        (straight at the next waypoint, at a run) is swapped for a slide
+        toward a braking pace -- the push is the difference."""
+        brain = player.brain
+        grip = self._ice_grip(player.pos, brain is not None and not brain.airborne)
+        if grip is None or brain is None:
+            if player.extra.pop("ss_slide", None) is not None:
+                player.extra.pop("ss_on_ice", None)
+            return None
+        if not player.extra.get("ss_on_ice"):
+            player.extra["ss_on_ice"] = True
+            self.counts["slides"] += 1
+        dt = engine.TICK_DT
+        cmd, want = [0.0, 0.0], [0.0, 0.0]
+        if brain.waypoints and not self.held_still(player):
+            target = brain.waypoints[0]
+            dx, dz = target[0] - player.pos[0], target[2] - player.pos[2]
+            dist = math.hypot(dx, dz)
+            if dist >= 0.6:
+                crawl = self.gear.move_scale(player) * self.move_scale(player)
+                speed = min(brain.speed * crawl, dist / dt)
+                cmd = [dx / dist * speed, dz / dist * speed]
+                want = obs.ice_want(dx, dz, grip, brain.speed * crawl)
+        last = player.extra.get("ss_slide") or [player.vel[0], player.vel[2]]
+        slide = obs.ice_velocity(last, want, grip, dt)
+        player.extra["ss_slide"] = slide
+        return (slide[0] - cmd[0], slide[1] - cmd[1])
+
+    # ------------------------------------------------------- rides (bots)
+    def _ride_tick(self, player: Player, moment: float) -> bool:
+        """A bot on a ride is carried along it -- held still meanwhile -- and
+        set down at its end.  True while it is still on."""
+        ride = player.extra.get("ss_ride")
+        if not ride:
+            return False
+        brain = player.brain
+        kind, spec = ride["kind"], ride["spec"]
+        brain.airborne = False
+        brain.vy = 0.0
+        brain.waypoints = []
+        done = False
+        vel = [0.0, 0.0, 0.0]
+        if kind == "zip":
+            pos, vel, done = obs.zip_rider(spec, moment - ride["t0"])
+            player.anim = "fall"
+        elif kind == "cannon":
+            age = moment - ride["t0"]
+            fuse = float(spec.get("fuse", obs.CANNON_FUSE))
+            if age < fuse:
+                ride["yaw"] = obs.cannon_yaw(spec, self.hc)
+                pos = obs.cannon_muzzle(spec, ride["yaw"])
+                player.anim = "idle"
+            else:
+                if not ride.get("fired"):
+                    ride["fired"] = moment
+                    ride["yaw"] = obs.cannon_yaw(spec, self.hc)
+                    self.broadcast({"t": "ssx", "k": "boom", "c": spec["id"], "id": player.pid,
+                                    "yaw": round(ride["yaw"], 3)})
+                pos, vel, done = obs.cannon_rider(spec, ride["yaw"], moment - ride["fired"])
+                player.anim = "jump"
+        else:
+            done = obs.carrier_docked(spec, self.hc)[1]
+            pos = obs.carrier_rider(spec, self.hc, ride.get("spread", 0.0))
+            player.anim = "idle"
+        if done or moment - ride["t0"] > 12.0:
+            self._ride_off(player, ride, moment)
+            return False
+        player.pos = list(pos)
+        player.vel = list(vel)
+        player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0), moment + obs.RIDE_GRACE)
+        return True
+
+    def _ride_board(self, player: Player, moment: float) -> bool:
+        """A bot standing in a ride's boarding zone gets on: a zipline's
+        trolley or a cannon's breech at once, a carrier when it is docked."""
+        if self.phase != "active" or player.brain.airborne:
+            return False
+        pos = player.pos
+        for kind, key in (("zip", "zips"), ("cannon", "cannons"), ("carry", "carriers")):
+            for spec in self.extra.get(key) or []:
+                if not obs.in_zone(spec["zone"], spec["zy"], pos):
+                    continue
+                if kind == "carry" and not obs.carrier_docked(spec, self.hc)[0]:
+                    continue
+                self._ride_on(player, kind, spec, moment)
+                return True
+        return False
+
+    def _ride_on(self, player: Player, kind: str, spec: Dict[str, Any], moment: float) -> None:
+        brain = player.brain
+        spread = ((player.pid * 7) % 5 - 2) * 0.7 if kind == "carry" else 0.0
+        player.extra["ss_ride"] = {"kind": kind, "spec": spec, "t0": moment, "spread": spread,
+                                   "next": self.ride_next.get((kind, int(spec["id"])))}
+        player.extra.pop("ss_push", None)
+        player.extra.pop("ss_slide", None)
+        brain.waypoints = []
+        self.counts[{"zip": "zips", "cannon": "cannons", "carry": "carries"}[kind]] += 1
+        self.broadcast({"t": "ssx", "k": "ride", "id": player.pid, "r": kind, "i": spec["id"]})
+        self.doing(brain, {"zip": "riding the zipline", "cannon": "in the cannon",
+                           "carry": "riding across"}[kind])
+
+    def _ride_off(self, player: Player, ride: Dict[str, Any], moment: float) -> None:
+        kind, spec = ride["kind"], ride["spec"]
+        if kind == "zip":
+            land, vel = obs.zip_release(spec)
+        elif kind == "cannon":
+            land, vel = obs.cannon_release(spec, ride.get("yaw", float(spec["yaw"])))
+        else:
+            land, vel = list(spec["land"]), [0.0, 0.0, 0.0]
+        player.extra.pop("ss_ride", None)
+        brain = player.brain
+        player.pos = list(land)
+        player.vel = list(vel)
+        brain.airborne = True
+        brain.vy = vel[1]
+        brain.ground = list(land)
+        if vel[0] or vel[2]:
+            player.extra["ss_push"] = (vel[0], vel[2], moment + 0.35)
+        player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0), moment + obs.RIDE_GRACE)
+        mind = self._mind(player)
+        nxt = ride.get("next")
+        if nxt is not None and nxt < len(self.route):
+            mind["i"] = nxt
+        else:
+            cp = int(player.extra.get("ss_cp", 0))
+            mind["i"] = self._nearest_node(land, cp + 1)
+        mind["wait_since"] = 0.0
+        brain.waypoints = [list(self.route[k]["p"]) for k in range(mind["i"], min(len(self.route), mind["i"] + 3))]
+        if kind == "cannon":
+            self.callout(brain, ["WHEEE", "human cannonball", "boom", "yeet", "im flying"], "cannon",
+                         chance=0.3, every=40.0)
+
+    def _portal_tick(self, player: Player, moment: float) -> bool:
+        """A bot that walks into a portal comes out of it -- wherever it goes
+        just now."""
+        portals = self.extra.get("portals")
+        if not portals or moment < player.extra.get("ss_tele_at", 0.0) + obs.PORTAL_COOL:
+            return False
+        for pt in portals:
+            if not obs.in_portal(pt, player.pos):
+                continue
+            dest, yaw, true = obs.portal_dest(pt, self.bt)
+            brain = player.brain
+            frm = list(player.pos)
+            player.pos = list(dest)
+            player.vel = [0.0, 0.0, 0.0]
+            player.yaw = yaw
+            player.extra["ss_tele_at"] = moment
+            player.extra["tp_grace"] = moment + 1.0
+            player.extra.pop("ss_push", None)
+            player.extra.pop("ss_slide", None)
+            brain.airborne = False
+            brain.vy = 0.0
+            brain.ground = list(dest)
+            mind = self._mind(player)
+            nxt = self.portal_next.get(int(pt["id"])) if true else None
+            if nxt is not None and nxt < len(self.route):
+                mind["i"] = nxt
+            else:
+                cp = int(player.extra.get("ss_cp", 0))
+                mind["i"] = self._nearest_node(dest, cp + 1)
+            mind["wait_since"] = 0.0
+            brain.waypoints = []
+            self.counts["teleports"] += 1
+            self.broadcast({"t": "ssx", "k": "tele", "id": player.pid, "i": pt["id"], "ok": true,
+                            "from": [round(v, 2) for v in frm], "to": [round(v, 2) for v in dest]})
+            if not true:
+                self.callout(brain, ["NOOO it lied", "wrong mirror", "huh??", "where am i"], "tele_lie",
+                             chance=0.4, every=40.0)
+            return True
+        return False
 
     def bot_gravity(self, player: Player) -> float:
         # a feather: you fall slowly (going up is as usual); a bubble of low
@@ -1279,6 +1683,20 @@ class SkySprintWorld(ArenaWorld):
                 math.hypot(np_[0] - pos[0], np_[2] - pos[2]) < 2.2:
             brain.airborne = True
             brain.vy = JUMP_SPEED
+        # knocked down onto something under the line (a pianist's bench under
+        # the keys): the line within a jump -- jump back up to it
+        elif not brain.airborne and i > 0 and 2.3 < rise < 8.0 and \
+                pos[1] < min(route[i - 1]["p"][1], np_[1]) - 2.3 and \
+                math.hypot(np_[0] - pos[0], np_[2] - pos[2]) < 8.0:
+            brain.airborne = True
+            brain.vy = JUMP_SPEED
+            self.doing(brain, "jumping back up onto the course")
+        # a colour called while we are on a colour floor: onto that colour;
+        # at a ride's boarding mark or a portal's: the ride (or the portal)
+        # takes it from here
+        if self._colour_refuge(player, brain, moment) or \
+                self._ride_legs(player, brain, mind, i, node, moment):
+            return
         close = math.hypot(np_[0] - pos[0], np_[2] - pos[2]) < (1.6 if node.get("how") == 1 else 1.2)
         if close and node.get("how") == 2:
             close = False
@@ -1290,12 +1708,17 @@ class SkySprintWorld(ArenaWorld):
                     mind["wait_since"] = moment
                 self.doing(brain, "waiting for a gap")
                 # patience runs out, and on a sweeper's deck a jump is the
-                # answer anyway
-                if moment - mind["wait_since"] > 2.5 + 6.0 * self.pct("patience"):
+                # answer anyway -- but nobody wades into a high tide, or onto
+                # a colour floor that is about to drop, for want of patience
+                certain = node.get("colour") is not None or any(
+                    int(td.get("id", -1)) == node.get("haz") for td in self.extra.get("tides") or [])
+                if moment - mind["wait_since"] > 2.5 + 6.0 * self.pct("patience") and not certain:
                     mind["wait_since"] = 0.0
                 else:
                     return
             mind["wait_since"] = 0.0
+            if node.get("colour") is not None:
+                self.counts["colour_cross"] += 1
             if node.get("how") == 1:
                 spring = SPRING_SCALE if self._power(player, "spring") else 1.0
                 if self.twist["on"] and self.twist["kind"] == "sugar_rush":
@@ -1325,7 +1748,7 @@ class SkySprintWorld(ArenaWorld):
             if not hop:
                 ahead = self.lc + 0.24 * self._rate("laser")
                 for rl in self.extra.get("rollers") or []:
-                    if roller_hit(rl, ahead, pos):
+                    if self._live(rl) and roller_hit(rl, ahead, pos):
                         hop = rolling = True
                         break
             if hop and brain.rng.random() < 0.55 + 0.45 * self.pct("skill"):
@@ -1337,8 +1760,11 @@ class SkySprintWorld(ArenaWorld):
         detour = mind.get("detour")
         if detour is not None:
             spot = self.spots[detour[0]] if detour[0] < len(self.spots) else None
+            # (and given up once a ride has carried it off -- a cannon, a
+            # swing -- so that it does not walk off its landing back to it)
             if spot is None or not spot["kind"] or moment > detour[1] or \
-                    math.dist(spot["p"], pos) < 1.5:
+                    math.dist(spot["p"], pos) < 1.5 or abs(spot["p"][1] - pos[1]) > 3.0 or \
+                    math.hypot(spot["p"][0] - pos[0], spot["p"][2] - pos[2]) > 20.0:
                 mind["detour"] = None
             else:
                 if not brain.waypoints or brain.waypoints[0] != list(spot["p"]):
@@ -1352,8 +1778,19 @@ class SkySprintWorld(ArenaWorld):
                      moment: float) -> bool:
         """Will the way from ``node`` to ``nxt`` be clear while we cross it?"""
         haz, group, tiles = node.get("haz"), node.get("blink"), node.get("crumble")
-        if haz is None and group is None and not tiles:
+        floor = node.get("colour")
+        if haz is None and group is None and not tiles and floor is None:
             return True
+        if floor is not None:
+            # a colour floor: across only while it is all there for long
+            # enough (and on the floor already, the refuge has it in hand)
+            cf = next((c for c in self.extra.get("colours") or [] if c["group"] == floor), None)
+            if cf is not None:
+                span = math.hypot(nxt["p"][0] - player.pos[0], nxt["p"][2] - player.pos[2]) / 22.0 + 0.5
+                if not obs.colour_calm_for(cf, self.bt, span * self._rate("beat")):
+                    return False
+            if haz is None and group is None and not tiles:
+                return True
         if tiles:
             # a crumbling bridge: wait for all of it to be there, then run
             for key in tiles:
@@ -1369,6 +1806,9 @@ class SkySprintWorld(ArenaWorld):
         b = nxt["p"]
         span = math.hypot(b[0] - a[0], b[2] - a[2])
         cross = span / 22.0 + (0.45 if node.get("how") == 1 else 0.1)
+        # into a tide's pool: the whole way across it has to stay clear
+        # (``wade``: the seconds spent in it after this leg)
+        wade = float(node.get("wade", 0.0))
         if group is not None:
             spec = next((s for s in self.extra.get("blink") or [] if s["group"] == group), None)
             if spec is not None:
@@ -1385,13 +1825,28 @@ class SkySprintWorld(ArenaWorld):
                 for pace in (22.0, 17.0):
                     f = min(1.0, pace * tau / span) if span > 1e-3 else 1.0
                     samples.append((tau, f))
-            guarded = [(kind, obj) for kind in ("hammers", "sweepers", "lasers", "rollers", "crushers", "flames")
-                       for obj in self.extra.get(kind) or [] if obj.get("id") == haz]
+            guarded = [(kind, obj) for kind in ("hammers", "sweepers", "lasers", "rollers", "crushers", "flames",
+                                                "punchers", "tides")
+                       for obj in self.extra.get(kind) or [] if obj.get("id") == haz and self._live(obj)]
             r_ham, r_las, r_beat = self._rate("hammer"), self._rate("laser"), self._rate("beat")
             for tau, f in samples:
                 p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
                 for kind, obj in guarded:
-                    if kind == "hammers":
+                    if kind == "punchers":
+                        if obs.puncher_hit(obj, self.hc + tau * r_ham, p):
+                            return False
+                    elif kind == "tides":
+                        # (in the pool the body is down on its floor at once,
+                        # not on the slope between the marks)
+                        low = [p[0], min(a[1], b[1]), p[2]]
+                        if obs.tide_hit(obj, self.bt + tau * r_beat, low) or \
+                                (wade and f >= 1.0 and any(obs.tide_level(obj, self.bt + (tau + w) * r_beat) >
+                                                           low[1] + 0.2 for w in (0.5 * wade, wade))):
+                            if not player.extra.get("ss_tide_wait"):
+                                player.extra["ss_tide_wait"] = True
+                                self.counts["tide_waits"] += 1
+                            return False
+                    elif kind == "hammers":
                         if hammer_hit(obj, self.hc + tau * r_ham, p):
                             return False
                     elif kind == "sweepers":
@@ -1409,7 +1864,122 @@ class SkySprintWorld(ArenaWorld):
                             return False
                     elif flames_hit(obj, self.bt + tau * r_beat, p):
                         return False
+        player.extra.pop("ss_tide_wait", None)
         return True
+
+    # -------------------------------------------- the newest kit, for a bot
+    def _ride_legs(self, player: Player, brain, mind: Dict[str, Any], i: int, node: Dict[str, Any],
+                   moment: float) -> bool:
+        """At a ride's boarding mark: into the zipline's grab zone, onto the
+        swing's dock to be picked up, or -- for a cannon on a swivel -- wait
+        for the aim that will land it, then into the breech.  At a portal's
+        mark: into one that will still be telling the truth when it gets
+        there (and, out of patience, any of them).  True when it has the bot."""
+        ride = obs.ride_of(node)
+        portals = node.get("portal")
+        if ride is None and portals is None:
+            return False
+        pos, np_ = player.pos, node["p"]
+        if brain.airborne or math.hypot(np_[0] - pos[0], np_[2] - pos[2]) > 2.6 or abs(np_[1] - pos[1]) > 2.6 \
+                or i + 1 >= len(self.route):
+            return False
+        nxt = self.route[i + 1]
+        if ride is not None:
+            kind, ident = ride
+            spec = obs.ride_spec(self.extra, kind, ident)
+            if spec is None:
+                return False
+            zone, zy = spec["zone"], float(spec["zy"])
+            centre = [(zone[0] + zone[1]) / 2.0, zy, (zone[2] + zone[3]) / 2.0]
+            if kind == "cannon":
+                ex = max(zone[0], min(zone[1], pos[0]))
+                ez = max(zone[2], min(zone[3], pos[2]))
+                walk = math.hypot(ex - pos[0], ez - pos[2]) / 22.0 + 0.05
+                fire = self.hc + (walk + float(spec.get("fuse", obs.CANNON_FUSE))) * self._rate("hammer")
+                want = obs.cannon_aim_for(spec, nxt["p"])
+                ready = not float(spec.get("amp", 0.0)) or \
+                    obs.angle_gap(obs.cannon_yaw(spec, fire), want) < float(spec.get("tol", 0.06))
+                if ready:
+                    brain.waypoints = [centre]
+                    self.doing(brain, "climbing into the cannon")
+                else:
+                    brain.waypoints = []
+                    self.doing(brain, "waiting for the cannon to swing round")
+            elif kind == "zip":
+                brain.waypoints = [centre]
+                self.doing(brain, "grabbing the zipline")
+            else:
+                brain.waypoints = [centre] if math.hypot(centre[0] - pos[0], centre[2] - pos[2]) > 0.8 else []
+                self.doing(brain, "waiting at the edge for the ride")
+                if not mind.get("wait_since"):
+                    mind["wait_since"] = moment
+            return True
+        ids = portals if isinstance(portals, list) else [portals]
+        best, best_d = None, 1e9
+        for ident in ids:
+            pt = next((q for q in self.extra.get("portals") or [] if int(q["id"]) == int(ident)), None)
+            if pt is None:
+                continue
+            d = math.hypot(pt["c"][0] - pos[0], pt["c"][2] - pos[2])
+            tau = d / 22.0 + 0.1
+            if obs.portal_true_for(pt, self.bt + tau * self._rate("beat"), 0.3 * self._rate("beat")) and d < best_d:
+                best, best_d = pt, d
+        if best is None:
+            if not mind.get("wait_since"):
+                mind["wait_since"] = moment
+            if moment - mind["wait_since"] > 2.5 + 6.0 * self.pct("patience"):
+                # out of patience: the nearest, and hope
+                best = min((q for q in self.extra.get("portals") or [] if int(q["id"]) in [int(x) for x in ids]),
+                           key=lambda q: math.hypot(q["c"][0] - pos[0], q["c"][2] - pos[2]), default=None)
+            if best is None:
+                brain.waypoints = []
+                self.doing(brain, "watching which portal is telling the truth")
+                return True
+        mind["wait_since"] = 0.0
+        brain.waypoints = [list(best["c"])]
+        self.doing(brain, "stepping through the portal")
+        return True
+
+    @staticmethod
+    def _tile_at(cf: Dict[str, Any], pos: Sequence[float], inset: float = 0.0) -> Optional[List[Any]]:
+        for tile in cf["tiles"]:
+            _, _, cx, cz, w, d = tile
+            if abs(pos[0] - cx) <= w / 2.0 - inset and abs(pos[2] - cz) <= d / 2.0 - inset:
+                return tile
+        return None
+
+    def _colour_refuge(self, player: Player, brain, moment: float) -> bool:
+        """On a colour floor when a colour is called: onto the middle of the
+        nearest tile of that colour, and stay there until the floor is back."""
+        floors = self.extra.get("colours")
+        if not floors or brain.airborne:
+            return False
+        pos = player.pos
+        for cf in floors:
+            if abs(pos[1] - float(cf["y"])) > 1.2 or not _in_rect(cf["rect"], pos, 0.2) or \
+                    self._tile_at(cf, pos) is None:
+                continue
+            state, colour, _ = obs.colour_state(cf, self.bt)
+            if state == 0:
+                player.extra.pop("ss_colour", None)
+                return False
+            here = self._tile_at(cf, pos, 0.9)
+            cycle = (cf["group"], int((self.bt + float(cf.get("ph", 0.0))) // float(cf["period"])))
+            if here is not None and here[1] == colour:
+                brain.waypoints = []
+                if state == 2 and player.extra.get("ss_colour") != cycle:
+                    player.extra["ss_colour"] = cycle
+                    self.counts["colour_safe"] += 1
+                self.doing(brain, "standing on the called colour")
+                return True
+            choices = [t for t in cf["tiles"] if t[1] == colour]
+            if not choices:
+                return False
+            best = min(choices, key=lambda t: math.hypot(t[2] - pos[0], t[3] - pos[2]))
+            brain.waypoints = [[best[2], float(cf["y"]), best[3]]]
+            self.doing(brain, "running for the called colour")
+            return True
+        return False
 
     def bot_role(self, brain) -> str:
         return "racer"
@@ -1438,6 +2008,8 @@ class SkySprintWorld(ArenaWorld):
         if p.extra.get("ss_done") is not None:
             self._bot_home(brain, mind, moment)
             return
+        if p.extra.get("ss_ride"):
+            return                       # hanging on: the ride has it
         # a rival close by on our part of the course: bonk them
         if moment >= mind.get("bonk_at", 0.0) and brain.rng.random() < 0.02 + 0.1 * self.pct("bonk"):
             for other in self.playing():
@@ -1461,8 +2033,11 @@ class SkySprintWorld(ArenaWorld):
             i = int(mind.get("i", 0))
             if i + 2 < len(self.route):
                 a, b = self.route[i]["p"], self.route[i + 1]["p"]
+                calm = not any(self.route[i].get(k) is not None
+                               for k in ("haz", "zip", "cannon", "carry", "portal", "colour")) and \
+                    not obs.ice_under(self.extra.get("ice") or [], p.pos)
                 if self.route[i].get("how") == 0 and abs(b[1] - a[1]) < 1.0 and \
-                        math.hypot(b[0] - a[0], b[2] - a[2]) > 20.0 and not self.route[i].get("haz"):
+                        math.hypot(b[0] - a[0], b[2] - a[2]) > 20.0 and calm:
                     p.yaw = math.atan2(b[0] - p.pos[0], b[2] - p.pos[2])
                     self.use(p, {})
         # a power-up close to the line
@@ -1732,7 +2307,8 @@ class SkySprintWorld(ArenaWorld):
         """Can the leg from mark ``a`` to the next one, ``b``, be run back the
         other way?"""
         if a.get("how", 0) not in (0, 1) or a.get("haz") is not None or a.get("blink") is not None \
-                or a.get("crumble"):
+                or a.get("crumble") or any(a.get(k) is not None for k in ("zip", "cannon", "carry", "portal",
+                                                                          "colour")):
             return False
         rise = a["p"][1] - b["p"][1]
         return rise < 4.5 and math.hypot(a["p"][0] - b["p"][0], a["p"][2] - b["p"][2]) < 24.0
@@ -1830,6 +2406,16 @@ class SkySprintWorld(ArenaWorld):
                 flags |= bit
         if int(player.extra.get("ss_rocket", 0)) > 0:
             flags |= 8
+        # on a ride (16 a zipline, 32 a cannon, 64 a carrier): the others'
+        # screens hang a trolley over them, or trail smoke behind them
+        ride = player.extra.get("ss_ride")
+        kind = ride["kind"] if ride else None
+        if kind is None:
+            riding = player.extra.get("ss_riding")
+            if riding and riding[2] > engine.now():
+                kind = riding[0]
+        if kind:
+            flags |= {"zip": 16, "cannon": 32, "carry": 64}.get(kind, 0)
         return flags
 
     def me_state(self, player: Player) -> Dict[str, Any]:
@@ -1913,10 +2499,13 @@ class SkySprintWorld(ArenaWorld):
         """The newer machinery, wherever the courses played have it."""
         c, out, seen = self.counts, [], set()
         kinds = set()
-        for area_id in self.areas_played:
+        # (an area somebody finished on: one the rotation has only just
+        # moved to when the run stops has had nobody near its machinery yet)
+        for area_id in (self.areas_finished or self.areas_played):
             extra = (self.areas.get(area_id) or {}).get("extra") or {}
             kinds.update(k for k in ("turntables", "updrafts", "bumpers", "rollers", "crushers",
-                                     "flames") if extra.get(k))
+                                     "flames", "zips", "cannons", "carriers", "portals", "colours",
+                                     "punchers", "ice", "tides") if extra.get(k))
         # each kind has to be in play: racers caught by it, or getting past it
         # (ducking under a raised crusher, over a grate between bursts,
         # hopping a roller or across its lane between balls) -- a bot that
@@ -1926,7 +2515,18 @@ class SkySprintWorld(ArenaWorld):
                  "bumpers": ("the bumpers throw racers off", ("bumps",)),
                  "rollers": ("the rollers knock racers flying, or get dodged", ("rolls", "hops", "crossings")),
                  "crushers": ("the crushers come down on racers, or over them", ("squashes", "ducks")),
-                 "flames": ("the flame jets fire at racers, or behind them", ("burns", "dodges"))}
+                 "flames": ("the flame jets fire at racers, or behind them", ("burns", "dodges")),
+                 # the newest kit
+                 "zips": ("the ziplines carry racers down", ("zips",)),
+                 "cannons": ("the cannons fire racers across", ("cannons",)),
+                 "carriers": ("the swings and lifts carry racers over", ("carries",)),
+                 "portals": ("the portals take racers through", ("teleports",)),
+                 "colours": ("the colour floors drop under racers, or racers stand on the called colour",
+                             ("colour_falls", "colour_safe", "colour_cross")),
+                 "punchers": ("the punchers punch racers, or get timed", ("punches", "punch_dodges")),
+                 "ice": ("racers slide on the ice", ("slides",)),
+                 "tides": ("the tides wash racers back, or get waited out (or waded between)",
+                           ("washes", "tide_waits", "wades"))}
         for kind in sorted(kinds):
             name, keys = tests[kind]
             if keys in seen:

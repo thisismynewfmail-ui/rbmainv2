@@ -133,6 +133,14 @@ def test_client(module) -> None:
             texts[url] = open(path).read()
     game = "".join(texts.get(u, "") for u in world.get("game_scripts") or [])
     thumbs = texts.get(world.get("thumb_script"), "")
+    # an area with a script of its own (static/js/worlds/<world>/<area>.js)
+    # registers its scene, rigs and picture there; the world page loads it for
+    # the area's picture and the Game View loads it after the world's own
+    for area in world.get("areas") or []:
+        if area.get("script"):
+            check("%s: %s's own script is loaded with the game" % (wid, area["name"]),
+                  area["script"] in (world.get("game_scripts") or []))
+            thumbs += texts.get(area["script"], "")
     scenes = set(re.findall(r"""register\(\s*['"]([a-z0-9_]+)['"]""", game))
     cards = set(re.findall(r"""registerWorld\(\s*['"]([a-z0-9_]+)['"]""", thumbs))
     for area in world.get("areas") or []:

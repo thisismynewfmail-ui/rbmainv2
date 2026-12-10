@@ -152,8 +152,9 @@ BADGES_LIST: List[Dict[str, Any]] = [
            "Scored the capture that settled a round in sudden death.",
            "em_hourglass", "cog", "deciding captures"),
     _badge("br_cartographer", "Cartographer", "blackout_relay", "br_maps",
-           [1, 4, 8, 12, 16],
-           ["Map Reader", "Surveyor", "Pathfinder", "Wayfarer", "Master of the Rotation"],
+           [1, 4, 8, 12, 16, 24],
+           ["Map Reader", "Surveyor", "Pathfinder", "Wayfarer", "Globetrotter",
+            "Master of the Rotation"],
            "Won a round of Blackout Relay on each of the maps in its rotation.",
            "em_compass", "cog", "maps won on"),
 

@@ -571,6 +571,143 @@
       { shirt: shirt('#2a6a5a', '#2a6a5a', { weave: 'knit', decal: 'logo_block' }), pants: pants('#2a2a2e'),
         hat: hat([{ t: 'box', p: [0, -1.5, 0.9], s: [0.1, 0.9, 0.1], c: '#c82a3a' },
                   { t: 'box', p: [0.3, -0.8, 0.92], s: [0.08, 0.7, 0.08], c: '#6af2c8', m: 'neon', r: [0, 0, 0.5] }]) }
+    ],
+    riverboat: [
+      CLASSIC,
+      // the dealer off the casino floor: the tux front, the green eyeshade
+      { shirt: shirt('#f4f4f0', '#f4f4f0', { decal: 'tux' }), pants: pants('#1a1a1e'),
+        hat: hat([{ t: 'box', p: [0, 0.14, 0.62], s: [1.7, 0.1, 0.9], c: '#2a9a5a', a: 0.75 },
+                  { t: 'box', p: [0, 0.22, 0.0], s: [1.66, 0.22, 1.66], c: '#1a3a2a' }]) },
+      // the riverboat gambler: the black frock coat, the flat-brimmed hat
+      { shirt: shirt('#1e1e24', '#1e1e24', { weave: 'pinstripe' }), pants: pants('#2a2a30', { weave: 'pinstripe' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.08, 0], s: [2.6, 0.1, 2.6], c: '#1a1a1e' },
+                  { t: 'cyl', p: [0, 0.42, 0], s: [1.5, 0.7, 1.5], c: '#1a1a1e' },
+                  { t: 'cyl', p: [0, 0.18, 0], s: [1.54, 0.14, 1.54], c: '#8a2a24' }]) },
+      // a belle from the ball upstairs: the pastel gown, the sun hat and its ribbon
+      { shirt: shirt('#f2c8d8', '#f2c8d8', { sleeves: 0.3, weave: 'lace' }), pants: pants('#f2c8d8', { weave: 'lace' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.1, 0], s: [3.0, 0.08, 3.0], c: '#f2e8c8' },
+                  { t: 'cyl', p: [0, 0.34, 0], s: [1.6, 0.5, 1.6], c: '#f2e8c8' },
+                  { t: 'cyl', p: [0, 0.22, 0], s: [1.64, 0.18, 1.64], c: '#8ab8e8' }]),
+        hair: hair([{ p: [0, 0.3, -0.1], s: [1.2, 0.6, 1.2], c: '#8a5a2a' },
+                    { p: [0, -0.6, -0.5], s: [1.2, 1.4, 0.4], c: '#8a5a2a' }]) },
+      // the deckhand: the striped jersey, the dungarees, the watch cap
+      { shirt: shirt('#f2f2ee', '#f2f2ee', { stripes: 5, stripe: '#2a3a6a' }), pants: pants('#3a4a6a', { weave: 'denim' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.24, 0], s: [1.7, 0.5, 1.7], c: '#b8282a' },
+                  { t: 'cyl', p: [0, 0.02, 0], s: [1.78, 0.18, 1.78], c: '#a8222a' }]) },
+      // the captain himself: the white tunic with the brass, the cap with the peak
+      { shirt: shirt('#f6f4ee', '#f6f4ee', { decal: 'chevron' }), pants: pants('#f6f4ee', { cuff: '#c8b088' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.24, 0], s: [1.84, 0.44, 1.84], c: '#f6f4ee' },
+                  { t: 'cyl', p: [0, 0.04, 0], s: [1.66, 0.12, 1.66], c: '#1a1a1e' },
+                  { t: 'box', p: [0, 0.02, 0.9], s: [1.3, 0.1, 0.6], c: '#1a1a1e' },
+                  { t: 'box', p: [0, 0.26, 0.92], s: [0.4, 0.3, 0.06], c: '#e2b04a', m: 'metal' }]) },
+      // a hand off the gin: the flannel, the bib overalls, the straw hat
+      { shirt: shirt('#a83a2a', '#a83a2a', { weave: 'flannel', sleeves: 0.5 }), pants: pants('#3a5a8a', { weave: 'denim' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.08, 0], s: [2.5, 0.1, 2.5], c: '#d8b870' },
+                  { t: 'cyl', p: [0, 0.4, 0], s: [1.4, 0.6, 1.4], c: '#d8b870' }]) },
+      // the showboat quartet: the candy-striped blazer and the straw boater
+      { shirt: shirt('#c42b20', '#c42b20', { stripes: 4, stripe: '#f2f2ee' }), pants: pants('#f2f2ee'),
+        hat: hat([{ t: 'cyl', p: [0, 0.06, 0], s: [2.3, 0.08, 2.3], c: '#e8d08a' },
+                  { t: 'cyl', p: [0, 0.34, 0], s: [1.6, 0.52, 1.6], c: '#e8d08a' },
+                  { t: 'cyl', p: [0, 0.3, 0], s: [1.64, 0.2, 1.64], c: '#1a2a5a' }]) },
+      // the cotton broker in his seersucker, the bow tie askew
+      { shirt: shirt('#b8c8dc', '#b8c8dc', { weave: 'pinstripe' }), pants: pants('#b8c8dc', { weave: 'pinstripe' }),
+        hat: hat([{ t: 'box', p: [0, -0.95, 0.92], s: [0.7, 0.3, 0.12], c: '#8a2a5a', r: [0, 0, 0.3] }]) }
+    ],
+    renfaire: [
+      CLASSIC,
+      // a knight of the lists: plate and rivets, the red chevron on his
+      // surcoat, an open bascinet with its nasal bar and a plume
+      { shirt: shirt('#c42b2a', '#9a9ea8', { decal: 'chevron' }), pants: pants('#8a8e96', { weave: 'rivets' }),
+        hat: hat([{ t: 'box', p: [0, 0.12, 0], s: [1.76, 0.34, 1.76], c: '#a8acb4', m: 'metal' },
+                  { t: 'box', p: [-0.86, -0.55, 0], s: [0.1, 1.3, 1.76], c: '#a8acb4', m: 'metal' },
+                  { t: 'box', p: [0.86, -0.55, 0], s: [0.1, 1.3, 1.76], c: '#a8acb4', m: 'metal' },
+                  { t: 'box', p: [0, -0.55, -0.86], s: [1.76, 1.3, 0.1], c: '#a8acb4', m: 'metal' },
+                  { t: 'box', p: [0, -0.42, 0.9], s: [0.16, 0.9, 0.08], c: '#8a8e96', m: 'metal' },
+                  { t: 'box', p: [0, 0.75, -0.3], s: [0.3, 1.0, 1.3], c: '#c42b2a' }]) },
+      // the fool: harlequin diamonds, the cap of three points with its bells
+      { shirt: shirt('#7a3aa8', '#7a3aa8', { weave: 'harlequin' }), pants: pants('#e8b83a', { weave: 'sp26_motley' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.1, 0], s: [1.76, 0.3, 1.76], c: '#7a3aa8' },
+                  { t: 'cone', p: [-0.6, 0.62, 0], s: [0.6, 1.2, 0.6], c: '#c42b2a', r: [0, 0, 0.7] },
+                  { t: 'cone', p: [0.6, 0.62, 0], s: [0.6, 1.2, 0.6], c: '#2a8a4a', r: [0, 0, -0.7] },
+                  { t: 'cone', p: [0, 0.72, -0.5], s: [0.6, 1.2, 0.6], c: '#e8b83a', r: [-0.7, 0, 0] },
+                  { t: 'sph', p: [-1.05, 0.95, 0], s: [0.3, 0.3, 0.3], c: '#f2d24a', m: 'metal' },
+                  { t: 'sph', p: [1.05, 0.95, 0], s: [0.3, 0.3, 0.3], c: '#f2d24a', m: 'metal' },
+                  { t: 'sph', p: [0, 1.08, -1.0], s: [0.3, 0.3, 0.3], c: '#f2d24a', m: 'metal' }]) },
+      // a lady of the court: the velvet gown and the steeple hennin with
+      // its veil trailing behind
+      { shirt: shirt('#2a6a4a', '#2a6a4a', { weave: 'lace', sleeves: 1.0 }), pants: pants('#2a6a4a', { weave: 'lace' }),
+        hat: hat([{ t: 'cyl', p: [0, 0.1, 0], s: [1.7, 0.3, 1.7], c: '#e8b83a' },
+                  { t: 'cone', p: [0, 1.25, -0.35], s: [1.2, 2.6, 1.2], c: '#e8b8d8', r: [-0.35, 0, 0] },
+                  { t: 'box', p: [0, 0.6, -1.25], s: [0.9, 2.4, 0.06], c: '#f6f2f8', a: 0.7, r: [0.35, 0, 0] }]),
+        hair: hair([{ p: [0, -0.7, -0.62], s: [1.4, 1.2, 0.4], c: '#c8a050' }]) },
+      // the friar: the brown habit, the rope at his middle, the tonsure
+      { shirt: shirt('#6a4a2e', '#6a4a2e', { weave: 'canvas', sleeves: 1.0 }), pants: pants('#6a4a2e', { weave: 'canvas' }),
+        hair: hair([{ p: [0, -0.28, 0.82], s: [1.7, 0.36, 0.1], c: '#5a3a22' },
+                    { p: [0, -0.28, -0.82], s: [1.7, 0.36, 0.1], c: '#5a3a22' },
+                    { p: [-0.82, -0.28, 0], s: [0.1, 0.36, 1.7], c: '#5a3a22' },
+                    { p: [0.82, -0.28, 0], s: [0.1, 0.36, 1.7], c: '#5a3a22' }]),
+        hat: hat([{ t: 'box', p: [0, -2.6, 0], s: [2.1, 0.2, 1.1], c: '#d8c08a' }]) },
+      // the alewife from the mead tent: the laced bodice, the long red
+      // skirt, the linen cap
+      { shirt: shirt('#f2ead8', '#f2ead8', { weave: 'linen', sleeves: 0.5 }), pants: pants('#8a2a2a', { weave: 'canvas' }),
+        hat: hat([{ t: 'sph', p: [0, 0.12, -0.1], s: [1.74, 0.8, 1.74], c: '#f6f2e6' },
+                  { t: 'box', p: [0, -1.9, 0.62], s: [0.9, 1.0, 0.06], c: '#3a2a1a' }]),
+        hair: hair([{ p: [0, -0.5, -0.66], s: [1.3, 1.0, 0.3], c: '#a84a1a' }]) },
+      // the herald: the tabard in blue and gold, the velvet cap and feather
+      { shirt: shirt('#2a5ab8', '#e8b83a', { stripes: 2, stripe: '#e8b83a' }), pants: pants('#e8b83a'),
+        hat: hat([{ t: 'cyl', p: [0, 0.16, 0], s: [1.9, 0.36, 1.9], c: '#2a2a6a' },
+                  { t: 'box', p: [0.5, 0.65, -0.2], s: [0.12, 1.2, 0.4], c: '#f4f2ea', r: [0, 0, -0.5] }]) },
+      // the day tripper: the souvenir crown, the faire T-shirt, the shorts
+      { shirt: shirt('#3a8ad8', '#3a8ad8', { decal: 'logo_block', sleeves: 0.3 }), pants: pants('#c8b088', { length: 0.5 }),
+        hat: hat([{ t: 'cyl', p: [0, 0.22, 0], s: [1.8, 0.44, 1.8], c: '#e8c83a', m: 'metal' },
+                  { t: 'cone', p: [0.66, 0.6, 0], s: [0.36, 0.5, 0.36], c: '#e8c83a', m: 'metal' },
+                  { t: 'cone', p: [-0.66, 0.6, 0], s: [0.36, 0.5, 0.36], c: '#e8c83a', m: 'metal' },
+                  { t: 'cone', p: [0, 0.6, 0.66], s: [0.36, 0.5, 0.36], c: '#e8c83a', m: 'metal' },
+                  { t: 'cone', p: [0, 0.6, -0.66], s: [0.36, 0.5, 0.36], c: '#e8c83a', m: 'metal' },
+                  { t: 'sph', p: [0, 0.24, 0.9], s: [0.3, 0.3, 0.1], c: '#c42b2a' }]) },
+      // an archer out of the greenwood: Lincoln green, the feathered cap
+      { shirt: shirt('#3a6a2a', '#3a6a2a', { weave: 'linen', sleeves: 1.0 }), pants: pants('#5a4a2a'),
+        hat: hat([{ t: 'cone', p: [0, 0.3, -0.15], s: [1.9, 0.8, 2.1], c: '#2a5a22', r: [-0.15, 0, 0] },
+                  { t: 'box', p: [0.6, 0.65, -0.45], s: [0.1, 0.24, 1.6], c: '#c42b2a', r: [0.5, 0, 0] }]) }
+    ],
+    tvstation: [
+      CLASSIC,
+      // the anchor: the navy suit, the red tie, the hair that does not move
+      { shirt: shirt('#1e2a4a', '#1e2a4a', { decal: 'tux' }), pants: pants('#1e2a4a'),
+        hair: hair([{ p: [0, 0.22, 0.05], s: [1.8, 0.5, 1.8], c: '#5a3a22' },
+                    { p: [0.3, 0.34, 0.55], s: [1.0, 0.4, 0.8], c: '#5a3a22' }]) },
+      // the weatherman: the loud check jacket, the bow tie, the pointer
+      { shirt: shirt('#c8742a', '#c8742a', { weave: 'flannel' }), pants: pants('#5a4a3a'),
+        hat: hat([{ t: 'box', p: [0, -0.95, 0.92], s: [0.8, 0.3, 0.12], c: '#2a5ac8' }]) },
+      // a cameraman: the black tee, the cargo pants, the headset
+      { shirt: shirt('#1e1e22', '#1e1e22', { sleeves: 0.4 }), pants: pants('#5a5a3e', { weave: 'canvas' }),
+        hat: hat([{ t: 'box', p: [0, 0.12, 0], s: [1.9, 0.2, 0.3], c: '#2a2a2e' },
+                  { t: 'box', p: [-0.92, -0.55, 0], s: [0.24, 0.8, 0.7], c: '#2a2a2e' },
+                  { t: 'box', p: [0.92, -0.55, 0], s: [0.24, 0.8, 0.7], c: '#2a2a2e' },
+                  { t: 'box', p: [-0.7, -0.9, 0.6], s: [0.08, 0.08, 0.7], c: '#2a2a2e', r: [0, 0.5, 0] }]) },
+      // Captain Cosmo himself: the silver suit, the bubble helmet, the antenna
+      { shirt: shirt('#e8e8ee', '#e8e8ee', { decal: 'chevron' }), pants: pants('#e8e8ee', { weave: 'rivets' }),
+        hat: hat([{ t: 'sph', p: [0, -0.5, 0], s: [2.5, 2.5, 2.5], c: '#cfe6ff', a: 0.4 },
+                  { t: 'cyl', p: [0, 0.9, 0], s: [0.12, 1.0, 0.12], c: '#8a8a8a' },
+                  { t: 'sph', p: [0, 1.45, 0], s: [0.4, 0.4, 0.4], c: '#ff3a3a' }]) },
+      // the transmitter engineer: hi-vis over coveralls, the hard hat
+      { shirt: shirt('#e8d02a', '#3a4a6a', { weave: 'hivis' }), pants: pants('#3a4a6a', { weave: 'denim' }),
+        hat: hat([{ t: 'sph', p: [0, 0.25, 0], s: [1.86, 1.0, 1.86], c: '#f2f2ee' },
+                  { t: 'cyl', p: [0, 0.05, 0.1], s: [2.1, 0.1, 2.3], c: '#f2f2ee' }]) },
+      // the intern: the cardigan, the lanyard, the glasses
+      { shirt: shirt('#8a6a9a', '#8a6a9a', { weave: 'knit' }), pants: pants('#3a3a44'),
+        hat: hat([{ t: 'box', p: [0, -0.45, 0.9], s: [1.3, 0.3, 0.06], c: '#1a1a1a' },
+                  { t: 'box', p: [0, -2.4, 0.62], s: [0.6, 0.8, 0.06], c: '#f2f2ee' }]) },
+      // a waitress from the Six O'Clock Diner: pink, the apron, the paper cap
+      { shirt: shirt('#f2a8c0', '#f2a8c0', { sleeves: 0.3 }), pants: pants('#f2a8c0', { length: 0.7 }),
+        hat: hat([{ t: 'box', p: [0, 0.2, 0], s: [1.4, 0.4, 0.9], c: '#f2f2ee' },
+                  { t: 'box', p: [0, -2.7, 0.62], s: [1.5, 1.6, 0.06], c: '#f2f2ee' }]),
+        hair: hair([{ p: [0, -0.4, -0.66], s: [1.4, 1.2, 0.4], c: '#c8a050' }]) },
+      // station security: the grey shirt with the patch, the peaked cap
+      { shirt: shirt('#8a8e94', '#8a8e94', { decal: 'chevron' }), pants: pants('#2a2e36'),
+        hat: hat([{ t: 'cyl', p: [0, 0.24, 0], s: [1.84, 0.44, 1.84], c: '#2a2e36' },
+                  { t: 'box', p: [0, 0.02, 0.9], s: [1.3, 0.1, 0.6], c: '#1a1a1e' },
+                  { t: 'box', p: [0, 0.26, 0.92], s: [0.4, 0.3, 0.06], c: '#c8c8cc', m: 'metal' }]) }
     ]
   };
 

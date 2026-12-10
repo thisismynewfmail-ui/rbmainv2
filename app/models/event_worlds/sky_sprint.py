@@ -1,12 +1,15 @@
-"""Sky Sprint: an obstacle-course race in twelve places in the sky.
+"""Sky Sprint: an obstacle-course race in twenty places in the sky.
 
 Two teams race the same course from a start deck to a finish high above
 it: checkpoints, jump pads, conveyors, swinging hammers, sweeping arms,
 lasers, blinking and crumbling tiles, turntables, updrafts, bumpers,
-rolling balls and logs and boulders, crushers and flame jets, and a fall
-puts you back at your last checkpoint.  Every checkpoint and every place at the finish scores
-for your team, and a bonk glove knocks rivals off the course.  The rules
-are in app/game/worlds/sky_sprint.py and the twelve courses in
+rolling balls and logs and boulders, crushers and flame jets -- and, on the
+newest courses, cannons that fire you, ziplines, swings and lifts that
+carry you over, colour floors, punchers, portals, tides and ice -- and a fall
+puts you back at your last checkpoint.  Every checkpoint and every place at
+the finish scores for your team, and a bonk glove knocks rivals off the
+course.  The rules are in app/game/worlds/sky_sprint.py (the newest
+obstacles' motion in sky_obstacles.py) and the twenty courses in
 app/game/maps/events/sky_sprint/.
 """
 from __future__ import annotations
@@ -24,19 +27,28 @@ WORLD: Dict[str, Any] = {
     "description": (
         "Two teams, one obstacle course hung in the sky, and a gate that drops at GO. "
         "Run the girders, ride the conveyors, time the hammers, hop the sweeping arms, "
-        "jump the gaps and launch off the pads to the finish -- and when you fall (you "
+        "jump the gaps and launch off the pads, climb into a cannon and get fired across, "
+        "zipline down and ride the swings to the finish -- and when you fall (you "
         "will fall) you are back at your last checkpoint, not the start. Every checkpoint "
         "you reach scores for your team, the first racer to each one scores more, and the "
         "finish pays out by place. Everybody carries a bonk glove: no damage, just a "
         "shove, and a rival shoved off the course is two more points. Power-ups turn up "
-        "along the way -- spring shoes, a rocket, a feather, a bubble. Twelve courses, "
+        "along the way -- spring shoes, a rocket, a feather, a bubble. Twenty courses, "
         "from an ironworks over molten iron to a pinball table, a clock tower at midnight, "
         "a balloon fiesta, a base on the Moon, a golden temple, a dragon's roost, an "
-        "autumn gorge and a ski mountain -- and every course has its twist: the Foundry's "
-        "conveyors run backwards, Candy Clouds goes on a sugar rush, Neon Grid's beat "
-        "drops, a typhoon howls across the Jade Temple's bridges, the pinballs go multiball, "
-        "the clock strikes midnight, the burners roar, gravity switches off, the sun goes "
-        "out, the dragon wakes, the river floods and the mountain lets go an avalanche."),
+        "autumn gorge, a ski mountain, a fleet of airships, a music box the size of a "
+        "cathedral, a haunted spire, an ice queen's palace, a giant beehive, a games "
+        "table spread across the evening sky, a beanstalk up to a giant's castle and the "
+        "factory where the weather is made -- and every "
+        "course has its "
+        "twist: the Foundry's conveyors run backwards, Candy Clouds goes on a sugar rush, "
+        "Neon Grid's beat drops, a typhoon howls across the Jade Temple's bridges, the "
+        "pinballs go multiball, the clock strikes midnight, the burners roar, gravity "
+        "switches off, the sun goes out, the dragon wakes, the river floods, the mountain "
+        "lets go an avalanche, the Black Squadron fires a broadside, the orchestra "
+        "swells into a crescendo, the spire's clock strikes the witching hour, the ice "
+        "queen breathes a deep freeze, the bees swarm, the dice roll, the giant wakes "
+        "(fee-fi-fo-fum!) and the Weatherworks brews up a storm."),
     "max_players": 16,
     "team_count": 2,
     "mode": "obby_race",
@@ -48,7 +60,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
                      "/static/js/worlds/sky_sprint_rigs.js", "/static/js/worlds/sky_sprint.js"],
     "features": ["16 players", "Obstacle course", "Team race", "Bonk glove", "Power-ups",
-                 "Checkpoints", "12 twists", "12 rotating courses"],
+                 "Checkpoints", "Cannons and ziplines", "20 twists", "20 rotating courses"],
     "areas": [
         {"id": "foundry", "name": "The Foundry",
          "blurb": "An ironworks over a lake of molten iron: I-beams, conveyors, the hammer "
@@ -99,6 +111,55 @@ WORLD: Dict[str, Any] = {
          "blurb": "A ski mountain: giant snowballs down the slope, ice floes that sink, the "
                   "wind ridge, the turning rink, the crevasse's falling blocks and two snow "
                   "cannons up to the summit cross. Avalanche!"},
+        # the newest courses: each brings its own script (scene, scenery, picture)
+        {"id": "airships", "name": "Airship Armada",
+         "script": "/static/js/worlds/sky_sprint/airships.js",
+         "blurb": "The Royal Sky Fleet at anchor over the clouds. Ride the cargo swing, climb "
+                  "the rigging and zipline down to the frigate, then climb into her bow chaser "
+                  "and get fired across to the flagship -- time it, or meet the clouds. "
+                  "Broadside!"},
+        {"id": "musicbox", "name": "Music Box Symphony",
+         "script": "/static/js/worlds/sky_sprint/musicbox.js",
+         "blurb": "A music box the size of a cathedral, open in the twilight. Leap the notes, "
+                  "run the keyboard as the piano's hammers punch across it, ride the metronome "
+                  "over the top, keep your feet on the turning cylinder and dance the note floor "
+                  "-- stand on the called note or drop. Crescendo!"},
+        {"id": "spookspire", "name": "Spook Spire",
+         "script": "/static/js/worlds/sky_sprint/spookspire.js",
+         "blurb": "A haunted tower in the clouds at midnight. Hop the pumpkins, dodge the coffin "
+                  "lids in the crypt, cross the vault before the ectoplasm rises, wait out the "
+                  "ghosts round the balconies, trust a mirror (not every one tells the truth) and "
+                  "let the witch's cauldron fire you up to the belfry. The witching hour!"},
+        {"id": "icepalace", "name": "Aurora Ice Palace",
+         "script": "/static/js/worlds/sky_sprint/icepalace.js",
+         "blurb": "An ice queen's palace of crystal under the northern lights. Skate the "
+                  "ballroom's polished ice round the sculptures (mind the holes), swing the great "
+                  "hall on its chandeliers, ride the luge down round the crystal tower and keep "
+                  "your feet on the black ice to the throne. Deep freeze!"},
+        {"id": "honeycomb", "name": "Honeycomb Meadow",
+         "script": "/static/js/worlds/sky_sprint/honeycomb.js",
+         "blurb": "A summer meadow in the sky under a giant beehive. Bounce off the great bloom, "
+                  "stand on the cell the queen's lamp calls as the rest of the comb drops out, "
+                  "wade the honey vat between the rises and catch the bee taxi up to the "
+                  "queen. The swarm!"},
+        {"id": "gamenight", "name": "Game Night",
+         "script": "/static/js/worlds/sky_sprint/gamenight.js",
+         "blurb": "A games table spread across the evening sky. Climb the domino stair, slip "
+                  "between the rooks as they charge across the chessboard, take the ladder square "
+                  "(not the snake!), jump the spinner's arrow and let the dice cup throw you onto "
+                  "the castle of cards. The dice roll!"},
+        {"id": "beanstalk", "name": "The Giant's Beanstalk",
+         "script": "/static/js/worlds/sky_sprint/beanstalk.js",
+         "blurb": "Up the beanstalk from Jack's garden to the giant's castle on the clouds. Climb "
+                  "round the stalk on its leaves, swing across on a vine, let a pea pod flick you "
+                  "into the clouds, dodge the giant's boots kicking out of their rack and climb his "
+                  "chair onto the table to the golden goose. Fee-fi-fo-fum!"},
+        {"id": "weatherworks", "name": "The Weatherworks",
+         "script": "/static/js/worlds/sky_sprint/weatherworks.js",
+         "blurb": "The factory in the clouds where the weather is made. Ride a cloud lift up to the "
+                  "rain hall, wade the rain tank between its fillings, skate the frost room round its "
+                  "drains, climb the weather tower and slide down the rainbow to the sun machine. "
+                  "The storm!"},
     ],
     "areas_note": "Two races on each course, then everybody moves on to another one.",
     "howto": [
@@ -115,11 +176,29 @@ WORLD: Dict[str, Any] = {
         {"title": "Grab the power-ups",
          "text": "Spring shoes jump higher, a feather falls slowly, a bubble shrugs off "
                  "everything, and a rocket (press E) is a dash when you need one."},
+        {"title": "Ride the machinery",
+         "text": "Step into a cannon's breech and you are fired across -- one on a swivel "
+                 "fires where it points, so get in on your moment. Walk into a zipline's "
+                 "grab and ride it down. Stand at the edge and a swing or a lift picks you "
+                 "up when it docks. Jump to let go of a zipline or a swing."},
+        {"title": "Read the floor and the walls",
+         "text": "When a colour floor calls a colour, get onto that colour: every other tile "
+                 "drops away until the call is over. A puncher pulls back before it punches "
+                 "out of its wall -- go just after it fires, or keep out of its reach. On ice "
+                 "you slide: steer early and let it carry you. A tide "
+                 "(water, ectoplasm, honey) washes you back if it rises over you: cross while "
+                 "it is down."},
+        {"title": "Step through a portal",
+         "text": "Walk into a portal and you come out at the other end. Some lie part of the "
+                 "time and send you back the way you came: an honest one glows blue, a lying "
+                 "one flickers red as it turns."},
     ],
     "howto_note": "Hammers, sweepers, lasers, crushers, flame jets and rollers run on a "
                   "clock: watch one go round once before you go. Blinking tiles flash before "
                   "they vanish, a crusher's eyes light before it drops, and embers glow in a "
-                  "grate before it fires.",
+                  "grate before it fires. A swivel cannon's aim is drawn as a dotted arc, "
+                  "and a swing's or a lift's lamp turns green when it is docked for you. A "
+                  "colour floor flashes the called colour before the rest drops.",
     "team_names": {"red": "Red Rockets", "blue": "Blue Comets"},
 }
 
@@ -164,9 +243,9 @@ BADGES: List[Tuple[Any, ...]] = [
     ("ss_rocketeer", "Rocketeer", "ss_rockets", [1, 10, 40, 120],
      ["Ignition", "Lift-Off", "Rocketeer", "Afterburner"],
      "Lit a rocket on the course.", "em_ss_rocket", "rockets"),
-    ("ss_every_course", "Every Course", "ss_areas", [1, 3, 6, 12],
-     ["Visitor", "Traveller", "Globetrotter", "Every Course"],
-     "Won a race on each of Sky Sprint's twelve courses.", "em_ss_map", "courses"),
+    ("ss_every_course", "Every Course", "ss_areas", [1, 3, 6, 12, 20],
+     ["Visitor", "Traveller", "Globetrotter", "Sky Nomad", "Every Course"],
+     "Won a race on each of Sky Sprint's twenty courses.", "em_ss_map", "courses"),
 ]
 
 DERIVED = {"ss_areas": "ss_area_"}
@@ -182,7 +261,8 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("ss_twist", "The twist", 35,
      "The course's twist started: the belts reverse, a sugar rush, the beat drops, a typhoon, "
      "multiball, midnight, full burn, gravity off, an eclipse, the dragon wakes, a flash flood, "
-     "an avalanche."),
+     "an avalanche, a broadside, a crescendo, the witching hour, a deep freeze, the swarm, "
+     "the dice roll, fee-fi-fo-fum, the storm."),
     ("ss_hurry", "Hurry up", 30,
      "Half the field is home: the rest have a few seconds left."),
 ]
@@ -198,7 +278,15 @@ _TWISTS = {"reverse": "The conveyors are running backwards!",
            "eclipse": "The sun's gone dark -- the temple's waking up!",
            "dragon_wakes": "The dragon's awake -- every vent is firing!",
            "flash_flood": "Flash flood! The river's rising!",
-           "avalanche": "Avalanche! The snowballs are coming!"}
+           "avalanche": "Avalanche! The snowballs are coming!",
+           "broadside": "Broadside! Cannonballs across the decks!",
+           "crescendo": "Crescendo! The orchestra's racing -- watch the notes!",
+           "witching_hour": "The witching hour! Ghosts on the bridges -- and don't trust the mirrors!",
+           "deep_freeze": "Deep freeze! Every floor's turned to ice!",
+           "swarm": "The swarm! Bees everywhere -- jump them!",
+           "dice_roll": "The dice are rolling -- jump them, and watch those rooks!",
+           "fee_fi_fo_fum": "Fee-fi-fo-fum! The giant's awake -- mind his boots!",
+           "storm": "Storm's coming! Hail on the decks -- jump it!"}
 
 
 def describe(kind: str, event: Dict[str, Any], name: str, team: str
@@ -309,8 +397,20 @@ PROMPT = ("Sky Sprint is an obstacle-course race on BLOCKHAVEN for two teams, th
           "Balloon Fiesta (baskets, burner updrafts, full burn), Luna-7 (low gravity, lasers, "
           "gravity off), the Sun Temple (crushers, boulders, fire, an eclipse), Dragon's Roost "
           "(fire vents, a dragon's tail, gold orbs, the dragon wakes), Timber Falls (spinning "
-          "logs, the flume, saws, a flash flood) and Snowball Summit (giant snowballs, ice "
-          "floes, the wind ridge, an avalanche). Players talk in short bursts: 'go go go', "
+          "logs, the flume, saws, a flash flood), Snowball Summit (giant snowballs, ice "
+          "floes, the wind ridge, an avalanche) and Airship Armada (ship to ship: the cargo "
+          "swing, a zipline, a cannon that fires you across, a broadside) and Music Box "
+          "Symphony (piano hammers, the metronome swing, the note floor, a crescendo) and Spook "
+          "Spire (coffins, the ectoplasm vault, ghosts, lying mirrors, a witch's cauldron, the "
+          "witching hour) and the Aurora Ice Palace (an ice ballroom, chandelier swings, a "
+          "luge, black ice, a deep freeze) and Honeycomb Meadow (the comb floor, the honey vat, "
+          "the bee taxi, the swarm) and Game Night (the dominoes, the rooks, snakes and "
+          "ladders, the spinner, the dice cup, the castle of cards, the dice roll) and the "
+          "Giant's Beanstalk (the leaves, the vine swing, the pea pod, the boot rack, the "
+          "giant's table, fee-fi-fo-fum) and the Weatherworks (the cloud lift, the rain tank, "
+          "the frost room, the rainbow slide, the sun machine, the storm). "
+          "Players talk in "
+          "short bursts: 'go go go', "
           "'that hammer', 'bonk', 'nooo', 'so close', 'gg'.")
 HISTORY = {"kills": 0.0, "deaths": 0.0, "round_minutes": 3.0, "win": 0.5}
 

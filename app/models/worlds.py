@@ -10,6 +10,16 @@ from typing import Any, Dict, List, Optional
 
 from .. import db
 
+def area_scripts(areas: List[Dict[str, Any]]) -> List[str]:
+    """The client scripts of a world's areas that bring their own: a map
+    built since the world's first scripts were written carries its arrival
+    scene, its moving scenery and its world-page picture in one script of
+    its own (``script``: static/js/worlds/<world>/<area>.js), loaded in the
+    Game View after the world's own scripts and, for its picture, on the
+    world page."""
+    return [a["script"] for a in areas if a.get("script")]
+
+
 # Blackout Relay's rotation, as the world page shows it.  The game side's
 # list of the same maps is app/game/maps/relay/areas.py (and Ironvale).
 RELAY_AREAS: List[Dict[str, Any]] = [
@@ -103,6 +113,68 @@ RELAY_AREAS: List[Dict[str, Any]] = [
               "car's mid-station in the saddle and climb for the flags -- the cliff bands only "
               "give at the trails -- while the cabins ride the cables overhead. Something on "
               "the saddle is watching you back."},
+    {"id": "stepwells", "name": "Patang Stepwells", "thumb": "br_stepwells",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/stepwells.js",
+     "blurb": "Kite day over a desert town of blue houses, the sky so full of kites you could "
+              "walk on them. Muster in the pink Palace of Winds, fight down the bazaar or across "
+              "its flat roofs, and go down the criss-cross steps of the great stepwells for the "
+              "flags on their islands -- or come up the old qanat under the pavilion gallery."},
+    {"id": "shellback", "name": "Shellback", "thumb": "br_shellback",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/shellback.js",
+     "blurb": "A fishing town on the back of a sea turtle the size of a mountain, swimming "
+              "the open ocean -- its head comes up past the north rim to watch whoever has a "
+              "flag. Muster in the Lantern Temple on the summit, fight down the terraces of its "
+              "scutes to the harbour halls on its flanks, or take the Hollow inside the shell."},
+    {"id": "corniche", "name": "Corniche Grand Prix", "thumb": "br_corniche",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/corniche.js",
+     "blurb": "Race day on the Riviera, the cars screaming along the mountain and over the "
+              "bridge above town. Muster in the pit garages on the straight, fight up the "
+              "terraced pastel streets, over the footbridges and the yachts, and take the flags "
+              "from the ballrooms of the hotels on their garden headlands -- or run the tunnel."},
+    {"id": "lavande", "name": "Sainte-Lavande", "thumb": "br_lavande",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/lavande.js",
+     "blurb": "Provence at the golden end of a summer's day, the hills striped purple and the "
+              "sunflowers taller than you. Muster in the distillery among its copper stills, "
+              "cross the rows, the riverbed or the perched village -- or walk the Roman aqueduct "
+              "high over it all -- and take the flags from the abbey cloisters, or come up "
+              "through the crypt."},
+    {"id": "claylegion", "name": "The Clay Legion", "thumb": "br_claylegion",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/claylegion.js",
+     "blurb": "Dawn in the great dig hall over a buried clay army. Muster in the conservation lab "
+              "under the visitors' gallery, fight down the trenches among the ranks of terracotta "
+              "soldiers or round the walks and out through the great doors, and take the flags "
+              "from beside the generals' chariots -- or crawl the tomb drain under it all. One of "
+              "them is watching you."},
+    {"id": "tomorrow", "name": "The Tomorrow Fair", "thumb": "br_tomorrow",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/tomorrow.js",
+     "blurb": "A world's fair of the future, the way 1964 saw it, at night: neon on everything, "
+              "the monorail looping overhead, fireworks and searchlights over the lagoon. "
+              "Muster under the flying saucer, run the Avenue of Nations or the people mover's "
+              "walk above it, and take the flag from under the planet over the Pavilion of Mars "
+              "or Neptune -- or ride the dark ride's tunnel up through its floor. Tomo the robot "
+              "salutes every capture."},
+    {"id": "canopy", "name": "Kapok Canopy", "thumb": "br_canopy",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/canopy.js",
+     "blurb": "Dawn in the rainforest, on its floor and up in its trees. Muster in the research "
+              "station built round the giant kapok, run the rope walkways eighteen up or the "
+              "forest floor and the river below them, and take the flag from the treehouse lodge "
+              "in a hollow giant -- or go behind the waterfall, through the cave and up inside the "
+              "trunk. Mind the jaguar on the bough: it watches whoever carries a flag."},
+    {"id": "breakers", "name": "Breaker's Beach", "thumb": "br_breakers",
+     "captures": 3, "minutes": 15,
+     "script": "/static/js/worlds/blackout_relay/breakers.js",
+     "blurb": "A shipbreaking beach at a hazy sunset, ship after ship run up the sand to be cut "
+              "apart. Muster in the cut ends of a supertanker, cross the dunes, the plate yard and "
+              "the shanty town while the torches spark, and take the flag from the forecastle of a "
+              "freighter's bow -- up the gangway to her stem, out of her hold, or along the bilge "
+              "tunnel under the beach. Mind the goats in the alley."},
 ]
 
 WORLDS: List[Dict[str, Any]] = [
@@ -219,7 +291,7 @@ WORLDS: List[Dict[str, Any]] = [
                       "minutes -- and overtime and sudden death everywhere.",
         "thumb_script": "/static/js/worlds/blackout_relay_thumbs.js",
         "game_scripts": ["/static/js/worlds/blackout_relay_rigs.js",
-                         "/static/js/worlds/blackout_relay.js"],
+                         "/static/js/worlds/blackout_relay.js"] + area_scripts(RELAY_AREAS),
         "prefix": "br",
     },
     # Appended last on purpose: the bot director snapshots each bot's world
@@ -239,10 +311,12 @@ WORLDS: List[Dict[str, Any]] = [
         "description": (
             "Harrow County fell in a single night. You and up to twenty-three "
             "others hold out against the infected, wave after wave, in one of "
-            "nineteen places across the county -- from Harrow's main street, "
+            "twenty-two places across the county -- from Harrow's main street, "
             "St. Agnes Medical, the Blackwater docks and the Cedar Pines "
             "campground to a drive-in, the zoo, a fireworks works, a tidal "
-            "abbey and a show cave deep under the hill, each with its own "
+            "abbey, a show cave deep under the hill, a riverboat casino, a "
+            "Renaissance faire and a TV station on a hill in a storm, "
+            "each with its own "
             "noise to bring the horde. Every wave is bigger than the last; every fifth "
             "brings a Tank. Eleven kinds of special infected hunt the slow, "
             "the careless and the alone: Bloaters, Bombers, Leapers, Brutes, "
@@ -259,7 +333,7 @@ WORLDS: List[Dict[str, Any]] = [
         "colors": ["#5d8a4e", "#8a2a1c", "#e0a040"],
         "thumb": "lastlight",
         "features": ["24 players", "Endless waves", "Tank every 5th wave",
-                     "11 special infected", "19 shuffled locations",
+                     "11 special infected", "22 shuffled locations",
                      "Revive your team", "Spectate while dead"],
         # the newer places' moving scenery, weather and arrival scenes, and
         # their pictures on the world page (static/js/worlds/last_light*.js)
@@ -394,6 +468,31 @@ WORLDS: List[Dict[str, Any]] = [
                       "in the Crystal Chamber -- and start the light show from "
                       "the balcony in the Cathedral Room to bring everything in "
                       "the dark to see it. Something in the lift is knocking."},
+            {"id": "riverboat", "name": "The Delta Belle",
+             "blurb": "The riverboat casino at Belle Landing, the evening the last "
+                      "cruise never left the bank. Hold the packet office on the "
+                      "levee, fight up through the casino and the grand saloon, take "
+                      "the stern stairs to the pilothouse -- and play the steam "
+                      "calliope to bring the horde down onto the landing under your "
+                      "guns. Mind the river: they wade.",
+             "script": "/static/js/worlds/last_light/riverboat.js"},
+            {"id": "renfaire", "name": "Harrowshire Faire",
+             "blurb": "The Renaissance faire on the hill farm, the last afternoon "
+                      "of the season. Hold the Drunken Dragon mead hall on the "
+                      "market cross, climb round the back of the castle (it is "
+                      "plywood) to the scaffold on its battlements, mind the mud "
+                      "pit -- and sound the heralds' fanfare from the royal box "
+                      "to bring the whole crowd onto the joust lists, between "
+                      "two stands full of guns. The knights are still riding.",
+             "script": "/static/js/worlds/last_light/renfaire.js"},
+            {"id": "tvstation", "name": "WHRW Channel 6",
+             "blurb": "The TV station on Signal Hill, the night the six o'clock "
+                      "news never ended. A thunderstorm. Hold master control "
+                      "under the wall of monitors, take the terraces and the "
+                      "four ways up, climb to the deck at the foot of the mast "
+                      "-- and sound the Emergency Alert to bring the whole "
+                      "valley up the hill. Captain Cosmo is still waving.",
+             "script": "/static/js/worlds/last_light/tvstation.js"},
         ],
         # Know your enemy: the world page's bestiary, in the order they
         # turn up.  ``kind`` is the infected kind (engine/zombies.js draws
@@ -463,6 +562,15 @@ WORLDS: List[Dict[str, Any]] = [
 from . import event_worlds as _event_worlds  # noqa: E402
 
 WORLDS.extend(_event_worlds.world_defs())
+
+# every area that brings its own script has it loaded with the game, after
+# the world's own (Blackout Relay and Last Light list theirs above; an event
+# world's are added by event_worlds.world_defs())
+for _world in WORLDS:
+    _own = [u for u in area_scripts(_world.get("areas") or [])
+            if u not in (_world.get("game_scripts") or [])]
+    if _own:
+        _world["game_scripts"] = list(_world.get("game_scripts") or []) + _own
 
 WORLDS = [db.AttrDict(w) for w in WORLDS]
 WORLDS_BY_ID: Dict[str, Dict[str, Any]] = {w["id"]: w for w in WORLDS}

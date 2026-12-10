@@ -67,6 +67,32 @@ A place can reword its twist's warnings (``extra["twist_text"]``) and say
 how its creatures and bombs look (``extra["style"]``) -- a frosted kraken,
 fireworks for lava bombs -- without the rules changing.
 
+The islands built after those bring twists of their own, each an object
+(app/game/worlds/plunder_twists.py) that the haul hands every moment a
+twist can matter: **the T-Rex** of Isla Rex, which comes out of its lair
+and hunts whoever carries treasure; **the crab tide** of Crab Cay, a band
+of crabs sweeping the island to the sea that nips and slows anybody on the
+ground and carries off whatever is lying loose; **the monkeys** of the
+Monkey King's Temple, a troop of thieves that snatch loose treasure and
+rob the carriers, then run it up to their hoards -- hit one and it drops
+what it carries; **the sirens' song** of Siren's Reef, four sirens on their
+rocks whose song charms whoever can hear it (rock between you and them
+stops it) and drags them into the sea -- strike one silent and she dives
+and throws up a pearl; **the typhoon** of Typhoon Stilts, gusts from a
+quarter called just before each that shove everybody in the open -- nothing
+solid close upwind -- tear chests out of carriers' hands and skitter loose
+treasure downwind, with a calm in the eye and the wind coming back from
+the other side; **the meteor shower** of Starfall Key, shooting stars
+coming down in rings on whoever is in the open and on the old craters,
+each leaving a lump of star-gold that has to be picked up before it cools
+into rock; **the waterspouts** of Waterspout Shoals, funnels wandering over
+the shoals from mark to mark that drag at everybody near, fling whoever
+they reach and whatever they carry, throw loose treasure about and bring
+more up off the bottom -- a cannonball through one breaks it; **the launch**
+of Shipwright's Slip, the new hull knocked free to thunder down the slip
+into the basin, crushing whoever is on the ways and sweeping their
+treasure down with it, the wave it makes running out over the quays.
+
 The tentacles and the redcoats are the world's own creatures (:class:`Npc`):
 ``hostiles_for`` lists them and ``entity`` resolves them, so the bots see,
 chase and shoot them like anybody else.
@@ -80,6 +106,7 @@ from ...models import catalog
 from .. import instance as engine
 from ..instance import EYE_HEIGHT, GRAVITY, Player, normalise, ray_aabb
 from ..maps.events import plunder_bay as pb_map
+from . import plunder_twists
 from .arena import NEVER, ArenaWorld
 
 TARGET = 300
@@ -174,6 +201,10 @@ TWIST_NAMES = {"tide": "low tide", "kraken": "the kraken", "redcoats": "the redc
                "eruption": "the eruption", "maelstrom": "the maelstrom", "storm": "the storm",
                "geysers": "the geysers", "ghosts": "the ghost crews"}
 NPC_CODE = {"tentacle": 0, "redcoat": 1, "skeleton": 2}
+# the newer islands' twists bring creatures and names of their own
+# (app/game/worlds/plunder_twists.py)
+TWIST_NAMES.update(plunder_twists.NAMES)
+NPC_CODE.update(plunder_twists.NPC_CODES)
 DEFAULTS: Dict[str, Any] = {}
 
 
@@ -261,16 +292,27 @@ class Npc:
         self.team = ""
         self.username = "a redcoat" if kind == "redcoat" else "the kraken"
         self.aim_heights = (3.0, 4.6) if kind == "redcoat" else (7.0, 10.0)
+        # a creature of one of the newer twists has a shape of its own
+        self.shape = plunder_twists.NPC_SHAPES.get(kind)
+        if self.shape is not None:
+            self.username = self.shape["name"]
+            self.aim_heights = tuple(self.shape["aim"])
         self.data: Dict[str, Any] = {}
 
     def hitbox(self) -> Tuple[List[float], List[float]]:
         x, y, z = self.pos
+        if self.shape is not None:
+            hw, h = self.shape["half"], self.shape["height"]
+            return [x - hw, y, z - hw], [x + hw, y + h, z + hw]
         if self.kind == "redcoat":
             return [x - 1.6, y, z - 1.0], [x + 1.6, y + 5.4, z + 1.0]
         return [x - 1.8, y, z - 1.8], [x + 1.8, y + 13.0, z + 1.8]
 
     def head_box(self) -> Tuple[List[float], List[float]]:
         x, y, z = self.pos
+        if self.shape is not None:
+            hw, h = self.shape["half"] * 0.6, self.shape["height"]
+            return [x - hw, y + self.shape["head"], z - hw], [x + hw, y + h, z + hw]
         if self.kind == "redcoat":
             return [x - 0.9, y + 4.2, z - 0.8], [x + 0.9, y + 5.6, z + 0.8]
         return [x - 1.4, y + 10.0, z - 1.4], [x + 1.4, y + 13.0, z + 1.4]
@@ -330,6 +372,8 @@ class PlunderBayWorld(ArenaWorld):
         self.bridges: List[List[float]] = []
         self.twist: Dict[str, Any] = {"kind": "", "on": False, "until": 0.0, "next": NEVER,
                                       "warned": False}
+        # a newer island's twist is an object of its own (plunder_twists.py)
+        self.tw: Optional[plunder_twists.Twist] = None
         self.raid_cool: Dict[str, float] = {}
         self.next_x = NEVER
         self.leader_now = ""
@@ -401,6 +445,9 @@ class PlunderBayWorld(ArenaWorld):
         kind = extra.get("twist", "")
         self.twist = {"kind": kind, "on": False, "until": 0.0, "warned": False, "next": NEVER,
                       "stage": 0, "at": 0.0}
+        self.tw = plunder_twists.make(self, kind)
+        if self.tw is not None:
+            self.tw.setup(area, extra, pts)
         for key, d in (area.get("dynamic") or {}).items():
             self.set_dynamic(key, bool(d.get("on", True)))
         # the treasure lies about the island, and the first X's are drawn
@@ -433,6 +480,8 @@ class PlunderBayWorld(ArenaWorld):
         if self.twist["on"]:
             player.send({"t": "pbx", "k": "twist", "twist": self.twist["kind"], "on": True,
                          "left": round(max(0.0, self.twist["until"] - engine.now()), 1)})
+        if self.tw is not None:
+            self.tw.join(player)
 
     def on_player_leave(self, player: Player) -> None:
         self._drop(player, engine.now(), "left")
@@ -460,6 +509,8 @@ class PlunderBayWorld(ArenaWorld):
             scale *= DEEP_SCALE
         elif depth > WADE:
             scale *= WADE_SCALE
+        if self.tw is not None:
+            scale *= self.tw.move_scale(player)
         return scale
 
     def can_fire(self, player: Player) -> bool:
@@ -475,7 +526,7 @@ class PlunderBayWorld(ArenaWorld):
             if other is not player and self.in_play(other) and self.can_hurt(player, other):
                 yield other
         for npc in self.npcs.values():
-            if npc.alive and npc.state in ("idle", "wind", "walk", "aim"):
+            if npc.alive and npc.state in plunder_twists.FIGHTING:
                 yield npc
 
     def entity(self, eid: Optional[int]):
@@ -496,6 +547,8 @@ class PlunderBayWorld(ArenaWorld):
 
     def round_tick(self, dt: float, moment: float) -> None:
         self._twist_tick(moment)
+        if self.tw is not None:
+            self.tw.tick(dt, moment)
         if self.twist["on"] and self.twist["kind"] == "maelstrom" and self.vortex is not None:
             for player in list(self.playing()):
                 self._vortex_pull(player, dt, moment)
@@ -1029,7 +1082,7 @@ class PlunderBayWorld(ArenaWorld):
     # island's own as well -- the redcoats and the kraken's tentacles.
     def _npc_targets(self) -> List["Npc"]:
         return [n for n in self.npcs.values() if n.alive and n.state not in ("rise", "sink", "gone",
-                                                                             "down")]
+                                                                             "down", "away")]
 
     def nearest_player_hit(self, shooter, origin, direction, max_dist: float):
         best, best_d, head = super().nearest_player_hit(shooter, origin, direction, max_dist)
@@ -1196,8 +1249,8 @@ class PlunderBayWorld(ArenaWorld):
         by = self.players.get(h.get("by", 0)) if h.get("by") else None
         if by is not None and not self.in_play(by):
             by = None
-        weapon = {"shell": "Cannon", "slam": "the kraken", "bomb": "a lava bomb", "bolt": "lightning",
-                  "geyser": "a geyser"}.get(h["k"], "")
+        weapon = h.get("weapon") or {"shell": "Cannon", "slam": "the kraken", "bomb": "a lava bomb",
+                                     "bolt": "lightning", "geyser": "a geyser"}.get(h["k"], "")
         up = float(h.get("up", SHELL_UP))
         self.broadcast({"t": "pbx", "k": "blast", "w": h["k"], "p": _r(at), "r": radius})
         hits = 0
@@ -1225,6 +1278,8 @@ class PlunderBayWorld(ArenaWorld):
                 self.badge(by, "pb_cannon")
         if h["k"] == "geyser":
             self._geyser_throw(h, moment)
+        if self.tw is not None:
+            self.tw.after_blast(h, hits, moment)
         if h["k"] == "shell":
             for npc in list(self.npcs.values()):
                 if npc.alive and _flat(npc.pos, at) < radius + 1.6:
@@ -1260,7 +1315,6 @@ class PlunderBayWorld(ArenaWorld):
         tw["next_bomb"] = moment + 1.0
         tw["next_gold"] = moment + 0.6
         self.counts["twists"] += 1
-        self.twist_runs[kind] = self.twist_runs.get(kind, 0) + 1
         tw["next_bolt"] = moment + 0.8
         tw["next_geyser"] = moment + 0.6
         tw["next_throw"] = moment + 1.4
@@ -1286,6 +1340,8 @@ class PlunderBayWorld(ArenaWorld):
                 npc.data.update({"route": route, "leg": 0, "next_shot": moment + 3.0,
                                  "wait": moment + 0.6 + (k // len(routes)) * 3.0})
                 npc.state = "walk"
+        if self.tw is not None:
+            self.tw.on(moment)
         self.broadcast({"t": "pbx", "k": "twist", "twist": kind, "on": True,
                         "left": round(tw["until"] - moment, 1)})
         self._event("pb_twist", None, "", twist=kind, line=str(self.extra.get("twist_line") or ""))
@@ -1335,12 +1391,18 @@ class PlunderBayWorld(ArenaWorld):
         tw = self.twist
         kind = tw["kind"]
         tw["on"] = False
+        # (a twist counts for the tests once it has run its course: one
+        # that came on as a run was ending has had no time to do anything)
+        self.twist_runs[kind] = self.twist_runs.get(kind, 0) + 1
         lo, hi = self.extra.get(kind + "_every") or (55.0, 75.0)
         tw["next"] = moment + self.rng.uniform(lo, hi)
         if kind == "tide":
             self._tide(0)
+        own = self.tw.npc_kinds if self.tw is not None else ()
+        if self.tw is not None:
+            self.tw.off(moment)
         for npc in self.npcs.values():
-            if npc.alive:
+            if npc.alive and npc.kind not in own:
                 npc.state = "sink" if npc.kind == "tentacle" else "gone"
                 npc.alive = False
                 npc.data["gone_at"] = moment + 1.6
@@ -1525,7 +1587,9 @@ class PlunderBayWorld(ArenaWorld):
                 if moment >= npc.data.get("gone_at", 0.0):
                     self.npcs.pop(npc.pid, None)
                 continue
-            if npc.kind == "tentacle":
+            if self.tw is not None and npc.kind in self.tw.npc_kinds:
+                self.tw.npc_tick(npc, dt, moment)
+            elif npc.kind == "tentacle":
                 self._tentacle(npc, moment)
             else:
                 self._redcoat(npc, dt, moment)
@@ -1660,8 +1724,13 @@ class PlunderBayWorld(ArenaWorld):
                            weapon)
 
     def _hurt_npc(self, npc: Npc, attacker: Optional[Player], amount: float, weapon: str) -> None:
-        if not npc.alive or npc.state in ("rise", "sink", "gone"):
+        if not npc.alive or npc.state in ("rise", "sink", "gone", "away"):
             return
+        own = self.tw is not None and npc.kind in self.tw.npc_kinds
+        if own:
+            amount = self.tw.npc_hurt(npc, attacker, amount, weapon)
+            if amount <= 0 or not npc.alive:
+                return
         npc.health -= amount
         self.counts["npc_hits"] += 1
         if attacker is not None:
@@ -1679,7 +1748,9 @@ class PlunderBayWorld(ArenaWorld):
         npc.state = "sink" if npc.kind == "tentacle" else "down"
         npc.data["gone_at"] = moment + 2.0
         self.counts["npc_kills"] += 1
-        if npc.kind == "tentacle":
+        if own:
+            self.tw.npc_down(npc, attacker, moment)
+        elif npc.kind == "tentacle":
             base = npc.data.get("base") or npc.pos
             floor = self._floor_under(base[0], base[1] + 2.0, base[2])
             self._new_item("gem", [base[0], floor if floor is not None else base[1], base[2]],
@@ -1752,6 +1823,8 @@ class PlunderBayWorld(ArenaWorld):
         p = brain.p
         if p.extra.get("pb_act") or engine.now() < self._mind(p).get("dodge_until", 0.0):
             return True
+        if self.tw is not None and self.tw.bot_urgent(brain):
+            return True
         item = self._carried(p)
         if item is None:
             return False
@@ -1795,6 +1868,8 @@ class PlunderBayWorld(ArenaWorld):
                     brain.dest_key = "pb_dodge"
                     mind["dodge_until"] = h["when"] + 0.2
                     break
+        if self.tw is not None:
+            self.tw.bot_tick(moment)
 
     def _bot_vortex(self, moment: float) -> None:
         """While the maelstrom turns a bot in its water swims for the
@@ -1917,6 +1992,8 @@ class PlunderBayWorld(ArenaWorld):
             self.doing(brain, "getting out of the way")
             return
         item = self._carried(p)
+        if self.tw is not None and self.tw.bot_job(brain, mind, moment, item):
+            return
         if item is not None:
             self._bot_carry(brain, item, mind, moment)
             return
@@ -2012,6 +2089,8 @@ class PlunderBayWorld(ArenaWorld):
                 score *= 1.3
             if any(_flat(item["p"], b) < TENT_REACH for b in tentacles):
                 score *= 0.5 * greed
+            if self.tw is not None:
+                score *= self.tw.haul_weight(item["p"], p)
             if score > best_s:
                 best, best_s, best_key = item, score, key
         for i, dig in enumerate(self.digs):
@@ -2022,6 +2101,8 @@ class PlunderBayWorld(ArenaWorld):
                 continue
             d = math.dist(dig["p"], p.pos)
             score = 10.0 / (d + 18.0 + DIG_SECONDS * 6.0)
+            if self.tw is not None:
+                score *= self.tw.haul_weight(dig["p"], p)
             if score > best_s:
                 best, best_s, best_key = dig, score, key
         if best is None:
@@ -2211,7 +2292,7 @@ class PlunderBayWorld(ArenaWorld):
         best, best_s = None, 1e9
         targets = [o for o in self.players.values()
                    if o.team != p.team and self.in_play(o)] + \
-            [n for n in self.npcs.values() if n.alive and n.state in ("idle", "wind", "walk", "aim")]
+            [n for n in self.npcs.values() if n.alive and n.state in plunder_twists.FIGHTING]
         for o in targets:
             d = _flat(o.pos, c["p"])
             if not CANNON_MIN + 4.0 < d < CANNON_MAX - 4.0:
@@ -2292,10 +2373,15 @@ class PlunderBayWorld(ArenaWorld):
         if self.idol_state == "carried":
             item = self.items.get(self.idol_id)
             idol_by = item["by"] if item else 0
-        return {"pb": {"pts": dict(self.points), "target": TARGET, "twist": tw["kind"],
-                       "on": tw["on"], "left": round(max(0.0, tw["until"] - moment), 1)
-                       if tw["on"] else 0, "idol": self.idol_state, "idol_by": idol_by,
-                       "water": self.water_y}}
+        out = {"pts": dict(self.points), "target": TARGET, "twist": tw["kind"],
+               "on": tw["on"], "left": round(max(0.0, tw["until"] - moment), 1)
+               if tw["on"] else 0, "idol": self.idol_state, "idol_by": idol_by,
+               "water": self.water_y}
+        if self.tw is not None:
+            more = self.tw.hud()
+            if more:
+                out["tw"] = more
+        return {"pb": out}
 
     def snapshot_extra(self) -> Any:
         if self.phase not in ("active", "setup"):
@@ -2321,6 +2407,10 @@ class PlunderBayWorld(ArenaWorld):
                           round(n.pos[1], 2), round(n.pos[2], 2), round(n.yaw, 2), n.state,
                           round(max(0.0, n.health) / n.max_health, 2)]
                          for n in self.npcs.values()]
+        if self.tw is not None:
+            more = self.tw.snapshot()
+            if more is not None:
+                out["tw"] = more
         return out
 
     def me_state(self, player: Player) -> Dict[str, Any]:
@@ -2436,7 +2526,10 @@ class PlunderBayWorld(ArenaWorld):
             ("maelstrom", "the maelstrom throws up treasure", c["throws"] >= 2, c["throws"]),
             ("ghosts", "the ghost crews walk", c["volleys"] + c["skeletons"] >= 1,
              "%d volleys, %d skeletons down" % (c["volleys"], c["skeletons"])))
-            if self.twist_runs.get(kind)]
+            if self.twist_runs.get(kind)] + [
+            (name, bool(ok(c)), detail(c))
+            for kind, rows in sorted(plunder_twists.TESTS.items()) if self.twist_runs.get(kind)
+            for name, ok, detail in rows]
 
 
 WORLD_CLASS = PlunderBayWorld

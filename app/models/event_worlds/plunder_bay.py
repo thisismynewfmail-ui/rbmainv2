@@ -1,4 +1,4 @@
-"""Plunder Bay: a treasure haul between two pirate crews, on twelve islands.
+"""Plunder Bay: a treasure haul between two pirate crews, on twenty islands.
 
 Two crews -- the Scarlet Corsairs and the Azure Buccaneers -- moor their
 ships at either end of an island and race to haul its treasure aboard:
@@ -37,8 +37,13 @@ WORLD: Dict[str, Any] = {
         "tide goes out in Skull Cove, a kraken rises on the Coral Reef, the redcoats march "
         "out of Port Royale's fort, Doubloon Isle's volcano erupts in gold, a maelstrom "
         "opens off Whalebone Atoll, lightning hunts the gold carriers on Thunderhead Rock, "
-        "the springs blow, the dead crews rise, and the Jolly Roger Fair's fireworks barge "
-        "goes up -- twelve islands, and the crews sail on to a new one after every haul."),
+        "the springs blow, the dead crews rise, the Jolly Roger Fair's fireworks barge "
+        "goes up, the T-Rex comes out to hunt on Isla Rex, the red crabs pour across Crab "
+        "Cay, the Monkey King's troop robs the carriers, the sirens of Siren's Reef sing "
+        "pirates into the sea, a typhoon blows everybody off the boardwalks of Typhoon "
+        "Stilts, shooting stars rain on Starfall Key, waterspouts wander Waterspout Shoals, the "
+        "new hull thunders down Shipwright's Slip -- twenty islands, and the crews sail on to a "
+        "new one after every haul."),
     "max_players": 16,
     "team_count": 2,
     "mode": "treasure_haul",
@@ -48,9 +53,9 @@ WORLD: Dict[str, Any] = {
     # the islands' moving scenery: Plunder Bay's own rigs, and the gulls,
     # flags, smoke, surf, sails, lamps and weather it shares with Rail Rivals
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
-                     "/static/js/worlds/plunder_bay.js"],
+                     "/static/js/worlds/plunder_bay.js", "/static/js/worlds/plunder_bay_twists.js"],
     "features": ["16 players", "Treasure haul", "Pirate crews", "Dig for chests", "Your own weapons",
-                 "Ship cannons", "Raids", "8 twists", "12 rotating islands"],
+                 "Ship cannons", "Raids", "16 twists", "20 rotating islands"],
     # an enemy is just a name on the tag: you read your own crew's health at a
     # glance, never theirs
     "ally_health_only": True,
@@ -104,6 +109,56 @@ WORLD: Dict[str, Any] = {
          "blurb": "The pirates' own funfair at dusk: a big top with the idol in the circus ring, a "
                   "midway of booths, a Ferris wheel, a roller coaster along the cliffs, carousels, "
                   "swinging galleons and hedge mazes. Then the fireworks barge goes up."},
+        {"id": "islarex", "name": "Isla Rex",
+         "blurb": "A lost world in the jungle steam: a waterfall pours over the mouth of a cave ringed "
+                  "with bones, its river forks round the Altar of Teeth, and pterosaurs wheel over the "
+                  "cliffs. Then the ground starts to shake, and the T-Rex comes out to hunt whoever "
+                  "is carrying the gold.",
+         "script": "/static/js/worlds/plunder_bay/islarex.js"},
+        {"id": "crabcay", "name": "Crab Cay",
+         "blurb": "A coral cay at the golden hour, every red crab in the world living on it: a rainforest "
+                  "plateau full of burrows, the Crab Road with its crab bridges, and the idol inside the "
+                  "Crab King's giant shell. Then the migration pours off the plateau -- get up off the "
+                  "ground, or the crabs carry your gold out to sea.",
+         "script": "/static/js/worlds/plunder_bay/crabcay.js"},
+        {"id": "monkeytemple", "name": "Monkey King's Temple",
+         "blurb": "A lost temple city in the dawn mist: a moat of jade water, causeways between stone "
+                  "serpents, a temple-mountain with the golden Monkey King on its crown and the idol at "
+                  "his feet, his fallen head in the jungle, towers with faces. Then his troop pours out "
+                  "-- and every monkey wants your gold.",
+         "script": "/static/js/worlds/plunder_bay/monkeytemple.js"},
+        {"id": "sirenreef", "name": "Siren's Reef",
+         "blurb": "A reef of black basalt columns at the end of a storm: a merchantman broken in two "
+                  "across it, the Pearl Throne in the gap between her halves, a lighthouse on the "
+                  "headland and a sea arch out to the Pulpit. In each of its four coves a siren sits "
+                  "on her rock -- and when they sing, everybody who hears them walks into the sea.",
+         "script": "/static/js/worlds/plunder_bay/sirenreef.js"},
+        {"id": "typhoon", "name": "Typhoon Stilts",
+         "blurb": "A fishing village on stilts in a lagoon, with a typhoon coming in: houses of planks "
+                  "and rusty tin, boardwalks without rails, the market deck, washing flogging on the "
+                  "lines, the Wind Shrine and its gong on a rock in the middle. When it gusts, the wind "
+                  "takes everything in the open -- get in the lee, and hold on to your gold.",
+         "script": "/static/js/worlds/plunder_bay/typhoon.js"},
+        {"id": "starfall", "name": "Starfall Key",
+         "blurb": "The crater a star made when it fell, at night: terraced rock round a black lake, "
+                  "the fallen star still glowing on its islet with the idol at its foot, the "
+                  "observatory and the henge up on the rim, the star-miners' camps below it, the "
+                  "aurora overhead. Then the shower starts -- dodge the shooting stars, and grab the "
+                  "star-gold they leave while it is still hot.",
+         "script": "/static/js/worlds/plunder_bay/starfall.js"},
+        {"id": "shoals", "name": "Waterspout Shoals",
+         "blurb": "A wide, shallow sea at hot noon, turquoise over white sand: sandbars and coral, "
+                  "wrecks run aground, a frigate's bow standing up out of the water, the salvagers' "
+                  "platform on its piles over the blue hole with the idol they brought up. Then the "
+                  "thunderheads put down their waterspouts -- they drag you in, fling you out, and "
+                  "throw the treasure about. A cannonball breaks one.",
+         "script": "/static/js/worlds/plunder_bay/shoals.js"},
+        {"id": "slip", "name": "Shipwright's Slip",
+         "blurb": "A shipyard on launch day: terraces of sawdust up the hill, the rope walk, the forge, the "
+                  "dry dock, bunting everywhere -- and on the great slip down the middle, the new hull on "
+                  "her cradle with the idol on the altar above her. When they knock her free she "
+                  "thunders down the slip into the basin: get off the ways, and mind the wave.",
+         "script": "/static/js/worlds/plunder_bay/slip.js"},
     ],
     "areas_note": "One haul on each island, then the crews sail on to another one.",
     "howto": [
@@ -168,12 +223,17 @@ BADGES: List[Tuple[Any, ...]] = [
      "Caught treasure a crewmate tossed you.", "em_pb_catch", "catches"),
     ("pb_old_salt", "Old Salt", "pb_twists", [1, 10, 40, 120, 300],
      ["Landlubber", "Sea Legs", "Old Salt", "Storm Rider", "Legend of the Deep"],
-     "Took on the sea itself: sunken treasure at low tide, blows on the kraken, redcoats, "
-     "marines and ghosts downed, gold thrown up by the eruption, the maelstrom, the geysers "
-     "and the fireworks.", "em_pb_anchor", "feats"),
-    ("pb_every_port", "Every Port", "pb_areas", [1, 3, 6, 12],
-     ["Visitor", "Traveller", "Navigator", "Every Port"],
-     "Won a haul on each of Plunder Bay's twelve islands.", "em_pb_map", "places"),
+     "Took on the sea itself: sunken treasure at low tide, blows on the kraken and the T-Rex, "
+     "redcoats, marines and ghosts downed, gold thrown up by the eruption, the maelstrom, the "
+     "geysers and the fireworks, the hoard the Rex coughs up, the coins the crabs turn up, "
+     "the loot knocked out of a thieving monkey, the sirens struck silent, the chests the "
+     "typhoon tore loose, the star-gold picked up while it was still hot, the treasure a "
+     "waterspout threw about (or the waterspout itself, broken with a cannonball) and the gold "
+     "the launch swept down the slip.",
+     "em_pb_anchor", "feats"),
+    ("pb_every_port", "Every Port", "pb_areas", [1, 3, 6, 12, 20],
+     ["Visitor", "Traveller", "Navigator", "Seafarer", "Every Port"],
+     "Won a haul on each of Plunder Bay's twenty islands.", "em_pb_map", "places"),
 ]
 
 DERIVED = {"pb_areas": "pb_area_"}
@@ -188,7 +248,8 @@ SPEECH: List[Tuple[str, str, int, str]] = [
      "A pirate stole gold out of the other crew's hold."),
     ("pb_twist", "The twist", 40,
      "The place's twist started: low tide, the kraken, the redcoats, the eruption, the maelstrom, "
-     "the storm, the geysers, the ghost crews."),
+     "the storm, the geysers, the ghost crews, the T-Rex, the crab tide, the monkeys, the "
+     "sirens' song, the typhoon, the meteor shower, the waterspouts, the launch."),
     ("pb_lead", "The lead changes", 30,
      "One crew's hold overtook the other's."),
 ]
@@ -200,7 +261,15 @@ _TWISTS = {"tide": "The tide is going out -- there's treasure on the lagoon floo
            "maelstrom": "A maelstrom's opening in the lagoon -- get out of the water!",
            "storm": "The storm's breaking -- lightning goes for whoever's carrying gold!",
            "geysers": "The springs are blowing -- mind the geysers!",
-           "ghosts": "The dead crews are climbing out of the wrecks!"}
+           "ghosts": "The dead crews are climbing out of the wrecks!",
+           "rex": "The T-Rex is out of its lair -- it's hunting whoever carries the gold!",
+           "crabs": "The crabs are coming down off the plateau -- get up off the ground!",
+           "monkeys": "The Monkey King's troop is out -- hold on to your gold!",
+           "sirens": "The sirens are singing -- get rock between you and them, or shoot them quiet!",
+           "typhoon": "Typhoon! Get in the lee of something solid -- the gusts will have you off the boardwalks!",
+           "meteors": "The stars are falling! Dodge the rings -- and grab the star-gold while it's hot!",
+           "spouts": "Waterspouts! Keep clear -- they'll fling you and your gold. Put a cannonball through one!",
+           "launch": "Launch day! Clear the ways -- the hull's coming down the slip, and the wave after it!"}
 
 
 def describe(kind: str, event: Dict[str, Any], name: str, team: str
@@ -307,7 +376,14 @@ PROMPT = ("Plunder Bay is a pirate treasure haul on BLOCKHAVEN for two crews, th
           "can be tossed to a crewmate, and raiders steal from the other crew's hold. Everybody "
           "fights with their own weapons, and the ships have cannons. The places are "
           "Skull Cove (the tide goes out), the Coral Reef (a kraken), Port Royale (the redcoats "
-          "march out) and Doubloon Isle (the volcano erupts gold). Players talk in short bursts, "
+          "march out), Doubloon Isle (the volcano erupts gold), Isla Rex (a T-Rex hunts the "
+          "carriers), Crab Cay (a tide of crabs sweeps the island), Monkey King's Temple (a "
+          "troop of monkeys steals the treasure), Siren's Reef (the sirens' song drags "
+          "pirates into the sea), Typhoon Stilts (typhoon gusts shove everybody in the "
+          "open), Starfall Key (a meteor shower leaves star-gold that cools to rock), "
+          "Waterspout Shoals (waterspouts fling pirates and throw the treasure about) and "
+          "Shipwright's Slip (a new hull is launched down the slip, and the wave after it). Players "
+          "talk in short bursts, "
           "with a bit of pirate: 'yarr', 'got a chest', 'cover me', 'raiders!', 'idol's up', 'gg'.")
 HISTORY = {"kills": 2.5, "deaths": 2.5, "round_minutes": 5.0, "win": 0.5}
 

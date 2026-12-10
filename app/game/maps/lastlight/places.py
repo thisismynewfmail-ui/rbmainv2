@@ -27,9 +27,14 @@ ORDER = [
     ("mount", "St. Bride's Mount", "#c8b48a", 620.0),
     ("waterpark", "Splash Kingdom", "#4a7a3a", 640.0),
     ("caverns", "Lumen Caverns", "#4a4640", 460.0),
+    ("riverboat", "The Delta Belle", "#5a7a3a", 640.0),
+    ("renfaire", "Harrowshire Faire", "#6a9a3a", 680.0),
+    ("tvstation", "WHRW Channel 6", "#3e5a34", 560.0),
 ]
 
 # where each new place sits, in units of the spacing, in the order above
 SLOTS = [(-1, -1), (1, -1), (-1, 1), (1, 1), (-2, 0), (2, 0), (0, -2), (0, 2),
          (-2, -1), (2, -1), (-2, 1), (2, 1), (-1, -2), (1, -2), (-1, 2), (1, 2),
-         (-2, -2), (2, -2), (-2, 2), (2, 2)]
+         (-2, -2), (2, -2), (-2, 2), (2, 2),
+         # the third ring, for the places added after the first twenty
+         (-3, 0), (3, 0), (0, -3), (0, 3), (-3, -1), (3, -1), (-3, 1), (3, 1)]

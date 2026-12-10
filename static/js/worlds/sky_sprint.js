@@ -79,6 +79,30 @@
     flash_flood: { warn: 'THE RIVER IS RISING', warnSub: 'Hear that roar upstream?',
                    on: 'FLASH FLOOD!', onSub: 'The logs roll nearly twice as fast',
                    off: 'The river runs calm', colour: '#5ab8e8', chip: 'FLOOD' },
+    broadside: { warn: 'ENEMY FLEET OFF THE BOW', warnSub: 'The Black Squadron is running out its guns...',
+                 on: 'BROADSIDE!', onSub: 'Cannonballs are flying across the decks -- jump them!',
+                 off: 'The Black Squadron reloads', colour: '#ff7a3a', chip: 'BROADSIDE' },
+    crescendo: { warn: 'THE ORCHESTRA IS SWELLING', warnSub: 'Louder... faster...',
+                 on: 'CRESCENDO!', onSub: 'The notes are called twice as fast and the hammers race',
+                 off: 'The music softens', colour: '#ff7ac8', chip: 'CRESCENDO' },
+    swarm: { warn: 'THE HIVE IS HUMMING', warnSub: 'Something has upset the bees...',
+             on: 'THE SWARM!', onSub: 'Bees swarm across the decks -- jump them -- and the honey rises faster',
+             off: 'The bees settle down', colour: '#ffb020', chip: 'THE SWARM' },
+    storm: { warn: 'THE BAROMETER IS FALLING', warnSub: 'Somebody has left the storm valve open...',
+             on: 'THE STORM!', onSub: 'Hail bounces across the decks -- jump it -- and the rain tank fills faster',
+             off: 'The storm blows over', colour: '#5a7ad8', chip: 'THE STORM' },
+    fee_fi_fo_fum: { warn: 'FEE... FI... FO...', warnSub: 'The ground is shaking -- the giant is awake...',
+                     on: 'FEE-FI-FO-FUM!', onSub: 'The giant stamps on the clouds -- mind his boots -- and the boots kick faster',
+                     off: 'The giant nods off again', colour: '#8ad84a', chip: 'FEE-FI-FO-FUM' },
+    dice_roll: { warn: 'SOMEBODY IS SHAKING THE DICE', warnSub: 'Rattle... rattle... rattle...',
+                 on: 'THE DICE ROLL!', onSub: 'Giant dice tumble across the boards -- jump them -- and the rooks charge faster',
+                 off: 'The dice settle', colour: '#ffd23a', chip: 'DICE ROLL' },
+    deep_freeze: { warn: 'THE AIR IS GROWING COLD', warnSub: 'The ice queen draws a breath...',
+                   on: 'DEEP FREEZE!', onSub: 'Every floor on the course is ice -- you slide everywhere',
+                   off: 'The floors thaw', colour: '#5ad8ff', chip: 'DEEP FREEZE' },
+    witching_hour: { warn: 'THE CLOCK IS STRIKING TWELVE', warnSub: 'Something is stirring in the crypt...',
+                     on: 'THE WITCHING HOUR!', onSub: 'Ghosts swoop across the bridges and the mirrors lie more often',
+                     off: 'The ghosts fade away', colour: '#8a5ad8', chip: 'WITCHING HOUR' },
     avalanche: { warn: 'THE MOUNTAIN RUMBLES', warnSub: 'Look up the slope...',
                  on: 'AVALANCHE!', onSub: 'The snowballs come twice as often',
                  off: 'The snow settles', colour: '#d8f0ff', chip: 'AVALANCHE' }
@@ -240,6 +264,219 @@
     return 1;
   }
 
+  // ===================================================== the newest kit
+  // Cannons, ziplines and slides, carriers (swings, trapezes, lifts),
+  // portals, colour floors, punchers, ice and tides: the same formulas as
+  // app/game/worlds/sky_obstacles.py -- keep them in step.
+  var HANG = 6.6, CANNON_FUSE = 0.8, CANNON_G = 62, LAND_CLEAR = 0.4, SWING_DOCK = 0.985;
+  var ICE_GRIP = 30, ICE_DRAG = 7, FREEZE_GRIP = 40, PUNCH_KNOCK = 44, PUNCH_UP = 14, PORTAL_COOL = 0.9;
+  function clamp01(f) { return f < 0 ? 0 : (f > 1 ? 1 : f); }
+  function smooth(f) { f = clamp01(f); return f * f * (3 - 2 * f); }
+  function phaseOf(t, period, ph) {
+    var x = ((t + (ph || 0)) % period) / period;
+    return x < 0 ? x + 1 : x;
+  }
+  function inZone(zone, zy, pos) { return inRect(zone, pos) && pos[1] - zy > -1.2 && pos[1] - zy < 1.6; }
+  function lerp3(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }
+
+  // ---- ziplines (and slides)
+  function zipPoints(z) {
+    if (z._pts) return z._pts;
+    var pts = [];
+    if (z.path) pts = z.path.map(function (p) { return p.slice(); });
+    else {
+      var a = z.a, b = z.b, sag = z.sag || 0, n = 12;
+      for (var k = 0; k <= n; k++) {
+        var f = k / n;
+        pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - 4 * sag * f * (1 - f), a[2] + (b[2] - a[2]) * f]);
+      }
+    }
+    var lens = [0];
+    for (var i = 1; i < pts.length; i++) {
+      lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]));
+    }
+    z._pts = pts; z._lens = lens;
+    return pts;
+  }
+  function zipLength(z) { zipPoints(z); return z._lens[z._lens.length - 1]; }
+  function zipTime(z) { return zipLength(z) / z.speed + (z.ease === undefined ? 0.5 : z.ease) / 2; }
+  function zipAt(z, s) {
+    var pts = zipPoints(z), lens = z._lens, L = lens[lens.length - 1];
+    s = Math.max(0, Math.min(L, s));
+    for (var k = 1; k < pts.length; k++) {
+      if (s <= lens[k] || k === pts.length - 1) {
+        var seg = Math.max(1e-6, lens[k] - lens[k - 1]), f = (s - lens[k - 1]) / seg, p = pts[k - 1], q = pts[k];
+        return { p: lerp3(p, q, f), d: [(q[0] - p[0]) / seg, (q[1] - p[1]) / seg, (q[2] - p[2]) / seg] };
+      }
+    }
+    return { p: pts[pts.length - 1].slice(), d: [0, 0, 1] };
+  }
+  function zipRider(z, tau) {
+    var v = z.speed, ease = z.ease === undefined ? 0.5 : z.ease, s, speed;
+    if (tau < ease) { s = v * tau * tau / (2 * ease); speed = v * tau / ease; }
+    else { s = v * (tau - ease / 2); speed = v; }
+    var at = zipAt(z, s), hang = z.hang === undefined ? HANG : z.hang;
+    return { p: [at.p[0], at.p[1] - hang, at.p[2]], v: [at.d[0] * speed, at.d[1] * speed, at.d[2] * speed],
+             done: s >= zipLength(z), d: at.d };
+  }
+  function zipRelease(z) {
+    var d = zipAt(z, zipLength(z)).d, flat = Math.hypot(d[0], d[2]) || 1, hop = z.hop === undefined ? 6 : z.hop;
+    return { p: z.land.slice(), v: [d[0] / flat * hop, 4, d[2] / flat * hop] };
+  }
+
+  // ---- cannons
+  function cannonYaw(c, hc) {
+    return c.amp ? c.yaw + c.amp * Math.sin(2 * Math.PI * hc / c.period + (c.ph || 0)) : c.yaw;
+  }
+  function cannonMuzzle(c, yaw) {
+    var L = c.barrel || 4, cp = Math.cos(c.pitch);
+    return [c.p[0] + Math.sin(yaw) * cp * L, c.p[1] + Math.sin(c.pitch) * L - 2.7, c.p[2] + Math.cos(yaw) * cp * L];
+  }
+  function cannonVelocity(c, yaw) {
+    var cp = Math.cos(c.pitch);
+    return [Math.sin(yaw) * cp * c.speed, Math.sin(c.pitch) * c.speed, Math.cos(yaw) * cp * c.speed];
+  }
+  function cannonFlight(c, yaw) {
+    var m = cannonMuzzle(c, yaw), vy = cannonVelocity(c, yaw)[1], g = c.g || CANNON_G;
+    var drop = m[1] - (c.land_y + LAND_CLEAR);
+    return (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * drop))) / g;
+  }
+  function cannonRider(c, yaw, tau) {
+    var m = cannonMuzzle(c, yaw), v = cannonVelocity(c, yaw), g = c.g || CANNON_G, end = cannonFlight(c, yaw);
+    var done = tau >= end;
+    tau = Math.min(tau, end);
+    return { p: [m[0] + v[0] * tau, m[1] + v[1] * tau - 0.5 * g * tau * tau, m[2] + v[2] * tau],
+             v: [v[0], v[1] - g * tau, v[2]], done: done };
+  }
+  function cannonRelease(c, yaw) {
+    var r = cannonRider(c, yaw, cannonFlight(c, yaw));
+    return { p: r.p, v: [r.v[0] * 0.12, -6, r.v[2] * 0.12] };
+  }
+
+  // ---- carriers
+  function shuttleU(cr, x) {
+    var d = cr.dwell === undefined ? 0.2 : cr.dwell;
+    if (x < d) return 0;
+    if (x < 0.5) return smooth((x - d) / (0.5 - d));
+    if (x < 0.5 + d) return 1;
+    return 1 - smooth((x - 0.5 - d) / (0.5 - d));
+  }
+  function carrierDeck(cr, hc) {
+    var x = phaseOf(hc, cr.period, cr.ph);
+    if (cr.kind === 'swing') {
+      var th = cr.amp * Math.sin(2 * Math.PI * x), up = cr.inverted ? 1 : -1;
+      return [cr.c[0] + cr.u[0] * cr.len * Math.sin(th), cr.c[1] + up * cr.len * Math.cos(th), cr.c[2] + cr.u[1] * cr.len * Math.sin(th)];
+    }
+    var u = shuttleU(cr, x), a = cr.a, b = cr.b, via = cr.via;
+    if (!via) return lerp3(a, b, u);
+    var w = 1 - u;
+    return [0, 1, 2].map(function (i) { return w * w * a[i] + 2 * w * u * via[i] + u * u * b[i]; });
+  }
+  function carrierDocked(cr, hc) {
+    var x = phaseOf(hc, cr.period, cr.ph);
+    if (cr.kind === 'swing') {
+      var s = Math.sin(2 * Math.PI * x);
+      return [s < -SWING_DOCK, s > SWING_DOCK];
+    }
+    var d = cr.dwell === undefined ? 0.2 : cr.dwell;
+    return [x < d - 0.02, x >= 0.5 && x < 0.5 + d - 0.02];
+  }
+  function carrierDir(cr) {
+    if (cr.u) return cr.u;
+    var dx = cr.b[0] - cr.a[0], dz = cr.b[2] - cr.a[2], d = Math.hypot(dx, dz) || 1;
+    return [dx / d, dz / d];
+  }
+  function carrierRider(cr, hc, spread) {
+    var p = carrierDeck(cr, hc), u = carrierDir(cr), hang = cr.hang || 0;
+    return [p[0] - u[1] * (spread || 0), p[1] - hang + 0.05, p[2] + u[0] * (spread || 0)];
+  }
+
+  // ---- portals
+  function portalDest(pt, bt) {
+    if (pt.alt && phaseOf(bt, pt.period, pt.ph) >= (pt.on === undefined ? 0.5 : pt.on)) {
+      return { p: pt.alt.slice(), yaw: pt.alt_yaw === undefined ? (pt.yaw || 0) : pt.alt_yaw, ok: false };
+    }
+    return { p: pt.dest.slice(), yaw: pt.yaw || 0, ok: true };
+  }
+  function inPortal(pt, pos) {
+    return Math.hypot(pos[0] - pt.c[0], pos[2] - pt.c[2]) < (pt.r || 2) && pos[1] - pt.c[1] > -1 && pos[1] - pt.c[1] < 2.5;
+  }
+
+  // ---- colour floors
+  function colourOf(seed, k, n) {
+    var h = (k * 1103515245 + seed * 12345 + 1013904223) % 2147483648;
+    return Math.floor(h / 256) % n;
+  }
+  function colourState(cf, bt) {
+    var P = cf.period, x = ((bt + (cf.ph || 0)) % P + P) % P, k = Math.floor((bt + (cf.ph || 0)) / P);
+    var colour = colourOf(cf.seed || 0, k, cf.n);
+    if (x < P - cf.warn - cf.drop) return { s: 0, c: colour, left: P - cf.warn - cf.drop - x };
+    if (x < P - cf.drop) return { s: 1, c: colour, left: P - cf.drop - x };
+    return { s: 2, c: colour, left: P - x };
+  }
+
+  // ---- punchers
+  function puncherExt(pu, hc) {
+    var x = phaseOf(hc, pu.period, pu.ph);
+    if (x < 0.5) return 0;
+    if (x < 0.62) return -0.12 * Math.sin(Math.PI * (x - 0.5) / 0.12);
+    if (x < 0.67) return (x - 0.62) / 0.05;
+    if (x < 0.8) return 1;
+    return 1 - smooth((x - 0.8) / 0.2);
+  }
+  function puncherBox(pu, e) {
+    var o = pu.o, d = pu.dir, front = Math.max(0, e) * pu.reach, back = front - (pu.depth || 2);
+    var w = pu.w, lift = pu.lift === undefined ? 0.4 : pu.lift;
+    var ax = o[0] + d[0] * back, az = o[2] + d[1] * back, bx = o[0] + d[0] * front, bz = o[2] + d[1] * front;
+    var cx = -d[1] * w / 2, cz = d[0] * w / 2;
+    var xs = [ax + cx, ax - cx, bx + cx, bx - cx], zs = [az + cz, az - cz, bz + cz, bz - cz];
+    return [[Math.min.apply(null, xs), o[1] + lift, Math.min.apply(null, zs)],
+            [Math.max.apply(null, xs), o[1] + lift + pu.h, Math.max.apply(null, zs)]];
+  }
+  function puncherHit(pu, hc, pos) {
+    var x = phaseOf(hc, pu.period, pu.ph);
+    if (!(x >= 0.62 && x < 0.8)) return null;
+    var e = puncherExt(pu, hc);
+    if (e < 0.1) return null;
+    var b = puncherBox(pu, e), lo = b[0], hi = b[1];
+    if (hi[0] < pos[0] - 1.2 || lo[0] > pos[0] + 1.2 || hi[2] < pos[2] - 0.9 || lo[2] > pos[2] + 0.9) return null;
+    if (hi[1] < pos[1] || lo[1] > pos[1] + HEIGHT) return null;
+    return [pu.dir[0], pu.dir[1]];
+  }
+
+  // ---- tides
+  function tideLevel(td, bt) {
+    var x = phaseOf(bt, td.period, td.ph), f;
+    if (x < 0.4) f = 0;
+    else if (x < 0.55) f = smooth((x - 0.4) / 0.15);
+    else if (x < 0.8) f = 1;
+    else if (x < 0.95) f = 1 - smooth((x - 0.8) / 0.15);
+    else f = 0;
+    return td.lo + (td.hi - td.lo) * f;
+  }
+  function tideHit(td, bt, pos) {
+    return inRect(td.rect, pos, 0.3) && pos[1] < tideLevel(td, bt) - 0.4 && pos[1] > td.lo - 8;
+  }
+
+  // ---- ice
+  function iceUnder(zones, pos) {
+    for (var i = 0; i < zones.length; i++) {
+      if (inRect(zones[i].rect, pos) && Math.abs(pos[1] - zones[i].y) < 0.6) return zones[i];
+    }
+    return null;
+  }
+  function iceVelocity(last, want, grip, dt) {
+    if (Math.abs(want[0]) < 1e-3 && Math.abs(want[1]) < 1e-3) {
+      var speed = Math.hypot(last[0], last[1]);
+      if (speed < 1e-3) return [0, 0];
+      var k = Math.max(0, speed - ICE_DRAG * dt) / speed;
+      return [last[0] * k, last[1] * k];
+    }
+    var dx = want[0] - last[0], dz = want[1] - last[1], gap = Math.hypot(dx, dz), step = grip * dt;
+    if (gap <= step) return [want[0], want[1]];
+    return [last[0] + dx * step / gap, last[1] + dz * step / gap];
+  }
+
   Arena.register('sky_sprint', function (arena) {
     var client = arena.client;
     var ss = {};                  // the race's state (pts, cps, done, racers, hurry, twist...)
@@ -263,6 +500,9 @@
     var landed = {};              // crusher id -> the cycle it last hit the deck in
     var letGo = {}, smashed = {};   // roller id -> the cycle it was last let go / smashed in
     var liftAt = -9, spinOn = false, burnAt = -9;
+    // the newest kit: the ride you are on, the last portal you took, your
+    // slide on the ice, the cannons just fired, the portals just used
+    var ride = null, teleAt = -9, slide = null, iceSaid = false, booms = {}, flashes = [];
     // the course's moving scenery (sky_sprint_rigs.js, plunder_bay_rigs.js, rail_rivals_rigs.js)
     var rigs = [];
     var rigCtx = {
@@ -293,7 +533,10 @@
       },
       physics: function () { return client.physics || null; },
       twist: function () { return twist; },
-      clocks: function () { return loc; }
+      clocks: function () { return loc; },
+      // the course's machinery, so scenery can keep time with it (a
+      // conductor calling the note floor's colours, a metronome ticking)
+      extra: function () { return ex; }
     };
     function eye() {
       var cam = client.cameraPosition ? client.cameraPosition() : null;
@@ -349,6 +592,7 @@
       boostUntil = 0; carry = null; hitAt = -9; zapAt = -9; padAt = -9; shakeUntil = 0;
       pw = {}; hurryUntil = 0; wobbles = {}; creaks = {}; fellAt = {}; flames = {};
       bumpAt = {}; landed = {}; liftAt = -9; spinOn = false; burnAt = -9;
+      ride = null; teleAt = -9; slide = null; iceSaid = false; booms = {}; flashes = [];
       twist = { kind: ex.twist || '', on: false };
       lastRole = ''; lastSide = '';
       arena.side('');
@@ -426,8 +670,13 @@
 
     /* After the client's own step: the course's part in moving you. */
     function afterStep(local, result, dt) {
-      if (!inPlay()) { carry = null; return; }
+      if (!inPlay()) { carry = null; ride = null; return; }
       var t = now(), pos = local.pos;
+      // on a ride (a cannon, a zipline, a swing): it carries you, and
+      // nothing else on the course touches you; through a portal: elsewhere
+      if ((ride || boardRide(local, t)) && rideStep(local, result, dt, t)) return;
+      if (portalStep(local, t)) return;
+      pos = local.pos;
       var mx = 0, mz = 0;
       if (result.grounded) {
         for (var i = 0; i < pads.length; i++) {
@@ -472,6 +721,23 @@
             result.grounded = false;
           }
         });
+      }
+      // ice: your legs only ease you round, and a slide carries on (the
+      // step just moved you at its own pace: make that the slide's)
+      var iceZone = result.grounded ? iceUnder(ex.ice || [], pos) : null;
+      var grip = iceZone ? (iceZone.grip || ICE_GRIP) : (result.grounded && twistOn('deep_freeze') ? FREEZE_GRIP : 0);
+      if (grip) {
+        var want = wishVelocity(local);
+        var next = iceVelocity(slide || [local.vel[0], local.vel[2]], want, grip, dt);
+        mx += next[0] - local.vel[0];
+        mz += next[1] - local.vel[2];
+        local.vel[0] = next[0];
+        local.vel[2] = next[1];
+        slide = next;
+        if (!iceSaid) { iceSaid = true; arena.send('slide'); }
+      } else if (result.grounded) {
+        slide = null;
+        iceSaid = false;
       }
       // an updraft lifts you up its column
       var uds = ex.updrafts || [];
@@ -545,6 +811,7 @@
       }
       var rollers = ex.rollers || [];
       for (var n = 0; n < rollers.length; n++) {
+        if (!live(rollers[n])) continue;
         var rh = rollerHit(rollers[n], loc.lc, pos);
         if (rh) {
           knock(local, rh[0] * ROLL_KNOCK, ROLL_UP, rh[1] * ROLL_KNOCK, t, 'roll');
@@ -553,17 +820,171 @@
           return;
         }
       }
+      var punchers = ex.punchers || [];
+      for (var q = 0; q < punchers.length; q++) {
+        if (!live(punchers[q])) continue;
+        var ph = puncherHit(punchers[q], loc.hc, pos);
+        if (ph) {
+          knock(local, ph[0] * PUNCH_KNOCK, PUNCH_UP, ph[1] * PUNCH_KNOCK, t, 'punch');
+          result.grounded = false;
+          client.audio.play('ss_punch', { volume: 0.95 });
+          if (client.particles) client.particles.burst('impact', [pos[0], pos[1] + 3, pos[2]]);
+          return;
+        }
+      }
       if (t - burnAt > 1.2) {
         var crushers = ex.crushers || [];
         for (var c2 = 0; c2 < crushers.length; c2++) {
-          if (crusherHit(crushers[c2], loc.hc, pos)) { burnAt = t; arena.send('squash'); return; }
+          if (live(crushers[c2]) && crusherHit(crushers[c2], loc.hc, pos)) { burnAt = t; arena.send('squash'); return; }
         }
         var jets = ex.flames || [];
         for (var j = 0; j < jets.length; j++) {
           if (flamesHit(jets[j], loc.bt, pos)) { burnAt = t; arena.send('burn'); return; }
         }
+        var tides = ex.tides || [];
+        for (var w2 = 0; w2 < tides.length; w2++) {
+          if (tideHit(tides[w2], loc.bt, pos)) { burnAt = t; arena.send('wash'); return; }
+        }
       }
     }
+
+    /* A hazard marked ``tw`` only runs while the twist is on. */
+    function live(spec) { return !spec.tw || twist.on; }
+
+    /* What your legs are asking for: the keys, the way you face, your pace
+       (as client.js works it out). */
+    function wishVelocity(local) {
+      var k = client.keys || {}, yaw = local.yaw || 0;
+      var fwd = (k.forward ? 1 : 0) - (k.back ? 1 : 0), str = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+      var wx = Math.sin(yaw) * fwd - Math.cos(yaw) * str, wz = Math.cos(yaw) * fwd + Math.sin(yaw) * str;
+      var l = Math.hypot(wx, wz);
+      if (l < 1e-3) return [0, 0];
+      var speed = ((client.constants && client.constants.walk) || 22) * moveScale() * (k.sprint ? 0.45 : 1);
+      return [wx / l * speed, wz / l * speed];
+    }
+
+    // ------------------------------------------------- rides and portals
+    /* Into a ride's boarding zone: a zipline's trolley or a cannon's breech
+       takes you at once, a swing or a lift when it is docked at your edge. */
+    function boardRide(local, t) {
+      var pos = local.pos, kinds = [['zip', ex.zips], ['cannon', ex.cannons], ['carry', ex.carriers]];
+      for (var k = 0; k < kinds.length; k++) {
+        var list = kinds[k][1] || [];
+        for (var i = 0; i < list.length; i++) {
+          var spec = list[i];
+          if (!inZone(spec.zone, spec.zy, pos)) continue;
+          if (kinds[k][0] === 'carry' && !carrierDocked(spec, loc.hc)[0]) continue;
+          var kind = kinds[k][0], length;
+          if (kind === 'zip') length = zipTime(spec) + 0.4;
+          else if (kind === 'cannon') length = (spec.fuse || CANNON_FUSE) + cannonFlight(spec, spec.yaw) + 1.5;
+          else length = spec.period * 0.5 / ((clk.rate && clk.rate[0]) || 1) + 0.6;
+          ride = { kind: kind, spec: spec, t0: t, from: pos.slice(), yaw: spec.yaw || 0,
+                   spread: kind === 'carry' ? (((client.myId || 0) * 7) % 5 - 2) * 0.7 : 0 };
+          arena.send('ride', { r: kind, i: spec.id, d: Math.round(length * 10) / 10 });
+          client.audio.play(kind === 'cannon' ? 'ss_load' : (kind === 'zip' ? 'ss_zip' : 'ss_board'), { volume: 0.8 });
+          return true;
+        }
+      }
+      return false;
+    }
+
+    /* A step of the ride you are on; false once it has let you go (and you
+       are your own again this frame). */
+    function rideStep(local, result, dt, t) {
+      var spec = ride.spec, kind = ride.kind, age = t - ride.t0, pos, vel = [0, 0, 0], done = false;
+      if (kind === 'hop') {
+        // stepping off a swing onto the far deck
+        var f = Math.min(1, age / ride.T);
+        pos = lerp3(ride.from, ride.to, f);
+        pos[1] += Math.sin(f * Math.PI) * 1.6;
+        if (f >= 1) {
+          setPos(local, ride.to);
+          local.vel = [0, 0, 0];
+          ride = null;
+          result.grounded = true;
+          return true;
+        }
+        setPos(local, pos);
+        local.vel = [0, 0, 0];
+        result.grounded = false;
+        return true;
+      }
+      if (kind === 'zip') {
+        var zr = zipRider(spec, age);
+        pos = zr.p; vel = zr.v; done = zr.done;
+      } else if (kind === 'cannon') {
+        var fuse = spec.fuse || CANNON_FUSE;
+        if (age < fuse) {
+          ride.yaw = cannonYaw(spec, loc.hc);
+          pos = cannonMuzzle(spec, ride.yaw);
+          shakeUntil = Math.max(shakeUntil, t + 0.05);
+        } else {
+          if (!ride.fired) {
+            ride.fired = t;
+            ride.yaw = cannonYaw(spec, loc.hc);
+            fired(spec, ride.yaw, client.myId);
+            arena.send('boom', { c: spec.id, yaw: Math.round(ride.yaw * 1000) / 1000 });
+          }
+          var cr = cannonRider(spec, ride.yaw, t - ride.fired);
+          pos = cr.p; vel = cr.v; done = cr.done;
+        }
+      } else {
+        done = carrierDocked(spec, loc.hc)[1];
+        pos = carrierRider(spec, loc.hc, ride.spread);
+      }
+      // let go: a jump off a zipline or a swing (a cannonball is committed)
+      if (!done && kind !== 'cannon' && age > 0.35 && client.keys && client.keys.jump) {
+        local.vel = [vel[0], Math.max(vel[1], 0) + 16, vel[2]];
+        ride = null;
+        arena.send('off');
+        return false;
+      }
+      if (done) {
+        if (kind === 'carry') {
+          ride = { kind: 'hop', from: pos, to: spec.land.slice(), t0: t, T: 0.32 };
+          setPos(local, pos);
+          return true;
+        }
+        var rel = kind === 'zip' ? zipRelease(spec) : cannonRelease(spec, ride.yaw);
+        setPos(local, rel.p);
+        local.vel = rel.v.slice();
+        ride = null;
+        result.grounded = false;
+        if (kind === 'cannon') client.audio.play('land', { volume: 0.6 });
+        return true;
+      }
+      // eased in from where you stood when it took you
+      var ease = Math.min(1, age / 0.22);
+      if (ease < 1) pos = lerp3(ride.from, pos, ease);
+      setPos(local, pos);
+      local.vel = vel;
+      result.grounded = kind === 'carry';
+      return true;
+    }
+    function setPos(local, p) { local.pos[0] = p[0]; local.pos[1] = p[1]; local.pos[2] = p[2]; }
+
+    /* Into a portal: out of its other end (wherever it goes just now). */
+    function portalStep(local, t) {
+      var portals = ex.portals || [];
+      if (!portals.length || t - teleAt < PORTAL_COOL) return false;
+      for (var i = 0; i < portals.length; i++) {
+        var pt = portals[i];
+        if (!inPortal(pt, local.pos)) continue;
+        var d = portalDest(pt, loc.bt), from = local.pos.slice();
+        // the server hears first, so the jump it is about to see is expected
+        arena.send('tele', { i: pt.id, ok: d.ok, from: from.map(round2), to: d.p.map(round2) });
+        setPos(local, d.p);
+        local.vel = [Math.sin(d.yaw) * 6, 0, Math.cos(d.yaw) * 6];
+        local.yaw = d.yaw;
+        teleAt = t;
+        carry = null; slide = null;
+        teleported(pt, from, d.p, d.ok, client.myId);
+        if (!d.ok) client.hud.toast('It lied! The portal sent you back', 'bad');
+        return true;
+      }
+      return false;
+    }
+    function round2(v) { return Math.round(v * 100) / 100; }
 
     function windAt(pos) {
       var zones = ex.wind || [];
@@ -614,6 +1035,57 @@
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d, lt, d, '#ff5aa0');
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d * 0.65, lt + 0.06, d * 0.65, '#fff0f6');
         put(r, 'cyl', c[0] + ux * tip, hy, c[2] + uz * tip, Math.PI / 2, Math.atan2(tx, tz), 0, d * 0.3, lt + 0.12, d * 0.3, '#ffb8d8');
+      } else if (look === 'spinner') {
+        // a board game's spinner: a red arrow, its head on one arm, its
+        // flights on the other
+        put(r, 'box', c[0] + ux * len * 0.5, y, c[2] + uz * len * 0.5, 0, yaw, 0, th * 1.3, th * 0.45, len, '#e8302a');
+        put(r, 'box', c[0] + ux * len * 0.5, y + th * 0.24, c[2] + uz * len * 0.5, 0, yaw, 0, th * 0.35, 0.04, len - 1.0, '#ffffff');
+        var tipx = c[0] + ux * len, tipz = c[2] + uz * len;
+        if (index % 2 === 0) {
+          for (var ah = -1; ah <= 1; ah += 2) {
+            var aa = Math.atan2(ux, uz) + ah * 0.62, vx = Math.sin(aa), vz = Math.cos(aa);
+            put(r, 'box', tipx - vx * 1.5, y, tipz - vz * 1.5, 0, aa, 0, th * 0.9, th * 0.45, 3.2, '#e8302a');
+          }
+          put(r, 'box', tipx - ux * 1.2, y, tipz - uz * 1.2, 0, yaw + Math.PI / 4, 0, 1.9, th * 0.44, 1.9, '#e8302a');
+        } else {
+          for (var fl = -1; fl <= 1; fl += 2) {
+            var fa = Math.atan2(ux, uz) + Math.PI + fl * 0.5, wx = Math.sin(fa), wz = Math.cos(fa);
+            put(r, 'box', tipx - ux * 0.6 + wx * 1.0, y, tipz - uz * 0.6 + wz * 1.0, 0, fa, 0, th * 0.3, th * 1.6, 2.2, '#ffd23a');
+          }
+          put(r, 'sph', tipx, y, tipz, 0, 0, 0, th * 1.4, th * 1.4, th * 1.4, '#ffd23a', 1, 1);
+        }
+      } else if (look === 'ghost') {
+        // a ghost reaching out round a tower on its long wisp of an arm: only
+        // the outer half shows, a sheet with a face on its end
+        n = 6;
+        for (k = 0; k < n; k++) {
+          var gu = 0.5 + 0.5 * (k + 0.5) / n, gm = len * gu, gwob = Math.sin(time * 4 + k + index * 2) * 0.25;
+          var gs = th * (0.6 + k * 0.14);
+          put(r, 'sph', c[0] + ux * gm, y + gwob, c[2] + uz * gm, 0, 0, 0, gs, gs, gs, '#e8f0ff', 0.3 + k * 0.06, 3, 0.4);
+        }
+        var gx = c[0] + ux * len, gz = c[2] + uz * len, gbob = Math.sin(time * 3 + index) * 0.3;
+        var gdir = sw.w >= 0 ? 1 : -1, gtx = -uz * gdir, gtz = ux * gdir;
+        put(r, 'sph', gx, y + 1.0 + gbob, gz, 0, 0, 0, 2.3, 2.3, 2.3, '#f4f8ff', 0.85, 3, 0.5);
+        put(r, 'cone', gx, y - 0.6 + gbob, gz, 0, yaw, 0, 2.8, 2.6, 2.8, '#f4f8ff', 0.8, 3, 0.4);
+        for (var ge = -1; ge <= 1; ge += 2) {
+          put(r, 'sph', gx + gtx * 1.0 + ux * ge * 0.45, y + 1.2 + gbob, gz + gtz * 1.0 + uz * ge * 0.45, 0, 0, 0,
+              0.4, 0.62, 0.3, '#1a1a2a', 1, 0);
+        }
+        put(r, 'sph', gx + gtx * 1.08, y + 0.5 + gbob, gz + gtz * 1.08, 0, 0, 0, 0.5, 0.62, 0.3, '#1a1a2a', 1, 0);
+      } else if (look === 'ribbon') {
+        // a ballerina's satin ribbon: pink, rippling as it sweeps the
+        // stage, a bow and a gold bead at its tip
+        n = 10; seg = len / n;
+        for (k = 0; k < n; k++) {
+          mid = seg * (k + 0.5);
+          var wav = Math.sin(time * 9 - k * 0.9);
+          put(r, 'box', c[0] + ux * mid, y + wav * 0.3 * k / n, c[2] + uz * mid, 0, yaw, wav * 0.45,
+              th * 0.3, th * 1.5, seg + 0.06, k % 2 ? '#ff8ab8' : '#ffb0d0');
+        }
+        var rbx = c[0] + ux * (len - 0.3), rbz = c[2] + uz * (len - 0.3);
+        put(r, 'box', rbx, y, rbz, 0, yaw + Math.PI / 2, 0.6, 0.3, 1.0, 1.3, '#ff5a9a');
+        put(r, 'box', rbx, y, rbz, 0, yaw + Math.PI / 2, -0.6, 0.3, 1.0, 1.3, '#ff5a9a');
+        put(r, 'sph', rbx, y, rbz, 0, 0, 0, 0.55, 0.55, 0.55, '#e8c060', 1, 1);
       } else if (look === 'neon') {
         var hue = ['#3ad8ff', '#ff3ad8', '#ffe83a', '#7aff5a'];
         var hueNow = hue[index % hue.length];
@@ -676,6 +1148,21 @@
           put(r, 'cone', c[0] + ux * mid, y + tk * 0.5, c[2] + uz * mid, 0, yaw, 0, tk * 0.4, tk * 0.6, tk * 0.4, '#e8b830', 1, 1);
         }
         put(r, 'cone', c[0] + ux * (len + 0.4), y, c[2] + uz * (len + 0.4), Math.PI / 2, yaw, 0, th * 1.4, th * 2.0, th * 0.6, '#e8b830', 1, 1);
+      } else if (look === 'prop') {
+        // a deck fan: a brass propeller blade, broad and twisted, its tip
+        // painted red, the hub's spinner in the middle
+        put(r, 'box', c[0] + ux * len * 0.55, y, c[2] + uz * len * 0.55, 0, yaw, 0.35, th * 2.2, th * 0.35, len * 0.9,
+            '#d8a838', 1, 1);
+        put(r, 'box', c[0] + ux * (len - 0.6), y, c[2] + uz * (len - 0.6), 0, yaw, 0.35, th * 2.25, th * 0.4, 1.2,
+            '#c8302a', 1, 0);
+        put(r, 'sph', c[0], y, c[2], 0, 0, 0, 1.8, 1.4, 1.8, '#a87a28', 1, 1);
+      } else if (look === 'capstan') {
+        // a capstan's bar: oak, a brass cap on its end, a sailor's rope wound on it
+        put(r, 'box', c[0] + ux * len / 2, y, c[2] + uz * len / 2, 0, yaw, 0, th, th, len, '#8a5a2a');
+        put(r, 'cyl', c[0] + ux * (len - 0.3), y, c[2] + uz * (len - 0.3), Math.PI / 2, yaw, 0, th * 1.3, 0.6, th * 1.3,
+            '#d8a838', 1, 1);
+        put(r, 'cyl', c[0] + ux * len * 0.5, y, c[2] + uz * len * 0.5, Math.PI / 2, yaw, 0, th * 1.25, 1.4, th * 1.25,
+            '#d8c8a8');
       } else if (look === 'radar') {
         // a radar boom: a white lattice out to the dish at its end
         put(r, 'box', c[0] + ux * len / 2, y, c[2] + uz * len / 2, 0, yaw, 0, th * 0.6, th * 0.6, len, '#e8ecf0', 1, 1);
@@ -703,8 +1190,8 @@
         for (var k = 0; k < sw.arms; k++) arm(r, sw, turn + k * 2 * Math.PI / sw.arms, time, k);
         // the collar the arms turn in
         put(r, 'cyl', sw.c[0], sw.c[1] + sw.h, sw.c[2], 0, -turn, 0, 3.4, sw.t + 0.5, 3.4,
-            sw.look === 'neon' ? '#1a1430' : (sw.look === 'bamboo' ? '#8a3a2a' : (sw.look === 'lolly' ? '#ffffff' : '#5a5e66')),
-            1, sw.look === 'neon' || !sw.look ? 1 : 0);
+            sw.look === 'neon' ? '#1a1430' : (sw.look === 'bamboo' ? '#8a3a2a' : (sw.look === 'lolly' ? '#ffffff' : (sw.look === 'ribbon' || sw.look === 'spinner' ? '#e8c060' : '#5a5e66'))),
+            1, sw.look === 'neon' || sw.look === 'spinner' || !sw.look ? 1 : 0);
       });
     }
 
@@ -761,6 +1248,32 @@
       (ex.belts || []).forEach(function (belt, i) {
         var speed = Math.hypot(belt.v[0], belt.v[1]);
         if (!speed) return;
+        if (belt.look === 'pins') {
+          // a music box's cylinder turning in its gap: steel pins standing
+          // out of the brass in their rows, coming up over the top to pluck
+          // the comb, and bands of darker brass round it
+          var alongP = belt.rect[1] - belt.rect[0] >= belt.rect[3] - belt.rect[2];
+          var RP = belt.r || 2, cyP = belt.cy === undefined ? belt.y - RP : belt.cy;
+          var lenP = alongP ? belt.rect[1] - belt.rect[0] : belt.rect[3] - belt.rect[2];
+          var x0P = alongP ? belt.rect[0] : (belt.rect[0] + belt.rect[1]) / 2;
+          var z0P = alongP ? (belt.rect[2] + belt.rect[3]) / 2 : belt.rect[2];
+          beltOff[i] = (beltOff[i] || 0) + dt * (alongP ? belt.v[1] : belt.v[0]) * sign / RP;
+          var nP = Math.min(96, Math.round(lenP * 1.8));
+          for (var q = 0; q < nP; q++) {
+            var thP = beltOff[i] + hash(q * 3.7 + i * 11) * Math.PI * 2;
+            var upP = Math.cos(thP) * (RP + 0.18);
+            if (upP < -RP * 0.2) continue;
+            var acP = Math.sin(thP) * (RP + 0.18), sP = (q + 0.5) / nP * lenP;
+            put(r, 'box', alongP ? x0P + sP : x0P + acP, cyP + upP, alongP ? z0P + acP : z0P + sP,
+                alongP ? thP : 0, 0, alongP ? 0 : -thP, 0.3, 0.42, 0.3, '#eef2fa', 1, 1);
+          }
+          for (var bP = 0; bP < 6; bP++) {
+            var sB = (bP + 0.5) / 6 * lenP;
+            put(r, 'cyl', alongP ? x0P + sB : x0P, cyP, alongP ? z0P : z0P + sB, alongP ? 0 : Math.PI / 2, 0,
+                alongP ? Math.PI / 2 : 0, RP * 2 + 0.12, 0.35, RP * 2 + 0.12, '#b8902a', 1, 1);
+          }
+          return;
+        }
         if (belt.look === 'log') {
           // a log turning in its gap: bark ridges running round it
           var alongX = belt.rect[1] - belt.rect[0] >= belt.rect[3] - belt.rect[2];
@@ -817,7 +1330,8 @@
     var TT_LOOK = {
       gear: ['#c8a040', '#7a5a22', '#f0d070'], clock: ['#f4ecd8', '#2a2a2e', '#c8a040'],
       pinball: ['#2a1a4a', '#ff4ad8', '#3ad8ff'], moon: ['#9aa4ae', '#4a5664', '#e8f0ff'],
-      sun: ['#d8a83a', '#8a3a1a', '#3ac8a8'], snow: ['#f4faff', '#7ab8e8', '#ffffff']
+      sun: ['#d8a83a', '#8a3a1a', '#3ac8a8'], snow: ['#f4faff', '#7ab8e8', '#ffffff'],
+      ballet: ['#fbe0ea', '#e8c060', '#ff7ac8']
     };
     function drawTurntables(r, time) {
       (ex.turntables || []).forEach(function (tt) {
@@ -891,12 +1405,13 @@
 
     function drawRollers(r, time) {
       (ex.rollers || []).forEach(function (rl) {
+        if (!live(rl)) return;
         var ball = rollerBall(rl, loc.lc);
         // a puff of dust (or snow) where each one is let go, and again where
         // it smashes at the bottom, so nothing just pops in or out of the air
         var cyc = Math.floor((loc.lc + rl.ph) / rl.period);
         // a gold orb bursts into coins; a pinball just drops out of play
-        var puff = rl.look === 'orb' ? 'coin' : (rl.look === 'pinball' ? '' : 'dust');
+        var puff = rl.look === 'orb' ? 'coin' : (rl.look === 'pinball' || rl.look === 'ghost' || rl.look === 'bee' ? '' : 'dust');
         if (ball && letGo[rl.id] !== cyc) {
           letGo[rl.id] = cyc;
           if (client.particles && puff) client.particles.burst(puff, [rl.a[0], rl.a[1] + 0.4, rl.a[2]], { radius: rl.r * 1.4 });
@@ -929,10 +1444,68 @@
           }
           return;
         }
-        var body = { pinball: '#e8ecf4', boulder: '#9a8a70', snowball: '#f8fcff', bowling: '#2a1a3a', orb: '#ffd84a' }[look] || '#c8c8d0';
+        if (look === 'bee') {
+          // a cloud of bees boiling across: a big one in front, the rest
+          // circling it, wings a blur
+          for (var bk = 0; bk < 7; bk++) {
+            var bang = time * 9 + bk * 0.9, brr = bk ? R * 1.1 : 0;
+            var bx = p[0] + Math.cos(bang) * brr - fx * bk * 0.3, by = p[1] + Math.sin(time * 7 + bk) * 0.5 + (bk ? 0.3 : 0);
+            var bz = p[2] + Math.sin(bang) * brr - fz * bk * 0.3, bs = bk ? 0.55 : 1.0;
+            put(r, 'sph', bx, by, bz, 0, yaw, 0, 1.2 * bs, 1.0 * bs, 1.6 * bs, '#ffc820');
+            put(r, 'box', bx, by, bz, 0, yaw, 0, 1.24 * bs, 0.3 * bs, 0.3 * bs, '#1a1a1e');
+            put(r, 'box', bx, by + 0.6 * bs, bz, 0, yaw, Math.sin(time * 60 + bk) * 0.5, 1.8 * bs, 0.05, 0.6 * bs,
+                '#e8f4ff', 0.55, 3, 0.3);
+          }
+          return;
+        }
+        if (look === 'ghost') {
+          // a ghost swooping across: a sheet with its arms out, wailing, a
+          // wisp trailing behind it
+          var gb = Math.sin(time * 6 + rl.id) * 0.3, cyw = Math.cos(yaw), syw = Math.sin(yaw);
+          put(r, 'sph', p[0], p[1] + 0.6 + gb, p[2], 0, 0, 0, R * 1.4, R * 1.4, R * 1.4, '#f0f6ff', 0.85, 3, 0.6);
+          put(r, 'cone', p[0], p[1] - 0.7 + gb, p[2], 0, yaw, 0, R * 1.8, R * 1.7, R * 1.8, '#f0f6ff', 0.8, 3, 0.5);
+          for (var gs2 = -1; gs2 <= 1; gs2 += 2) {
+            put(r, 'sph', p[0] + fx * R * 0.62 + cyw * gs2 * R * 0.3, p[1] + 0.85 + gb, p[2] + fz * R * 0.62 - syw * gs2 * R * 0.3,
+                0, 0, 0, 0.36, 0.56, 0.3, '#1a1a2a', 1, 0);
+            put(r, 'box', p[0] + cyw * gs2 * R * 0.95, p[1] + gb, p[2] - syw * gs2 * R * 0.95, 0, yaw, gs2 * 0.6,
+                0.5, 0.5, R * 1.2, '#f0f6ff', 0.75, 3, 0.4);
+          }
+          for (var gw = 1; gw < 6; gw++) {
+            var gws = R * (1.2 - gw * 0.15);
+            put(r, 'sph', p[0] - fx * gw * 1.1, p[1] + Math.sin(time * 5 + gw) * 0.3, p[2] - fz * gw * 1.1, 0, 0, 0,
+                gws, gws, gws, '#e8f0ff', 0.4 - gw * 0.06, 3, 0.3);
+          }
+          return;
+        }
+        if (look === 'dice') {
+          drawDie(r, p, R, fx, fz, roll, rl.id);
+          return;
+        }
+        if (look === 'hail') {
+          var hb = Math.abs(Math.sin(ball.u * Math.PI * 5)) * R * 1.2;
+          put(r, 'sph', p[0], p[1] + hb, p[2], roll, yaw, 0, R * 2, R * 2, R * 2, '#e8f8ff', 0.92, 3, 0.15);
+          for (var kn = 0; kn < 6; kn++) {
+            var qa = onRim(roll + kn * 1.05, -0.25);
+            put(r, 'sph', qa[0] + Math.cos(kn * 2.1) * R * 0.3, qa[1] + hb, qa[2] + Math.sin(kn * 2.1) * R * 0.3, 0, 0, 0,
+                R * 0.8, R * 0.7, R * 0.8, '#cfeefc', 0.9, 3, 0.1);
+          }
+          return;
+        }
+        if (look === 'cannonball') {
+          // a round shot: black iron, a trail of smoke and sparks behind it
+          put(r, 'sph', p[0], p[1], p[2], 0, 0, 0, R * 2, R * 2, R * 2, '#1e1e24', 1, 1);
+          for (var tr = 1; tr < 6; tr++) {
+            var back = tr * 1.3;
+            put(r, 'sph', p[0] - fx * back, p[1] + tr * 0.06, p[2] - fz * back, 0, 0, 0, R * (0.9 + tr * 0.25), R * (0.9 + tr * 0.25),
+                R * (0.9 + tr * 0.25), tr < 2 ? '#ffb84a' : '#c8c4bc', (0.55 - tr * 0.09), tr < 2 ? 2 : 3, tr < 2 ? 1 : 0.1);
+          }
+          return;
+        }
+        var body = { pinball: '#e8ecf4', boulder: '#9a8a70', snowball: '#f8fcff', bowling: '#2a1a3a', orb: '#ffd84a',
+                     pea: '#6ac83a' }[look] || '#c8c8d0';
         put(r, 'sph', p[0], p[1], p[2], roll, yaw, 0, R * 2, R * 2, R * 2, body, 1, look === 'pinball' || look === 'orb' ? 1 : 0,
             look === 'orb' ? 0.4 : 0);
-        var marks = look === 'bowling' ? 3 : (look === 'pinball' ? 0 : 5);
+        var marks = look === 'bowling' ? 3 : (look === 'pinball' || look === 'pea' ? 0 : 5);
         for (var m = 0; m < marks; m++) {
           var qm = onRim(roll + m * 1.3, look === 'bowling' ? -0.12 : -0.2);
           var side = (m % 3 - 1) * 0.35 * R;
@@ -947,11 +1520,87 @@
       });
     }
 
+    /* A die tumbling along (fx, fz): a white cube turning over and over,
+       every face with its pips (opposite faces add up to seven). */
+    var DIE_FACES = [[[0, 1, 0], 1], [[0, -1, 0], 6], [[1, 0, 0], 2], [[-1, 0, 0], 5], [[0, 0, 1], 3], [[0, 0, -1], 4]];
+    var DIE_PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [-1, 1], [1, -1], [1, 1]],
+                     5: [[-1, -1], [-1, 1], [0, 0], [1, -1], [1, 1]], 6: [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 0], [1, 1]] };
+    function drawDie(r, p, R, fx, fz, roll, id) {
+      // it turns about the level axis across its way: about x going along
+      // z, about z going along x
+      var alongZ = Math.abs(fz) >= Math.abs(fx), th = alongZ ? (fz >= 0 ? roll : -roll) : (fx >= 0 ? -roll : roll);
+      var c = Math.cos(th), sn = Math.sin(th);
+      function turn(v) {
+        return alongZ ? [v[0], v[1] * c - v[2] * sn, v[1] * sn + v[2] * c] : [v[0] * c - v[1] * sn, v[0] * sn + v[1] * c, v[2]];
+      }
+      var cy = p[1] + R * 0.15, h = R * 0.95;
+      put(r, 'box', p[0], cy, p[2], alongZ ? th : 0, 0, alongZ ? 0 : th, h * 2, h * 2, h * 2, '#fbf8f0');
+      DIE_FACES.forEach(function (fc) {
+        var nrm = fc[0], pips = DIE_PIPS[fc[1]], k = h * 0.5;
+        var ua = nrm[0] ? [0, 1, 0] : [1, 0, 0], va = nrm[2] ? [0, 1, 0] : [0, 0, 1];
+        if (nrm[1]) { ua = [1, 0, 0]; va = [0, 0, 1]; }
+        pips.forEach(function (pp) {
+          var q = turn([nrm[0] * h * 1.01 + (ua[0] * pp[0] + va[0] * pp[1]) * k, nrm[1] * h * 1.01 + (ua[1] * pp[0] + va[1] * pp[1]) * k,
+                        nrm[2] * h * 1.01 + (ua[2] * pp[0] + va[2] * pp[1]) * k]);
+          put(r, 'sph', p[0] + q[0], cy + q[1], p[2] + q[2], 0, 0, 0, h * 0.34, h * 0.34, h * 0.34, fc[1] === 1 ? '#e8302a' : '#1a1a1e');
+        });
+      });
+    }
+
     var CR_LOOK = { stone: ['#c8a868', '#8a6a3a', '#3ad8a8'], toy: ['#ff5a8a', '#ffd84a', '#3ad8ff'],
                     iron: ['#5a5e66', '#2a2a2e', '#ff6a2a'], ice: ['#bfe4f4', '#7ab8e8', '#ffffff'] };
+    /* A giant's boot coming down out of the sky, his trouser leg going up
+       out of sight; or his fork, held in a fist the size of a cottage. */
+    function drawGiantCrusher(r, cr, h, time) {
+      var x0 = cr.rect[0], x1 = cr.rect[1], z0 = cr.rect[2], z1 = cr.rect[3];
+      var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, bot = cr.y + h, t = cr.t;
+      var alongX = w >= d, L = Math.max(w, d), W = Math.min(w, d);
+      var yaw = alongX ? Math.PI / 2 : 0;
+      if (cr.look === 'boot') {
+        put(r, 'box', cx, bot + 0.4, cz, 0, yaw, 0, W, 0.8, L, '#2a1a10');
+        put(r, 'box', cx, bot + t * 0.45, cz, 0, yaw, 0, W * 0.94, t * 0.7, L * 0.96, '#6a3a1e');
+        var fx = alongX ? 1 : 0, fz = alongX ? 0 : 1;
+        put(r, 'sph', cx + fx * L * 0.38, bot + t * 0.42, cz + fz * L * 0.38, 0, yaw, 0, W * 0.95, t * 0.8, L * 0.35, '#7a4424');
+        put(r, 'box', cx - fx * L * 0.2, bot + t + 4, cz - fz * L * 0.2, 0, yaw, 0, W * 0.9, 8.5, L * 0.5, '#6a3a1e');
+        for (var lc = 0; lc < 4; lc++) {
+          put(r, 'box', cx + fx * (L * 0.08 - lc * 1.0), bot + t * 0.82 + lc * 0.5, cz + fz * (L * 0.08 - lc * 1.0), 0, yaw, 0,
+              W * 0.6, 0.18, 0.3, '#e8d8a8');
+        }
+        var legTop = cr.y + cr.up + t + 60;
+        put(r, 'cyl', cx - fx * L * 0.2, (bot + t + 8 + legTop) / 2, cz - fz * L * 0.2, 0, 0, 0, W * 1.3, legTop - bot - t - 8, W * 1.3, '#3a5a9a');
+        put(r, 'cyl', cx - fx * L * 0.2, bot + t + 8.4, cz - fz * L * 0.2, 0, 0, 0, W * 1.36, 1.2, W * 1.36, '#2a4a7a');
+      } else {
+        // the fork: four tines whose points are what comes down
+        for (var k = 0; k < 4; k++) {
+          var off = (k - 1.5) / 1.5 * (L / 2 - 0.4);
+          put(r, 'box', cx + (alongX ? off : 0), bot + t / 2, cz + (alongX ? 0 : off), 0, 0, 0, 0.5, t, 0.5, '#d8dce4', 1, 1);
+          put(r, 'cone', cx + (alongX ? off : 0), bot - 0.3, cz + (alongX ? 0 : off), Math.PI, 0, 0, 0.5, 0.6, 0.5, '#d8dce4', 1, 1);
+        }
+        put(r, 'box', cx, bot + t + 0.4, cz, 0, yaw, 0, 1.0, 1.2, L, '#d8dce4', 1, 1);
+        put(r, 'box', cx, bot + t + 4.0, cz, 0, yaw, 0, 1.2, 6.0, 2.0, '#d8dce4', 1, 1);
+        put(r, 'cyl', cx, bot + t + 16, cz, 0, 0, 0, 1.6, 18, 1.6, '#c8a040', 1, 1);
+        put(r, 'sph', cx, bot + t + 26, cz, 0, 0, 0, 9, 8, 7, '#f0c8a0');
+        for (var fg = 0; fg < 4; fg++) put(r, 'sph', cx + 3.4, bot + t + 23 + fg * 1.6, cz - 1.5 + fg * 1.0, 0, 0, 0, 3, 2, 2.4, '#e8b890');
+        put(r, 'cyl', cx, bot + t + 40, cz, 0, 0, 0, 8, 22, 8, '#3a5a9a');
+      }
+    }
     function drawCrushers(r, time) {
       (ex.crushers || []).forEach(function (cr) {
+        if (!live(cr)) return;
         var h = crusherDrop(cr, loc.hc);
+        if (cr.look === 'boot' || cr.look === 'fork') {
+          drawGiantCrusher(r, cr, h, time);
+          var gcyc = Math.floor((loc.hc + cr.ph) / cr.period);
+          if (h <= 0.02 && landed[cr.id] !== gcyc) {
+            landed[cr.id] = gcyc;
+            var gc = [(cr.rect[0] + cr.rect[1]) / 2, cr.y, (cr.rect[2] + cr.rect[3]) / 2];
+            playAt(cr.look === 'boot' ? 'ss_beanstalk_stomp' : 'ss_squash', gc, 0.8);
+            if (client.particles) client.particles.burst('dust', [gc[0], gc[1] + 0.4, gc[2]], { radius: 4 });
+            var me0 = myPos();
+            if (cr.look === 'boot' && Math.hypot(gc[0] - me0[0], gc[2] - me0[2]) < 40) shakeUntil = Math.max(shakeUntil, now() + 0.4);
+          }
+          return;
+        }
         var x0 = cr.rect[0], x1 = cr.rect[1], z0 = cr.rect[2], z1 = cr.rect[3];
         var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, by = cr.y + h + cr.t / 2;
         var look = CR_LOOK[cr.look] || CR_LOOK.stone;
@@ -1039,6 +1688,601 @@
               0.6 * Math.sin(u * Math.PI), 2, 1);
         }
       });
+    }
+
+    // ------------------------------------------- drawing the newest kit
+    /* A rod from a to b (a rope, a cable, a barrel): a cylinder along it. */
+    function rod(r, a, b, w, colour, alpha, material, emissive, kind) {
+      var dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz);
+      if (len < 1e-4) return;
+      put(r, kind || 'cyl', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2,
+          Math.atan2(Math.hypot(dx, dz), dy), Math.atan2(dx, dz), 0, w, len, w, colour, alpha, material, emissive);
+    }
+
+    var CANNON_LOOK = {
+      iron: { barrel: '#2a2a32', band: '#c8a040', carriage: '#a8322a', ring: '#5a5e66', fire: '#ffb84a' },
+      pea: { barrel: '#4aa83a', band: '#8ad85a', carriage: '#2a6a22', ring: '#3a7a2a', fire: '#c8ff8a' },
+      toy: { barrel: '#2a5ae8', band: '#ffd23a', carriage: '#e8302a', ring: '#f4f4f8', fire: '#ffe85a' },
+      brass: { barrel: '#c8a040', band: '#8a6a2a', carriage: '#3a2a1a', ring: '#5a4a32', fire: '#ffb84a' }
+    };
+    /* A witch's cauldron on three legs over a fire, green brew bubbling:
+       climb in and it fires you straight up in a burst of green smoke. */
+    function drawCauldron(r, c, time, t) {
+      var pc = c.p, fy = c.zy, boom = booms[c.id], hot = boom && t - boom < 0.7;
+      put(r, 'sph', pc[0], fy + 2.2, pc[2], 0, 0, 0, 4.6, 3.8, 4.6, '#1e1e24', 1, 1);
+      put(r, 'torus', pc[0], fy + 3.8, pc[2], 0, 0, 0, 4.2, 0.5, 4.2, '#2a2a32', 1, 1);
+      put(r, 'cyl', pc[0], fy + 3.7, pc[2], 0, 0, 0, 3.6, 0.1, 3.6, '#6aff8a', 0.9, 2, 0.8);
+      for (var lg = 0; lg < 3; lg++) {
+        var la = lg * Math.PI * 2 / 3;
+        put(r, 'box', pc[0] + Math.cos(la) * 1.6, fy + 0.5, pc[2] + Math.sin(la) * 1.6, 0, -la, 0.3, 0.4, 1.2, 0.4, '#1e1e24', 1, 1);
+      }
+      for (var bb = 0; bb < 5; bb++) {
+        var bu = (time * 0.8 + bb / 5) % 1, bs = 0.5 + bu * 0.4;
+        put(r, 'sph', pc[0] + Math.sin(bb * 2.1) * 1.0, fy + 3.8 + bu * 1.5, pc[2] + Math.cos(bb * 1.7) * 1.0, 0, 0, 0,
+            bs, bs, bs, '#8aff9a', 0.7 * (1 - bu), 2, 0.6);
+      }
+      put(r, 'cone', pc[0], fy + 0.45, pc[2], 0, time * 3, 0, 1.4, 1.0 + 0.3 * Math.sin(time * 14), 1.4, '#ff8a2a', 0.85, 2, 1);
+      if (ride && ride.kind === 'cannon' && ride.spec === c && !ride.fired) {
+        put(r, 'sph', pc[0], fy + 4.4, pc[2], 0, 0, 0, 2.6, 1.2, 2.6, '#8aff9a', 0.4 + 0.3 * Math.sin(time * 30), 2, 1);
+      }
+      if (hot) {
+        var ha = (t - boom) / 0.7;
+        put(r, 'sph', pc[0], fy + 4 + ha * 7, pc[2], 0, 0, 0, 3 + ha * 5, 3 + ha * 7, 3 + ha * 5, '#6aff8a', 0.5 * (1 - ha), 2, 1);
+      }
+    }
+    /* A dice cup on a stand: climb in, it rattles you about, then tips
+       you out like a die. */
+    function drawCup(r, c, time, t) {
+      var yaw = cannonYaw(c, loc.hc), p = c.p, L = c.barrel || 3, cp = Math.cos(c.pitch);
+      var dir = [Math.sin(yaw) * cp, Math.sin(c.pitch), Math.cos(yaw) * cp], base = c.zy;
+      var inside = ride && ride.kind === 'cannon' && ride.spec === c && !ride.fired;
+      var boom = booms[c.id], age = boom ? t - boom : 9;
+      var jig = inside ? Math.sin(time * 40) * 0.3 : 0, kick = age < 0.5 ? Math.sin(age / 0.5 * Math.PI) * 0.8 : 0;
+      put(r, 'cyl', p[0], base + 0.3, p[2], 0, -yaw, 0, 5.2, 0.6, 5.2, '#6a3a1a');
+      put(r, 'cyl', p[0], base + 0.65, p[2], 0, -yaw, 0, 4.6, 0.1, 4.6, '#2a7a4a');
+      put(r, 'cyl', p[0], (base + 0.7 + p[1]) / 2, p[2], 0, 0, 0, 1.0, p[1] - base - 0.7, 1.0, '#e8b830', 1, 1);
+      var back = [p[0] - dir[0] * (L * 0.3 + kick), p[1] - dir[1] * (L * 0.3 + kick) + jig * 0.3, p[2] - dir[2] * (L * 0.3 + kick)];
+      var tip = [p[0] + dir[0] * (L - kick), p[1] + dir[1] * (L - kick) + jig * 0.3, p[2] + dir[2] * (L - kick)];
+      var pitch = Math.atan2(Math.hypot(dir[0], dir[2]), dir[1]);
+      rod(r, back, tip, 3.6, '#7a3a1c', 1, 0);
+      put(r, 'sph', back[0], back[1], back[2], 0, 0, 0, 3.6, 3.6, 3.6, '#7a3a1c');
+      put(r, 'torus', tip[0], tip[1], tip[2], pitch, yaw, 0, 3.8, 0.7, 3.8, '#e8b830', 1, 1);
+      put(r, 'cyl', tip[0] - dir[0] * 0.25, tip[1] - dir[1] * 0.25, tip[2] - dir[2] * 0.25, pitch, yaw, 0, 3.1, 0.1, 3.1, '#1e1008');
+      var mid = lerp3(back, tip, 0.42);
+      put(r, 'cyl', mid[0], mid[1], mid[2], pitch, yaw, 0, 3.8, 0.5, 3.8, '#e8302a');
+      put(r, 'cyl', mid[0], mid[1], mid[2], pitch, yaw, 0, 3.85, 0.16, 3.85, '#ffd23a');
+      // dice rattling at its mouth while somebody is in it; thrown out with them
+      if (inside) {
+        for (var dk = 0; dk < 2; dk++) {
+          var dq = lerp3(back, tip, 0.85);
+          put(r, 'box', dq[0] + (dk ? 0.7 : -0.7), dq[1] + 0.4 + Math.abs(Math.sin(time * 30 + dk)) * 0.6, dq[2],
+              time * 9 + dk, 0, 0, 1.0, 1.0, 1.0, '#fbf8f0');
+        }
+      }
+      if (age < 0.9) {
+        for (var dd = 0; dd < 3; dd++) {
+          var at = cannonRider(c, yaw, age * (0.5 + dd * 0.12)).p;
+          put(r, 'box', at[0] + (dd - 1) * 1.4, at[1] + 1.6 + dd * 0.4, at[2] + (dd - 1) * 0.9, age * 14 + dd, 0, age * 9, 1.1, 1.1, 1.1, '#fbf8f0');
+        }
+      }
+    }
+    /* A pea pod on its stalk: split along its top, three peas inside; climb
+       in and it snaps shut and flicks you off its tip. */
+    function drawPod(r, c, time, t) {
+      var yaw = cannonYaw(c, loc.hc), p = c.p, L = (c.barrel || 4) * 1.4, cp = Math.cos(c.pitch);
+      var dir = [Math.sin(yaw) * cp, Math.sin(c.pitch), Math.cos(yaw) * cp], base = c.zy;
+      var inside = ride && ride.kind === 'cannon' && ride.spec === c && !ride.fired;
+      var boom = booms[c.id], age = boom ? t - boom : 9, flick = age < 0.4 ? Math.sin(age / 0.4 * Math.PI) * 0.6 : 0;
+      put(r, 'cyl', p[0], (base + p[1]) / 2, p[2], 0, 0, 0.12, 1.4, p[1] - base, 1.4, '#3a8a2a');
+      put(r, 'leaf', p[0] - 1.2, base + 1.2, p[2], 0.6, yaw + 1.2, 0, 3.0, 0.2, 4.4, '#4aa83a');
+      put(r, 'leaf', p[0] + 1.2, base + 0.8, p[2], 0.6, yaw - 1.6, 0, 2.6, 0.2, 4.0, '#5ab84a');
+      var back = [p[0] - dir[0] * L * 0.45, p[1] - dir[1] * L * 0.45 - flick, p[2] - dir[2] * L * 0.45];
+      var tip = [p[0] + dir[0] * L * 0.55, p[1] + dir[1] * L * 0.55 + flick, p[2] + dir[2] * L * 0.55];
+      var pitch = Math.atan2(Math.hypot(dir[0], dir[2]), dir[1]);
+      var open = inside ? 0.05 : 0.6;
+      for (var hs = -1; hs <= 1; hs += 2) {
+        var sx = Math.cos(yaw) * hs * open, sz = -Math.sin(yaw) * hs * open;
+        rod(r, [back[0] + sx, back[1], back[2] + sz], [tip[0] + sx, tip[1], tip[2] + sz], 2.2, hs > 0 ? '#5ac83a' : '#4ab02a', 1, 0);
+      }
+      put(r, 'sph', back[0], back[1], back[2], 0, 0, 0, 2.6, 2.6, 2.6, '#4ab02a');
+      put(r, 'cone', tip[0], tip[1], tip[2], pitch, yaw, 0, 2.2, 2.0, 2.2, '#5ac83a');
+      for (var pk = 0; pk < 3; pk++) {
+        var q = lerp3(back, tip, 0.25 + pk * 0.22);
+        put(r, 'sph', q[0], q[1] + 0.5 + (inside ? Math.abs(Math.sin(time * 20 + pk)) * 0.3 : 0), q[2], 0, 0, 0, 1.6, 1.6, 1.6, '#7ad84a');
+      }
+      if (age < 0.9) {
+        for (var pf = 0; pf < 3; pf++) {
+          var at = cannonRider(c, yaw, age * (0.55 + pf * 0.1)).p;
+          put(r, 'sph', at[0] + (pf - 1) * 1.2, at[1] + 2.0 + pf * 0.5, at[2], 0, 0, 0, 1.4, 1.4, 1.4, '#7ad84a');
+        }
+      }
+    }
+    function drawCannons(r, time) {
+      var t = now();
+      (ex.cannons || []).forEach(function (c) {
+        if (c.look === 'cauldron') { drawCauldron(r, c, time, t); return; }
+        if (c.look === 'cup') { drawCup(r, c, time, t); return; }
+        if (c.look === 'pod') { drawPod(r, c, time, t); return; }
+        var yaw = cannonYaw(c, loc.hc), look = CANNON_LOOK[c.look] || CANNON_LOOK.iron;
+        var p = c.p, L = c.barrel || 4, cp = Math.cos(c.pitch), dir = [Math.sin(yaw) * cp, Math.sin(c.pitch), Math.cos(yaw) * cp];
+        var base = c.zy;
+        // the swivel and the carriage turning on it
+        put(r, 'cyl', p[0], base + 0.25, p[2], 0, -yaw, 0, 5.6, 0.5, 5.6, look.ring, 1, 1);
+        for (var s = -1; s <= 1; s += 2) {
+          var cx = p[0] + Math.cos(yaw) * s * 1.5, cz = p[2] - Math.sin(yaw) * s * 1.5;
+          put(r, 'box', cx, (base + 0.5 + p[1] + 0.6) / 2, cz, 0, yaw, 0, 0.5, p[1] + 0.6 - base - 0.5, 3.4, look.carriage);
+          put(r, 'cyl', cx + Math.cos(yaw) * s * 0.4, base + 1.4, cz - Math.sin(yaw) * s * 0.4, 0, yaw, Math.PI / 2,
+              2.4, 0.4, 2.4, look.band, 1, 1);
+        }
+        // the barrel, banded, its mouth flared, cocked back on the bang
+        var kick = 0, boom = booms[c.id];
+        if (boom && t - boom < 0.5) kick = Math.sin((t - boom) / 0.5 * Math.PI) * 0.9;
+        var back = [p[0] - dir[0] * (L * 0.35 + kick), p[1] - dir[1] * (L * 0.35 + kick), p[2] - dir[2] * (L * 0.35 + kick)];
+        var tip = [p[0] + dir[0] * (L - kick), p[1] + dir[1] * (L - kick), p[2] + dir[2] * (L - kick)];
+        var pitch = Math.atan2(Math.hypot(dir[0], dir[2]), dir[1]);
+        rod(r, back, tip, 2.4, look.barrel, 1, c.look === 'pea' ? 0 : 1);
+        for (var k = 0; k < 3; k++) {
+          var f = 0.15 + k * 0.32, q = lerp3(back, tip, f);
+          put(r, 'cyl', q[0], q[1], q[2], pitch, yaw, 0, 2.7, 0.35, 2.7, look.band, 1, 1);
+        }
+        put(r, 'torus', tip[0], tip[1], tip[2], pitch, yaw, 0, 3.0, 0.7, 3.0, look.band, 1, 1);
+        put(r, 'sph', back[0], back[1], back[2], 0, 0, 0, 2.5, 2.5, 2.5, look.barrel, 1, 1);
+        // the fuse spitting while somebody is in it
+        if (ride && ride.kind === 'cannon' && ride.spec === c && !ride.fired) {
+          put(r, 'sph', back[0], back[1] + 1.4, back[2], 0, 0, 0, 0.5, 0.5, 0.5, '#ffe85a', 0.6 + 0.4 * Math.sin(time * 40), 2, 1);
+        }
+        // a swivel's aim, for whoever is timing it: dots along the arc it
+        // would fire you on now, and a ring where it would set you down
+        if (c.amp) {
+          var T = cannonFlight(c, yaw);
+          for (var d = 1; d < 9; d++) {
+            var u = ((d / 9) + time * 0.4) % 1, at = cannonRider(c, yaw, T * u).p;
+            put(r, 'sph', at[0], at[1] + 2.7, at[2], 0, 0, 0, 0.55, 0.55, 0.55, look.fire, 0.55, 2, 1);
+          }
+          var land = cannonRider(c, yaw, T).p;
+          put(r, 'torus', land[0], land[1] - LAND_CLEAR + 0.15, land[2], 0, time, 0, 4.2, 0.4, 4.2, look.fire, 0.7, 2, 1);
+        }
+      });
+    }
+
+    var ZIP_LOOK = {
+      rope: { cable: '#c8b08a', frame: '#5a5e66', wheel: '#2a2a32', bar: '#e8302a' },
+      steel: { cable: '#a8b0bc', frame: '#3a3e46', wheel: '#1a1a1e', bar: '#ffd23a' },
+      ice: { cable: '#e8f8ff', frame: '#7ab8e8', wheel: '#bfe8ff', bar: '#ffffff' },
+      vine: { cable: '#3a8a2a', frame: '#6a4a2a', wheel: '#2a5a1a', bar: '#8ad85a' },
+      rainbow: { cable: '#ffffff', frame: '#ff5a8a', wheel: '#ffd23a', bar: '#3ac8ff' }
+    };
+    function trolley(r, top, d, look, swing) {
+      var yaw = Math.atan2(d[0], d[2]);
+      put(r, 'cyl', top[0], top[1] + 0.2, top[2], 0, yaw, Math.PI / 2, 0.9, 0.5, 0.9, look.wheel, 1, 1);
+      put(r, 'box', top[0], top[1] - 0.35, top[2], 0, yaw, 0, 0.3, 1.1, 1.4, look.frame, 1, 1);
+      var bar = [top[0] + Math.sin(swing) * 0.2, top[1] - 1.1, top[2]];
+      put(r, 'box', bar[0], bar[1], bar[2], 0, yaw + Math.PI / 2, 0, 0.3, 0.3, 2.4, look.bar, 1, 0);
+      rod(r, [top[0], top[1] - 0.6, top[2]], bar, 0.12, look.frame, 1, 1);
+    }
+    function drawZips(r, time) {
+      var zips = ex.zips || [];
+      if (!zips.length) return;
+      zips.forEach(function (z) {
+        if (z.path) return;                       // a slide: the chute is the course's
+        var pts = zipPoints(z), look = ZIP_LOOK[z.look] || ZIP_LOOK.rope;
+        for (var k = 1; k < pts.length; k++) rod(r, pts[k - 1], pts[k], 0.24, look.cable, 1, 0);
+        // the next trolley waiting at the top
+        var top = zipAt(z, 0.8);
+        trolley(r, top.p, top.d, look, Math.sin(time * 2) * 0.3);
+      });
+      // everybody riding one hangs from a trolley of their own
+      var pr = ax.pr || {};
+      Object.keys(pr).forEach(function (key) {
+        var id = parseInt(key, 10), flags = pr[key][3] || 0;
+        if (!(flags & 16)) return;
+        if (id === client.myId && !client.thirdPerson && ride) return;
+        var pos = playerPos(id);
+        if (!pos) return;
+        var best = null, bd = 1e9;
+        zips.forEach(function (z) {
+          if (z.path) return;
+          var pts = zipPoints(z);
+          for (var k = 0; k < pts.length; k++) {
+            var dd = Math.hypot(pts[k][0] - pos[0], pts[k][2] - pos[2]);
+            if (dd < bd) { bd = dd; best = z; }
+          }
+        });
+        if (!best || bd > 12) return;
+        var look = ZIP_LOOK[best.look] || ZIP_LOOK.rope, a = best.a, b = best.b;
+        var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
+        trolley(r, [pos[0], pos[1] + (best.hang === undefined ? HANG : best.hang), pos[2]], [d[0] / l, d[1] / l, d[2] / l], look, 0);
+      });
+    }
+
+    var CARRIER_LOOK = {
+      trapeze: ['#e8302a', '#ffd23a', '#d8c8a8'], platform: ['#a8763a', '#5a3a1e', '#d8c8a8'],
+      metronome: ['#5a2a1a', '#c8a040', '#2a1a10'], chandelier: ['#e8f8ff', '#bfe8ff', '#c8d8e8'],
+      vine: ['#4aa83a', '#2a6a22', '#3a8a2a'], cargo: ['#8a5a2a', '#c8a040', '#a8a8a8'],
+      cloud: ['#ffffff', '#e8f0ff', '#ffffff'], bee: ['#ffd23a', '#1a1a1e', '#e8f4ff'],
+      lift: ['#5a6a7a', '#ffd23a', '#2a2a32'], ladder: ['#c8302a', '#ffd23a', '#8a5a2a']
+    };
+    function drawCarriers(r, time) {
+      (ex.carriers || []).forEach(function (cr) {
+        var d = carrierDeck(cr, loc.hc), look = CARRIER_LOOK[cr.look] || CARRIER_LOOK.platform;
+        var u = carrierDir(cr), yaw = Math.atan2(u[0], u[1]), dims = cr.deck || [5, 5];
+        var docked = carrierDocked(cr, loc.hc), hang = cr.hang || 0;
+        var w = dims[0], dd = dims[1], cy = Math.cos(yaw), sy = Math.sin(yaw);
+        function corner(a, b) { return [d[0] + cy * a + sy * b, d[1], d[2] - sy * a + cy * b]; }
+        if (cr.kind === 'swing' && !cr.inverted) {
+          // the ropes up to the pivot, from the deck's corners or the bar's ends
+          var c = cr.c;
+          if (hang) {
+            rod(r, c, corner(-w / 2, 0), 0.18, look[2], 1, 0);
+            rod(r, c, corner(w / 2, 0), 0.18, look[2], 1, 0);
+          } else {
+            [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (s) {
+              rod(r, c, corner(s[0] * w * 0.45, s[1] * dd * 0.45), 0.16, look[2], 1, 0);
+            });
+          }
+          put(r, 'cyl', c[0], c[1], c[2], 0, yaw, Math.PI / 2, 1.2, 1.6, 1.2, '#5a5e66', 1, 1);
+        } else if (cr.kind === 'swing') {
+          // a metronome's rod standing on its pivot, the weight riding it
+          rod(r, cr.c, d, 0.9, look[1], 1, 1);
+          put(r, 'cyl', cr.c[0], cr.c[1], cr.c[2], 0, yaw, Math.PI / 2, 2.2, 2.0, 2.2, look[1], 1, 1);
+        }
+        var lk = cr.look || 'platform';
+        if (hang) {
+          // a bar to hang from
+          put(r, 'cyl', d[0], d[1], d[2], 0, yaw, Math.PI / 2, 0.45, w, 0.45, look[0], 1, lk === 'trapeze' ? 0 : 1);
+          if (lk === 'vine') {
+            for (var lv = 0; lv < 3; lv++) {
+              put(r, 'leaf', d[0] + cy * (lv - 1) * 1.2, d[1] + 0.5, d[2] - sy * (lv - 1) * 1.2, 0.4, yaw + lv, 0, 1.4, 0.2, 2.0, look[1]);
+            }
+          }
+        } else if (lk === 'cloud') {
+          put(r, 'sph', d[0], d[1] - 1.0, d[2], 0, 0, 0, w * 1.15, 2.6, dd * 1.15, look[0], 1, 0);
+          for (var cl = 0; cl < 5; cl++) {
+            var ca = cl / 5 * Math.PI * 2 + time * 0.3;
+            put(r, 'sph', d[0] + Math.cos(ca) * w * 0.45, d[1] - 1.2 + Math.sin(time + cl) * 0.2, d[2] + Math.sin(ca) * dd * 0.45,
+                0, 0, 0, w * 0.5, 2.2, dd * 0.5, look[1], 1, 0);
+          }
+        } else if (lk === 'bee') {
+          // a bumblebee carrying a basket: its body over the deck, wings a blur
+          put(r, 'box', d[0], d[1] - 0.35, d[2], 0, yaw, 0, w, 0.7, dd, '#c8902a', 1, 0);
+          var by = d[1] + 6.5;
+          put(r, 'sph', d[0], by, d[2], 0, yaw, 0, 3.6, 3.2, 5.2, look[0]);
+          for (var st = -1; st <= 1; st++) put(r, 'box', d[0] + sy * st * 1.4, by, d[2] + cy * st * 1.4, 0, yaw, 0, 3.7, 3.3, 0.5, look[1]);
+          put(r, 'sph', d[0] + sy * 2.9, by + 0.4, d[2] + cy * 2.9, 0, yaw, 0, 2.4, 2.4, 2.4, look[1]);
+          var flap = Math.sin(time * 40) * 0.5;
+          for (var wg = -1; wg <= 1; wg += 2) {
+            put(r, 'box', d[0] + cy * wg * 2.6, by + 1.6, d[2] - sy * wg * 2.6, 0, yaw, wg * (0.4 + flap), 3.6, 0.1, 2.6, look[2], 0.55, 3, 0.3);
+          }
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (s) {
+            rod(r, [d[0], by - 1.5, d[2]], corner(s[0] * w * 0.42, s[1] * dd * 0.42), 0.12, '#1a1a1e', 1, 0);
+          });
+        } else if (lk === 'metronome') {
+          put(r, 'box', d[0], d[1] - 1.1, d[2], 0, yaw, 0, w, 2.2, dd, look[1], 1, 1);
+          put(r, 'box', d[0], d[1] - 0.1, d[2], 0, yaw, 0, w + 0.3, 0.2, dd + 0.3, look[0], 1, 0);
+        } else if (lk === 'chandelier') {
+          put(r, 'cyl', d[0], d[1] - 0.3, d[2], 0, time * 0.2, 0, w, 0.6, dd, look[1], 0.9, 3, 0.2);
+          for (var cc = 0; cc < 10; cc++) {
+            var a2 = cc / 10 * Math.PI * 2;
+            put(r, 'cone', d[0] + Math.cos(a2) * w * 0.46, d[1] - 1.4, d[2] + Math.sin(a2) * dd * 0.46, Math.PI, 0, 0, 0.5, 1.8, 0.5,
+                look[0], 0.85, 2, 0.6);
+          }
+        } else {
+          // a deck: planks (a swing's seat, a pallet, a lift's floor)
+          put(r, 'box', d[0], d[1] - 0.4, d[2], 0, yaw, 0, w, 0.8, dd, look[0], 1, lk === 'lift' ? 1 : 0);
+          put(r, 'box', d[0], d[1] - 0.9, d[2], 0, yaw, 0, w - 0.6, 0.3, dd - 0.6, look[1], 1, 0);
+          if (lk === 'cargo') {
+            put(r, 'box', d[0] + cy * w * 0.3, d[1] + 0.9, d[2] - sy * w * 0.3, 0, yaw, 0, 1.6, 1.8, 1.6, '#c8a070');
+          }
+        }
+        // the lamp at the boarding zone: green while it docks, amber while it comes
+        var z = cr.zone, zx = (z[0] + z[1]) / 2, zz = (z[2] + z[3]) / 2;
+        put(r, 'cyl', zx, cr.zy + 0.06, zz, 0, 0, 0, Math.min(z[1] - z[0], z[3] - z[2]), 0.06,
+            Math.min(z[1] - z[0], z[3] - z[2]), docked[0] ? '#5aff8a' : '#ffb84a', 0.35 + (docked[0] ? 0.3 : 0.1 * Math.sin(time * 6)), 2, 1);
+      });
+    }
+
+    var PORTAL_LOOK = {
+      mirror: { yes: '#7ad8ff', no: '#ff3a5a', rim: '#c8a040' }, door: { yes: '#8aff7a', no: '#ff5a3a', rim: '#5a3a2a' },
+      square: { yes: '#5aff6a', no: '#ff3a3a', rim: '#e8b830' },
+      '': { yes: '#8a7aff', no: '#ff4a8a', rim: '#ffffff' }
+    };
+    function drawPortals(r, time) {
+      (ex.portals || []).forEach(function (pt) {
+        var d = portalDest(pt, loc.bt), look = PORTAL_LOOK[pt.look] || PORTAL_LOOK[''];
+        var c = pt.c, R = (pt.r || 2) * 1.25, yaw = pt.face === undefined ? (pt.yaw || 0) : pt.face;
+        var col = d.ok ? look.yes : look.no, cy = c[1] + R * 1.15;
+        if (pt.look === 'square') {
+          // a square of snakes and ladders: its edge lit green while it is
+          // a ladder (a little ladder stands on it), red while it is a snake
+          // (a snake rears out of it, hissing)
+          var sq = (pt.r || 2) * 2.1, fy = c[1] + 0.14, glow = 0.7 + 0.3 * Math.sin(time * 6);
+          for (var e = 0; e < 4; e++) {
+            var ea = e * Math.PI / 2;
+            put(r, 'box', c[0] + Math.cos(ea) * sq / 2, fy, c[2] + Math.sin(ea) * sq / 2, 0, ea, 0, 0.4, 0.16, sq + 0.4, col, glow, 2, 1);
+          }
+          put(r, 'cyl', c[0], c[1] + 3.2, c[2], 0, 0, 0, sq * 0.85, 6.2, sq * 0.85, col, 0.1 + 0.05 * Math.sin(time * 3), 2, 0.6);
+          if (d.ok) {
+            for (var lr = -1; lr <= 1; lr += 2) put(r, 'box', c[0], c[1] + 1.7, c[2] + lr * 0.75, 0, 0, 0, 0.25, 3.2, 0.25, '#e8a85a');
+            for (var lg = 0; lg < 4; lg++) put(r, 'box', c[0], c[1] + 0.5 + lg * 0.8, c[2], 0, 0, 0, 0.2, 0.2, 1.5, '#ffd27a');
+          } else {
+            var rear = 0.5 + 0.5 * Math.sin(time * 5);
+            put(r, 'torus', c[0], c[1] + 0.35, c[2], 0, time, 0, 2.4, 0.7, 2.4, '#3aa84a');
+            put(r, 'cyl', c[0], c[1] + 1.3, c[2], 0, 0, 0.15 * Math.sin(time * 4), 0.8, 1.8, 0.8, '#3aa84a');
+            put(r, 'sph', c[0], c[1] + 2.4 + rear * 0.3, c[2], 0, 0, 0, 1.3, 0.9, 1.6, '#3aa84a');
+            for (var se = -1; se <= 1; se += 2) {
+              put(r, 'sph', c[0] - 0.4, c[1] + 2.6 + rear * 0.3, c[2] + se * 0.35, 0, 0, 0, 0.3, 0.3, 0.3, '#ff3a2a', 1, 2, 1);
+            }
+            if (Math.sin(time * 9) > 0.3) put(r, 'box', c[0] - 0.9, c[1] + 2.3 + rear * 0.3, c[2], 0, 0, 0, 0.8, 0.06, 0.12, '#ff3a5a');
+          }
+          if (pt.alt) {
+            var sx2 = phaseOf(loc.bt, pt.period, pt.ph), son = pt.on === undefined ? 0.5 : pt.on;
+            if ((Math.abs(sx2 - son) < 0.04 || sx2 > 0.96) && Math.sin(time * 50) > 0) {
+              put(r, 'box', c[0], c[1] + 0.2, c[2], 0, 0, 0, sq, 0.1, sq, '#ffffff', 0.5, 2, 1);
+            }
+          }
+          return;
+        }
+        if (pt.look === 'mirror') {
+          var mc = d.ok ? '#bfe8ff' : '#ff5a6a';
+          put(r, 'cyl', c[0], cy + 0.4, c[2], Math.PI / 2, yaw, 0, R * 2, 0.1, R * 2.9, mc, 0.6, 3, d.ok ? 0.3 : 0.7);
+          put(r, 'torus', c[0], cy + 0.4, c[2], Math.PI / 2, yaw, 0, R * 2.2, 0.35, R * 3.1, look.rim, 1, 1);
+          var shm = ((time * 0.5 + pt.id * 0.37) % 1.5) - 0.25;
+          if (shm > 0 && shm < 1) {
+            put(r, 'box', c[0], cy + 0.4 + (0.5 - shm) * R * 2.4, c[2], 0, yaw, 0.6, R * 1.5, 0.22, 0.14, '#ffffff', 0.55, 2, 1);
+          }
+          if (pt.alt) {
+            var mx = phaseOf(loc.bt, pt.period, pt.ph), mon = pt.on === undefined ? 0.5 : pt.on;
+            if ((Math.abs(mx - mon) < 0.04 || mx > 0.96) && Math.sin(time * 50) > 0) {
+              put(r, 'cyl', c[0], cy + 0.4, c[2], Math.PI / 2, yaw, 0, R * 2.1, 0.14, R * 3.0, '#ffffff', 0.6, 2, 1);
+            }
+          }
+          return;
+        }
+        // the swirl: a disc stood on edge across the way in, turning
+        put(r, 'cyl', c[0], cy, c[2], Math.PI / 2, yaw, time * (d.ok ? 1.5 : -3), R * 2, 0.12, R * 2.6, col, 0.55, 2, 0.8);
+        for (var k = 0; k < 3; k++) {
+          var s = ((time * 0.7 + k / 3) % 1);
+          put(r, 'torus', c[0], cy, c[2], Math.PI / 2, yaw, 0, R * 2 * (1 - s * 0.8), 0.25, R * 2.6 * (1 - s * 0.8),
+              '#ffffff', 0.6 * s, 2, 1);
+        }
+        // a lying portal flickers as it turns
+        if (pt.alt) {
+          var x = phaseOf(loc.bt, pt.period, pt.ph), on = pt.on === undefined ? 0.5 : pt.on;
+          var turning = Math.abs(x - on) < 0.04 || x > 0.96;
+          if (turning && Math.sin(time * 50) > 0) {
+            put(r, 'cyl', c[0], cy, c[2], Math.PI / 2, yaw, 0, R * 2.1, 0.16, R * 2.7, '#ffffff', 0.5, 2, 1);
+          }
+        }
+      });
+      // where somebody just went through: a flash at either end
+      var t = now();
+      flashes = flashes.filter(function (f) { return t - f.t < 0.6; });
+      flashes.forEach(function (f) {
+        var k = (t - f.t) / 0.6;
+        put(r, 'sph', f.p[0], f.p[1] + 2.7, f.p[2], 0, 0, 0, 3 + k * 5, 5 + k * 6, 3 + k * 5, f.c, 0.5 * (1 - k), 2, 1);
+      });
+    }
+
+    function drawColours(r, time) {
+      var on = arena.dynOn || {};
+      (ex.colours || []).forEach(function (cf) {
+        var st = colourState(cf, loc.bt), called = cf.colours[st.c];
+        var rate = (clk.rate && clk.rate[1]) || 1;
+        if (cf.lamp) {
+          var L = cf.lamp, lit = st.s > 0;
+          if (cf.look === 'notes') {
+            // a great note on its stand, lit in the colour called
+            var nc = lit ? called : '#fff8e8', sw = Math.sin(time * 1.5) * 0.08;
+            put(r, 'sph', L[0] - 1.3, L[1] - 3.0, L[2], 0, 0, -0.45 + sw, 4.6, 3.2, 2.0, nc, 1, 2, lit ? 1 : 0.3);
+            put(r, 'box', L[0] + 0.7, L[1] + 1.4, L[2], 0, 0, sw, 0.7, 8.8, 0.7, nc, 1, 2, lit ? 1 : 0.3);
+            put(r, 'box', L[0] + 2.0, L[1] + 4.6, L[2], 0, 0, -0.55 + sw, 3.2, 0.9, 0.7, nc, 1, 2, lit ? 1 : 0.3);
+            put(r, 'box', L[0] + 2.0, L[1] + 3.2, L[2], 0, 0, -0.55 + sw, 3.0, 0.9, 0.7, nc, 1, 2, lit ? 1 : 0.3);
+          } else {
+            put(r, 'sph', L[0], L[1], L[2], 0, time, 0, 3.4, 3.4, 3.4, lit ? called : '#fff8e8', 1, 2, lit ? 1 : 0.25);
+          }
+          if (lit) {
+            var pulse = (time * 2) % 1;
+            put(r, 'torus', L[0], L[1], L[2], 0, 0, 0, 4 + pulse * 6, 0.5, 4 + pulse * 6, called, 0.6 * (1 - pulse), 2, 1);
+          } else {
+            // the colours going round, calling none yet
+            for (var k = 0; k < cf.n; k++) {
+              var a = time * 2 + k * Math.PI * 2 / cf.n;
+              put(r, 'sph', L[0] + Math.cos(a) * 2.6, L[1], L[2] + Math.sin(a) * 2.6, 0, 0, 0, 0.9, 0.9, 0.9, cf.colours[k], 1, 2, 0.8);
+            }
+          }
+        }
+        cf.tiles.forEach(function (tile) {
+          var key = tile[0], box = tileBox(key);
+          if (!box) return;
+          if (st.s === 1) {
+            if (tile[1] !== st.c) {
+              var left = st.left / rate, fast = left < 0.8 ? 30 : 12;
+              var p2 = 0.5 + 0.5 * Math.sin(now() * fast);
+              overlay(r, box, 0.12, '#1a1a1e', 0.25 + 0.3 * p2, 0);
+            } else {
+              overlay(r, box, 0.14, '#ffffff', 0.2 + 0.15 * Math.sin(time * 8), 2);
+            }
+          } else if (st.s === 2 && !on[key]) {
+            var back = st.left / rate, soon = back < 0.6 ? 1 - back / 0.6 : 0;
+            overlay(r, box, 0.06, cf.colours[tile[1]], 0.1 + 0.3 * soon, 3);
+          }
+        });
+      });
+    }
+
+    var PUNCH_LOOK = {
+      glove: ['#e5352c', '#f4f1ea', '#c8c8d0'], hammer: ['#f4ecd8', '#8a5a2a', '#c8a040'],
+      coffin: ['#4a3a5a', '#8a7a9a', '#2a1a2a'], ram: ['#5a5e66', '#c8a040', '#3a3e46'],
+      rook: ['#f4ecd8', '#e8b830', '#c8c0b0'], rookd: ['#2e2630', '#e8b830', '#4a4048'],
+      boot: ['#5a3a1e', '#2a1a10', '#8a8e96'], '': ['#e8b830', '#1e1e22', '#5a5e66']
+    };
+    /* The front of a puncher's head: (cx, cz) pushed half its depth along d. */
+    function child3(cx, cz, d, depth) { return [cx + d[0] * depth * 0.4, cz + d[1] * depth * 0.4]; }
+    function drawPunchers(r, time) {
+      (ex.punchers || []).forEach(function (pu) {
+        var e = live(pu) ? puncherExt(pu, loc.hc) : 0, b = puncherBox(pu, e), lo = b[0], hi = b[1];
+        var look = PUNCH_LOOK[pu.look] || PUNCH_LOOK[''], d = pu.dir, o = pu.o;
+        var yaw = Math.atan2(d[0], d[1]), depth = pu.depth || 2;
+        var cx = (lo[0] + hi[0]) / 2, cyy = (lo[1] + hi[1]) / 2, cz = (lo[2] + hi[2]) / 2;
+        var x = phaseOf(loc.hc, pu.period, pu.ph), tell = live(pu) && x > 0.5 && x < 0.62;
+        var jig = tell ? Math.sin(time * 60) * 0.06 : 0;
+        // the shaft from the wall to the back of the head
+        var front = Math.max(0, e) * pu.reach, backF = front - depth;
+        var lk = pu.look || '';
+        if (lk === 'boot') {
+          // a giant's boot, toe first: sole, toecap, laces, its shaft behind
+          var byb = lo[1], bh = pu.h, kick = tell ? Math.sin(time * 28) * 0.08 : 0;
+          var bf = child3(cx, cz, d, depth);
+          put(r, 'box', cx, byb + 0.3, cz, 0, yaw, 0, pu.w, 0.6, depth, '#2a1a10');
+          put(r, 'box', cx - d[0] * depth * 0.05, byb + 0.6 + bh * 0.2, cz - d[1] * depth * 0.05, kick, yaw, 0, pu.w * 0.92, bh * 0.4, depth * 0.9, look[0]);
+          put(r, 'sph', bf[0], byb + 0.6 + bh * 0.2, bf[1], 0, yaw, 0, pu.w * 0.92, bh * 0.45, depth * 0.45, '#7a4424');
+          put(r, 'box', cx - d[0] * depth * 0.28, byb + bh * 0.62, cz - d[1] * depth * 0.28, kick, yaw, 0, pu.w * 0.86, bh * 0.75, depth * 0.42, look[0]);
+          put(r, 'box', cx - d[0] * depth * 0.28, byb + bh - 0.1, cz - d[1] * depth * 0.28, 0, yaw, 0, pu.w * 0.9, 0.4, depth * 0.46, '#2a1a10');
+          for (var lc2 = 0; lc2 < 3; lc2++) {
+            put(r, 'box', cx + d[0] * (0.2 - lc2 * 0.5), byb + bh * 0.42 + lc2 * 0.4, cz + d[1] * (0.2 - lc2 * 0.5), 0, yaw, 0,
+                pu.w * 0.55, 0.14, 0.24, '#e8d8a8');
+          }
+          if (tell) put(r, 'box', o[0] + d[0] * 0.2, byb + bh * 0.5, o[2] + d[1] * 0.2, 0, yaw, 0, pu.w, bh, 0.3, '#ffd23a', 0.5, 2, 1);
+          return;
+        }
+        if (lk === 'rook' || lk === 'rookd') {
+          // a rook off its square: it rocks back on its base (the tell),
+          // charges straight across the file and glides home
+          var rc = look[0], R2 = Math.min(pu.w, depth) * 0.5, by = lo[1], rh = pu.h, rxp = cx + jig, rzp = cz;
+          var lean = tell ? Math.sin(time * 30) * 0.05 : 0;
+          put(r, 'cyl', rxp, by + 0.4, rzp, 0, 0, 0, R2 * 2, 0.8, R2 * 2, rc);
+          put(r, 'cyl', rxp, by + 0.95, rzp, 0, 0, 0, R2 * 1.7, 0.3, R2 * 1.7, rc);
+          put(r, 'cyl', rxp, by + 0.8 + (rh - 2.2) / 2, rzp, lean, 0, 0, R2 * 1.4, rh - 2.2, R2 * 1.4, rc);
+          put(r, 'cyl', rxp, by + rh - 1.0, rzp, 0, 0, 0, R2 * 1.85, 1.0, R2 * 1.85, rc);
+          for (var mm = 0; mm < 4; mm++) {
+            var ma = mm * Math.PI / 2 + Math.PI / 4;
+            put(r, 'box', rxp + Math.cos(ma) * R2 * 0.68, by + rh - 0.1, rzp + Math.sin(ma) * R2 * 0.68, 0, -ma, 0, 0.9, 0.8, 0.9, rc);
+          }
+          put(r, 'cyl', rxp, by + rh * 0.55, rzp, 0, 0, 0, R2 * 1.46, 0.3, R2 * 1.46, look[1], 1, 1);
+          if (tell) put(r, 'torus', rxp, by + rh - 0.4, rzp, 0, 0, 0, R2 * 2.2, 0.3, R2 * 2.2, '#ff3a2a', 0.85, 2, 1);
+          if (x >= 0.62 && x < 0.7) {
+            for (var st = 1; st < 4; st++) {
+              put(r, 'cyl', rxp - d[0] * st * 1.3, by + rh * 0.45, rzp - d[1] * st * 1.3, 0, 0, 0, R2 * 1.7, rh * 0.8, R2 * 1.7,
+                  rc, 0.22 / st, 3, 0.2);
+            }
+          }
+          return;
+        }
+        if (backF > 0.05 && lk !== 'coffin' && lk !== 'boot') {
+          rod(r, [o[0], cyy, o[2]], [o[0] + d[0] * backF, cyy, o[2] + d[1] * backF], Math.min(pu.h, pu.w) * 0.35, look[2], 1, 1);
+        }
+        if (lk === 'glove') {
+          put(r, 'sph', cx + d[0] * 0.3 + jig, cyy, cz + d[1] * 0.3, 0, yaw, 0, pu.w * 0.95, pu.h * 0.9, depth * 1.3, look[0], 1, 3, 0.1);
+          put(r, 'cyl', cx - d[0] * depth * 0.45, cyy, cz - d[1] * depth * 0.45, Math.PI / 2, yaw, 0, pu.w * 0.7, depth * 0.4, pu.h * 0.6, look[1]);
+          // a spring coiled behind it
+          for (var k = 0; k < 4; k++) {
+            var f = backF * k / 4;
+            if (f > 0) put(r, 'torus', o[0] + d[0] * f, cyy, o[2] + d[1] * f, Math.PI / 2, yaw, 0, 1.6, 0.4, 1.6, look[2], 1, 1);
+          }
+        } else {
+          put(r, 'box', cx + jig, cyy, cz, 0, yaw, 0, pu.w - 0.1, pu.h - 0.1, depth - 0.1, look[0], 1, lk === 'ram' ? 1 : 0);
+          put(r, 'box', cx + d[0] * (depth / 2 - 0.1), cyy, cz + d[1] * (depth / 2 - 0.1), 0, yaw, 0, pu.w, pu.h * 0.3, 0.3,
+              tell ? '#ff3a2a' : look[1], 1, tell ? 2 : 0, tell ? 1 : 0);
+          if (lk === 'coffin') {
+            put(r, 'box', cx + d[0] * (depth / 2 + 0.02), cyy + pu.h * 0.12, cz + d[1] * (depth / 2 + 0.02), 0, yaw, 0,
+                pu.w * 0.16, pu.h * 0.55, 0.12, '#c8a040', 1, 1);
+            put(r, 'box', cx + d[0] * (depth / 2 + 0.02), cyy + pu.h * 0.22, cz + d[1] * (depth / 2 + 0.02), 0, yaw, 0,
+                pu.w * 0.45, pu.h * 0.1, 0.12, '#c8a040', 1, 1);
+            // its shoulders and foot, the handles down its sides, and a green
+            // glow in the niche while it is pulling back to come out
+            put(r, 'box', cx, hi[1] + 0.2, cz, 0, yaw, 0, pu.w * 0.7, 0.4, depth - 0.3, look[0]);
+            put(r, 'box', cx, lo[1] - 0.15, cz, 0, yaw, 0, pu.w * 0.7, 0.3, depth - 0.3, look[0]);
+            for (var hk = -1; hk <= 1; hk += 2) {
+              put(r, 'box', cx + Math.cos(yaw) * hk * (pu.w / 2 + 0.05), cyy, cz - Math.sin(yaw) * hk * (pu.w / 2 + 0.05), 0, yaw, 0,
+                  0.12, 0.3, depth * 0.6, '#c8a040', 1, 1);
+            }
+            if (tell) put(r, 'box', o[0] + d[0] * 0.2, cyy, o[2] + d[1] * 0.2, 0, yaw, 0, pu.w, pu.h, 0.3, '#6aff8a', 0.6, 2, 1);
+          }
+        }
+      });
+    }
+
+    var TIDE_LOOK = { water: ['#3a9ae8', '#e8f8ff'], honey: ['#f0a020', '#ffe08a'], ecto: ['#4aff8a', '#d8ffe8'],
+                      rain: ['#5a8ac8', '#e8f4ff'], '': ['#3a9ae8', '#e8f8ff'] };
+    /* Ice: a sheen sliding across it and frost glinting; in the deep
+       freeze, frost creeping round whoever is standing near. */
+    function drawIce(r, time) {
+      (ex.ice || []).forEach(function (z, i) {
+        var x0 = z.rect[0], x1 = z.rect[1], z0 = z.rect[2], z1 = z.rect[3], w = x1 - x0, d = z1 - z0;
+        var u = ((time * 0.1 + i * 0.37) % 1.5) - 0.25;
+        if (u > 0 && u < 1) put(r, 'box', x0 + u * w, z.y + 0.03, (z0 + z1) / 2, 0, 0, 0, 1.4, 0.02, d, '#ffffff', 0.2, 2, 0.6);
+        for (var k = 0; k < 8; k++) {
+          var tw = Math.sin(time * 2 + k * 1.7 + i);
+          if (tw < 0.6) continue;
+          put(r, 'box', x0 + hash(k * 3.1 + i) * w, z.y + 0.06, z0 + hash(k * 7.7 + i) * d, 0, time + k, 0,
+              0.7 * tw, 0.04, 0.14, '#ffffff', tw, 2, 1);
+        }
+      });
+      if (twistOn('deep_freeze')) {
+        var me = myPos();
+        for (var f = 0; f < 10; f++) {
+          var fa = f / 10 * Math.PI * 2 + time * 0.2, fr = 3 + (f % 3) * 1.6;
+          put(r, 'box', me[0] + Math.cos(fa) * fr, me[1] + 0.05, me[2] + Math.sin(fa) * fr, 0, fa, 0, 1.6, 0.04, 0.2,
+              '#e8f8ff', 0.5, 2, 0.6);
+        }
+      }
+    }
+    function drawTides(r, time) {
+      (ex.tides || []).forEach(function (td, ti) {
+        var lvl = tideLevel(td, loc.bt), look = TIDE_LOOK[td.look] || TIDE_LOOK[''];
+        var x0 = td.rect[0], x1 = td.rect[1], z0 = td.rect[2], z1 = td.rect[3], w = x1 - x0, d = z1 - z0;
+        var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, base = td.lo - 1.5, glow = td.look === 'ecto' ? 2 : 3;
+        var thick = Math.max(0.3, lvl - base);
+        put(r, 'box', cx, base + thick / 2, cz, 0, 0, 0, w, thick, d, look[0], td.look === 'honey' ? 0.78 : 0.5, glow,
+            td.look === 'ecto' ? 0.7 : 0.15);
+        put(r, 'box', cx, lvl + 0.04, cz, 0, 0, 0, w + 0.2, 0.08, d + 0.2, look[1], 0.35 + 0.1 * Math.sin(time * 2), 3, 0.3);
+        // ripples riding across it, and something bubbling up
+        var n = Math.max(3, Math.round(w / 6));
+        for (var k = 0; k < n; k++) {
+          var u = (time * 0.15 + k / n) % 1;
+          put(r, 'box', x0 + u * w, lvl + 0.1, cz, 0, 0, 0, 0.6, 0.06, d * 0.9, look[1], 0.3 * Math.sin(u * Math.PI), 2, 0.4);
+        }
+        for (var bb = 0; bb < 8; bb++) {
+          var s = hash(bb * 3.3 + ti), v = (time * (0.3 + s * 0.3) + s) % 1;
+          put(r, 'sph', x0 + hash(bb * 7.1 + ti) * w, base + v * (lvl - base), z0 + hash(bb * 5.3 + ti) * d, 0, 0, 0,
+              0.5, 0.5, 0.5, look[1], 0.5 * (1 - v), 3, 0.3);
+        }
+      });
+    }
+
+    /* Somebody went off in a cannon: a bang, smoke, the barrel kicks. */
+    function fired(c, yaw, who) {
+      booms[c.id] = now();
+      var m = cannonMuzzle(c, yaw), witch = c.look === 'cauldron', cup = c.look === 'cup', pod = c.look === 'pod';
+      playAt(witch ? 'ss_spookspire_whoosh' : (cup ? 'ss_gamenight_rattle' : (pod ? 'ss_beanstalk_pop' : 'ss_cannon')), m, 1.0);
+      if (client.particles && witch) {
+        client.particles.burst('soul', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
+      } else if (client.particles && pod) {
+        client.particles.burst('pickup', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
+      } else if (client.particles && cup) {
+        client.particles.burst('confetti', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
+      } else if (client.particles) {
+        client.particles.burst('explosion', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
+        for (var i = 0; i < 12; i++) {
+          client.particles.spawn({ p: [m[0], m[1] + 2.7, m[2]], v: [Math.sin(yaw) * (6 + Math.random() * 8) + (Math.random() - 0.5) * 4,
+            2 + Math.random() * 4, Math.cos(yaw) * (6 + Math.random() * 8) + (Math.random() - 0.5) * 4],
+            life: 0.9 + Math.random() * 0.6, size: 1.4, grow: 1.6, gravity: -2, spin: 1, blend: 'normal', shape: 'smoke',
+            colors: ['#f4f0e8', '#c8c4bc', '#8a8680'] });
+        }
+      }
+      var me = myPos();
+      if (Math.hypot(m[0] - me[0], m[2] - me[2]) < 30) shakeUntil = Math.max(shakeUntil, now() + 0.35);
+    }
+    /* Somebody went through a portal: a flash where they went in and where
+       they came out (red if it lied). */
+    function teleported(pt, from, to, ok, who) {
+      var look = PORTAL_LOOK[pt && pt.look] || PORTAL_LOOK[''], col = ok ? look.yes : look.no, t = now();
+      if (from) flashes.push({ p: from, t: t, c: col });
+      if (to) flashes.push({ p: to, t: t, c: col });
+      var tele = pt && pt.look === 'square' ? (ok ? 'ss_gamenight_ladder' : 'ss_gamenight_hiss') : 'ss_tele';
+      if (from) playAt(tele, from, 0.8);
+      if (to) playAt(tele, to, 0.8);
+      if (client.particles && to) client.particles.burst('pickup', [to[0], to[1] + 2.5, to[2]]);
     }
 
     function drawBoosts(r, time) {
@@ -1503,7 +2747,39 @@
           creaks[msg.key] = t;
           var box = tileBox(msg.key);
           if (box) playAt('ss_creak', [(box[0][0] + box[1][0]) / 2, box[1][1], (box[0][2] + box[1][2]) / 2], 0.8);
+        } else if (k === 'ride') {
+          // somebody else got on a ride
+          if (msg.id !== me) {
+            var rp2 = playerPos(msg.id);
+            playAt(msg.r === 'cannon' ? 'ss_load' : (msg.r === 'zip' ? 'ss_zip' : 'ss_board'), rp2, 0.6);
+          }
+        } else if (k === 'boom') {
+          var cn = (ex.cannons || []).filter(function (c) { return c.id === msg.c; })[0];
+          if (cn && msg.id !== me) fired(cn, msg.yaw === undefined ? cn.yaw : msg.yaw, msg.id);
+        } else if (k === 'tele') {
+          if (msg.id !== me) {
+            var pt = (ex.portals || []).filter(function (q) { return q.id === msg.i; })[0];
+            teleported(pt, msg.from, msg.to, msg.ok !== false, msg.id);
+          }
+        } else if (k === 'punch') {
+          if (msg.id !== me) {
+            var pp2 = playerPos(msg.id);
+            playAt('ss_punch', pp2, 0.85);
+            if (pp2 && client.particles) client.particles.burst('impact', [pp2[0], pp2[1] + 3, pp2[2]]);
+          }
+        } else if (k === 'wash') {
+          var wp = playerPos(msg.id);
+          playAt('ss_splash', wp, 0.95);
+          if (wp && client.particles) client.particles.burst('dust', [wp[0], wp[1] + 1, wp[2]], { radius: 3 });
+          if (msg.id === me) {
+            arena.flashScreen('rgba(40,120,220,0.45)', 380);
+            client.hud.toast('Washed away! Back to your checkpoint', 'bad');
+            carry = null; ride = null; slide = null;
+          }
         }
+        // the course's moving scenery hears it too (a bell rung at a
+        // checkpoint, an admiral saluting a finisher)
+        if (rigs.length && global.Rigs) global.Rigs.notify(rigs, k, msg, rigCtx);
       }
     };
 
@@ -1609,6 +2885,14 @@
         drawCrushers(renderer, time);
         drawFlames(renderer, time);
         drawLowG(renderer, time);
+        drawCannons(renderer, time);
+        drawZips(renderer, time);
+        drawCarriers(renderer, time);
+        drawPortals(renderer, time);
+        drawColours(renderer, time);
+        drawPunchers(renderer, time);
+        drawTides(renderer, time);
+        drawIce(renderer, time);
         drawBeacon(renderer, time);
         drawRacers(renderer, time);
         if (rigs.length && global.Rigs) {
@@ -1808,9 +3092,135 @@
       this.noise({ filter: 'lowpass', freq: 160, freqEnd: 90, dur: 2.0, gain: 0.5 * vol });
       this.tone({ type: 'sine', freq: 45, dur: 1.8, gain: 0.2 * vol });
     });
+    GA.register('ss_twist_broadside', function (vol) {
+      [0, 180, 330, 520, 640].forEach(function (ms, i) {
+        this.later(ms, function () {
+          this.tone({ type: 'sine', freq: 80 - i * 4, freqEnd: 30, dur: 0.5, gain: 0.45 * vol });
+          this.noise({ filter: 'lowpass', freq: 1400, freqEnd: 120, dur: 0.5, gain: 0.35 * vol });
+        });
+      }, this);
+    });
+    GA.register('ss_twist_crescendo', function (vol) {
+      [196.0, 261.6, 329.6, 392.0, 523.3].forEach(function (f, i) {
+        this.later(i * 110, function () {
+          this.tone({ type: 'sawtooth', freq: f, freqEnd: f * 1.02, dur: 1.5 - i * 0.15, gain: 0.05 * vol });
+          this.tone({ type: 'sine', freq: f * 2, dur: 1.2 - i * 0.1, gain: 0.04 * vol });
+        });
+      }, this);
+      this.later(560, function () {
+        this.noise({ filter: 'bandpass', freq: 900, freqEnd: 3200, dur: 0.9, gain: 0.08 * vol });
+        this.tone({ type: 'triangle', freq: 1046.5, dur: 1.0, gain: 0.06 * vol });
+      });
+    });
+    GA.register('ss_twist_storm', function (vol) {
+      // a crack of lightning, the thunder rolling after it, rain coming on
+      this.noise({ filter: 'highpass', freq: 2000, freqEnd: 600, dur: 0.25, gain: 0.2 * vol });
+      this.later(180, function () {
+        this.noise({ filter: 'lowpass', freq: 260, freqEnd: 60, dur: 1.8, gain: 0.3 * vol });
+        this.tone({ type: 'sine', freq: 50, freqEnd: 32, dur: 1.6, gain: 0.2 * vol });
+      });
+      this.later(900, function () { this.noise({ filter: 'bandpass', freq: 3000, freqEnd: 2600, dur: 1.4, gain: 0.08 * vol }); });
+    });
+    GA.register('ss_twist_fee_fi_fo_fum', function (vol) {
+      // four great stamps, each lower, and the hall shaking
+      [0, 520, 1040, 1560].forEach(function (ms, i) {
+        this.later(ms, function () {
+          this.tone({ type: 'sine', freq: 70 - i * 6, freqEnd: 32, dur: 0.6, gain: 0.3 * vol });
+          this.noise({ filter: 'lowpass', freq: 380, freqEnd: 90, dur: 0.45, gain: 0.22 * vol });
+          this.tone({ type: 'sawtooth', freq: 140 - i * 12, freqEnd: 110 - i * 12, dur: 0.35, gain: 0.05 * vol });
+        });
+      }, this);
+    });
+    GA.register('ss_twist_dice_roll', function (vol) {
+      // a cup of dice shaken, then thrown and clattering across the board
+      for (var i = 0; i < 7; i++) {
+        this.later(i * 90, function () { this.noise({ filter: 'bandpass', freq: 2400, freqEnd: 1800, dur: 0.06, gain: 0.12 * vol }); });
+      }
+      [0, 130, 230, 310, 370].forEach(function (ms, i) {
+        this.later(700 + ms, function () {
+          this.noise({ filter: 'bandpass', freq: 1500 - i * 120, dur: 0.07, gain: (0.16 - i * 0.02) * vol });
+          this.tone({ type: 'triangle', freq: 520 - i * 40, dur: 0.06, gain: 0.05 * vol });
+        });
+      }, this);
+      this.later(1150, function () {
+        [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) {
+          this.later(i * 70, function () { this.tone({ type: 'square', freq: f, dur: 0.25, gain: 0.04 * vol }); });
+        }, this);
+      });
+    });
+    GA.register('ss_twist_swarm', function (vol) {
+      for (var i = 0; i < 6; i++) {
+        this.later(i * 140, function () {
+          var f = 190 + Math.random() * 40;
+          this.tone({ type: 'sawtooth', freq: f, freqEnd: f * 1.06, dur: 0.6, gain: 0.05 * vol });
+          this.tone({ type: 'square', freq: f * 1.5, dur: 0.4, gain: 0.02 * vol });
+        });
+      }
+      this.noise({ filter: 'bandpass', freq: 400, freqEnd: 900, dur: 1.4, gain: 0.08 * vol });
+    });
+    GA.register('ss_twist_deep_freeze', function (vol) {
+      this.noise({ filter: 'highpass', freq: 2400, freqEnd: 7000, dur: 1.6, gain: 0.12 * vol });
+      [1318.5, 1567.98, 1975.5, 2637.0].forEach(function (f, i) {
+        this.later(i * 140, function () { this.tone({ type: 'sine', freq: f, dur: 1.2, gain: 0.05 * vol }); });
+      }, this);
+      this.later(700, function () { this.tone({ type: 'triangle', freq: 220, freqEnd: 110, dur: 1.4, gain: 0.08 * vol }); });
+    });
+    GA.register('ss_twist_witching_hour', function (vol) {
+      [0, 560, 1120].forEach(function (ms) {
+        this.later(ms, function () {
+          this.tone({ type: 'sine', freq: 196, freqEnd: 194, dur: 1.6, gain: 0.16 * vol });
+          this.tone({ type: 'sine', freq: 466, dur: 1.0, gain: 0.05 * vol });
+          this.tone({ type: 'triangle', freq: 98, dur: 1.8, gain: 0.09 * vol });
+        });
+      }, this);
+      this.later(1700, function () {
+        [0, 80, 160, 240, 320, 400].forEach(function (ms, i) {
+          this.later(ms, function () {
+            this.tone({ type: 'sawtooth', freq: 980 - i * 50, freqEnd: 760 - i * 50, dur: 0.07, gain: 0.05 * vol });
+          });
+        }, this);
+      });
+    });
     GA.register('ss_twist_typhoon', function (vol) {
       this.noise({ filter: 'bandpass', freq: 300, freqEnd: 1100, dur: 1.2, gain: 0.3 * vol });
       this.later(900, function () { this.noise({ filter: 'bandpass', freq: 1100, freqEnd: 260, dur: 1.3, gain: 0.25 * vol }); });
+    });
+    // the newest kit
+    GA.register('ss_load', function (vol) {
+      this.tone({ type: 'square', freq: 220, freqEnd: 180, dur: 0.08, gain: 0.08 * vol });
+      this.later(120, function () { this.noise({ filter: 'highpass', freq: 3200, freqEnd: 5200, dur: 0.6, gain: 0.08 * vol }); });
+    });
+    GA.register('ss_cannon', function (vol) {
+      this.tone({ type: 'sine', freq: 90, freqEnd: 30, dur: 0.6, gain: 0.6 * vol });
+      this.noise({ filter: 'lowpass', freq: 1800, freqEnd: 120, dur: 0.7, gain: 0.55 * vol });
+      this.later(60, function () { this.noise({ filter: 'bandpass', freq: 700, freqEnd: 200, dur: 0.5, gain: 0.25 * vol }); });
+    });
+    GA.register('ss_zip', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 900, freqEnd: 2400, dur: 1.4, gain: 0.14 * vol });
+      this.tone({ type: 'sawtooth', freq: 180, freqEnd: 420, dur: 1.2, gain: 0.03 * vol });
+    });
+    GA.register('ss_board', function (vol) {
+      this.tone({ type: 'triangle', freq: 330, dur: 0.1, gain: 0.1 * vol });
+      this.later(90, function () { this.tone({ type: 'triangle', freq: 495, dur: 0.14, gain: 0.09 * vol }); });
+    });
+    GA.register('ss_tele', function (vol) {
+      this.tone({ type: 'sine', freq: 1200, freqEnd: 200, dur: 0.35, gain: 0.12 * vol });
+      this.tone({ type: 'triangle', freq: 300, freqEnd: 1800, dur: 0.35, gain: 0.06 * vol });
+      this.noise({ filter: 'highpass', freq: 4000, dur: 0.25, gain: 0.08 * vol });
+    });
+    GA.register('ss_punch', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 1200, freqEnd: 200, dur: 0.18, gain: 0.5 * vol });
+      this.tone({ type: 'sine', freq: 160, freqEnd: 60, dur: 0.2, gain: 0.35 * vol });
+      this.tone({ type: 'square', freq: 640, freqEnd: 320, dur: 0.06, gain: 0.06 * vol });
+    });
+    GA.register('ss_splash', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 1400, freqEnd: 300, dur: 0.7, gain: 0.4 * vol });
+      this.later(80, function () { this.noise({ filter: 'highpass', freq: 3000, dur: 0.4, gain: 0.12 * vol }); });
+    });
+    GA.register('ss_call', function (vol) {
+      [880, 1175, 880, 1175].forEach(function (f, i) {
+        this.later(i * 110, function () { this.tone({ type: 'triangle', freq: f, dur: 0.1, gain: 0.08 * vol }); });
+      }, this);
     });
     // for the arrival scenes
     GA.register('ss_clank', function (vol) {
@@ -1892,6 +3302,14 @@
     ctx.textAlign = 'left';
     return size;
   }
+
+  // the shared figures, for the courses whose arrival scenes live in a
+  // script of their own (static/js/worlds/sky_sprint/<course>.js, loaded
+  // after this one)
+  global.SkySprintScenes = { racer: racer, titleText: titleText,
+                             // the machinery's motion, for the courses' scenery
+                             phaseOf: phaseOf, colourState: colourState, carrierDeck: carrierDeck,
+                             puncherExt: puncherExt, tideLevel: tideLevel };
 
   // ------------------------------------------------ The Foundry
   Intro.register('ss_foundry', {
