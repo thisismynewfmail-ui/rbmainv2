@@ -179,6 +179,17 @@ class Twist:
             return True
         return False
 
+    def unspot(self, item: Dict[str, Any], moment: float) -> None:
+        """Treasure carried off its spot: the spot fills again in time."""
+        k = item.get("spot", -1)
+        if k is None or k < 0:
+            return
+        spot = self.w.spots[k]
+        if spot["item"] == item["id"]:
+            spot["item"] = 0
+            spot["back"] = moment + self.w.rng.uniform(*LOOT_AGAIN)
+        item["spot"] = -1
+
     def flee_point(self, brain, danger: Sequence[float], reach: float = 34.0) -> Optional[List[float]]:
         """Somewhere walkable on the far side of ``danger`` from a bot."""
         p = brain.p
@@ -774,17 +785,6 @@ class CrabTide(Twist):
                     item["feat"] = True
                     self.count("crab_coins")
 
-    def unspot(self, item: Dict[str, Any], moment: float) -> None:
-        """Treasure carried off its spot: the spot fills again in time."""
-        k = item.get("spot", -1)
-        if k is None or k < 0:
-            return
-        spot = self.w.spots[k]
-        if spot["item"] == item["id"]:
-            spot["item"] = 0
-            spot["back"] = moment + self.w.rng.uniform(*LOOT_AGAIN)
-        item["spot"] = -1
-
     def move_scale(self, player) -> float:
         return CRAB_SLOW if self.in_band(player.pos) else 1.0
 
@@ -1080,16 +1080,6 @@ class Monkeys(Twist):
         npc.state = "run"
         self.count("monkey_grabs")
         self.say("monkeys", s="grab", id=npc.pid, by=who.pid if who is not None else 0, kind=item["kind"])
-
-    def unspot(self, item: Dict[str, Any], moment: float) -> None:
-        k = item.get("spot", -1)
-        if k is None or k < 0:
-            return
-        spot = self.w.spots[k]
-        if spot["item"] == item["id"]:
-            spot["item"] = 0
-            spot["back"] = moment + self.w.rng.uniform(*LOOT_AGAIN)
-        item["spot"] = -1
 
     def move(self, npc, d: Dict[str, Any], dt: float, moment: float, speed: float) -> bool:
         """Along the bots' map towards d["goal"]; True once it is there."""
@@ -1748,16 +1738,6 @@ class Typhoon(Twist):
             moved += 1
             self.count("typhoon_skits")
 
-    def unspot(self, item: Dict[str, Any], moment: float) -> None:
-        k = item.get("spot", -1)
-        if k is None or k < 0:
-            return
-        spot = self.w.spots[k]
-        if spot["item"] == item["id"]:
-            spot["item"] = 0
-            spot["back"] = moment + self.w.rng.uniform(*LOOT_AGAIN)
-        item["spot"] = -1
-
     # ---------------------------------------------------------------- the bots
     def bot_tick(self, moment: float) -> None:
         if self.phase not in ("warn", "gust"):
@@ -1963,3 +1943,406 @@ class Meteors(Twist):
 
 
 LOOSE_CAP_STAR = 60
+
+
+# ====================================================================== the waterspouts
+# Waterspout Shoals: waterspouts come down out of the thunderheads and go
+# wandering over the shoals from one ``spout`` mark to another.  Each drags
+# at whoever is near it -- round and in -- and snatches up anybody it
+# reaches, unless there is something solid between them, and flings them
+# out: whatever they carried goes flying too.  It sucks up loose treasure
+# and throws it down somewhere else, and every so often brings up something
+# off the bottom.  A cannonball through one breaks it (a feat for the
+# gunner, and three points) -- until another comes down.
+SPOUTS = 3
+SPOUT_GROW = 2.0             # it is still reaching down this long: it catches nobody yet
+SPOUT_R = 7.5                # what it catches
+SPOUT_PULL_R = 18.0          # what it drags at ...
+SPOUT_PULL = 11.0            # ... and how hard at its edge (a body can walk out of it)
+SPOUT_SPEED = (4.5, 8.0)
+SPOUT_FLING = (16.0, 24.0)   # how hard it throws a body out sideways ...
+SPOUT_LIFT = (24.0, 32.0)    # ... and up
+SPOUT_SPIN = 10.0
+SPOUT_DMG = 10.0
+SPOUT_AGAIN = 2.5            # a body it has thrown is safe from it this long
+SPOUT_TOP = 26.0             # it reaches nobody higher than this over the water
+SPOUT_THROW = (14.0, 26.0)   # how far loose treasure is thrown
+SPOUT_DREDGE = (6.0, 10.0)   # how often each brings something up off the bottom
+SPOUT_SHELL = 5.0            # a shell this close to one breaks it
+SPOUT_BACK = (6.0, 10.0)     # and another comes down this long after
+SPOUT_LAND = 5.0             # treasure is only thrown where the ground is lower than this
+SPOUT_FIELD = (106.0, 102.0)  # ... and inside this (from the area's middle)
+SPOUT_GUN = (28.0, 116.0)    # how far a bot will shoot at one (inside the world's cannon reach)
+SPOUT_ARC = 0.8              # (inside the world's CANNON_ARC)
+SPOUT_REACH = 5.4            # (the world's CANNON_REACH)
+SPOUT_KINDS = (("pouch", 0.6), ("bar", 0.28), ("gem", 0.12))
+LOOSE_CAP_SPOUT = 50
+
+
+def _spouts_ok(c: Dict[str, int]) -> bool:
+    return c.get("spout_spouts", 0) >= 1 and c.get("spout_moved", 0) >= 1 and \
+        c.get("spout_flung", 0) + c.get("spout_throws", 0) + c.get("spout_dredged", 0) >= 1
+
+
+def _wrap(angle: float) -> float:
+    return (angle + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def spout_pull(spout: Sequence[float], pos: Sequence[float]) -> Optional[Tuple[float, float]]:
+    """How a waterspout at ``spout`` drags a body at ``pos``: round it and
+    in towards it, harder the closer (static/js/worlds/plunder_bay_twists.js
+    does the same for a person's own body)."""
+    dx, dz = spout[0] - pos[0], spout[2] - pos[2]
+    d = math.hypot(dx, dz)
+    if d > SPOUT_PULL_R or d < 0.5:
+        return None
+    k = min(1.0, max(0.0, (SPOUT_PULL_R - d) / (SPOUT_PULL_R - SPOUT_R)))
+    ux, uz = dx / d, dz / d
+    return ((ux * 0.8 - uz * 0.6) * SPOUT_PULL * k, (uz * 0.8 + ux * 0.6) * SPOUT_PULL * k)
+
+
+@register
+class Waterspouts(Twist):
+    kind = "spouts"
+    title = "the waterspouts"
+    tests = (("the waterspouts wander, fling and throw treasure about", _spouts_ok,
+              lambda c: "%d spouts, %d legs, %d flung, %d loads thrown, %d treasure thrown, %d dredged up, "
+                        "%d shots at them, %d broken" % (
+                            c.get("spout_spouts", 0), c.get("spout_moved", 0), c.get("spout_flung", 0),
+                            c.get("spout_drops", 0), c.get("spout_throws", 0), c.get("spout_dredged", 0),
+                            c.get("spout_shots", 0), c.get("spout_broken", 0))),)
+
+    def setup(self, area, extra, points) -> None:
+        super().setup(area, extra, points)
+        self.paths = self.marks("spout")
+        centre = area.get("centre") or [0.0, 0.0, 0.0]
+        self.cx, self.cz = centre[0], centre[2]
+        self.spouts: List[Dict[str, Any]] = []
+        self.back: List[float] = []                   # when broken ones come down again
+        self.gunners: Dict[int, int] = {}             # cannon -> the bot manning it against them
+        self.seq = 0
+        self.seq_on = 0                               # which time round they are
+
+    # ------------------------------------------------------------- the spouts
+    def on(self, moment: float) -> None:
+        self.spouts = []
+        self.back = []
+        self.gunners = {}
+        self.seq_on += 1
+        if not self.paths:
+            return
+        order = list(range(len(self.paths)))
+        self.w.rng.shuffle(order)
+        for k in order[:int(self.extra.get("spouts", SPOUTS))]:
+            self.spawn(k, moment)
+        self.say("spouts", s="on")
+
+    def off(self, moment: float) -> None:
+        self.say("spouts", s="off", ids=[s["id"] for s in self.spouts])
+        self.spouts = []
+        self.back = []
+        self.gunners = {}
+
+    def spawn(self, k: int, moment: float) -> None:
+        w = self.w
+        self.seq += 1
+        mark = self.paths[k]
+        self.spouts.append({"id": self.seq, "p": [mark[0], w.water_y, mark[2]], "v": [0.0, 0.0],
+                            "at": k, "to": self.next(k), "speed": w.rng.uniform(*SPOUT_SPEED),
+                            "born": moment, "hit": {}, "dredge": moment + w.rng.uniform(*SPOUT_DREDGE)})
+        self.count("spout_spouts")
+
+    def next(self, k: int) -> int:
+        """Another mark to wander to: not the one it is at, and more likely
+        one across the shoals than one beside it."""
+        here = self.paths[k]
+        options = [j for j in range(len(self.paths)) if j != k]
+        if not options:
+            return k
+        weights = [0.5 + flat(self.paths[j], here) / 60.0 for j in options]
+        return self.w.rng.choices(options, weights=weights)[0]
+
+    def run(self, dt: float, moment: float) -> None:
+        w = self.w
+        for when in list(self.back):
+            if moment >= when:
+                self.back.remove(when)
+                busy = [s["at"] for s in self.spouts]
+                quiet = [k for k in range(len(self.paths)) if k not in busy and
+                         all(flat(self.paths[k], p.pos) > 20.0 for p in w.playing())]
+                if quiet:
+                    self.spawn(w.rng.choice(quiet), moment)
+                    self.say("spouts", s="down")
+        for s in self.spouts:
+            self.move(s, dt, moment)
+            if moment - s["born"] < SPOUT_GROW:
+                continue
+            self.drag(s, moment)
+            self.catch(s, moment)
+            self.suck(s, moment)
+            if moment >= s["dredge"]:
+                s["dredge"] = moment + w.rng.uniform(*SPOUT_DREDGE)
+                self.dredge(s, moment)
+
+    def move(self, s: Dict[str, Any], dt: float, moment: float) -> None:
+        goal = self.paths[s["to"]]
+        dx, dz = goal[0] - s["p"][0], goal[2] - s["p"][2]
+        d = math.hypot(dx, dz)
+        step = s["speed"] * dt
+        if d <= step:
+            s["p"][0], s["p"][2] = goal[0], goal[2]
+            s["at"] = s["to"]
+            s["to"] = self.next(s["to"])
+            s["speed"] = self.w.rng.uniform(*SPOUT_SPEED)
+            self.count("spout_moved")
+            return
+        # a lazy wander either side of the straight line
+        wob = math.sin(moment * 0.7 + s["id"] * 2.3) * 0.5
+        ux, uz = dx / d, dz / d
+        vx, vz = (ux - uz * wob) * s["speed"], (uz + ux * wob) * s["speed"]
+        s["p"][0] += vx * dt
+        s["p"][2] += vz * dt
+        s["v"] = [vx, vz]
+
+    def sheltered(self, s: Dict[str, Any], p) -> bool:
+        """Is there something solid between the spout and this body (the
+        wall of a house, a wreck's hull)?"""
+        dx, dz = p.pos[0] - s["p"][0], p.pos[2] - s["p"][2]
+        d = math.hypot(dx, dz)
+        if d < 1.5:
+            return False
+        y = p.pos[1] + 2.6
+        return self.w.ray_world([s["p"][0], y, s["p"][2]], [dx / d, 0.0, dz / d], d) < d - 1.2
+
+    def drag(self, s: Dict[str, Any], moment: float) -> None:
+        """The bots feel the drag through the push the world gives them (a
+        person's own browser drags them)."""
+        for brain in self.bots():
+            p = brain.p
+            if p.pos[1] > self.w.water_y + SPOUT_TOP:
+                continue
+            pull = spout_pull(s["p"], p.pos)
+            if pull is None or self.sheltered(s, p):
+                continue
+            push = p.extra.get("pb_push")
+            if push and push[2] > moment + 0.2:
+                continue
+            p.extra["pb_push"] = (pull[0], pull[1], moment + 0.15)
+
+    def catch(self, s: Dict[str, Any], moment: float) -> None:
+        w = self.w
+        sx, sz = s["p"][0], s["p"][2]
+        for p in list(w.playing()):
+            if not p.alive or p.pos[1] > w.water_y + SPOUT_TOP or moment < s["hit"].get(p.pid, 0.0):
+                continue
+            dx, dz = p.pos[0] - sx, p.pos[2] - sz
+            d = math.hypot(dx, dz)
+            if d > SPOUT_R or self.sheltered(s, p):
+                continue
+            s["hit"][p.pid] = moment + SPOUT_AGAIN
+            ux, uz = (dx / d, dz / d) if d > 0.5 else (math.sin(moment * 3.0), math.cos(moment * 3.0))
+            out = w.rng.uniform(*SPOUT_FLING)
+            vx, vz = ux * out - uz * SPOUT_SPIN, uz * out + ux * SPOUT_SPIN
+            vy = w.rng.uniform(*SPOUT_LIFT)
+            if w._carried(p) is not None:
+                w._drop(p, moment, "waterspout", fling=[vx * 0.8 + w.rng.uniform(-6.0, 6.0), vy * 0.9,
+                                                       vz * 0.8 + w.rng.uniform(-6.0, 6.0)])
+                self.count("spout_drops")
+            w.apply_damage(p, None, SPOUT_DMG, "a waterspout")
+            if p.alive:
+                w._knock(p, vx, vy, vz)
+            self.count("spout_flung")
+            self.say("spouts", s="fling", id=s["id"], who=p.pid, p=r2(p.pos))
+
+    def landing(self, x: float, z: float, lo: float, hi: float) -> Optional[List[float]]:
+        """Somewhere low and open within reach of (x, z) to throw treasure
+        down: not on a rock top, a wreck's keel or a roof."""
+        w = self.w
+        for _ in range(8):
+            a = w.rng.uniform(0.0, math.tau)
+            dist = w.rng.uniform(lo, hi)
+            tx, tz = x + math.sin(a) * dist, z + math.cos(a) * dist
+            if abs(tx - self.cx) > SPOUT_FIELD[0] or abs(tz - self.cz) > SPOUT_FIELD[1]:
+                continue
+            ground = w._ground_at(tx, tz, 40.0)
+            if ground < SPOUT_LAND:
+                return [tx, ground, tz]
+        return None
+
+    def suck(self, s: Dict[str, Any], moment: float) -> None:
+        """Loose treasure it passes over goes up the spout and comes down
+        somewhere else."""
+        w = self.w
+        sx, sz = s["p"][0], s["p"][2]
+        for item in list(w.items.values()):
+            if item["state"] != "ground" or item["kind"] == "idol":
+                continue
+            if flat(item["p"], s["p"]) > SPOUT_R or item["p"][1] > w.water_y + SPOUT_TOP:
+                continue
+            to = self.landing(sx, sz, *SPOUT_THROW)
+            if to is None:
+                continue
+            self.unspot(item, moment)
+            item["thrown"] = (0, "")
+            item["feat"] = True
+            origin = [sx, w.water_y + 7.0, sz]
+            w._launch(item, origin, ballistic(origin, to, w.rng.uniform(1.6, 2.2)), moment)
+            self.count("spout_throws")
+
+    def dredge(self, s: Dict[str, Any], moment: float) -> None:
+        """Something comes up off the bottom in the spout and is flung out."""
+        w = self.w
+        if w._loose() >= LOOSE_CAP_SPOUT:
+            return
+        to = self.landing(s["p"][0], s["p"][2], 12.0, 22.0)
+        if to is None:
+            return
+        roll = w.rng.random()
+        kind = "pouch"
+        for k, share in SPOUT_KINDS:
+            roll -= share
+            if roll <= 0.0:
+                kind = k
+                break
+        origin = [s["p"][0], w.water_y + 9.0, s["p"][2]]
+        self.throw(kind, origin, [to[0], to[2]], w.rng.uniform(1.6, 2.1), moment, src="spew", feat=True)
+        self.count("spout_dredged")
+        self.say("spouts", s="dredge", id=s["id"])
+
+    def after_blast(self, h: Dict[str, Any], hits: int, moment: float) -> None:
+        """A cannonball through a waterspout breaks it."""
+        if h.get("k") != "shell" or not self.spouts:
+            return
+        for s in list(self.spouts):
+            if flat(s["p"], h["at"]) >= SPOUT_SHELL or moment - s["born"] < SPOUT_GROW * 0.5:
+                continue
+            self.spouts.remove(s)
+            self.back.append(moment + self.w.rng.uniform(*SPOUT_BACK))
+            self.count("spout_broken")
+            by = self.w.players.get(h.get("by") or 0)
+            if by is not None:
+                self.w._feat(by)
+                by.score += 3
+            self.say("spouts", s="break", id=s["id"], p=r2(s["p"]), by=by.pid if by is not None else 0)
+
+    # ---------------------------------------------------------------- the bots
+    def bot_tick(self, moment: float) -> None:
+        """Get out of the way of one coming -- sooner with treasure in hand."""
+        live = [s for s in self.spouts if moment - s["born"] >= SPOUT_GROW * 0.5]
+        if not live:
+            return
+        w = self.w
+        for brain in self.bots():
+            p = brain.p
+            if p.pos[1] > w.water_y + SPOUT_TOP:
+                continue
+            near = min(live, key=lambda s: flat(s["p"], p.pos))
+            d = flat(near["p"], p.pos)
+            carrying = w._carried(p) is not None
+            if d > (SPOUT_PULL_R + 4.0 if carrying else SPOUT_R + 6.0):
+                continue
+            mind = w._mind(p)
+            if moment < mind.get("spout_until", 0.0):
+                continue
+            mind["spout_until"] = moment + 1.0
+            if brain.rng.random() > 0.25 + brain.skill * 0.45 + (0.2 if carrying else 0.0):
+                continue
+            # away from it, and out of the way it is going
+            ahead = [near["p"][0] + near["v"][0] * 1.5, near["p"][1], near["p"][2] + near["v"][1] * 1.5]
+            spot = self.flee_point(brain, ahead, reach=SPOUT_PULL_R + 8.0)
+            if spot is None:
+                continue
+            brain.waypoints = [spot]
+            brain.dest_key = "pb_spout"
+            brain.repath_at = moment + 1.0
+            mind["dodge_until"] = moment + 1.0
+            w.doing(brain, "getting out of the way of a waterspout")
+            w.callout(brain, ["waterspout", "spout coming", "it's coming this way", "run"], "pb_spout",
+                      chance=0.35, every=25.0)
+
+    def bot_job(self, brain, mind: Dict[str, Any], moment: float,
+                item: Optional[Dict[str, Any]]) -> bool:
+        """A bot by its own ship's cannon shoots at a waterspout in reach."""
+        if item is not None or not self.spouts:
+            return False
+        w = self.w
+        p = brain.p
+        if moment < mind.get("spout_gun_at", 0.0):
+            return False
+        # not every bot is a gunner: the guards, and some of the rest each time
+        # the spouts come down
+        if mind.get("spout_run") != self.seq_on:
+            mind["spout_run"] = self.seq_on
+            mind["spout_gunner"] = getattr(brain, "role", "") == "guard" or brain.rng.random() < 0.3
+        if not mind.get("spout_gunner"):
+            return False
+        best = None
+        for c in w.cannons:
+            if c["team"] != p.team:
+                continue
+            gunner = self.gunners.get(c["i"])
+            if gunner and gunner != p.pid and gunner in w.players and w.in_play(w.players[gunner]):
+                continue
+            mine = flat(c["p"], p.pos)
+            if mine > 40.0:
+                continue
+            yaw = float(c.get("yaw", 0.0))
+            for s in self.spouts:
+                if moment - s["born"] < SPOUT_GROW:
+                    continue
+                d = flat(s["p"], c["p"])
+                if not SPOUT_GUN[0] < d < SPOUT_GUN[1]:
+                    continue
+                if abs(_wrap(math.atan2(s["p"][0] - c["p"][0], s["p"][2] - c["p"][2]) - yaw)) > SPOUT_ARC:
+                    continue
+                score = mine + d * 0.3
+                if best is None or score < best[0]:
+                    best = (score, c, s, d)
+        if best is None:
+            mind["spout_gun_at"] = moment + 1.5
+            return False
+        _, c, s, d = best
+        self.gunners[c["i"]] = p.pid
+        here = flat(c["p"], p.pos) < SPOUT_REACH - 0.6 and abs(p.pos[1] - c["p"][1]) < 2.0
+        if not here:
+            yaw = float(c.get("yaw", 0.0))
+            spot = [c["p"][0] - math.sin(yaw) * 3.0, c["p"][1], c["p"][2] - math.cos(yaw) * 3.0]
+            brain.go(spot, "pb_gun%d" % c["i"], precise=True)
+            w.doing(brain, "running to the cannon to shoot down a waterspout")
+            return True
+        brain.waypoints = []
+        if moment < c["ready"]:
+            w.doing(brain, "waiting on the cannon, watching the waterspout")
+            return True
+        lead = 1.1 + d / 95.0
+        spread = 8.0 * (1.25 - brain.skill)
+        aim = [s["p"][0] + s["v"][0] * lead * 0.8 + brain.rng.gauss(0.0, spread), s["p"][1],
+               s["p"][2] + s["v"][1] * lead * 0.8 + brain.rng.gauss(0.0, spread)]
+        p.yaw = math.atan2(aim[0] - p.pos[0], aim[2] - p.pos[2])
+        if w._fire_cannon(p, c, aim, moment):
+            self.count("spout_shots")
+            mind["spout_gun_at"] = moment + brain.rng.uniform(1.0, 2.5)
+            w.doing(brain, "firing at a waterspout")
+            w.callout(brain, ["break it", "right through the middle", "FIRE", "get that spout"], "pb_spout_gun",
+                      chance=0.5, every=20.0)
+        return True
+
+    def haul_weight(self, pos: Sequence[float], p) -> float:
+        """Treasure under a waterspout's reach can wait."""
+        if not self.spouts:
+            return 1.0
+        near = min(flat(s["p"], pos) for s in self.spouts)
+        return 0.35 if near < SPOUT_PULL_R else 1.0
+
+    # -------------------------------------------------------------- the client
+    def snapshot(self) -> Any:
+        if not self.spouts:
+            return None
+        moment = engine.now()
+        return {"sp": [[s["id"], round(s["p"][0], 1), round(s["p"][2], 1), round(s["v"][0], 1),
+                        round(s["v"][1], 1), round(moment - s["born"], 1)] for s in self.spouts],
+                "r": SPOUT_R, "pr": SPOUT_PULL_R, "pull": SPOUT_PULL}
+
+    def join(self, player) -> None:
+        if self.on_now:
+            player.send({"t": "pbx", "k": "tw_spouts", "s": "on", "quiet": 1})

@@ -1050,5 +1050,221 @@
     });
   }
 
+  // ========================================================= the waterspouts
+  /* Waterspout Shoals: where each spout is rides the snapshots (tw.sp:
+     [id, x, z, vx, vz, age]; tw.r how far it reaches, tw.pr how far it
+     drags, tw.pull how hard).  Each is a funnel of spinning spray from the
+     sea up into a dark wall of cloud: narrow and white at its foot inside a
+     skirt of spray, broadening and greying as it rises, bending and swaying
+     with its top trailing, wreckage going round in it; the sea rings out
+     round its foot.  It reaches down out of the cloud as it forms and lifts
+     away when it breaks.  Its drag on your own body is done here (the rules
+     do the same for the bots); being caught is the world's knock.  Where
+     they are is handed on to the island's rigs (PBSpouts). */
+  var SPOUTS = global.PBSpouts = global.PBSpouts || { list: [], on: false };
+  var spoutSeen = {};
+  var SPOUT_GROW = 2.0, SPOUT_H = 66;
+
+  function spoutPull(s, pos, tw) {
+    var dx = s.x - pos[0], dz = s.z - pos[2], d = Math.hypot(dx, dz);
+    var R = tw.r || 7.5, PR = tw.pr || 18, P = tw.pull || 11;
+    if (d > PR || d < 0.5) return null;
+    var k = clamp((PR - d) / (PR - R), 0, 1), ux = dx / d, uz = dz / d;
+    return [(ux * 0.8 - uz * 0.6) * P * k, (uz * 0.8 + ux * 0.6) * P * k, d];
+  }
+
+  function spoutSheltered(api, s, pos) {
+    var ph = api.physics(), dx = pos[0] - s.x, dz = pos[2] - s.z, d = Math.hypot(dx, dz);
+    if (!ph || !ph.rayDistance || d < 1.5) return false;
+    var hit = ph.rayDistance([s.x, pos[1] + 2.6, s.z], [dx / d, 0, dz / d], d);
+    return hit < d - 1.2;
+  }
+
+  /* One funnel: rings of spray going round, each ring a little wider and
+     greyer than the one under it, the whole column bent by the wind and
+     trailing behind the way it goes. */
+  function drawSpout(r, api, s, t, w, grow, fade) {
+    var H = SPOUT_H, top = w + H;
+    var leanX = -s.vx * 0.9, leanZ = -s.vz * 0.9;
+    function axis(u) {
+      var sway = Math.sin(t * 0.5 + s.id * 1.7 + u * 2.2) * u * 5.5, sway2 = Math.cos(t * 0.37 + s.id + u * 1.6) * u * 4;
+      return [s.x + leanX * u + sway, s.z + leanZ * u + sway2];
+    }
+    var RINGS = 18;
+    for (var i = 0; i < RINGS; i++) {
+      var u = i / (RINGS - 1);
+      if (u < 1 - grow) continue;                              // not reached down this far yet
+      var y = w + u * H, c = axis(u);
+      var rad = 0.9 + Math.pow(u, 2.1) * 12 + Math.sin(t * 3 + i) * 0.2;
+      var segs = u < 0.4 ? 6 : 8;
+      var spin = t * (7 - u * 4) + i * 0.5 + s.id;
+      var col = u < 0.18 ? '#f6fafc' : (u < 0.5 ? '#dfe7ec' : (u < 0.8 ? '#b8c4cc' : '#98a4ae'));
+      var band = u < 0.18 ? '#e2eef4' : (u < 0.5 ? '#c4d0d8' : (u < 0.8 ? '#a0acb6' : '#848e98'));
+      var a = (u < 0.18 ? 0.72 : (u < 0.5 ? 0.52 : 0.38)) * fade;
+      for (var k = 0; k < segs; k++) {
+        var ang = spin + k * TAU / segs;
+        api.put(r, 'box', c[0] + Math.cos(ang) * rad, y, c[1] + Math.sin(ang) * rad, 0, -ang, 0,
+                0.5 + u * 1.0, H / RINGS * 1.25, TAU * rad / segs * 1.12, k % 3 === 0 ? band : col, a, 0, 0);
+      }
+      // the darker core of it
+      api.put(r, 'cyl', c[0], y, c[1], 0, spin, 0, rad * 0.8, H / RINGS * 1.2, rad * 0.8, '#aab6be', 0.18 * fade, 0, 0);
+    }
+    // the wall cloud it hangs from, lowering out of the storm, turning slowly
+    var tc = axis(1);
+    api.put(r, 'cone', tc[0], top + 1.5, tc[1], Math.PI, t * 0.3, 0, 34, 9, 34, '#5e6872', 0.78 * fade, 0, 0);
+    api.put(r, 'sph', tc[0], top + 6.5, tc[1], 0, t * 0.2, 0, 80, 9, 80, '#6e7882', 0.55 * fade, 0, 0);
+    api.put(r, 'sph', tc[0] + 6, top + 8, tc[1] - 4, 0, t * 0.1, 0, 120, 10, 110, '#7a848e', 0.35 * fade, 0, 0);
+    if (grow < 0.98) return;
+    // the skirt of spray where it meets the sea
+    var foot = axis(0);
+    for (var j = 0; j < 10; j++) {
+      var b = j * TAU / 10 + t * 2.6, rr = 4.6 + Math.sin(t * 2 + j) * 0.9;
+      var bil = 0.5 + 0.5 * Math.sin(t * 5 + j * 1.3);
+      api.put(r, 'sph', foot[0] + Math.cos(b) * rr, w + 1.0 + bil * 2.4, foot[1] + Math.sin(b) * rr, 0, 0, 0,
+              3.6, 2.6 + bil * 1.6, 3.6, '#f8fbfc', 0.5 * fade, 0, 0);
+    }
+    for (var m = 0; m < 8; m++) {
+      var mb = m * TAU / 8 - t * 0.8;
+      api.put(r, 'sph', foot[0] + Math.cos(mb) * 9.5, w + 0.5, foot[1] + Math.sin(mb) * 9.5, 0, 0, 0,
+              7, 1.4, 7, '#eef6f8', 0.22 * fade, 0, 0);
+    }
+    // the sea ringing out round its foot
+    for (var g = 0; g < 3; g++) {
+      var gu = (t * 0.7 + g / 3) % 1, R = 6 + gu * 16;
+      api.put(r, 'torus', foot[0], w + 0.12, foot[1], 0, 0, 0, R, 0.5, R, '#ffffff', 0.4 * (1 - gu) * fade, 0, 0);
+    }
+    // wreckage going round in it: a plank, a barrel, a crate, a fish, weed
+    var junk = [['box', 2.6, 0.3, 0.6, '#8a6a44'], ['cyl', 1.0, 1.4, 1.0, '#6a4a2e'], ['box', 1.2, 1.2, 1.2, '#a07a52'],
+                ['box', 0.9, 0.35, 0.25, '#c8d8e0'], ['box', 0.5, 1.6, 0.2, '#4a7a3a']];
+    junk.forEach(function (jk, d) {
+      var cu = 0.08 + d * 0.1 + Math.sin(t * 1.3 + d) * 0.03, cc = axis(cu);
+      var ca = d * TAU / 5 + t * (2.6 - d * 0.2) + s.id, cr = 1.8 + Math.pow(cu, 1.7) * 10.5 + 1.5;
+      api.put(r, jk[0], cc[0] + Math.cos(ca) * cr, w + cu * H, cc[1] + Math.sin(ca) * cr, t * 4 + d, ca, t * 3 + d,
+              jk[1], jk[2], jk[3], jk[4], fade, 0, 0);
+    });
+  }
+
+  EXT.register('spouts', {
+    text: { warn: 'THE SKY IS BOILING', warnSub: 'Funnels are reaching down out of the thunderheads...',
+            on: 'WATERSPOUTS!', onSub: 'They drag you in and fling you -- and your gold. A cannonball breaks one',
+            off: 'The waterspouts lift away', colour: '#8ad0e8', chip: 'WATERSPOUTS' },
+    startShake: true,
+    reset: function () { spoutSeen = {}; SPOUTS.list = []; SPOUTS.on = false; this.roarAt = 0; },
+    message: function (msg, api) {
+      if (msg.k !== 'tw_spouts') return;
+      var me = api.client.myId, t = api.now(), parts;
+      if (msg.s === 'off') {
+        Object.keys(spoutSeen).forEach(function (id) { if (!spoutSeen[id].gone) spoutSeen[id].gone = t; });
+      } else if (msg.s === 'fling') {
+        if (msg.who === me) {
+          api.banner('THE WATERSPOUT HAS YOU!', 'Up you go -- and whatever you were carrying', 'bad', 1800);
+          api.shake(0.7, 0.8);
+        }
+        if (msg.p) api.playAt('pb_spout_fling', msg.p, 1);
+      } else if (msg.s === 'dredge') {
+        var sd = spoutSeen[msg.id];
+        if (sd) api.playAt('pb_spout_dredge', [sd.x, api.waterLevel(), sd.z], 0.8);
+      } else if (msg.s === 'down') {
+        api.toast('Another waterspout is reaching down out of the clouds!');
+      } else if (msg.s === 'break') {
+        var sb = spoutSeen[msg.id];
+        if (sb) sb.gone = t;
+        parts = api.particles();
+        if (parts && msg.p) {
+          for (var i = 0; i < 36; i++) {
+            parts.spawn({ p: [msg.p[0] + (Math.random() - 0.5) * 6, api.waterLevel() + 2 + Math.random() * 30, msg.p[2] + (Math.random() - 0.5) * 6],
+              v: [(Math.random() - 0.5) * 24, -6 - Math.random() * 12, (Math.random() - 0.5) * 24],
+              life: 1.6, size: 1.2, grow: 0.8, gravity: -24, blend: 'normal', shape: 'spark', colors: ['#ffffff', '#d8ecf2', '#a8c8d4'] });
+          }
+        }
+        if (msg.by === me) api.banner('YOU BROKE A WATERSPOUT!', 'Right through the middle of it -- a feat', 'good', 2200);
+        else api.toast('A cannonball broke a waterspout!');
+        if (msg.p) api.playAt('pb_spout_break', msg.p, 1);
+      }
+    },
+    draw: function (r, dt, time, api) {
+      var tw = (api.ax() || {}).tw || {}, sp = tw.sp || [];
+      var t = api.now(), w = api.waterLevel(), me = api.myPos(), nearest = 1e9, live = {};
+      sp.forEach(function (s) {
+        var e = spoutSeen[s[0]];
+        if (!e) e = spoutSeen[s[0]] = { id: s[0], x: s[1], z: s[2], vx: s[3], vz: s[4], born: t - (s[5] || 0) };
+        if (e.gone) return;                                     // broken: it is lifting away
+        e.vx = s[3]; e.vz = s[4];
+        e.x += e.vx * dt; e.z += e.vz * dt;
+        var k = Math.min(1, dt * 3);
+        e.x += (s[1] - e.x) * k; e.z += (s[2] - e.z) * k;
+        live[s[0]] = true;
+      });
+      var list = [];
+      Object.keys(spoutSeen).forEach(function (id) {
+        var e = spoutSeen[id];
+        if (!live[id] && !e.gone) e.gone = t;
+        var fade = e.gone ? 1 - (t - e.gone) / 1.6 : 1;
+        if (fade <= 0) { delete spoutSeen[id]; return; }
+        var grow = e.gone ? fade : clamp((t - e.born) / SPOUT_GROW, 0, 1);
+        drawSpout(r, api, e, t, w, grow, clamp(fade, 0, 1));
+        if (!e.gone) {
+          list.push({ id: e.id, x: e.x, z: e.z, age: t - e.born });
+          nearest = Math.min(nearest, Math.hypot(me[0] - e.x, me[2] - e.z));
+        }
+      });
+      SPOUTS.list = list;
+      SPOUTS.on = list.length > 0;
+      // the sky closing in over the shoals while they are down
+      if (list.length) api.put(r, 'sph', me[0], w + 96, me[2], 0, 0, 0, 900, 14, 900, '#56606a', 0.2, 0, 0);
+      if (nearest < 80 && t - (this.roarAt || 0) > 2.0) {
+        this.roarAt = t;
+        api.client.audio.play('pb_spout_roar', { volume: 0.9 * (1 - nearest / 80) });
+      }
+    },
+    afterStep: function (local, result, dt, api) {
+      if (!api.inPlay() || !SPOUTS.list.length) return;
+      var tw = (api.ax() || {}).tw || {};
+      if (local.pos[1] > api.waterLevel() + 26) return;
+      var vx = 0, vz = 0;
+      SPOUTS.list.forEach(function (s) {
+        if (s.age < SPOUT_GROW) return;
+        var pull = spoutPull(s, local.pos, tw);
+        if (!pull || spoutSheltered(api, s, local.pos)) return;
+        vx += pull[0]; vz += pull[1];
+      });
+      if (!vx && !vz) return;
+      var ph = api.physics();
+      if (ph && ph.moveOnce) ph.moveOnce({ pos: local.pos, vel: [vx, 0, vz], size: local.size }, dt);
+      else { local.pos[0] += vx * dt; local.pos[2] += vz * dt; }
+    },
+    prompt: function (api) {
+      var tw = (api.ax() || {}).tw || {}, me = api.myPos(), PR = tw.pr || 18, best = 1e9;
+      SPOUTS.list.forEach(function (s) { best = Math.min(best, Math.hypot(me[0] - s.x, me[2] - s.z)); });
+      if (best < PR) return 'THE WATERSPOUT IS DRAGGING YOU IN -- run out of its pull!';
+      if (best < PR + 14) return 'A WATERSPOUT IS COMING -- get out of its way!';
+      if (SPOUTS.list.length && api.carrying()) return 'Keep your treasure clear of the waterspouts -- or break one with a cannonball';
+      return '';
+    }
+  });
+
+  if (GA && GA.register) {
+    GA.register('pb_twist_spouts', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 400, freqEnd: 120, dur: 2.0, gain: 0.5 * vol });
+      this.noise({ filter: 'bandpass', freq: 300, freqEnd: 900, dur: 2.6, gain: 0.3 * vol });
+      this.tone({ type: 'sawtooth', freq: 60, freqEnd: 95, dur: 2.4, gain: 0.04 * vol });
+    });
+    GA.register('pb_spout_roar', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 380, freqEnd: 520, dur: 2.2, gain: 0.32 * vol });
+      this.noise({ filter: 'lowpass', freq: 160, freqEnd: 120, dur: 2.2, gain: 0.2 * vol });
+    });
+    GA.register('pb_spout_fling', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 500, freqEnd: 2200, dur: 0.6, gain: 0.35 * vol });
+      this.tone({ type: 'sine', freq: 300, freqEnd: 900, dur: 0.5, gain: 0.05 * vol });
+    });
+    GA.register('pb_spout_dredge', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 900, freqEnd: 300, dur: 0.9, gain: 0.35 * vol });
+    });
+    GA.register('pb_spout_break', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 1600, freqEnd: 180, dur: 1.8, gain: 0.55 * vol });
+      this.later(500, function () { this.noise({ filter: 'highpass', freq: 1200, freqEnd: 400, dur: 1.4, gain: 0.25 * vol }); });
+    });
+  }
+
   void TAU; void hash; void clamp; void lerp;
 })(window);

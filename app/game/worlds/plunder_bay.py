@@ -85,7 +85,10 @@ treasure downwind, with a calm in the eye and the wind coming back from
 the other side; **the meteor shower** of Starfall Key, shooting stars
 coming down in rings on whoever is in the open and on the old craters,
 each leaving a lump of star-gold that has to be picked up before it cools
-into rock.
+into rock; **the waterspouts** of Waterspout Shoals, funnels wandering over
+the shoals from mark to mark that drag at everybody near, fling whoever
+they reach and whatever they carry, throw loose treasure about and bring
+more up off the bottom -- a cannonball through one breaks it.
 
 The tentacles and the redcoats are the world's own creatures (:class:`Npc`):
 ``hostiles_for`` lists them and ``entity`` resolves them, so the bots see,
