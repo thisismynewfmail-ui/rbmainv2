@@ -34,7 +34,7 @@ WORLD: Dict[str, Any] = {
         "on Silverpine Pass, the lift bridges over Redrock Mesa's gorge, the "
         "firedamp in Lantern Deep, the unfinished rails of Golden Spike "
         "Summit, the through freight at Thunder Junction, the zig-zag points "
-        "of Cloud Tea Zigzag and more."),
+        "of Cloud Tea Zigzag, the bushfires of the Red Centre and more."),
     "max_players": 16,
     "team_count": 2,
     "mode": "payload_race",
@@ -45,7 +45,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/rail_rivals.js",
                      "/static/js/worlds/rail_rivals_lines.js"],
     "features": ["16 players", "Payload race", "Brake levers", "Coal boosts",
-                 "Depot respawns", "12 rotating railroads", "A twist on every line"],
+                 "Depot respawns", "13 rotating railroads", "A twist on every line"],
     "areas": [
         {"id": "dustbowl", "name": "Dustbowl Gulch",
          "blurb": "A gold town at the mouth of a red canyon. The lines cross "
@@ -116,6 +116,14 @@ WORLD: Dict[str, Any] = {
                   "reversal your cart waits in the headshunt until somebody throws the points -- and "
                   "the other company can throw them back. The lines cross in the bazaar town under "
                   "the clock tower, then race for Sunrise Point and Monastery Hill."},
+        {"id": "redcentre", "name": "Red Centre",
+         "script": "/static/js/worlds/rail_rivals/redcentre.js",
+         "blurb": "The outback at the end of a scorching afternoon: red earth and spinifex, ghost gums "
+                  "and termite towers, a pub and the Big Galah where the lines cross, the opal dugouts "
+                  "in the white-capped breakaways -- and the great rock going crimson on the horizon. "
+                  "The scrub is tinder-dry: fire fronts run right across both lines and your cart waits "
+                  "short of the flames. Drench your firebreak before the front gets there, or light a "
+                  "backburn ahead of theirs."},
     ],
     "areas_note": "Two races on each line -- the teams swap tracks for the second -- "
                   "then the server moves on to another railroad.",
@@ -243,9 +251,9 @@ BADGES: List[Tuple[Any, ...]] = [
      "Lit a backburn with a drip torch on Red Centre -- and the fire held the other company's cart "
      "short of the flames.", "em_rr_backburn", "carts held by the fire"),
     # (the id is the old "Four Lines" badge's: it counts every railroad now)
-    ("rr_four_lines", "Every Line", "rr_areas", [1, 3, 6, 12],
+    ("rr_four_lines", "Every Line", "rr_areas", [1, 3, 7, 13],
      ["Day Tripper", "Branch Liner", "Main Liner", "Master of Every Line"],
-     "Won a race on each of Rail Rivals' twelve railroads.", "em_rr_map", "railroads"),
+     "Won a race on each of Rail Rivals' thirteen railroads.", "em_rr_map", "railroads"),
 ]
 
 DERIVED = {"rr_areas": "rr_area_"}
@@ -631,12 +639,13 @@ PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, 
           "there wins. Standing next to your cart pushes it; an enemy next to it stops "
           "it (contested). Brake levers beside the tracks lock a cart until its own "
           "team releases them; coal from the heaps makes a cart run fast; every depot "
-          "a cart passes moves its team's respawn up the line. There are a dozen "
+          "a cart passes moves its team's respawn up the line. There are thirteen "
           "railroads and each has a twist: Dustbowl Gulch's signal tower, Silverpine "
           "Pass's snowdrifts, Redrock Mesa's lift bridges over the gorge, Lantern "
           "Deep's firedamp, the freight, the stampede, the gushers, the unfinished rails, "
-          "and Cloud Tea Zigzag's points, thrown at the zig-zags (or thrown back on the "
-          "other lot). Players talk in short bursts: 'push', 'on the cart', "
+          "Cloud Tea Zigzag's points, thrown at the zig-zags (or thrown back on the "
+          "other lot), and Red Centre's bushfires, fought with firebreak tanks and drip "
+          "torches. Players talk in short bursts: 'push', 'on the cart', "
           "'contest', 'brakes!', 'release it', 'coal', 'bridge up', 'gas'.")
 HISTORY = {"kills": 0.85, "deaths": 0.85, "round_minutes": 5.5, "win": 0.48}
 

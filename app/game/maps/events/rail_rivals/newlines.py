@@ -220,9 +220,13 @@ def rim(b: ArenaArea, height: Callable[[float, float], float], rng: random.Rando
             # the bands' joins are ledges as far as a climber is concerned:
             # the lowest is well over a jump above the land beside it
             low = max(samples) + 12.0 + rng.uniform(0.0, 2.0)
+            h = max(h, low + 1.5)
             heights = [0.0, low, low + (h - low) * 0.6, h]
+            y = 0.0
             for k in range(len(strata)):
-                y0, y1 = heights[k], heights[min(k + 1, 3)]
+                # (a band too thin to show is folded into the next, so the
+                # column always reaches its top and the cap sits on it)
+                y0, y1 = y, (h if k == len(strata) - 1 else heights[min(k + 1, 3)])
                 if y1 - y0 < 0.1:
                     continue
                 if along_x:
