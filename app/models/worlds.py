@@ -130,9 +130,10 @@ RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "corniche", "name": "Corniche Grand Prix", "thumb": "br_corniche",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/corniche.js",
-     "blurb": "Race day on the Riviera. Muster in the pit garages, fight over the grandstands, "
-              "the yachts and the hairpins while the cars scream overhead, and take the flags "
-              "from the grand hotels -- or run the circuit's tunnel under the town."},
+     "blurb": "Race day on the Riviera, the cars screaming along the mountain and over the "
+              "bridge above town. Muster in the pit garages on the straight, fight up the "
+              "terraced pastel streets, over the footbridges and the yachts, and take the flags "
+              "from the ballrooms of the hotels on their garden headlands -- or run the tunnel."},
     {"id": "lavande", "name": "Sainte-Lavande", "thumb": "br_lavande",
      "captures": 3, "minutes": 15,
      "script": "/static/js/worlds/blackout_relay/lavande.js",
