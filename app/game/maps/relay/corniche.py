@@ -1139,18 +1139,18 @@ def _rigs(b: kit.RelayArea) -> None:
         b.rig("corniche_waiter", h.x(150.0), TIER_Y[4], 117.0, x0=h.x(136.0), x1=h.x(178.0))
         b.rig("corniche_cablecar", h.x(160.0), LEDGE_Y, hz + m + 22.0,
               a_p=[h.x(160.0), LEDGE_Y + 1.0, hz + m + 22.0], b_p=[h.x(160.0), 172.0, hz + m + 132.0])
-        b.rig("corniche_tyre", h.x(90.0), TIER_Y[6], 186.0, points=[
+        b.rig("corniche_tyre", h.x(90.0), TIER_Y[6], 186.0, points=[b.at(*pt) for pt in [
             [h.x(90.0), TIER_Y[6] + 1.2, 186.0], [h.x(90.0), TIER_Y[5] + 1.2, 166.0],
             [h.x(120.0), TIER_Y[5] + 1.2, 156.0], [h.x(120.0), TIER_Y[4] + 1.2, 138.0],
             [h.x(144.0), TIER_Y[4] + 1.2, 116.0], [h.x(144.0), TIER_Y[3] + 1.2, 98.0],
             [h.x(114.0), TIER_Y[3] + 1.2, 94.0], [h.x(114.0), TIER_Y[2] + 1.5, 80.0],
-            [h.x(60.0), TIER_Y[2] + 1.5, 76.0]])
-        b.rig("corniche_bunting", h.x(50.0), TIER_Y[2] + 9.6, 86.0, points=[
+            [h.x(60.0), TIER_Y[2] + 1.5, 76.0]]])
+        b.rig("corniche_bunting", h.x(50.0), TIER_Y[2] + 9.6, 86.0, points=[b.at(*pt) for pt in [
             [h.x(20.0), TIER_Y[2] + 9.6, 86.0], [h.x(80.0), TIER_Y[2] + 9.6, 86.0],
             [h.x(140.0), TIER_Y[2] + 9.6, 86.0], [h.x(200.0), TIER_Y[2] + 9.6, 86.0],
-            [h.x(262.0), TIER_Y[2] + 9.6, 86.0]], seed=h.sx)
+            [h.x(262.0), TIER_Y[2] + 9.6, 86.0]]], seed=h.sx)
         b.rig("corniche_bunting", h.x(90.0), PROM_Y + 9.6, -48.0, points=[
-            [h.x(56.0), PROM_Y + 9.6, -48.0], [h.x(160.0), PROM_Y + 9.6, -48.0]], seed=h.sx + 3)
+            b.at(h.x(56.0), PROM_Y + 9.6, -48.0), b.at(h.x(160.0), PROM_Y + 9.6, -48.0)], seed=h.sx + 3)
 
 
 def _landmarks(b: kit.RelayArea) -> None:

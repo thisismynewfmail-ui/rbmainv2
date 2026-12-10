@@ -158,6 +158,12 @@ def chhatri_top(b, x, y, z, w, c=MARBLE, finial=MARIGOLD):
 
 
 # ==================================================================== build
+def _placed(b, r):
+    """A rectangle of the area's own given to a rig in the world's
+    coordinates (the relay's rig() only moves points under q and *_p)."""
+    return [r[0] + b.ox, r[1] + b.ox, r[2] + b.oz, r[3] + b.oz]
+
+
 def build(b: kit.RelayArea) -> None:
     b.relay("the Palace of Winds", 64.0)
     b.intro = ["Patang Stepwells -- kite day over the blue town, and every string gets cut.",
@@ -224,7 +230,7 @@ def _rigs(b: kit.RelayArea) -> None:
         b.rig("stepwells_sleeper", h.x(148.0), 1.6, -44.0, yaw=-math.pi / 2.0)
         b.rig("stepwells_chai", h.x(113.6), 0.4, -7.6, yaw=math.pi)
         b.rig("stepwells_monkeys", h.x(150.0), 13.4, 14.0,
-              points=[[h.x(x), 13.4, sz * 13.4] for x, sz in ((133.0, 1), (143.0, 1), (163.0, 1),
+              points=[b.at(h.x(x), 13.4, sz * 13.4) for x, sz in ((133.0, 1), (143.0, 1), (163.0, 1),
                                                               (178.0, 1), (178.0, -1), (163.0, -1))])
         for x, marigold in ((79.0, True), (96.0, False), (140.0, True), (158.0, False)):
             b.rig("stepwells_bunting", h.x(x), 10.8, -13.0, q=[h.x(x), 10.8, 13.0],
@@ -425,7 +431,7 @@ def _stepwell(b: kit.RelayArea, h: Half) -> None:
         h.cyl(236.0, FLOOR_Y - 0.5, z, 3.2, 1.0, 3.2, STONE_LIGHT, studs=True)
     for x, z in ((221.0, -6.0), (252.0, 8.0), (230.0, 16.0), (244.0, -16.5)):
         h.sphere(x, FLOOR_Y - 0.28, z, 2.2, 0.12, 2.2, "#4aa84a", collide=False)
-    b.rig("stepwells_sparkle", h.x(236.0), FLOOR_Y - 0.2, 0.0, area=list(h.r(*POOL)))
+    b.rig("stepwells_sparkle", h.x(236.0), FLOOR_Y - 0.2, 0.0, area=_placed(b, h.r(*POOL)))
 
 
 # ================================================================== gallery
@@ -1084,7 +1090,7 @@ def _terrain(b, h: Half) -> None:
         hbox(h, 56.0, 64.4, 8.4, 8.8, z - 4.4, z + 4.4, ("#c83a3a", TURQ)[z < -130], decal="stepwells_awning")
     # cattle wandering the dry bed of the nullah
     b.rig("stepwells_cattle", h.x(120.0), -NULLAH_D, 126.0, n=4, seed=h.sx * 9.0,
-          area=list(h.r(60.0, 180.0, NULLAH_Z[0] + 3.0, NULLAH_Z[1] - 3.0)))
+          area=_placed(b, h.r(60.0, 180.0, NULLAH_Z[0] + 3.0, NULLAH_Z[1] - 3.0)))
 
 
 # ================================================================== centre
