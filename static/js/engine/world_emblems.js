@@ -759,6 +759,17 @@
     stroked(ctx, function (g) { g.arc(56, 110, 10, 0, Math.PI * 2); }, '#c8ccd4', 5);
   });
 
+  emblem('em_wd_statues', function (ctx) {
+    // a marble bust under a tolling bell, a revolver laid before it
+    inked(ctx, poly([[50, 6], [78, 6], [92, 34], [36, 34]]), '#c89a3a', 3);
+    inked(ctx, function (g) { g.arc(64, 38, 6, 0, Math.PI * 2); }, '#8a6a24', 2);
+    stroked(ctx, function (g) { g.moveTo(24, 22); g.lineTo(14, 18); g.moveTo(104, 22); g.lineTo(114, 18); }, '#c89a3a', 4);
+    inked(ctx, poly([[40, 112], [44, 92], [52, 84], [76, 84], [84, 92], [88, 112]]), '#e8e4dc', 3);
+    inked(ctx, function (g) { g.ellipse(64, 66, 14, 18, 0, 0, Math.PI * 2); }, '#f2efe8', 3);
+    inked(ctx, function (g) { g.rect(30, 112, 68, 10); }, '#b8b4ac', 3);
+    inked(ctx, poly([[84, 104], [118, 104], [118, 110], [98, 110], [96, 120], [88, 120]]), '#5a5e66', 2);
+  });
+
   emblem('em_wd_map', function (ctx) {
     // four case files stacked, each stamped
     [[22, 24, WD_RED], [58, 30, WD_BLUE], [22, 68, WD_GOLD], [58, 74, '#5ad06a']].forEach(function (f) {

@@ -227,7 +227,76 @@
     };
   });
 
+  /* The statues' hour (Villa Luminosa): the tower bell tolls, the lights
+     go out, and whoever moves glows for everybody to see -- their name over
+     their head -- while the still are just more marble in the dark. */
+  WdTwists.register('statues', function (api) {
+    var on = false, shown = {};
+    return {
+      text: { warn: 'THE BELL', warnSub: "The statues' hour is coming -- when it tolls, stand still",
+              on: 'STATUES!', onSub: 'Freeze. Whoever moves is seen by everybody',
+              off: 'The hour is over', colour: '#e8e4dc', chip: 'STATUES',
+              warnSound: 'wd_bell_toll', onSound: 'wd_bell_toll', offSound: 'wd_marble' },
+      reset: function () { on = false; shown = {}; },
+      start: function () { on = true; },
+      end: function () { on = false; shown = {}; },
+      snapshot: function (ax) {
+        shown = {};
+        ((ax && ax.sv) || []).forEach(function (id) { shown[String(id)] = true; });
+      },
+      message: function (msg) {
+        if (msg.what === 'moved') {
+          shown[String(msg.id)] = true;
+          if (String(msg.id) === String(api.client.myId)) {
+            api.arena.banner('YOU MOVED', 'Everybody saw that -- be a statue', 'red', 1500);
+            api.play('wd_marble', null, 0.6);
+          }
+        } else if (msg.what === 'seen') {
+          api.arena.banner('SEEN ON THE MOVE', "A murder in the statues' hour" + (msg.where ? ' -- ' + api.esc(msg.where) : ''),
+                           'red', 3600);
+          api.play('wd_scream', null, 1);
+        }
+      },
+      step: function (dt) {
+        if (!on) return null;
+        return { dark: 0.8, veil: '#0a0e1a', veilAlpha: 0.3 };
+      },
+      draw: function (renderer, dt, time) {
+        if (!on) return;
+        var glow = api.rgb('#ffe8a8');
+        Object.keys(shown).forEach(function (id, i) {
+          var p = api.playerPos(id);
+          if (!p) return;
+          var pulse = 0.22 + 0.12 * Math.sin(time * 8 + i);
+          renderer.pushRaw('cyl', p[0], p[1] + 3.0, p[2], 0, 0, 0, 3.4, 6.4, 3.4, glow, pulse, 0, 2, 0, null);
+          renderer.pushRaw('cyl', p[0], p[1] + 0.06, p[2], 0, 0, 0, 5.0, 0.05, 5.0, glow, 0.35, 0, 2, 0, null);
+        });
+      },
+      nameTag: function (player) {
+        if (!on || !player) return null;
+        if (shown[String(player.id)]) return { colour: '#ffe8a8', sub: 'MOVED' };
+        return { hide: true };
+      }
+    };
+  });
+
   if (GA && GA.register) {
+    GA.register('wd_bell_toll', function (vol) {
+      // the tower bell: a deep strike, its hum, its overtones dying away
+      [0, 1700].forEach(function (d) {
+        this.later(d, function () {
+          this.tone({ type: 'sine', freq: 196, dur: 2.6, gain: 0.11 * vol });
+          this.tone({ type: 'sine', freq: 392 * 1.19, dur: 1.8, gain: 0.04 * vol });
+          this.tone({ type: 'sine', freq: 587, dur: 1.2, gain: 0.03 * vol });
+          this.noise({ filter: 'bandpass', freq: 1200, dur: 0.06, gain: 0.08 * vol });
+        });
+      }, this);
+    });
+    GA.register('wd_marble', function (vol) {
+      // stone grinding on stone
+      this.noise({ filter: 'lowpass', freq: 500, freqEnd: 220, dur: 0.8, gain: 0.16 * vol });
+      this.tone({ type: 'sawtooth', freq: 60, freqEnd: 48, dur: 0.7, gain: 0.03 * vol });
+    });
     GA.register('wd_whistle', function (vol) {
       // the lookout's police whistle, trilling
       for (var i = 0; i < 6; i++) {

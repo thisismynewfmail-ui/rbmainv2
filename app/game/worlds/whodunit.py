@@ -76,9 +76,11 @@ RAID_R = 6.0               # a copper's flashlight on the floor
 RAID_SPEED = 15.0          # how fast he swings it
 RAID_COLLAR = 0.9          # seconds in the light before he has you
 RAID_HOLD = 2.4            # cuffed where you stand, then off to the wagon
+STATUE_SPEED = 2.4         # faster than this (a second) is moving, in the statues' hour
+STATUE_SHOWN = 1.8         # how long a guest seen moving stays shown after stopping
 HINTS = ("seen", "trail", "suspects", "glimpse")
 # the twists that put the lights out (or the fog in): nobody sees far
-DARK_TWISTS = ("storm", "tunnel", "fog", "overture", "raid")
+DARK_TWISTS = ("storm", "tunnel", "fog", "overture", "raid", "statues")
 DEFAULTS: Dict[str, Any] = {}
 # what a witness says, and what a bot that has worked it out says
 SEEN_LINES = ["its {name}!", "{name} has a knife", "{name} is the murderer", "RUN its {name}",
@@ -1307,6 +1309,104 @@ class WhodunitWorld(ArenaWorld):
             self.doing(brain, "running from the cops")
             self.callout(brain, ["cops!", "its a raid", "hide the hooch", "run for it", "this way"],
                          "raid", chance=0.3, every=60.0)
+        return True
+
+    # ---------------------------------------------------------- the statues
+    # Villa Luminosa.  The tower bell tolls the statues' hour: the lights in
+    # the villa and the lanterns in the garden go out, and in the dark the
+    # guests must stand as still as the marble in the gallery -- whoever
+    # moves (walks, runs, jumps) shows up, a glow on them and their name over
+    # their head, seen from anywhere in the villa while they keep moving and
+    # for a moment after.  A murder done on the move is seen by everybody; a
+    # murderer who keeps stock still is one more statue among the statues.
+    # The bots freeze where they stand (the jumpy ones can't help a step or
+    # two); the murderer, now and then, chances it.
+    def _tw_statues_reset(self) -> None:
+        self.tws = {"shown": {}, "was": {}, "moving": set()}
+
+    def _tw_statues_start(self, moment: float) -> None:
+        self.tws.update({"shown": {}, "moving": set(),
+                         "was": {pl.pid: (moment, list(pl.pos)) for pl in self.players.values()}})
+
+    def _tw_statues_tick(self, playing: List[Player], moment: float, dt: float) -> None:
+        was, shown = self.tws.setdefault("was", {}), self.tws.setdefault("shown", {})
+        moving = set()
+        for player in playing:
+            then = was.get(player.pid)
+            if then is None:
+                was[player.pid] = (moment, list(player.pos))
+                continue
+            span = moment - then[0]
+            if span < 0.25:
+                if shown.get(player.pid, 0.0) > moment and player.pid in self.tws.get("moving", ()):
+                    moving.add(player.pid)
+                continue
+            q = then[1]
+            speed = math.hypot(player.pos[0] - q[0], player.pos[2] - q[2]) / span
+            climb = abs(player.pos[1] - q[1]) / span
+            was[player.pid] = (moment, list(player.pos))
+            if speed > STATUE_SPEED or climb > 5.0:
+                if shown.get(player.pid, 0.0) < moment:
+                    self.broadcast({"t": "wdx", "k": "tw", "what": "moved", "id": player.pid})
+                shown[player.pid] = moment + STATUE_SHOWN
+                moving.add(player.pid)
+        for pid in [k for k, v in shown.items() if v < moment]:
+            del shown[pid]
+        self.tws["moving"] = moving
+
+    def _tw_statues_end(self, moment: float) -> None:
+        self.tws.update({"shown": {}, "moving": set(), "was": {}})
+
+    def _statue_shown(self, pos: Sequence[float]) -> bool:
+        shown = self.tws.get("shown") or {}
+        for pid in shown:
+            pl = self.players.get(pid)
+            if pl is not None and math.dist(pl.pos, pos) < 1.5:
+                return True
+        return False
+
+    def _tw_statues_sight(self, a: Sequence[float], b: Sequence[float]) -> float:
+        return SIGHT_LIT if self._statue_shown(b) else SIGHT_DIM
+
+    def _tw_statues_murder(self, murderer: Player, victim: Player) -> None:
+        if murderer.pid in (self.tws.get("shown") or {}):
+            self.broadcast({"t": "wdx", "k": "tw", "what": "seen", "where": self._place(victim.pos)})
+
+    def _tw_statues_caught(self, shooter: Player, murderer: Player) -> None:
+        self.badge(shooter, "wd_statues")
+
+    def _tw_statues_snap(self, out: Dict[str, Any]) -> None:
+        if self.twist["on"]:
+            out["sv"] = sorted(self.tws.get("shown") or {})
+
+    def _tw_statues_bot(self, brain, role: str) -> bool:
+        """The bell: a bot freezes where it stands for the hour.  The jumpy
+        ones fidget a step or two; the murderer, if somebody is near enough
+        to be worth it, sometimes goes for them."""
+        if not self.twist["on"]:
+            return False
+        p = brain.p
+        mind = self._mind(p)
+        key = ("statue", self.counts["twists"])
+        if mind.get("statue_key") != key:
+            mind["statue_key"] = key
+            chance = {"murderer": 0.45, "detective": 0.1}.get(role, 0.12)
+            if brain.t("jumpy", 0.2) > 0.45:
+                chance += 0.3
+            mind["statue_bold"] = brain.rng.random() < chance
+        if mind.get("statue_bold"):
+            if role == "murderer":
+                near = [q for q in self.players.values() if q is not p and self.in_play(q)
+                        and math.dist(q.pos, p.pos) < 10.0]
+                if near:
+                    return False
+            elif brain.rng.random() < 0.02:
+                mind["statue_bold"] = False
+            else:
+                return False
+        brain.waypoints = []
+        self.doing(brain, "standing stock still")
+        self.callout(brain, ["dont move", "shh", "statues", "nobody move"], "statues", chance=0.15, every=60.0)
         return True
 
     def _tw_tunnel_tick(self, playing: List[Player], moment: float, dt: float) -> None:
