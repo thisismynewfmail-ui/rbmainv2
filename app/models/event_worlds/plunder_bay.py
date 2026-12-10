@@ -1,4 +1,4 @@
-"""Plunder Bay: a treasure haul between two pirate crews, on nineteen islands.
+"""Plunder Bay: a treasure haul between two pirate crews, on twenty islands.
 
 Two crews -- the Scarlet Corsairs and the Azure Buccaneers -- moor their
 ships at either end of an island and race to haul its treasure aboard:
@@ -41,8 +41,9 @@ WORLD: Dict[str, Any] = {
         "goes up, the T-Rex comes out to hunt on Isla Rex, the red crabs pour across Crab "
         "Cay, the Monkey King's troop robs the carriers, the sirens of Siren's Reef sing "
         "pirates into the sea, a typhoon blows everybody off the boardwalks of Typhoon "
-        "Stilts, shooting stars rain on Starfall Key, waterspouts wander Waterspout Shoals -- "
-        "nineteen islands, and the crews sail on to a new one after every haul."),
+        "Stilts, shooting stars rain on Starfall Key, waterspouts wander Waterspout Shoals, the "
+        "new hull thunders down Shipwright's Slip -- twenty islands, and the crews sail on to a "
+        "new one after every haul."),
     "max_players": 16,
     "team_count": 2,
     "mode": "treasure_haul",
@@ -54,7 +55,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
                      "/static/js/worlds/plunder_bay.js", "/static/js/worlds/plunder_bay_twists.js"],
     "features": ["16 players", "Treasure haul", "Pirate crews", "Dig for chests", "Your own weapons",
-                 "Ship cannons", "Raids", "15 twists", "19 rotating islands"],
+                 "Ship cannons", "Raids", "16 twists", "20 rotating islands"],
     # an enemy is just a name on the tag: you read your own crew's health at a
     # glance, never theirs
     "ally_health_only": True,
@@ -152,6 +153,12 @@ WORLD: Dict[str, Any] = {
                   "thunderheads put down their waterspouts -- they drag you in, fling you out, and "
                   "throw the treasure about. A cannonball breaks one.",
          "script": "/static/js/worlds/plunder_bay/shoals.js"},
+        {"id": "slip", "name": "Shipwright's Slip",
+         "blurb": "A shipyard on launch day: terraces of sawdust up the hill, the rope walk, the forge, the "
+                  "dry dock, bunting everywhere -- and on the great slip down the middle, the new hull on "
+                  "her cradle with the idol on the altar above her. When they knock her free she "
+                  "thunders down the slip into the basin: get off the ways, and mind the wave.",
+         "script": "/static/js/worlds/plunder_bay/slip.js"},
     ],
     "areas_note": "One haul on each island, then the crews sail on to another one.",
     "howto": [
@@ -220,12 +227,13 @@ BADGES: List[Tuple[Any, ...]] = [
      "redcoats, marines and ghosts downed, gold thrown up by the eruption, the maelstrom, the "
      "geysers and the fireworks, the hoard the Rex coughs up, the coins the crabs turn up, "
      "the loot knocked out of a thieving monkey, the sirens struck silent, the chests the "
-     "typhoon tore loose, the star-gold picked up while it was still hot, and the treasure a "
-     "waterspout threw about (or the waterspout itself, broken with a cannonball).",
+     "typhoon tore loose, the star-gold picked up while it was still hot, the treasure a "
+     "waterspout threw about (or the waterspout itself, broken with a cannonball) and the gold "
+     "the launch swept down the slip.",
      "em_pb_anchor", "feats"),
-    ("pb_every_port", "Every Port", "pb_areas", [1, 3, 6, 19],
+    ("pb_every_port", "Every Port", "pb_areas", [1, 5, 10, 20],
      ["Visitor", "Traveller", "Navigator", "Every Port"],
-     "Won a haul on each of Plunder Bay's nineteen islands.", "em_pb_map", "places"),
+     "Won a haul on each of Plunder Bay's twenty islands.", "em_pb_map", "places"),
 ]
 
 DERIVED = {"pb_areas": "pb_area_"}
@@ -241,7 +249,7 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("pb_twist", "The twist", 40,
      "The place's twist started: low tide, the kraken, the redcoats, the eruption, the maelstrom, "
      "the storm, the geysers, the ghost crews, the T-Rex, the crab tide, the monkeys, the "
-     "sirens' song, the typhoon, the meteor shower, the waterspouts."),
+     "sirens' song, the typhoon, the meteor shower, the waterspouts, the launch."),
     ("pb_lead", "The lead changes", 30,
      "One crew's hold overtook the other's."),
 ]
@@ -260,7 +268,8 @@ _TWISTS = {"tide": "The tide is going out -- there's treasure on the lagoon floo
            "sirens": "The sirens are singing -- get rock between you and them, or shoot them quiet!",
            "typhoon": "Typhoon! Get in the lee of something solid -- the gusts will have you off the boardwalks!",
            "meteors": "The stars are falling! Dodge the rings -- and grab the star-gold while it's hot!",
-           "spouts": "Waterspouts! Keep clear -- they'll fling you and your gold. Put a cannonball through one!"}
+           "spouts": "Waterspouts! Keep clear -- they'll fling you and your gold. Put a cannonball through one!",
+           "launch": "Launch day! Clear the ways -- the hull's coming down the slip, and the wave after it!"}
 
 
 def describe(kind: str, event: Dict[str, Any], name: str, team: str
@@ -371,8 +380,9 @@ PROMPT = ("Plunder Bay is a pirate treasure haul on BLOCKHAVEN for two crews, th
           "carriers), Crab Cay (a tide of crabs sweeps the island), Monkey King's Temple (a "
           "troop of monkeys steals the treasure), Siren's Reef (the sirens' song drags "
           "pirates into the sea), Typhoon Stilts (typhoon gusts shove everybody in the "
-          "open), Starfall Key (a meteor shower leaves star-gold that cools to rock) and "
-          "Waterspout Shoals (waterspouts fling pirates and throw the treasure about). Players "
+          "open), Starfall Key (a meteor shower leaves star-gold that cools to rock), "
+          "Waterspout Shoals (waterspouts fling pirates and throw the treasure about) and "
+          "Shipwright's Slip (a new hull is launched down the slip, and the wave after it). Players "
           "talk in short bursts, "
           "with a bit of pirate: 'yarr', 'got a chest', 'cover me', 'raiders!', 'idol's up', 'gg'.")
 HISTORY = {"kills": 2.5, "deaths": 2.5, "round_minutes": 5.0, "win": 0.5}
