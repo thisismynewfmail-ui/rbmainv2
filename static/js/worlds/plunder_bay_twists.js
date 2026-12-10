@@ -1266,5 +1266,203 @@
     });
   }
 
+  // ============================================================= the launch
+  /* Shipwright's Slip: launch day.  The hull's own parts ride the island's
+     extra (hull_parts), so the moment the switchable solid goes ('go') the
+     hull is drawn going down the slip from them -- slowly, then faster,
+     smoke coming off the greased ways -- and at 'splash' she plunges into the
+     basin, bobs up and floats, and the wave runs out from where she went in.
+     While the shipwrights knock out the shores ('knock') the yard rings with
+     their mallets.  PBLaunch hands the state on to the island's rigs (the
+     crowd, the bottles, the ship's cat), which ride along with her. */
+  var LAUNCH = global.PBLaunch = global.PBLaunch || {};
+  var launchSlip = null, launchParts = null, launchWave = null, knockAt = 0;
+
+  function launchReset() {
+    LAUNCH.st = 'ready'; LAUNCH.t0 = 0; LAUNCH.splash = 0; LAUNCH.slide = 4.6; LAUNCH.towed = 0;
+    LAUNCH.hull = null;
+    launchSlip = null; launchParts = null; launchWave = null;
+  }
+  launchReset();
+
+  function launchConf(api) {
+    if (launchSlip) return launchSlip;
+    var ex = api.ex() || {}, c = api.centre() || [0, 0, 0], sl = ex.slip || {};
+    launchSlip = { x: c[0] + (sl.x || 0), stern: c[2] + (sl.stern || -92), bow: c[2] + (sl.bow || -46), run: sl.run || 54,
+                   slope: sl.slope || 0.14, foot: c[2] + (sl.foot || 8), half: sl.half || 7.2, top: sl.top || 12,
+                   height: sl.height || 17, keel: sl.keel || 12.3 };
+    launchParts = (ex.hull_parts || []).map(function (e) {
+      var o = e[8] || {};
+      return { t: e[0], p: [e[1] + c[0], e[2], e[3] + c[2]], s: [e[4], e[5], e[6]], c: e[7], r: o.r || null,
+               m: o.m === 'metal' ? 1 : (o.m === 'neon' ? 2 : (o.m === 'glass' ? 3 : 0)), a: o.a === undefined ? 1 : o.a };
+    });
+    return launchSlip;
+  }
+
+  /* Where she is: an offset from where she stood on the ways, and how far
+     she is pitched (bow down +) about her middle. */
+  function launchPose(api, t) {
+    var sl = launchConf(api), w = api.waterLevel();
+    if (LAUNCH.st === 'sliding') {
+      var k = clamp((t - LAUNCH.t0) / (LAUNCH.slide || 4.6), 0, 1), s = sl.run * k * k;
+      return { dx: 0, dy: -sl.slope * s, dz: s, pitch: 0, fade: 1 };
+    }
+    if (LAUNCH.st === 'afloat' || LAUNCH.towed) {
+      var since = t - LAUNCH.splash, end = -sl.slope * sl.run;
+      var floatY = (w - 3.4) - sl.keel;
+      var p = clamp(since / 1.8, 0, 1), e = p * p * (3 - 2 * p);
+      var dz = sl.run + 20 * e + Math.max(0, since - 1.8) * 0.7;
+      var dip = Math.sin(Math.min(1, since / 1.8) * Math.PI) * 3.2;
+      var dy = lerp(end, floatY, e) - dip + Math.sin(since * 1.3) * 0.3 * e;
+      var pitch = Math.sin(Math.min(1, since / 1.8) * Math.PI) * 0.1 + Math.sin(since * 0.9) * 0.012 * e;
+      var fade = LAUNCH.towed ? clamp(1 - (t - LAUNCH.towed) / 30, 0, 1) : 1;
+      if (LAUNCH.towed) dz += (t - LAUNCH.towed) * 1.4;
+      return { dx: 0, dy: dy, dz: dz, pitch: pitch, fade: fade };
+    }
+    return null;
+  }
+
+  function drawHull(r, api, pose) {
+    var sl = launchSlip, mid = (sl.stern + sl.bow) / 2;
+    launchParts.forEach(function (q) {
+      var z = q.p[2] + pose.dz;
+      var y = q.p[1] + pose.dy - (q.p[2] - mid) * pose.pitch;
+      var rr = q.r || [0, 0, 0];
+      api.put(r, q.t, q.p[0] + pose.dx, y, z, rr[0] + pose.pitch, rr[1], rr[2], q.s[0], q.s[1], q.s[2], q.c,
+              q.a * pose.fade, q.m, q.m === 2 ? 1 : 0);
+    });
+    LAUNCH.hull = { dy: pose.dy, dz: pose.dz, pitch: pose.pitch, fade: pose.fade, mid: mid };
+  }
+
+  function inWays(api, pos) {
+    var sl = launchConf(api);
+    if (Math.abs(pos[0] - sl.x) > sl.half + 1) return false;
+    if (pos[2] < sl.stern - 2 || pos[2] > sl.foot + 2) return false;
+    return pos[1] < sl.top - sl.slope * (pos[2] - sl.stern) + sl.height;
+  }
+
+  EXT.register('launch', {
+    text: { warn: 'LAUNCH DAY!', warnSub: 'The shipwrights are knocking out the shores -- clear the ways!',
+            on: 'SHE\'S AWAY!', onSub: 'The hull is coming down the slip -- and the wave after her',
+            off: 'Afloat! The next hull goes onto the ways', colour: '#e0b040', chip: 'LAUNCH' },
+    startShake: true,
+    map: function (api) { launchReset(); launchConf(api); },
+    reset: function () { var keep = launchSlip; launchReset(); launchSlip = keep; },
+    message: function (msg, api) {
+      if (msg.k !== 'tw_launch') return;
+      var t = api.now(), me = api.client.myId, parts;
+      launchConf(api);
+      if (msg.s === 'knock') {
+        LAUNCH.st = 'knocking';
+      } else if (msg.s === 'go') {
+        LAUNCH.st = 'sliding'; LAUNCH.t0 = t; LAUNCH.slide = msg.t || 4.6; LAUNCH.towed = 0;
+        var sl = launchSlip;
+        api.playAt('pb_launch_rumble', [sl.x, sl.top, (sl.stern + sl.bow) / 2], 1);
+        api.playAt('pb_launch_cheer', [sl.x, sl.top, sl.bow], 0.8);
+      } else if (msg.s === 'splash') {
+        LAUNCH.st = 'afloat'; LAUNCH.splash = t;
+        launchWave = { at: msg.p, v: msg.v || 19, reach: msg.reach || 84, t0: t };
+        api.playAt('pb_launch_splash', msg.p, 1);
+        var mine = api.myPos(), d = Math.hypot(mine[0] - msg.p[0], mine[2] - msg.p[2]);
+        if (d < 90) api.shake(0.9 * (1 - d / 90), 0.8);
+        parts = api.particles();
+        if (parts) {
+          for (var i = 0; i < 60; i++) {
+            var a = Math.random() * TAU, sp = 6 + Math.random() * 16;
+            parts.spawn({ p: [msg.p[0] + Math.cos(a) * 6, msg.p[1] + 1, msg.p[2] + Math.sin(a) * 8 + 6],
+              v: [Math.cos(a) * sp, 14 + Math.random() * 18, Math.sin(a) * sp], life: 1.8, size: 1.4, grow: 1.0,
+              gravity: -30, blend: 'normal', shape: 'spark', colors: ['#ffffff', '#e8f6fa', '#bfe0ea'] });
+          }
+        }
+      } else if (msg.s === 'ready') {
+        LAUNCH.st = 'ready'; LAUNCH.towed = t;
+        api.toast('The next hull is on the ways');
+      } else if (msg.s === 'late') {
+        LAUNCH.st = msg.st === 'sliding' ? 'afloat' : msg.st; LAUNCH.splash = t - 10;
+      } else if (msg.s === 'crush') {
+        if (msg.who === me) { api.banner('THE HULL HIT YOU!', 'Never stand on the ways at a launch', 'bad', 1800); api.shake(1, 0.8); }
+        if (msg.p) api.playAt('pb_launch_crash', msg.p, 1);
+      } else if (msg.s === 'wave') {
+        if (msg.who === me) api.banner('THE LAUNCH WAVE!', 'Swept off your feet', 'bad', 1500);
+      }
+    },
+    draw: function (r, dt, time, api) {
+      if (!launchConf(api) || !launchParts || !launchParts.length) return;
+      var t = api.now(), sl = launchSlip;
+      var pose = launchPose(api, t);
+      if (pose && pose.fade > 0.01) drawHull(r, api, pose);
+      else LAUNCH.hull = null;
+      // smoke off the greased ways under her as she goes
+      if (LAUNCH.st === 'sliding') {
+        var parts = api.particles(), k = clamp((t - LAUNCH.t0) / (LAUNCH.slide || 4.6), 0, 1);
+        if (parts && Math.random() < 0.6) {
+          var z = sl.stern + pose.dz + Math.random() * (sl.bow - sl.stern);
+          var y = sl.top - sl.slope * (z - sl.stern) + 0.4;
+          parts.spawn({ p: [sl.x + (Math.random() < 0.5 ? -3.1 : 3.1), y, z], v: [(Math.random() - 0.5) * 3, 3 + k * 4, 0],
+            life: 1.6, size: 1.2, grow: 1.4, gravity: 2, blend: 'normal', shape: 'puff', colors: ['#e8e4dc', '#c8c4bc'] });
+        }
+      }
+      // the shipwrights' mallets while they knock out the shores
+      if (LAUNCH.st === 'knocking' && t - knockAt > 0.45) {
+        knockAt = t;
+        api.playAt('pb_launch_knock', [sl.x + (Math.random() < 0.5 ? -8 : 8), sl.top - 2, sl.stern + Math.random() * 40], 0.8);
+      }
+      // the wave running out from where she went in
+      if (launchWave) {
+        var R = (t - launchWave.t0) * launchWave.v;
+        if (R > launchWave.reach) launchWave = null;
+        else {
+          var w = api.waterLevel(), f = 1 - R / launchWave.reach;
+          api.put(r, 'torus', launchWave.at[0], w + 0.5 + f * 0.8, launchWave.at[2], 0, 0, 0, R * 2, 1.4 + f * 1.6, R * 2,
+                  '#ffffff', 0.55 * f + 0.15, 0, 0);
+          api.put(r, 'torus', launchWave.at[0], w + 0.2, launchWave.at[2], 0, 0, 0, R * 2 + 6, 0.8, R * 2 + 6, '#cfeef6',
+                  0.35 * f, 0, 0);
+        }
+      }
+    },
+    prompt: function (api) {
+      if (!launchConf(api)) return '';
+      var me = api.myPos(), st = LAUNCH.st;
+      if ((st === 'knocking' || st === 'sliding') && inWays(api, me)) return 'GET OFF THE WAYS -- SHE\'S COMING DOWN!';
+      if (launchWave && me[1] < api.waterLevel() + 3.6) {
+        var d = Math.hypot(me[0] - launchWave.at[0], me[2] - launchWave.at[2]);
+        if (d < launchWave.reach) return 'THE LAUNCH WAVE IS COMING -- get up high!';
+      }
+      if (st === 'knocking') return 'The hull is about to go -- keep off the slip!';
+      return '';
+    }
+  });
+
+  if (GA && GA.register) {
+    GA.register('pb_twist_launch', function (vol) {
+      // a fanfare: three brass notes and a drum roll under them
+      [[0, 392], [220, 523], [440, 659]].forEach(function (n) {
+        this.later(n[0], function () { this.tone({ type: 'sawtooth', freq: n[1], freqEnd: n[1], dur: 0.32, gain: 0.05 * vol }); });
+      }, this);
+      this.later(700, function () { this.tone({ type: 'sawtooth', freq: 784, freqEnd: 784, dur: 0.8, gain: 0.05 * vol }); });
+      this.noise({ filter: 'bandpass', freq: 220, freqEnd: 260, dur: 1.4, gain: 0.25 * vol });
+    });
+    GA.register('pb_launch_knock', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 900, freqEnd: 500, dur: 0.08, gain: 0.4 * vol });
+      this.tone({ type: 'triangle', freq: 180, freqEnd: 120, dur: 0.1, gain: 0.08 * vol });
+    });
+    GA.register('pb_launch_rumble', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 180, freqEnd: 320, dur: 4.6, gain: 0.5 * vol });
+      this.noise({ filter: 'bandpass', freq: 700, freqEnd: 1400, dur: 4.6, gain: 0.12 * vol });
+    });
+    GA.register('pb_launch_splash', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 1800, freqEnd: 120, dur: 2.4, gain: 0.7 * vol });
+      this.tone({ type: 'sine', freq: 70, freqEnd: 35, dur: 1.2, gain: 0.2 * vol });
+    });
+    GA.register('pb_launch_cheer', function (vol) {
+      for (var i = 0; i < 4; i++) {
+        this.later(i * 380, function () { this.noise({ filter: 'bandpass', freq: 1100, freqEnd: 1500, dur: 0.6, gain: 0.18 * vol }); });
+      }
+    });
+    GA.register('pb_launch_crash', function (vol) {
+      this.noise({ filter: 'lowpass', freq: 900, freqEnd: 100, dur: 0.6, gain: 0.6 * vol });
+    });
+  }
+
   void TAU; void hash; void clamp; void lerp;
 })(window);

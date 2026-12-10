@@ -88,7 +88,10 @@ each leaving a lump of star-gold that has to be picked up before it cools
 into rock; **the waterspouts** of Waterspout Shoals, funnels wandering over
 the shoals from mark to mark that drag at everybody near, fling whoever
 they reach and whatever they carry, throw loose treasure about and bring
-more up off the bottom -- a cannonball through one breaks it.
+more up off the bottom -- a cannonball through one breaks it; **the launch**
+of Shipwright's Slip, the new hull knocked free to thunder down the slip
+into the basin, crushing whoever is on the ways and sweeping their
+treasure down with it, the wave it makes running out over the quays.
 
 The tentacles and the redcoats are the world's own creatures (:class:`Npc`):
 ``hostiles_for`` lists them and ``entity`` resolves them, so the bots see,

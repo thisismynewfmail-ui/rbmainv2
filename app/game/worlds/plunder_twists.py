@@ -2346,3 +2346,287 @@ class Waterspouts(Twist):
     def join(self, player) -> None:
         if self.on_now:
             player.send({"t": "pbx", "k": "tw_spouts", "s": "on", "quiet": 1})
+
+
+# ====================================================================== the launch
+# Shipwright's Slip: launch day.  The great hull on the slipway -- a
+# switchable solid (``extra["hull_key"]``) -- is knocked free and thunders
+# down the slip lane into the basin: anybody in its way is crushed and
+# thrown aside, and treasure lying on the ways is swept down into the
+# water.  Where it hits the water a wave runs out across the basin and over
+# the low ground round it, knocking people off their feet (carriers lose
+# their load) and washing loose treasure along.  The shipwrights roll the
+# next hull onto the ways as soon as nobody is standing on them -- or, if
+# somebody will not shift, shove them off.
+# ``extra["slip"]``: x (its middle line), half (the half width it sweeps),
+# stern and bow (where the hull's ends rest, z), run (how far it slides),
+# top and slope (the slip's floor: its height at the stern, and how much it
+# falls per unit south), height (how tall the hull stands over the floor),
+# foot (where it goes into the water, z).
+LAUNCH_SLIDE = 4.6           # seconds down the slip
+LAUNCH_DMG = 70.0
+LAUNCH_THROW = (18.0, 24.0)  # how hard the hull throws a body aside
+LAUNCH_WAVE_SPEED = 19.0
+LAUNCH_WAVE_REACH = 84.0
+LAUNCH_WAVE_LOW = 3.6        # the wave reaches nobody higher than this over the water
+LAUNCH_WAVE_PUSH = (15.0, 11.0)
+LAUNCH_WASH = (8.0, 14.0)    # how far it washes loose treasure
+LAUNCH_SHOVE = 8.0           # how long the shipwrights wait for the ways to clear
+
+
+def _launch_ok(c: Dict[str, int]) -> bool:
+    return c.get("launch_launches", 0) >= 1 and c.get("launch_waves", 0) >= 1
+
+
+@register
+class Launch(Twist):
+    kind = "launch"
+    title = "the launch"
+    tests = (("the hull is launched down the slip and the wave runs out", _launch_ok,
+              lambda c: "%d launches, %d crushed, %d swept down, %d waves, %d knocked over by them, %d washed along, "
+                        "%d new hulls on the ways" % (
+                            c.get("launch_launches", 0), c.get("launch_crushed", 0), c.get("launch_swept", 0),
+                            c.get("launch_waves", 0), c.get("launch_knocked", 0), c.get("launch_washed", 0),
+                            c.get("launch_hulls", 0))),)
+
+    def setup(self, area, extra, points) -> None:
+        super().setup(area, extra, points)
+        centre = area.get("centre") or [0.0, 0.0, 0.0]
+        slip = extra.get("slip") or {}
+        self.x = centre[0] + float(slip.get("x", 0.0))
+        self.half = float(slip.get("half", 7.2))
+        self.stern = centre[2] + float(slip.get("stern", -92.0))
+        self.bow = centre[2] + float(slip.get("bow", -46.0))
+        self.run_len = float(slip.get("run", 54.0))
+        self.top = float(slip.get("top", 12.0))
+        self.slope = float(slip.get("slope", 0.14))
+        self.height = float(slip.get("height", 15.0))
+        self.foot = [self.x, -1.0, centre[2] + float(slip.get("foot", 8.0))]
+        self.key = extra.get("hull_key", "slip_hull")
+        self.state = "ready"          # ready -> sliding -> afloat -> ready again once the ways are clear
+        self.t0 = 0.0
+        self.s = 0.0
+        self.wave_t0: Optional[float] = None
+        self.afloat_at = 0.0
+        self.waved: set = set()
+        self.washed: set = set()
+        self.knocking = False
+
+    def floor(self, z: float) -> float:
+        return self.top - self.slope * (z - self.stern)
+
+    # ------------------------------------------------------------- the launch
+    def warned(self) -> bool:
+        return bool(self.w.twist.get("warned")) and not self.on_now
+
+    def on(self, moment: float) -> None:
+        if self.state != "ready":
+            return
+        self.state = "sliding"
+        self.t0 = moment
+        self.s = 0.0
+        self.knocking = False
+        self.w.set_dynamic(self.key, False)
+        self.count("launch_launches")
+        self.say("launch", s="go", t=LAUNCH_SLIDE)
+
+    def off(self, moment: float) -> None:
+        if self.state == "sliding":
+            self.splash(moment)
+
+    def in_way(self, pos: Sequence[float], s0: float, s1: float) -> bool:
+        """Is this in the hull's way as it passes from s0 to s1 down the slip?"""
+        if abs(pos[0] - self.x) > self.half:
+            return False
+        if not self.stern + s0 - 1.0 <= pos[2] <= self.bow + s1 + 1.5:
+            return False
+        return pos[1] < self.floor(pos[2]) + self.height
+
+    def run(self, dt: float, moment: float) -> None:
+        if self.state == "sliding":
+            k = min(1.0, (moment - self.t0) / LAUNCH_SLIDE)
+            s1 = self.run_len * k * k
+            self.crush(self.s, s1, moment)
+            self.s = s1
+            if k >= 1.0:
+                self.splash(moment)
+
+    def crush(self, s0: float, s1: float, moment: float) -> None:
+        w = self.w
+        for p in list(w.playing()):
+            if not p.alive or not self.in_way(p.pos, s0, s1):
+                continue
+            side = 1.0 if p.pos[0] >= self.x else -1.0
+            if abs(p.pos[0] - self.x) < 0.3:
+                side = 1.0 if w.rng.random() < 0.5 else -1.0
+            out, up = w.rng.uniform(*LAUNCH_THROW), w.rng.uniform(16.0, 22.0)
+            if w._carried(p) is not None:
+                w._drop(p, moment, "launch", fling=[side * out * 0.7, up, 8.0])
+            w.apply_damage(p, None, LAUNCH_DMG, "the launch")
+            if p.alive:
+                w._knock(p, side * out, up, 6.0)
+            self.count("launch_crushed")
+            self.say("launch", s="crush", who=p.pid, p=r2(p.pos))
+        for item in list(w.items.values()):
+            if item["state"] != "ground" or item["kind"] == "idol" or not self.in_way(item["p"], s0, s1):
+                continue
+            self.unspot(item, moment)
+            item["thrown"] = (0, "")
+            item["feat"] = True
+            tx, tz = self.x + w.rng.uniform(-10.0, 10.0), self.foot[2] + w.rng.uniform(6.0, 24.0)
+            to = [tx, w._ground_at(tx, tz, 20.0), tz]
+            origin = [item["p"][0], item["p"][1] + 1.0, item["p"][2]]
+            w._launch(item, origin, ballistic(origin, to, w.rng.uniform(1.0, 1.4)), moment)
+            self.count("launch_swept")
+
+    def splash(self, moment: float) -> None:
+        self.state = "afloat"
+        self.afloat_at = moment
+        self.s = self.run_len
+        self.wave_t0 = moment
+        self.waved = set()
+        self.washed = set()
+        self.foot[1] = self.w.water_y
+        self.count("launch_waves")
+        self.say("launch", s="splash", p=r2(self.foot), v=LAUNCH_WAVE_SPEED, reach=LAUNCH_WAVE_REACH)
+
+    def wave(self, moment: float) -> None:
+        """The wave running out from where the hull went in."""
+        if self.wave_t0 is None:
+            return
+        w = self.w
+        R = (moment - self.wave_t0) * LAUNCH_WAVE_SPEED
+        if R > LAUNCH_WAVE_REACH:
+            self.wave_t0 = None
+            return
+        low = w.water_y + LAUNCH_WAVE_LOW
+        for p in list(w.playing()):
+            if not p.alive or p.pid in self.waved or p.pos[1] > low:
+                continue
+            d = flat(p.pos, self.foot)
+            if not R - 5.0 < d < R + 1.0:
+                continue
+            self.waved.add(p.pid)
+            ux, uz = ((p.pos[0] - self.foot[0]) / d, (p.pos[2] - self.foot[2]) / d) if d > 0.5 else (0.0, 1.0)
+            fade = 1.0 - d / LAUNCH_WAVE_REACH * 0.6
+            push, up = LAUNCH_WAVE_PUSH[0] * fade, LAUNCH_WAVE_PUSH[1] * fade
+            if w._carried(p) is not None:
+                w._drop(p, moment, "wave", fling=[ux * push, up, uz * push])
+            w._knock(p, ux * push, up, uz * push)
+            self.count("launch_knocked")
+            self.say("launch", s="wave", who=p.pid)
+        for item in list(w.items.values()):
+            if item["state"] != "ground" or item["kind"] == "idol" or item["id"] in self.washed:
+                continue
+            if item["p"][1] > low:
+                continue
+            d = flat(item["p"], self.foot)
+            if not R - 5.0 < d < R + 1.0:
+                continue
+            self.washed.add(item["id"])
+            ux, uz = ((item["p"][0] - self.foot[0]) / d, (item["p"][2] - self.foot[2]) / d) if d > 0.5 else (0.0, 1.0)
+            dist = w.rng.uniform(*LAUNCH_WASH)
+            tx, tz = item["p"][0] + ux * dist, item["p"][2] + uz * dist
+            to = [tx, w._ground_at(tx, tz, 20.0), tz]
+            self.unspot(item, moment)
+            item["thrown"] = (0, "")
+            origin = [item["p"][0], item["p"][1] + 0.6, item["p"][2]]
+            w._launch(item, origin, ballistic(origin, to, 0.9), moment)
+            self.count("launch_washed")
+
+    def tick(self, dt: float, moment: float) -> None:
+        super().tick(dt, moment)
+        self.wave(moment)
+        if self.state == "afloat" and not self.on_now and self.wave_t0 is None:
+            self.restock(moment)
+        # the shipwrights knocking out the shores, as the warning goes up
+        if self.state == "ready" and self.warned() and not self.knocking:
+            self.knocking = True
+            self.say("launch", s="knock")
+
+    def restock(self, moment: float) -> None:
+        """The next hull onto the ways, once nobody is standing on them --
+        or once the shipwrights have waited long enough, shoving whoever is
+        still there off the side."""
+        w = self.w
+        blocking = [p for p in w.playing() if p.alive and self.in_way(p.pos, 0.0, 0.0)]
+        if blocking and moment - self.afloat_at < LAUNCH_SHOVE + 6.0:
+            return
+        for p in blocking:
+            side = 1.0 if p.pos[0] >= self.x else -1.0
+            x = self.x + side * (self.half + 3.0)
+            p.pos[0] = x
+            p.pos[1] = w._ground_at(x, p.pos[2], self.floor(p.pos[2]) + self.height)
+            if p.brain is None:
+                w.correct(p)
+        for item in list(w.items.values()):
+            if item["state"] == "ground" and item["kind"] != "idol" and self.in_way(item["p"], 0.0, 0.0):
+                side = 1.0 if item["p"][0] >= self.x else -1.0
+                x = self.x + side * (self.half + 2.5)
+                item["p"] = [x, w._ground_at(x, item["p"][2], self.floor(item["p"][2]) + self.height), item["p"][2]]
+                w.items_dirty = True
+        self.state = "ready"
+        self.s = 0.0
+        w.set_dynamic(self.key, True)
+        self.count("launch_hulls")
+        self.say("launch", s="ready")
+
+    # ---------------------------------------------------------------- the bots
+    def bot_tick(self, moment: float) -> None:
+        w = self.w
+        sliding = self.state == "sliding"
+        clear_ways = self.warned() or sliding
+        wave_soon = (sliding and moment - self.t0 > LAUNCH_SLIDE * 0.4) or self.wave_t0 is not None
+        if not clear_ways and not wave_soon:
+            return
+        for brain in self.bots():
+            p = brain.p
+            mind = w._mind(p)
+            if moment < mind.get("launch_until", 0.0):
+                continue
+            spot = None
+            if clear_ways and abs(p.pos[0] - self.x) < self.half + 3.0 and \
+                    self.stern - 6.0 < p.pos[2] < self.foot[2] + 4.0 and p.pos[1] < self.floor(p.pos[2]) + self.height:
+                side = 1.0 if p.pos[0] >= self.x else -1.0
+                spot = w.random_spot(brain.rng, near=[self.x + side * (self.half + 9.0), p.pos[1], p.pos[2]],
+                                     radius=5.0)
+                w.doing(brain, "getting off the ways before the launch")
+                w.callout(brain, ["clear the ways", "she's going", "get off the slip", "launch!"], "pb_launch",
+                          chance=0.4, every=25.0)
+            elif wave_soon and p.pos[1] < w.water_y + LAUNCH_WAVE_LOW and \
+                    flat(p.pos, self.foot) < LAUNCH_WAVE_REACH * 0.7:
+                if brain.rng.random() > 0.3 + brain.skill * 0.5:
+                    mind["launch_until"] = moment + 1.5
+                    continue
+                spot = self.flee_point(brain, self.foot, reach=24.0)
+                w.doing(brain, "getting up out of the way of the launch wave")
+            if spot is None:
+                continue
+            brain.waypoints = [spot]
+            brain.dest_key = "pb_launch"
+            brain.repath_at = moment + 1.0
+            mind["dodge_until"] = moment + 1.2
+            mind["launch_until"] = moment + 1.2
+
+    def haul_weight(self, pos: Sequence[float], p) -> float:
+        """Nothing on the ways is worth it while she is about to go."""
+        if (self.warned() or self.state == "sliding") and abs(pos[0] - self.x) < self.half + 1.0 and \
+                self.stern - 2.0 < pos[2] < self.foot[2] + 2.0:
+            return 0.15
+        return 1.0
+
+    # -------------------------------------------------------------- the client
+    def snapshot(self) -> Any:
+        moment = engine.now()
+        out: Dict[str, Any] = {"st": self.state}
+        if self.state == "sliding":
+            out["k"] = round(min(1.0, (moment - self.t0) / LAUNCH_SLIDE), 3)
+        if self.state == "afloat":
+            out["af"] = round(moment - self.afloat_at, 1)
+        if self.wave_t0 is not None:
+            out["wr"] = round((moment - self.wave_t0) * LAUNCH_WAVE_SPEED, 1)
+        return out
+
+    def join(self, player) -> None:
+        if self.state != "ready":
+            player.send({"t": "pbx", "k": "tw_launch", "s": "late", "st": self.state})
