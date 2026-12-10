@@ -464,8 +464,10 @@ def _life(isle: Isle) -> None:
         for x, z in ((96.0, -76.0), (90.0, 72.0), (104.0, 40.0)):
             b.rig("starfall_fireflies", X * x, isle.top(X * x, z, 8.0), z, n=14, r=10.0, seed=sgn * x + z)
         # motes off the little craters' crystals and the crater's shore crystals
-        for x, z in ((96.0, -62.0), (90.0, 58.0)):
+        for x, z in ((96.0, -62.0), (90.0, 58.0), (104.0, -4.0)):
             b.rig("starfall_motes", X * x, 0.6, z, n=6, r=2.0, seed=sgn * z)
+        # fireflies about the lanterns through the gate in the rim
+        b.rig("starfall_fireflies", X * 72.0, isle.top(X * 72.0, 0.0, 12.0), 0.0, n=10, r=8.0, seed=sgn * 7.0)
         b.rig("rr_surf", X * (SHORE_X + 6.5), SEA_TOP + 0.3, 0.0, w=SOUTH - NORTH - 10.0, yaw=sgn * math.pi / 2.0)
     for z in (NORTH - 6.5, SOUTH + 6.5):
         b.rig("rr_surf", 0.0, SEA_TOP + 0.3, z, w=2 * SHORE_X - 10.0, yaw=0.0 if z > 0 else math.pi)
