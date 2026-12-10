@@ -173,12 +173,13 @@ def rim(b: ArenaArea, height: Callable[[float, float], float], rng: random.Rando
         strata: Sequence[str], cap: Optional[str] = None, trees: Optional[str] = None,
         rise: float = 14.0, spread: float = 18.0, step: float = 22.0,
         keep: Sequence[Rect] = (), sides: Sequence[str] = ("z-", "z+", "x-", "x+"),
-        buttress: float = 0.35) -> None:
+        buttress: float = 0.35, tree_shape: str = "cone") -> None:
     """The edge of the world as a ragged mountain wall instead of a flat one:
     a column every ``step`` along each side, each ``rise`` to ``rise +
     spread`` above the highest land beside it (so its top is never in
     reach of a jump), banded in ``strata`` from the foot up, a ``cap`` of
-    snow or grass laid on top and ``trees`` standing on it; now and then a
+    snow or grass laid on top and ``trees`` standing on it (pointed firs, or
+    with ``tree_shape`` "round" broad round crowns); now and then a
     buttress juts out into the area, as tall as its column."""
     hx, hz, m = b.half_x, b.half_z, b.margin
     # every solid already standing near the edge: a roof or a tree a jump
@@ -247,7 +248,10 @@ def rim(b: ArenaArea, height: Callable[[float, float], float], rng: random.Rando
                     s = rng.uniform(5.0, 9.0)
                     td = at + sign * rng.uniform(-m * 0.25, m * 0.25)
                     px, pz = (tx, td) if along_x else (td, tx)
-                    b.cone([px, h + s * 0.9, pz], [s, s * 1.8, s], trees, collide=False)
+                    if tree_shape == "round":
+                        b.sphere([px, h + s * 0.45, pz], [s * 1.5, s * 0.9, s * 1.5], trees, collide=False)
+                    else:
+                        b.cone([px, h + s * 0.9, pz], [s, s * 1.8, s], trees, collide=False)
             # a buttress jutting out from the wall, as tall as its column
             if rng.random() < buttress:
                 depth = rng.uniform(3.0, 6.0)

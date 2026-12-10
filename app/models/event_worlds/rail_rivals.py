@@ -35,7 +35,7 @@ WORLD: Dict[str, Any] = {
         "firedamp in Lantern Deep, the unfinished rails of Golden Spike "
         "Summit, the through freight at Thunder Junction, the zig-zag points "
         "of Cloud Tea Zigzag, the bushfires of the Red Centre, the chain ferries "
-        "of Bayou Fifolet and more."),
+        "of Bayou Fifolet, Fire Mountain's lava diverter and more."),
     "max_players": 16,
     "team_count": 2,
     "mode": "payload_race",
@@ -46,7 +46,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/rail_rivals.js",
                      "/static/js/worlds/rail_rivals_lines.js"],
     "features": ["16 players", "Payload race", "Brake levers", "Coal boosts",
-                 "Depot respawns", "14 rotating railroads", "A twist on every line"],
+                 "Depot respawns", "15 rotating railroads", "A twist on every line"],
     "areas": [
         {"id": "dustbowl", "name": "Dustbowl Gulch",
          "blurb": "A gold town at the mouth of a red canyon. The lines cross "
@@ -132,6 +132,13 @@ WORLD: Dict[str, Any] = {
                   "bayou full of gators lies between the town and the end of both lines, and the only way "
                   "over for a cart is the chain ferry -- wind yours over from the far bank, wind theirs back "
                   "from the near one, or cast it off before their cart gets to the slip."},
+        {"id": "firemountain", "name": "Fire Mountain",
+         "script": "/static/js/worlds/rail_rivals/firemountain.js",
+         "blurb": "A sugar plantation railroad on the green skirts of an island volcano on a bright "
+                  "trade-wind morning: cane fields rolling down to the surf, the mill's chimney smoking, a "
+                  "luau on the beach -- and the mountain smoking too. Every minute or so it erupts and its "
+                  "lava runs down to a diverter whose gate sends it across one line or the other. Hold E at "
+                  "the diverter's wheel and keep it pointed at THEIR line."},
     ],
     "areas_note": "Two races on each line -- the teams swap tracks for the second -- "
                   "then the server moves on to another railroad.",
@@ -275,9 +282,9 @@ BADGES: List[Tuple[Any, ...]] = [
      "Swung the diverter on Fire Mountain to pull the lava off your own company's line while it ran.",
      "em_rr_diverter", "lava flows turned"),
     # (the id is the old "Four Lines" badge's: it counts every railroad now)
-    ("rr_four_lines", "Every Line", "rr_areas", [1, 3, 7, 14],
+    ("rr_four_lines", "Every Line", "rr_areas", [1, 4, 8, 15],
      ["Day Tripper", "Branch Liner", "Main Liner", "Master of Every Line"],
-     "Won a race on each of Rail Rivals' fourteen railroads.", "em_rr_map", "railroads"),
+     "Won a race on each of Rail Rivals' fifteen railroads.", "em_rr_map", "railroads"),
 ]
 
 DERIVED = {"rr_areas": "rr_area_"}
@@ -724,13 +731,14 @@ PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, 
           "there wins. Standing next to your cart pushes it; an enemy next to it stops "
           "it (contested). Brake levers beside the tracks lock a cart until its own "
           "team releases them; coal from the heaps makes a cart run fast; every depot "
-          "a cart passes moves its team's respawn up the line. There are fourteen "
+          "a cart passes moves its team's respawn up the line. There are fifteen "
           "railroads and each has a twist: Dustbowl Gulch's signal tower, Silverpine "
           "Pass's snowdrifts, Redrock Mesa's lift bridges over the gorge, Lantern "
           "Deep's firedamp, the freight, the stampede, the gushers, the unfinished rails, "
           "Cloud Tea Zigzag's points, thrown at the zig-zags (or thrown back on the "
           "other lot), Red Centre's bushfires, fought with firebreak tanks and drip "
-          "torches, and Bayou Fifolet's chain ferries, wound across from the winch houses. Players talk in short bursts: 'push', 'on the cart', "
+          "torches, Bayou Fifolet's chain ferries, wound across from the winch houses, and "
+          "Fire Mountain's lava, sent across one line or the other at the diverter. Players talk in short bursts: 'push', 'on the cart', "
           "'contest', 'brakes!', 'release it', 'coal', 'bridge up', 'gas'.")
 HISTORY = {"kills": 0.85, "deaths": 0.85, "round_minutes": 5.5, "win": 0.48}
 
