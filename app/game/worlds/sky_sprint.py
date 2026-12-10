@@ -45,8 +45,8 @@ and rolling logs (belts, to these rules).  Their twists: MULTIBALL (the
 rollers twice as often, the bumpers harder), MIDNIGHT (the clockwork
 races), FULL BURN (the burners roar), GRAVITY FAILURE (everybody floats),
 ECLIPSE (the temple's traps quicken), THE DRAGON WAKES (the flames twice as
-often), FLASH FLOOD (the logs spin faster) and AVALANCHE (the snowballs
-come twice as often).
+often), FLASH FLOOD (the logs spin faster), AVALANCHE (the snowballs come twice as
+often) and BROADSIDE (the Black Squadron fires cannonballs across the decks).
 
 **The newest kit** (app/game/worlds/sky_obstacles.py has how each moves):
 things you ride -- human-cannonball **cannons** (some on a swivel: get in
@@ -112,7 +112,9 @@ TWIST_RATES = {"reverse": {"hammer": 1.45}, "drop": {"beat": 2.0, "laser": 1.7},
                "sugar_rush": {}, "typhoon": {"wind": 1.4},
                "multiball": {"laser": 2.0}, "midnight": {"hammer": 1.8}, "full_burn": {"beat": 2.0},
                "gravity_off": {}, "eclipse": {"hammer": 1.7, "laser": 1.5}, "dragon_wakes": {"beat": 2.0},
-               "flash_flood": {}, "avalanche": {"laser": 2.0}}
+               "flash_flood": {}, "avalanche": {"laser": 2.0},
+               # the newest courses
+               "broadside": {"laser": 1.3}}
 BUMP_UP = 12.0
 ROLL_KNOCK = 36.0
 ROLL_UP = 14.0

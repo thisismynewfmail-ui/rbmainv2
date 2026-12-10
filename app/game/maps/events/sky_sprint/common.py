@@ -594,19 +594,24 @@ class Course:
     def shuttle(self, a: Sequence[float], b_: Sequence[float], period: float = 8.0, phase: float = 0.0,
                 dwell: float = 0.18, via: Optional[Sequence[float]] = None, hang: float = 0.0,
                 look: str = "", deck: Sequence[float] = (6.0, 6.0), zone: Sequence[float] = (3.0, 3.0),
-                land: Optional[Sequence[float]] = None, reach: float = 3.6) -> int:
+                land: Optional[Sequence[float]] = None, reach: float = 3.6,
+                board_dir: Optional[Sequence[float]] = None, land_dir: Optional[Sequence[float]] = None) -> int:
         """A shuttle -- a lift, a raft, a cloud, a bee -- whose deck goes
         from ``a`` to ``b_`` (its top's middle at each dock), waits there for
         ``dwell`` of its round trip, and comes back (``via`` bends its way).
-        Stand in ``zone`` at the A dock and it carries you to B."""
+        Stand in ``zone`` at the A dock and it carries you to B.  You step on
+        along ``board_dir`` and off along ``land_dir`` (both the way it goes,
+        unless said: a lift that goes straight up needs them)."""
         b = self.b
         ax, ay, az = a
         bx, by, bz = b_
         span = math.hypot(bx - ax, bz - az) or 1.0
         ux, uz = (bx - ax) / span, (bz - az) / span
-        feet_a = [ax - ux * reach, ay - hang, az - uz * reach]
+        bdx, bdz = board_dir if board_dir is not None else (ux, uz)
+        ldx, ldz = land_dir if land_dir is not None else (ux, uz)
+        feet_a = [ax - bdx * reach, ay - hang, az - bdz * reach]
         if land is None:
-            land = [bx + ux * reach, by - hang, bz + uz * reach]
+            land = [bx + ldx * reach, by - hang, bz + ldz * reach]
         zx, zz = feet_a[0], feet_a[2]
         lo, hi = b.at(zx - zone[0] / 2.0, 0.0, zz - zone[1] / 2.0), b.at(zx + zone[0] / 2.0, 0.0, zz + zone[1] / 2.0)
         entry = {"id": self._rid(), "kind": "shuttle", "a": b.at(ax, ay, az), "b": b.at(bx, by, bz),

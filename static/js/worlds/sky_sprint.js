@@ -79,6 +79,9 @@
     flash_flood: { warn: 'THE RIVER IS RISING', warnSub: 'Hear that roar upstream?',
                    on: 'FLASH FLOOD!', onSub: 'The logs roll nearly twice as fast',
                    off: 'The river runs calm', colour: '#5ab8e8', chip: 'FLOOD' },
+    broadside: { warn: 'ENEMY FLEET OFF THE BOW', warnSub: 'The Black Squadron is running out its guns...',
+                 on: 'BROADSIDE!', onSub: 'Cannonballs are flying across the decks -- jump them!',
+                 off: 'The Black Squadron reloads', colour: '#ff7a3a', chip: 'BROADSIDE' },
     avalanche: { warn: 'THE MOUNTAIN RUMBLES', warnSub: 'Look up the slope...',
                  on: 'AVALANCHE!', onSub: 'The snowballs come twice as often',
                  off: 'The snow settles', colour: '#d8f0ff', chip: 'AVALANCHE' }
@@ -1070,6 +1073,21 @@
           put(r, 'cone', c[0] + ux * mid, y + tk * 0.5, c[2] + uz * mid, 0, yaw, 0, tk * 0.4, tk * 0.6, tk * 0.4, '#e8b830', 1, 1);
         }
         put(r, 'cone', c[0] + ux * (len + 0.4), y, c[2] + uz * (len + 0.4), Math.PI / 2, yaw, 0, th * 1.4, th * 2.0, th * 0.6, '#e8b830', 1, 1);
+      } else if (look === 'prop') {
+        // a deck fan: a brass propeller blade, broad and twisted, its tip
+        // painted red, the hub's spinner in the middle
+        put(r, 'box', c[0] + ux * len * 0.55, y, c[2] + uz * len * 0.55, 0, yaw, 0.35, th * 2.2, th * 0.35, len * 0.9,
+            '#d8a838', 1, 1);
+        put(r, 'box', c[0] + ux * (len - 0.6), y, c[2] + uz * (len - 0.6), 0, yaw, 0.35, th * 2.25, th * 0.4, 1.2,
+            '#c8302a', 1, 0);
+        put(r, 'sph', c[0], y, c[2], 0, 0, 0, 1.8, 1.4, 1.8, '#a87a28', 1, 1);
+      } else if (look === 'capstan') {
+        // a capstan's bar: oak, a brass cap on its end, a sailor's rope wound on it
+        put(r, 'box', c[0] + ux * len / 2, y, c[2] + uz * len / 2, 0, yaw, 0, th, th, len, '#8a5a2a');
+        put(r, 'cyl', c[0] + ux * (len - 0.3), y, c[2] + uz * (len - 0.3), Math.PI / 2, yaw, 0, th * 1.3, 0.6, th * 1.3,
+            '#d8a838', 1, 1);
+        put(r, 'cyl', c[0] + ux * len * 0.5, y, c[2] + uz * len * 0.5, Math.PI / 2, yaw, 0, th * 1.25, 1.4, th * 1.25,
+            '#d8c8a8');
       } else if (look === 'radar') {
         // a radar boom: a white lattice out to the dish at its end
         put(r, 'box', c[0] + ux * len / 2, y, c[2] + uz * len / 2, 0, yaw, 0, th * 0.6, th * 0.6, len, '#e8ecf0', 1, 1);
@@ -1321,6 +1339,16 @@
             var q = onRim(roll + st * Math.PI / 2, 0.02);
             put(r, 'box', q[0], q[1], q[2], 0, yaw + Math.PI / 2, 0, R * (logl ? 3.3 : 2.1), 0.12, 0.25,
                 tank ? '#2a2a32' : (logl ? '#4a2e16' : '#5a3a1a'));
+          }
+          return;
+        }
+        if (look === 'cannonball') {
+          // a round shot: black iron, a trail of smoke and sparks behind it
+          put(r, 'sph', p[0], p[1], p[2], 0, 0, 0, R * 2, R * 2, R * 2, '#1e1e24', 1, 1);
+          for (var tr = 1; tr < 6; tr++) {
+            var back = tr * 1.3;
+            put(r, 'sph', p[0] - fx * back, p[1] + tr * 0.06, p[2] - fz * back, 0, 0, 0, R * (0.9 + tr * 0.25), R * (0.9 + tr * 0.25),
+                R * (0.9 + tr * 0.25), tr < 2 ? '#ffb84a' : '#c8c4bc', (0.55 - tr * 0.09), tr < 2 ? 2 : 3, tr < 2 ? 1 : 0.1);
           }
           return;
         }
@@ -2291,6 +2319,9 @@
             carry = null; ride = null; slide = null;
           }
         }
+        // the course's moving scenery hears it too (a bell rung at a
+        // checkpoint, an admiral saluting a finisher)
+        if (rigs.length && global.Rigs) global.Rigs.notify(rigs, k, msg, rigCtx);
       }
     };
 
@@ -2601,6 +2632,14 @@
     GA.register('ss_twist_avalanche', function (vol) {
       this.noise({ filter: 'lowpass', freq: 160, freqEnd: 90, dur: 2.0, gain: 0.5 * vol });
       this.tone({ type: 'sine', freq: 45, dur: 1.8, gain: 0.2 * vol });
+    });
+    GA.register('ss_twist_broadside', function (vol) {
+      [0, 180, 330, 520, 640].forEach(function (ms, i) {
+        this.later(ms, function () {
+          this.tone({ type: 'sine', freq: 80 - i * 4, freqEnd: 30, dur: 0.5, gain: 0.45 * vol });
+          this.noise({ filter: 'lowpass', freq: 1400, freqEnd: 120, dur: 0.5, gain: 0.35 * vol });
+        });
+      }, this);
     });
     GA.register('ss_twist_typhoon', function (vol) {
       this.noise({ filter: 'bandpass', freq: 300, freqEnd: 1100, dur: 1.2, gain: 0.3 * vol });

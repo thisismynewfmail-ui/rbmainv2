@@ -483,7 +483,7 @@ def ride_path(kind: str, spec: Dict[str, Any], target: Optional[Sequence[float]]
     pts: List[Vec] = []
     if kind == "zip":
         total = zip_time(spec)
-        n = max(8, int(total / 0.05))
+        n = max(8, int(total / 0.025))
         for k in range(n + 1):
             pts.append(zip_rider(spec, total * k / n)[0])
         land, vel = zip_release(spec)
@@ -491,7 +491,7 @@ def ride_path(kind: str, spec: Dict[str, Any], target: Optional[Sequence[float]]
     if kind == "cannon":
         yaw = cannon_aim_for(spec, target) if target is not None else float(spec["yaw"])
         total = cannon_flight(spec, yaw)
-        n = max(8, int(total / 0.05))
+        n = max(8, int(total / 0.025))
         for k in range(n + 1):
             pts.append(cannon_rider(spec, yaw, total * k / n)[0])
         land, vel = cannon_release(spec, yaw)
@@ -500,7 +500,7 @@ def ride_path(kind: str, spec: Dict[str, Any], target: Optional[Sequence[float]]
     period = float(spec["period"])
     x0 = 0.75 if spec["kind"] == "swing" else 0.0
     t0 = (x0 * period - float(spec.get("ph", 0.0))) % period
-    n = 40
+    n = 80
     for k in range(n + 1):
         pts.append(carrier_rider(spec, t0 + period * 0.5 * k / n))
     return pts, list(spec["land"]), [0.0, 0.0, 0.0]
@@ -550,9 +550,7 @@ def prove_leg(solid, a: Dict[str, Any], b: Dict[str, Any], extra: Dict[str, Any]
     elif not in_zone(zone, zy, a["p"]):
         return False, "the mark is not in the %s's boarding zone" % kind
     pts, land, vel = ride_path(kind, spec, b["p"])
-    for k, p in enumerate(pts):
-        if k < 2 or k > len(pts) - 3:
-            continue
+    for p in pts:
         # (feet may brush the deck it leaves from or comes down on)
         if solid.blocked(p[0], p[1] + 0.5, p[2]):
             return False, "the %s carries you through something at %.1f,%.1f,%.1f" % ((kind,) + tuple(p))
