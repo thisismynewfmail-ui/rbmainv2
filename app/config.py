@@ -106,6 +106,13 @@ FAMILY_PASSWORD_MIN = 8
 # sign-up page ONLY -- never on a page a child sees -- with automatic form
 # scraping switched off (autoConfig false).
 FAMILY_FB_PIXEL = os.environ.get("BLOCKHAVEN_FB_PIXEL", "").strip()
+# The live community numbers on the parent landing pages
+# (app/family/community.py): whether the bot population counts towards the
+# players, who is online and the rounds played.  On by default;
+# BLOCKHAVEN_COMMUNITY_BOTS=0 counts people only.  Families, kids, Safe Chat
+# and parents' decisions are people either way.
+FAMILY_COMMUNITY_BOTS = os.environ.get("BLOCKHAVEN_COMMUNITY_BOTS", "1").strip().lower() \
+    not in ("0", "false", "no", "off")
 
 # ---------------------------------------------------------------- gameplay
 VISIT_THRESHOLD_SECONDS = 30  # 30s of playtime == one recorded visit

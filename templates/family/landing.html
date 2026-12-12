@@ -57,7 +57,7 @@
         <a class="lp-textlink" href="#why">Why parents are switching <svg class="f-ic sm"><use href="#i-down"/></svg></a>
       </div>
       {% if community.line %}
-      {# live, from app/family/community.py: real players only #}
+      {# live, from app/family/community.py #}
       <p class="lp-liveline"><i class="lp-livedot" aria-hidden="true"></i>{% for part in community.line %}<span><b>{{ part.text }}</b> {{ part.label }}</span>{% endfor %}</p>
       {% endif %}
       {% if paid %}
@@ -406,14 +406,14 @@
 
 {% if community.tiles %}
 <!-- ========================================================== COMMUNITY
-     Live, counted from the site a minute ago at most (app/family/community.py):
-     real players and families only, and a number that is zero is left out. -->
+     Live, counted from the site a minute ago at most (app/family/community.py,
+     config.FAMILY_COMMUNITY_BOTS): nothing rounded up, and a zero left out. -->
 <section class="lp-sec lp-comm-sec" id="community" aria-labelledby="comm-title">
   <div class="wrap">
     <header class="lp-head center">
       <p class="lp-eyebrow green"><i class="lp-livedot" aria-hidden="true"></i> Live on {{ brand }}</p>
-      <h2 id="comm-title" class="f-reveal">A real community, right now.</h2>
-      <p class="lp-head-sub f-reveal">Real kids and real families &mdash; counted straight from {{ brand }}, never rounded up.</p>
+      <h2 id="comm-title" class="f-reveal">A living community, right now.</h2>
+      <p class="lp-head-sub f-reveal">Counted straight from {{ brand }} itself &mdash; never rounded up.</p>
     </header>
     <ul class="lp-comm" role="list">
       {% for t in community.tiles %}
@@ -425,7 +425,7 @@
       </li>
       {% endfor %}
     </ul>
-    <p class="lp-comm-note"><i class="lp-livedot" aria-hidden="true"></i> Counted live from {{ brand }} itself &mdash; updated every minute.</p>
+    <p class="lp-comm-note"><i class="lp-livedot" aria-hidden="true"></i> Live from {{ brand }} &mdash; updated every minute.</p>
   </div>
 </section>
 
