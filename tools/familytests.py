@@ -18,6 +18,7 @@ child's or has a parent.
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 import time
@@ -685,10 +686,94 @@ def test_pages():
     check(resp.status == 303, "dashboard needs the parent")
 
 
+def test_modern():
+    """The modern interface on the family pages: the "M" button's skin, the
+    landing page's modern telling (/parent_signup_l_m) held to the same
+    rules of evidence as the classic one, and the device's choice carried
+    through the funnel."""
+    from app import webapp
+    from app.http.router import Request
+    import html
+    from app.family import evidence
+
+    def call(method, path, body=b"", headers=None, cookies=""):
+        hdrs = {"host": "localhost", "user-agent": "tests"}
+        if cookies:
+            hdrs["cookie"] = cookies
+        hdrs.update(headers or {})
+        path_only, _, query = path.partition("?")
+        req = Request(method, path_only, query, hdrs, body, "127.0.0.1")
+        return webapp.dispatch(req)
+
+    def root(page):
+        match = re.search(r"<html[^>]*>", page)
+        return match.group(0) if match else ""
+
+    resp = call("GET", "/parent_signup_l?utm_source=facebook")
+    page = resp.body.decode("utf-8")
+    check(resp.status == 200 and 'data-ui="classic"' in root(page) and 'class="lp-hero"' in page,
+          "the landing page is classic unless the device chose modern")
+    check('data-ui-href-modern="/parent_signup_l_m?utm_source=facebook"' in root(page)
+          and "data-ui-toggle" in page, "the classic landing page offers the M button, campaign kept")
+
+    resp = call("GET", "/parent_signup_l_m?utm_source=facebook&utm_campaign=fall")
+    page = resp.body.decode("utf-8")
+    check(resp.status == 200 and 'data-ui="modern"' in root(page) and 'data-theme="dark"' in root(page),
+          "/parent_signup_l_m opens in the modern interface")
+    check(any(c.startswith("bh_ui=modern") for c in resp.cookies),
+          "/parent_signup_l_m remembers the modern interface on the device")
+    check("{{" not in page and "{%" not in page, "the modern landing page renders whole")
+    check("parent-signup?utm_source=facebook&amp;utm_campaign=fall" in page
+          or "parent-signup?utm_source=facebook&utm_campaign=fall" in page,
+          "the modern landing page carries the campaign on to sign-up")
+    check('data-ui-href-classic="/parent_signup_l?utm_source=facebook&amp;utm_campaign=fall"' in root(page),
+          "its M button goes back to the classic page, campaign kept")
+    check("/static/css/site.css" not in page and "/static/css/modern/landing.css" in page,
+          "the modern landing page carries only the modern sheets")
+    check(all(html.escape(row["url"]) in page
+              for row in evidence.STORIES + evidence.QUOTES + [evidence.VERDICT] + evidence.TOOLS),
+          "the modern landing page links the source of every claim")
+    check(html.escape(evidence.VERDICT["mark"]) in page
+          and all(html.escape(t["quote"]) in page and html.escape(t["stamp"]) in page
+                  for t in evidence.TOOLS),
+          "the modern landing page shows the verdict and every missing tool, quoted")
+    check(html.escape(evidence.FAIRNESS) in page, "the modern landing page carries the fairness note")
+    check(("This year alone." if time.gmtime().tm_year == evidence.YEAR
+           else "In %d alone." % evidence.YEAR) in page,
+          "the modern wall says which year it speaks for")
+    if 'id="why"' in page and 'id="safety"' in page:
+        out_there = page.split('id="why"', 1)[1].split('id="safety"', 1)[0]
+        check("Roblox" in out_there and "Roblox" not in page.replace(out_there, ""),
+              "the modern page names the other platform in its own chapter only")
+    else:
+        check(False, "the modern landing page has its #why and #safety chapters")
+    check('action="/parent-signup"' in page and 'data-cta-form="final"' in page
+          and 'name="utm_source"' in page, "the modern page's last form signs up, campaign kept")
+    check('data-haven-style="modern"' in page, "the modern page's islands are the modern island")
+
+    resp = call("GET", "/parent_signup_l", cookies="bh_ui=modern")
+    page = resp.body.decode("utf-8")
+    check(resp.status == 200 and 'data-ui="modern"' in root(page) and "/static/css/modern/landing.css" in page,
+          "a device that chose modern gets the modern landing page at the classic address")
+    resp = call("GET", "/parent_signup_l", cookies="bh_ui=classic")
+    check('data-ui="classic"' in root(resp.body.decode("utf-8")), "and classic when it chose classic")
+    resp = call("GET", "/parent-signup", cookies="bh_ui=modern")
+    page = resp.body.decode("utf-8")
+    check('data-ui="modern"' in root(page) and 'data-theme="dark"' in root(page)
+          and "/static/css/modern/family.css" in page, "sign-up follows the device into modern")
+    resp = call("GET", "/parent-signup")
+    check('data-ui="classic"' in root(resp.body.decode("utf-8"))
+          and 'data-theme="light"' in root(resp.body.decode("utf-8")),
+          "sign-up stays classic and light by default")
+    resp = call("GET", "/parent_signup_l_mx")
+    check(resp.status == 303 and resp.headers["Location"].startswith("/parent-signin"),
+          "the modern landing's route does not swallow a parent's page")
+
+
 GROUPS = [("shield", test_shield), ("accounts", test_accounts), ("social", test_social),
           ("privacy", test_privacy), ("play", test_play), ("money", test_money),
           ("bots", test_bots), ("game", test_game), ("insights", test_insights),
-          ("evidence", test_evidence), ("pages", test_pages)]
+          ("evidence", test_evidence), ("pages", test_pages), ("modern", test_modern)]
 
 
 def main(argv):
