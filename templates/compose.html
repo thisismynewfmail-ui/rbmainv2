@@ -1,7 +1,7 @@
 {% include "partials/head.html" %}
 <div class="panel compose-panel cp-page">
   <div class="panel-head">
-    <span role="heading" aria-level="1">Compose message</span>
+    <span role="heading" aria-level="1"><span class="m-hide">Compose message</span><span class="m-only">New message</span></span>
     <span class="head-links"><a href="{{ back }}"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-back"/></svg><span class="m-hide" aria-hidden="true">&larr; </span>Back</a></span>
   </div>
   <div class="panel-body">
@@ -9,6 +9,14 @@
     <form method="post" action="/messages/compose" id="compose-form">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="back" value="{{ back }}">
+      {% if chat_friends %}
+      {# the modern phone: tap a friend's face to write to them #}
+      <div class="m-only cp-friends" role="group" aria-label="Write to a friend">
+        {% for f in chat_friends %}
+        <a class="mb-friend{{ ' on' if f.username == to else '' }}" href="/messages/compose?to={{ f.username }}" data-pick-to="{{ f.username }}"><span class="mb-face"><canvas class="avatar-thumb" width="120" height="120" data-user="{{ f.username }}" aria-hidden="true"></canvas>{% if f.online %}<i class="mb-on"><span class="m-sr"> (online)</span></i>{% endif %}</span><span class="mb-fname">{{ f.username }}</span></a>
+        {% endfor %}
+      </div>
+      {% endif %}
       <div class="field">
         <label for="compose-to">To</label>
         <div class="ac-wrap">
@@ -19,10 +27,10 @@
         </div>
         <small class="muted tiny">Pick a name from the list, or type it in full.</small>
       </div>
-      <div class="field"><label for="compose-subject">Subject</label>
+      <div class="field"><label for="compose-subject">Subject<span class="m-only cp-opt"> (optional)</span></label>
         <input type="text" id="compose-subject" name="subject" value="{{ subject }}" maxlength="80"></div>
       <div class="field"><label for="compose-body">Message</label>
-        <textarea id="compose-body" name="body" rows="8" maxlength="2000">{{ body }}</textarea></div>
+        <textarea id="compose-body" name="body" rows="8" maxlength="2000"{% if to %} autofocus{% endif %}>{{ body }}</textarea></div>
       <div class="compose-actions">
         <button class="btn primary"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-send"/></svg>Send</button>
         <a class="btn" href="{{ back }}">Cancel</a>

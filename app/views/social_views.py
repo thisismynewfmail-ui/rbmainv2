@@ -34,6 +34,15 @@ def friends_page(req: Request):
                   online_fn=users.is_online)
 
 
+def _chat_friends(uid: int, limit: int = 16):
+    """Friends to start a chat with in one tap (the modern phone inbox and
+    composer show them as a row of faces), the ones online first."""
+    rows = friends.list_friends(uid, limit)
+    out = [{"username": r["username"], "online": users.is_online(r)} for r in rows]
+    out.sort(key=lambda f: not f["online"])
+    return out
+
+
 @router.get("/messages")
 @login_required
 def inbox(req: Request):
@@ -42,7 +51,25 @@ def inbox(req: Request):
     # One row per correspondent rather than per message: see messages.threads.
     return render(req, "messages.html", box=box,
                   rows=messages.threads(uid, box),
-                  unread=messages.unread_count(uid))
+                  unread=messages.unread_count(uid),
+                  chat_friends=_chat_friends(uid),
+                  extra_scripts=["/static/js/ui/chat.js"])
+
+
+@router.get("/messages/with/<name>")
+@login_required
+def chat_with(req: Request, name: str = ""):
+    """A friend's face in the inbox opens the conversation with them: the
+    latest message between the two, or a new message when there is none."""
+    uid = int(req.user["id"])
+    other = users.get_by_username(name)
+    if other is None or int(other["id"]) == uid:
+        return R.redirect("/messages")
+    last = messages.conversation(uid, int(other["id"]), 1)
+    if last:
+        return R.redirect("/messages/%d" % int(last[-1]["id"]))
+    from urllib.parse import quote
+    return R.redirect("/messages/compose?to=%s" % quote(other["username"]))
 
 
 def _safe_back(value: str, fallback: str = "/messages") -> str:
@@ -82,7 +109,9 @@ def _referring_page(req: Request, fallback: str = "/messages") -> str:
 def compose(req: Request):
     return render(req, "compose.html", to=req.query.get("to", ""),
                   subject=req.query.get("subject", ""), body="", error="",
-                  back=_referring_page(req))
+                  back=_referring_page(req),
+                  chat_friends=_chat_friends(int(req.user["id"])),
+                  extra_scripts=["/static/js/ui/chat.js"])
 
 
 @router.post("/messages/compose")
@@ -97,7 +126,9 @@ def compose_post(req: Request):
         return render(req, "compose.html", to=str(form.get("to", "")),
                       subject=str(form.get("subject", "")),
                       body=str(form.get("body", "")), error=str(exc),
-                      back=back)
+                      back=back,
+                      chat_friends=_chat_friends(int(req.user["id"])),
+                      extra_scripts=["/static/js/ui/chat.js"])
     # Back to wherever they were -- a profile, the home page, the inbox --
     # rather than always dropping them in the inbox.
     return flash_redirect(back, "Message sent.")
@@ -117,11 +148,14 @@ def read_message(req: Request, message_id: str = "0"):
     # row for it, so reading it clears all of it -- marking only the message
     # that happened to be clicked would leave the row still bold.
     messages.mark_thread_read(uid, other_id)
+    other_user = users.get_by_id(other_id)
     return render(req, "message.html", message=message,
-                  thread=messages.thread_for(message, uid),
+                  thread=messages.thread_for(message, uid, 40),
                   other=(message["sender_name"]
                          if int(message["recipient_id"]) == uid
-                         else message["recipient_name"]))
+                         else message["recipient_name"]),
+                  other_online=bool(other_user and users.is_online(other_user)),
+                  extra_scripts=["/static/js/ui/chat.js"])
 
 
 @router.post("/messages/<message_id:int>/delete")

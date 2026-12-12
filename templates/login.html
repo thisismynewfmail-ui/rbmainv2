@@ -9,7 +9,7 @@
         <form method="post" action="/login">
           <input type="hidden" name="next" value="{{ next_url }}">
           <div class="field"><label for="u">Username</label>
-            <input id="u" type="text" name="username" autocomplete="username" autofocus maxlength="20"></div>
+            <input id="u" type="text" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus maxlength="20"></div>
           <div class="field"><label for="p">Password</label>
             <input id="p" type="password" name="password" autocomplete="current-password"></div>
           <button class="btn primary big au-go" type="submit">Sign in</button>

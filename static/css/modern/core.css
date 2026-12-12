@@ -946,32 +946,6 @@ html[data-ui="modern"] .m-wordmark { display: none; }
   transform: scale(2); transform-origin: 50% 22%;
 }
 
-/* ---- the messenger, in the bar (desktop): a round glass button with the
-   unread count; it drops the messenger panel down under the bar.  On a
-   phone the messenger stays the round bubble over the tab bar. */
-:root[data-ui="modern"] .topbar .m-bar-chat {
-  position: relative; display: inline-grid; place-items: center; flex: 0 0 auto;
-  width: 36px; height: 36px; padding: 0; margin: 0; border-radius: 50%; cursor: pointer;
-  border: 1px solid var(--m-line-2); background: var(--m-surface-2); color: var(--m-ink-2);
-  box-shadow: var(--m-inner-hi);
-  transition: transform var(--m-dur-2) var(--m-ease-spring), background-color var(--m-dur-2) var(--m-ease),
-              color var(--m-dur-2) var(--m-ease), border-color var(--m-dur-2) var(--m-ease);
-}
-:root[data-ui="modern"] .topbar .m-bar-chat .m-ico { width: 19px; height: 19px; transition: transform var(--m-dur-3) var(--m-ease-spring); }
-:root[data-ui="modern"] .topbar .m-bar-chat:hover { color: var(--m-ink); background: var(--m-surface-3); transform: translateY(-1px); }
-:root[data-ui="modern"] .topbar .m-bar-chat:hover .m-ico { transform: rotate(-8deg) scale(1.06); }
-:root[data-ui="modern"] .topbar .m-bar-chat:active { transform: scale(.94); }
-:root[data-ui="modern"] .topbar .m-bar-chat[aria-expanded="true"] {
-  color: var(--m-primary-2); border-color: color-mix(in srgb, var(--m-primary) 50%, transparent);
-  background: linear-gradient(var(--m-primary-soft), var(--m-primary-soft)), var(--m-surface-2);
-}
-:root[data-ui="modern"] .topbar .m-bar-count {
-  position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px;
-  border-radius: var(--m-r-pill); background: var(--m-rose-strong); color: #fff;
-  font: 800 10.5px/18px var(--m-font); font-variant-numeric: tabular-nums; text-align: center;
-  box-shadow: 0 0 0 2px var(--m-bg);
-}
-:root[data-ui="modern"] .topbar .m-bar-count.m-pop { animation: m-badge-pop 620ms var(--m-ease-spring); }
 
 /* ---- your account: your face opens a small menu -- your profile,
    Settings, Sign out -- so the bar and the tab row stop carrying them */
@@ -1065,8 +1039,7 @@ html[data-ui="modern"] .m-wordmark { display: none; }
 @keyframes m-menu-in { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
 @media (max-width: 860px) {
   /* a phone keeps all of this in the "More" sheet, and the messenger bubble */
-  :root[data-ui="modern"] .topbar .m-acct,
-  :root[data-ui="modern"] .topbar .m-bar-chat { display: none; }
+  :root[data-ui="modern"] .topbar .m-acct { display: none; }
 }
 
 /* sign out / sign in: ghost pills; Join: the primary */
@@ -1615,6 +1588,14 @@ html[data-ui="modern"] .m-tabbar { display: none; }
   }
   html[data-ui="modern"] .m-tab-dot.is-event { background: var(--m-gold); }
   html[data-ui="modern"] .m-tab-dot[hidden] { display: none !important; }
+  /* the Messages tab's unread count */
+  html[data-ui="modern"] .m-tab-count {
+    position: absolute; z-index: 2; left: calc(50% + 4px); top: 4px; min-width: 19px; height: 19px; padding: 0 5px;
+    border-radius: var(--m-r-pill); background: var(--m-rose-strong); color: var(--m-on-accent);
+    font: 800 11px/19px var(--m-font); font-variant-numeric: tabular-nums; text-align: center; letter-spacing: 0;
+    box-shadow: 0 0 0 2px var(--m-surface); animation: m-pop-in 320ms var(--m-ease-spring) both;
+  }
+  html[data-ui="modern"] .m-tab-count[hidden] { display: none !important; }
 }
 @media (min-width: 600px) and (max-width: 860px) {
   /* tablets: the tab bar floats as a capsule, the sheet is a card above it */
@@ -2166,24 +2147,9 @@ html[data-ui="modern"] .dock .muted.tiny { color: var(--m-ink-3); }
    the panel is open) */
 html[data-ui="modern"] .dock-toggle .dock-ico-x { display: none; }
 
-/* A desktop: no bubble floats over the page.  The bar's chat button
-   (.m-bar-chat, modern.js) opens the same panel, dropped from the bar and
-   squared with the bar's right edge, the way an inbox should open. */
-@media (min-width: 861px) {
-  html[data-ui="modern"] .dock {
-    top: calc(var(--m-nav-h) + 10px); bottom: auto !important;
-    right: max(var(--m-gutter), calc((100% - var(--m-wrap)) / 2));
-    pointer-events: none;
-  }
-  html[data-ui="modern"] .dock-toggle { display: none; }
-  html[data-ui="modern"] .dock-panel {
-    pointer-events: auto; transform-origin: calc(100% - 64px) -10px;
-    max-height: min(600px, calc(100vh - var(--m-nav-h) - 36px));
-  }
-  html[data-ui="modern"] .dock.open .dock-panel { animation: m-menu-in 260ms var(--m-ease-out) both; }
-  html[data-ui="modern"] body.has-dock #site-toasts { bottom: 20px; }
-  html[data-ui="modern"] body.has-dock .footer { margin-bottom: var(--m-s6); }
-}
+/* A desktop keeps the bubble in the bottom corner, as classic does: the
+   panel rises above it (modern.js closes it on a click elsewhere or Escape,
+   like the bar's own menus). */
 /* while a bar menu is open it sits above the open messenger panel (the
    bar's own menu above the tab row, which it drops over) */
 :root[data-ui="modern"].m-pop-open .topbar { z-index: calc(var(--m-z-dock) + 2); }
@@ -2263,48 +2229,14 @@ html[data-ui="modern"] body.has-dock .footer { margin-bottom: 96px; }
   html[data-ui="modern"] body.has-dock #site-toasts {
     left: 12px; right: 12px; bottom: calc(var(--m-bottom-offset) + 12px); align-items: stretch;
   }
-  html[data-ui="modern"] body.has-dock #site-toasts { bottom: calc(var(--m-bottom-offset) + 76px); }
   html[data-ui="modern"] #site-toasts .notice,
   html[data-ui="modern"] .m-toast { max-width: none !important; }
-  /* the messenger: a round bubble above the tab bar.  Any page can raise
-     it over its own bottom-right UI with --m-dock-lift on <body> (or keep
-     it tucked away with body[data-m-dock="tuck"]); modern.js tucks it
-     while you scroll down, while you type, over a control it would cover,
-     and on the messages pages themselves. */
-  html[data-ui="modern"] .dock {
-    right: 14px; bottom: calc(var(--m-bottom-offset) + 14px + var(--m-dock-lift, 0px));
-    transform: translateY(calc(-1 * var(--dock-lift, 0px)));
-    transition: transform var(--m-dur-2) var(--m-ease), bottom var(--m-dur-2) var(--m-ease);
-  }
-  html[data-ui="modern"] .dock.keyboard-up { bottom: 10px; }
-  html[data-ui="modern"] .dock-toggle {
-    width: 54px; height: 54px; padding: 0; justify-content: center; border-radius: 50%;
-    transition: transform 320ms var(--m-ease), opacity 240ms var(--m-ease), box-shadow var(--m-dur-2) var(--m-ease), background-color var(--m-dur-2) var(--m-ease);
-  }
-  html[data-ui="modern"] .dock.m-tucked:not(.open) .dock-toggle {
-    transform: translateY(calc(100% + 26px)) scale(.86); opacity: 0; pointer-events: none;
-  }
-  html[data-ui="modern"] .dock-toggle .dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  html[data-ui="modern"] .dock-toggle .m-ico { width: 24px; height: 24px; transition: transform 380ms var(--m-ease-spring), opacity var(--m-dur-2) var(--m-ease); }
-  html[data-ui="modern"] .dock-toggle .dock-ico-x { display: block; position: absolute; left: 50%; top: 50%; margin: -12px 0 0 -12px; opacity: 0; transform: rotate(-90deg) scale(.6); }
-  html[data-ui="modern"] .dock.open .dock-toggle .dock-ico-chat { opacity: 0; transform: rotate(90deg) scale(.6); }
-  html[data-ui="modern"] .dock.open .dock-toggle .dock-ico-x { opacity: 1; transform: none; }
-  html[data-ui="modern"] .dock-toggle .dockbadge { position: absolute; top: -3px; right: -3px; }
-  html[data-ui="modern"] .dock-panel {
-    width: calc(100vw - 28px); max-width: 520px;
-    max-height: min(60vh, calc(var(--vvh, 100dvh) - var(--m-bottom-offset) - 150px));
-  }
-  html[data-ui="modern"] .dock.dm-open .dock-panel {
-    min-height: min(70vh, calc(var(--vvh, 100dvh) - var(--m-bottom-offset) - 150px));
-    max-height: calc(var(--vvh, 100dvh) - var(--m-bottom-offset) - 150px);
-  }
-  html[data-ui="modern"] .dock.keyboard-up .dock-panel,
-  html[data-ui="modern"] .dock.keyboard-up.dm-open .dock-panel {
-    min-height: 0; max-height: calc(var(--vvh, 100dvh) - 96px);
-  }
+  /* the messenger: a phone and a tablet reach it from the Messages tab
+     (the inbox, laid out as a chat app -- pages.css), so no bubble floats
+     over the page; the desktop keeps its bubble in the corner */
+  html[data-ui="modern"] .dock { display: none !important; }
   /* footer: stacked and centred, its links full 44px touch rows */
   html[data-ui="modern"] .footer { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; margin: var(--m-s7) 0 var(--m-s5); gap: 14px; }
-  html[data-ui="modern"] body.has-dock .footer { margin-bottom: var(--m-s5); padding-bottom: 64px; }
   html[data-ui="modern"] .m-foot-links { row-gap: 0; }
   html[data-ui="modern"] .m-foot-links a,
   html[data-ui="modern"] .footer .m-foot-links a:visited { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; }
@@ -2312,33 +2244,6 @@ html[data-ui="modern"] body.has-dock .footer { margin-bottom: 96px; }
   /* switches answer a 44px touch too (their look stays slim) */
   html[data-ui="modern"] :is(.switch, .themetoggle) { position: relative; overflow: visible; }
   html[data-ui="modern"] :is(.switch, .themetoggle)::before { content: ""; position: absolute; inset: -8px -4px; }
-}
-@media (max-width: 480px) {
-  /* A phone opens the messenger as a sheet, like "More": docked on the
-     tab bar over a dimmed page (tap the dimmed page, the X or the bubble's
-     place to close), with the grabber on top. */
-  html[data-ui="modern"] .dock.open { left: 0; right: 0; bottom: var(--m-bottom-offset); gap: 0; align-items: stretch; }
-  html[data-ui="modern"] .dock.open.keyboard-up { bottom: 0; }
-  html[data-ui="modern"] .dock.open::before {
-    content: ""; position: absolute; left: 0; right: 0; bottom: 0; z-index: -1; height: 200vh;
-    background: var(--m-scrim); animation: m-fade-in var(--m-dur-3) var(--m-ease) both;
-  }
-  html[data-ui="modern"] .dock.open .dock-toggle { display: none; }
-  html[data-ui="modern"] .dock-panel,
-  html[data-ui="modern"] .dock.dm-open .dock-panel {
-    position: relative; width: 100%; max-width: none; padding-top: 12px;
-    border-radius: var(--m-r-xl) var(--m-r-xl) 0 0; border-bottom: 0;
-    max-height: calc(var(--vvh, 100dvh) - var(--m-bottom-offset) - 48px);
-  }
-  html[data-ui="modern"] .dock-panel { min-height: min(58dvh, calc(var(--vvh, 100dvh) - var(--m-bottom-offset) - 48px)); }
-  html[data-ui="modern"] .dock.dm-open .dock-panel { min-height: min(76dvh, calc(var(--vvh, 100dvh) - var(--m-bottom-offset) - 48px)); }
-  html[data-ui="modern"] .dock.keyboard-up .dock-panel,
-  html[data-ui="modern"] .dock.keyboard-up.dm-open .dock-panel { min-height: 0; max-height: calc(var(--vvh, 100dvh) - 24px); }
-  html[data-ui="modern"] .dock.open .dock-panel { animation: m-sheet-up 460ms var(--m-ease-out) both; }
-  html[data-ui="modern"] .dock-panel::before {
-    content: ""; position: absolute; left: 50%; top: 7px; width: 40px; height: 5px; margin-left: -20px;
-    border-radius: 3px; background: var(--m-line-2); pointer-events: none;
-  }
 }
 
 /* ==========================================================================

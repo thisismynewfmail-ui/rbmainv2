@@ -8,7 +8,7 @@
         {% if error %}<div class="notice bad">{{ error }}</div>{% endif %}
         <form method="post" action="/register">
           <div class="field"><label for="u">Username</label>
-            <input id="u" type="text" name="username" value="{{ username }}" maxlength="20" autofocus>
+            <input id="u" type="text" name="username" value="{{ username }}" maxlength="20" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus>
             <small class="muted">3&ndash;20 characters. Letters, numbers and underscores.</small></div>
           <div class="field"><label for="p">Password</label>
             <input id="p" type="password" name="password" autocomplete="new-password"></div>

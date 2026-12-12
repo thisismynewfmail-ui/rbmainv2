@@ -238,11 +238,10 @@ window.BH = {
     </button>
     {% include "partials/ui_toggle.html" %}
     {% if user %}
-    {# The modern bar, after the M and in the order you see it: the
-       messenger (a dropdown from the bar on a desktop, so nothing floats over
-       the page) and your face, which opens your account menu (your profile,
-       Settings, Sign out).  Neither exists in the classic look. #}
-    {% if prefs.messenger %}<button class="m-only m-bar-chat" type="button" data-m-chat aria-controls="msg-dock" aria-expanded="false" title="Messages"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-chat"/></svg><span class="m-sr">Messages</span><span class="m-bar-count"{% if not nav_unread %} hidden{% endif %}>{{ nav_unread }}<span class="m-sr"> unread</span></span></button>{% endif %}
+    {# The modern bar, after the M: your face, which opens your account
+       menu (your profile, Settings, Sign out).  It does not exist in the
+       classic look.  (Messages: the bubble in the bottom corner on a
+       desktop, the Messages tab on a phone -- partials/foot.html.) #}
     <div class="m-only m-acct">
       <button class="m-acct-btn{% if path == '/settings' or path == '/profile/' + user.username %} is-here{% endif %}" type="button" aria-expanded="false" aria-controls="m-acct-menu" title="Your account"><span class="m-acct-ava" aria-hidden="true"><canvas class="m-acct-face avatar-thumb" width="96" height="96" data-user="{{ user.username }}"></canvas></span><span class="m-acct-caret" aria-hidden="true"><svg class="m-ico" focusable="false"><use href="#m-i-chev"/></svg></span><span class="m-sr">Your account: {{ user.username }}</span></button>
       <div class="m-acct-menu" id="m-acct-menu" hidden>
@@ -294,11 +293,11 @@ window.BH = {
     <a href="/" class="m-in-bar {{ 'on' if path == '/' else '' }}"{% if path == '/' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-home"/></svg><span class="m-label">Home</span></a>
     {% if user %}
     <a href="/friends" class="{{ 'on' if path == '/friends' else '' }}"{% if path == '/friends' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-friends"/></svg><span class="m-label">Friends</span>{% if nav_requests %} <span class="badge">{{ nav_requests }}</span>{% endif %}</a>
-    <a href="/messages" class="{{ 'on' if path.startswith('/messages') else '' }}"{% if path.startswith('/messages') %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-chat"/></svg><span class="m-label">Messages</span>{% if nav_unread %} <span class="badge alert">{{ nav_unread }}</span>{% endif %}</a>
+    <a href="/messages" class="m-in-bar {{ 'on' if path.startswith('/messages') else '' }}"{% if path.startswith('/messages') %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-chat"/></svg><span class="m-label">Messages</span>{% if nav_unread %} <span class="badge alert">{{ nav_unread }}</span>{% endif %}</a>
     {% if nav_pet %}<a href="/pet-zone" class="{{ 'on' if path == '/pet-zone' else '' }}"{% if path == '/pet-zone' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-paw"/></svg><span class="m-label">Pet Zone</span></a>{% endif %}
     <a href="/avatar" class="{{ 'on' if path == '/avatar' else '' }}"{% if path == '/avatar' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-shirt"/></svg><span class="m-label">Avatar</span></a>
     <a href="/inventory" class="m-in-bar {{ 'on' if path.startswith('/inventory') else '' }}"{% if path.startswith('/inventory') %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-cube"/></svg><span class="m-label">Inventory</span></a>
-    <a href="/worlds" class="m-in-bar {{ 'on' if path.startswith('/worlds') else '' }}"{% if path.startswith('/worlds') %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-globe"/></svg><span class="m-label">Worlds</span></a>
+    <a href="/worlds" class="{{ 'on' if path.startswith('/worlds') else '' }}"{% if path.startswith('/worlds') %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-globe"/></svg><span class="m-label">Worlds</span></a>
     <a href="/market" class="m-in-bar {{ 'on' if path == '/market' else '' }}"{% if path == '/market' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-bag"/></svg><span class="m-label">Market</span>{% if season %}<span class="sn-navtag">EVENT · <span data-sn-left="short">{{ season.left_short }}</span></span>{% endif %}</a>
     <a class="off" aria-disabled="true" title="The world editor is not ready yet."><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-pencil"/></svg><span class="m-label">Editor</span><span class="soon">soon</span></a>
     <a class="off" aria-disabled="true" title="The economy pages are not ready yet."><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-chart"/></svg><span class="m-label">Economy</span><span class="soon">soon</span></a>

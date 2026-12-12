@@ -626,12 +626,36 @@ def run(host: str, port: int, tls: bool = False) -> int:
           not any(w in worlds_html for w in hidden), status)
 
     run_interface(host, port, tls, name)
+    run_stale_signin(host, port, tls, name)
 
     print("\n==================== %d passed, %d failed ===================="
           % (len(PASSED), len(FAILED)))
     for item in FAILED:
         print("  FAILED:", item)
     return 1 if FAILED else 0
+
+
+def run_stale_signin(host: str, port: int, tls: bool, player: str) -> None:
+    """A sign-in form sent from a browser that is already signed in -- a tab
+    left open, or a page a phone restored from its cache -- carries no
+    session token.  It must still sign in, not fail as a forgery."""
+    print("\n== signing in from a stale page ==")
+    client = Client(host, port, tls)
+    first = client.login(player, "hunter22")
+    old_cookie = client.cookie
+    check("stale sign-in: the first sign-in works", first in (302, 303) and bool(old_cookie), first)
+    client.csrf = ""                    # a plain form: no token at all
+    status, _, headers = client.request("POST", "/login", urlencode(
+        {"username": player, "password": "hunter22"}))
+    check("stale sign-in: a second sign-in with a live session still works",
+          status in (302, 303) and "bh_session=" in headers.get("set-cookie", ""), status)
+    stale = Client(host, port, tls)
+    stale.cookie = old_cookie
+    counts = stale.get_api("/api/social/counts")
+    check("stale sign-in: the session it replaced is signed out", not counts.get("ok"), counts)
+    status, _, _ = client.request("POST", "/register", urlencode(
+        {"username": random_name(), "password": "hunter22", "confirm": "nope"}))
+    check("stale sign-in: the sign-up form is not refused as a forgery either", status == 200, status)
 
 
 def run_interface(host: str, port: int, tls: bool, player: str) -> None:

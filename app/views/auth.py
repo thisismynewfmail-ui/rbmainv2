@@ -51,6 +51,10 @@ def login(req: Request):
         db.audit(None, "auth.fail", username, {"ip": ip})
         return render(req, "login.html", next_url=next_url, error=str(exc),
                       status=401)
+    # a browser signing in again (a stale sign-in tab, or another account)
+    # hands back the session it held rather than leaving it live
+    if req.session:
+        users.end_session(req.session["token"])
     session = users.start_session(int(user["id"]),
                                   req.headers.get("user-agent", ""), ip)
     db.audit(int(user["id"]), "auth.login", user["username"], {"ip": ip})

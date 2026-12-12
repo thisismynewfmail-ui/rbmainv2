@@ -30,6 +30,14 @@ SAFE_METHODS = ("GET", "HEAD")
 # /api/stripe/ is Stripe's webhook: no browser, no session, and every
 # delivery is checked against its signature instead (app/family/billing.py).
 CSRF_EXEMPT_PREFIXES = ("/internal/", "/api/stripe/")
+# The sign-in and sign-up forms are filled in by somebody who is not signed
+# in, so they never carry a session's token.  A browser that already holds a
+# session cookie when one is sent -- a sign-in page left open in a tab, or
+# restored from the cache after signing in elsewhere, which phones do all
+# the time -- must not have its sign-in refused as a forgery: a cross-site
+# post would not carry the (SameSite=Lax) session cookie anyway, so the check
+# protected nothing here.  They are rate-limited instead.
+SESSIONLESS_FORMS = ("/login", "/register")
 
 
 def _load_session(req: Request) -> None:
@@ -58,6 +66,8 @@ def _csrf_ok(req: Request) -> bool:
     if req.method in SAFE_METHODS:
         return True
     if any(req.path.startswith(prefix) for prefix in CSRF_EXEMPT_PREFIXES):
+        return True
+    if req.path in SESSIONLESS_FORMS:
         return True
     # The family pages answer to the parent's session, not a player's: a
     # parent and their child can be signed in on one computer at once, and a

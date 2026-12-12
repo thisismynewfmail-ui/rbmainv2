@@ -4,7 +4,19 @@
     <span role="heading" aria-level="1">Messages</span>
     <span class="head-links"><a href="/messages/compose"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-pencil"/></svg><span class="m-hide" aria-hidden="true">&#9998; </span>Compose</a></span>
   </div>
+  {# the modern phone inbox: friends to start a chat with in one tap, and a
+     search over the conversations below (static/js/ui/chat.js) #}
+  {% if chat_friends %}
+  <div class="m-only mb-friends" role="group" aria-label="Start a chat with a friend">
+    {% for f in chat_friends %}
+    <a class="mb-friend" href="/messages/with/{{ f.username }}"><span class="mb-face"><canvas class="avatar-thumb" width="120" height="120" data-user="{{ f.username }}" aria-hidden="true"></canvas>{% if f.online %}<i class="mb-on"><span class="m-sr"> (online)</span></i>{% endif %}</span><span class="mb-fname">{{ f.username }}</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
   <div class="panel-body" style="padding-bottom:0">
+    {% if rows %}
+    <label class="m-only mb-search"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-search"/></svg><input type="search" placeholder="Search your chats" aria-label="Search your chats" data-mb-filter autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    {% endif %}
     <div class="tabs">
       <a href="/messages?box=inbox" class="{{ 'on' if box == 'inbox' else '' }}">Inbox{% if unread %} <span class="badge alert">{{ unread }}</span>{% endif %}</a>
       <a href="/messages?box=sent" class="{{ 'on' if box == 'sent' else '' }}">Sent</a>
@@ -14,7 +26,7 @@
     {% if rows %}
     <div class="msglist">
       {% for m in rows %}
-      <a class="msgrow {{ 'unread' if m.unread else '' }}" href="/messages/{{ m.id }}">
+      <a class="msgrow {{ 'unread' if m.unread else '' }}" href="/messages/{{ m.id }}" data-who="{{ m.who }}">
         <canvas class="who-thumb avatar-thumb" width="120" height="120" data-user="{{ m.who }}"></canvas>
         <span class="msgmain">
           <span class="msgtop">
@@ -27,6 +39,7 @@
       </a>
       {% endfor %}
     </div>
+    <p class="m-only mb-nohit" hidden>No chat with that name. <a href="/messages/compose" data-mb-write>Write to them</a></p>
     {% else %}
     <p class="muted" style="padding:14px">This folder is empty.
       <a href="/messages/compose">Write to somebody</a><span class="m-hide">.</span></p>
@@ -34,4 +47,5 @@
   </div>
   <div class="panel-foot">One row per person &mdash; tap anywhere on it to open the whole conversation.</div>
 </div>
+<a class="m-only mb-fab" href="/messages/compose"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-pencil"/></svg><span>New chat</span></a>
 {% include "partials/foot.html" %}
