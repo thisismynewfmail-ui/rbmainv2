@@ -55,3 +55,106 @@
 @media (prefers-reduced-motion: reduce) {
   .haven-bubble > .haven-host, .haven-bubble > .haven-host::after, .haven-bubble::after { animation: none; }
 }
+
+/* ==========================================================================
+   The modern island (the "M" interface).  haven.js draws the modern world
+   wherever the page is modern (html[data-ui="modern"]) or the host asks for
+   it (data-haven-style="modern"); a host that asks for the classic one
+   (data-haven-style="classic") keeps everything above.  Once the world is up
+   haven.js also says which look it drew (data-haven-look on the host), and
+   these rules follow that too -- so world.setStyle() keeps the frame and the
+   world in step.  The modern host, everywhere below:
+
+     :is(html[data-ui="modern"] .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]),
+         .haven-host[data-haven-style="modern"], .haven-host[data-haven-look="modern"])
+
+   In a bubble the frame is a shield of light: a ring that runs cyan into
+   violet and turns slowly, a soft glow round it, a glass highlight, and a
+   pool of coloured light under the bubble where the classic one has a
+   shadow.  Every message the shield turns away flares the ring (haven.js
+   adds .haven-hit to the host for a moment).  Before the world is up (and
+   without WebGL) the bubble shows the classic picture of the island at
+   twilight, and the live world fades in over it.
+   ========================================================================== */
+:is(html[data-ui="modern"] .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-host[data-haven-style="modern"], .haven-host[data-haven-look="modern"]) {
+  /* (the ring runs var(--hv-a, cyan) into var(--hv-b, violet): a page may
+     set either on the bubble, or anything round it) */
+  --hv-sky: linear-gradient(180deg, #1d2a9c 0%, #4f5fe0 42%, #9d8cf0 74%, #e3b9e6 100%);
+  background: var(--hv-sky);
+  border-radius: var(--m-r-lg, 20px);
+}
+:is(html[data-ui="modern"] .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-host[data-haven-style="modern"], .haven-host[data-haven-look="modern"]):is([data-haven="hero"], [data-haven="panel"]) {
+  background: url("/static/img/family/haven-hero.jpg") center / cover no-repeat, var(--hv-sky);
+  background-blend-mode: multiply, normal;
+}
+/* (the host's own background carries the picture in this look) */
+:is(html[data-ui="modern"] .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-host[data-haven-style="modern"], .haven-host[data-haven-look="modern"]) .haven-poster { display: none; }
+
+/* in a bubble */
+:is(html[data-ui="modern"] .haven-bubble > .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-bubble > .haven-host[data-haven-style="modern"], .haven-bubble > .haven-host[data-haven-look="modern"]) {
+  background: none;
+  border-radius: 0;
+}
+:is(html[data-ui="modern"] .haven-bubble > .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-bubble > .haven-host[data-haven-style="modern"], .haven-bubble > .haven-host[data-haven-look="modern"])::before {
+  background: radial-gradient(58% 40% at 50% 60%, rgba(255, 236, 250, .45), rgba(255, 236, 250, 0) 72%), var(--hv-sky);
+}
+:is(html[data-ui="modern"] .haven-bubble > .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-bubble > .haven-host[data-haven-style="modern"], .haven-bubble > .haven-host[data-haven-look="modern"]):is([data-haven="hero"], [data-haven="panel"])::before {
+  background: url("/static/img/family/haven-hero.jpg") center / cover no-repeat, var(--hv-sky);
+  background-blend-mode: multiply, normal;
+}
+/* the glass: a soft highlight up on the left, a fine edge, light inside the rim */
+:is(html[data-ui="modern"] .haven-bubble > .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-bubble > .haven-host[data-haven-style="modern"], .haven-bubble > .haven-host[data-haven-look="modern"])::after {
+  background:
+    radial-gradient(ellipse 30% 13% at 33% 11%, rgba(255, 255, 255, .26), rgba(255, 255, 255, 0) 72%),
+    radial-gradient(ellipse 60% 22% at 50% 100%, rgba(140, 120, 255, .16), rgba(140, 120, 255, 0) 70%);
+  box-shadow: inset 0 0 0 1px rgba(210, 222, 255, .22), inset 0 0 34px rgba(110, 140, 255, .2);
+  animation: none;
+}
+/* the live world fades in over the picture */
+:is(html[data-ui="modern"] .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-host[data-haven-style="modern"], .haven-host[data-haven-look="modern"]).haven-live > .haven-canvas {
+  animation: hv-in .9s cubic-bezier(.16, 1, .3, 1) both;
+}
+@keyframes hv-in { from { opacity: 0; filter: blur(6px) saturate(.6); } to { opacity: 1; filter: none; } }
+
+/* the ring (haven.js adds <i class="haven-ring"> to a bubble's host once the
+   modern world is up): a fine line of light, and a soft glow inside the same
+   line, both turning; a wide glow round the outside */
+/* (centred by its margins, not a transform, and clipping what turns inside
+   it: a turning layer inside a transformed box widens the page on a phone) */
+.haven-ring { position: absolute; top: 0; bottom: 0; left: 0; right: 0; margin: 0 auto; width: auto; height: 100%; aspect-ratio: 1 / 1; z-index: 2;
+  border-radius: 50%; pointer-events: none; overflow: hidden; overflow: clip; contain: paint;
+  box-shadow: 0 0 46px -6px rgba(63, 208, 255, .32), 0 0 110px -16px rgba(139, 108, 255, .42);
+  animation: hv-ring-in 1.2s cubic-bezier(.16, 1, .3, 1) both; }
+.haven-ring::before, .haven-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--hv-a, #3fd0ff), var(--hv-b, #8b6cff) 28%, #ff7ad9 50%, var(--hv-b, #8b6cff) 72%, var(--hv-a, #3fd0ff));
+  animation: hv-spin 18s linear infinite; }
+.haven-ring::before {
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px));
+          mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px)); }
+.haven-ring::after { opacity: .5;
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 20px), rgba(0, 0, 0, .55) calc(100% - 6px), #000 100%);
+          mask: radial-gradient(closest-side, transparent calc(100% - 20px), rgba(0, 0, 0, .55) calc(100% - 6px), #000 100%); }
+@keyframes hv-spin { to { transform: rotate(360deg); } }
+@keyframes hv-ring-in { from { opacity: 0; } to { opacity: 1; } }
+/* a block: the ring flares for a moment */
+.haven-hit > .haven-ring { animation: hv-flare .8s cubic-bezier(.16, 1, .3, 1); }
+@keyframes hv-flare {
+  0% { filter: brightness(1); }
+  18% { filter: brightness(2.1) saturate(1.35); }
+  100% { filter: brightness(1); }
+}
+
+/* under the bubble: a pool of its light, where the classic one has a shadow */
+html[data-ui="modern"] .haven-bubble:not(:has(> :is([data-haven-style="classic"], [data-haven-look="classic"])))::after,
+.haven-bubble:has(> :is([data-haven-style="modern"], [data-haven-look="modern"]))::after {
+  height: 13%; max-height: 64px; aspect-ratio: 4 / 1;
+  background: radial-gradient(closest-side, rgba(110, 140, 255, .5), rgba(139, 108, 255, .2) 55%, rgba(139, 108, 255, 0));
+}
+html[data-ui="modern"][data-theme="light"] .haven-bubble:not(:has(> :is([data-haven-style="classic"], [data-haven-look="classic"])))::after {
+  background: radial-gradient(closest-side, rgba(91, 110, 255, .3), rgba(139, 108, 255, .12) 55%, rgba(139, 108, 255, 0));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .haven-ring, .haven-ring::before, .haven-ring::after, .haven-hit > .haven-ring,
+  :is(html[data-ui="modern"] .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-host[data-haven-style="modern"], .haven-host[data-haven-look="modern"]).haven-live > .haven-canvas { animation: none; }
+}

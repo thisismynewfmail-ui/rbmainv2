@@ -3,7 +3,10 @@
    drawer, Settings, the profile editor, the family pages' bar), and on the
    family landing pages, which have no dark-mode toggle of their own.
    static/js/ui/modern.js binds every [data-ui-toggle]: it flips data-ui on
-   <html> and remembers the choice (cookie, localStorage, the account). #}
+   <html> and remembers the choice (cookie, localStorage, the account).
+   The glyph is a drawn monogram (two pillars and a V, round-capped), so it
+   is the same crisp mark in the glossy classic bar and in the modern one;
+   static/css/modern/core.css dresses the button for wherever it stands. #}
 <button class="uitoggle" type="button" data-ui-toggle
         aria-pressed="{{ 'true' if ui == 'modern' else 'false' }}"
-        aria-label="Modern look" title="{{ 'Back to the classic look' if ui == 'modern' else 'Try the modern look' }}"><span class="uitoggle-glyph" aria-hidden="true">M</span></button>
+        aria-label="Modern look" title="{{ 'Back to the classic look' if ui == 'modern' else 'Try the modern look' }}"><span class="uitoggle-glyph" aria-hidden="true"><svg class="uitoggle-m" width="14" height="14" viewBox="0 0 16 16" focusable="false"><path d="M3.4 12.4V3.9L8 8.6l4.6-4.7v8.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>

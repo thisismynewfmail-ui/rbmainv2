@@ -1,4 +1,31 @@
 </div>
+<script>
+/* The modern look: deal the first screen's cards in right here, as soon as
+   they are parsed -- not after the engine scripts below have downloaded --
+   and mark the rest to wait for the scroll (static/js/ui/modern.js takes
+   them over).  Nothing happens without html.m-boot (reduced motion, no JS). */
+(function () {
+  var root = document.documentElement;
+  if (!root.classList.contains('m-boot')) return;
+  var sel = '.m-main .panel, [data-m-reveal], [data-m-stagger] > *';
+  var list = document.querySelectorAll(sel), vh = window.innerHeight || 800, n = 0;
+  var auto = !!(navigator && navigator.webdriver);
+  for (var i = 0; i < list.length; i++) {
+    var el = list[i], host = el.parentElement;
+    if (el.closest('.modal-scrim, .dock')) continue;
+    if (host && !host.hasAttribute('data-m-stagger') && host.closest(sel)) continue;
+    el.__mSeen = true;
+    var r = el.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < vh) {
+      el.style.setProperty('--m-delay', Math.min(n++, 7) * 55 + 'ms');
+      el.classList.add('m-rv', 'm-in');
+    } else if (!auto) {
+      el.classList.add('m-rv');
+    }
+  }
+  root.classList.remove('m-boot');
+})();
+</script>
 {% if user and prefs.messenger %}
 <!-- The floating messenger.  It is two screens in one panel -- the
      conversation list and a direct-message view -- that slide across rather
@@ -44,7 +71,8 @@
     </div>
   </div>
   <button class="dock-toggle" id="dock-toggle" type="button" aria-expanded="false">
-    <span>&#9993; Messages</span>
+    <svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-chat"/></svg>
+    <span class="dock-label"><span class="dock-glyph">&#9993;</span> Messages</span>
     <span class="dockbadge hidden" id="dock-badge">0</span>
     <span class="chev">&#9650;</span>
   </button>
@@ -53,12 +81,29 @@
 <div class="wrap">
   {% if season and season.holiday == 'halloween' and not season.lite %}{% include "partials/season_halloween_foot.html" %}{% endif %}
   <div class="footer">
-    <a href="/">Home</a> | <a href="/worlds">Worlds</a> | <a href="/market">Market</a> |
-    {% if nav_pet %}<a href="/pet-zone">Pet Zone</a> | {% endif %}<a href="/help">Help</a> |
-    <a href="/parent_signup_l">For parents</a>
-    <div style="margin-top:6px">Noogblock, A place to play</div>
+    <a class="m-foot-brand m-only" href="/" aria-label="{{ SITE_NAME }} home"><img src="{{ asset('/static/img/logo.png') }}" width="720" height="195" alt="" decoding="async" loading="lazy"></a>
+    <nav class="m-foot-links" aria-label="Footer"><a href="/">Home</a> <span class="m-sep">|</span> <a href="/worlds">Worlds</a> <span class="m-sep">|</span> <a href="/market">Market</a> <span class="m-sep">|</span>
+    {% if nav_pet %}<a href="/pet-zone">Pet Zone</a> <span class="m-sep">|</span> {% endif %}<a href="/help">Help</a> <span class="m-sep">|</span>
+    <a href="/parent_signup_l">For parents</a></nav>
+    <div class="m-foot-tag" style="margin-top:6px">Noogblock, A place to play</div>
   </div>
 </div>
+{# The modern interface's phone tab bar: the four places a player goes most,
+   and "More", which opens the tab strip above (#main-nav) as a bottom sheet
+   through the same #nav-toggle the classic burger uses -- so every link still
+   lives in one place.  Never shown in the classic look. #}
+{% set m_more_on = path.startswith('/friends') or path.startswith('/messages') or path.startswith('/settings') or path.startswith('/avatar') or path.startswith('/profile') or path.startswith('/pet-zone') or path.startswith('/admin') %}
+<nav class="m-tabbar m-only" aria-label="Main">
+  <a class="m-tab{{ ' on' if path == '/' else '' }}" href="/"{% if path == '/' %} aria-current="page"{% endif %}><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-home"/></svg><span class="m-tab-label">Home</span></a>
+  <a class="m-tab{{ ' on' if path.startswith('/worlds') else '' }}" href="/worlds"{% if path.startswith('/worlds') %} aria-current="page"{% endif %}><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-globe"/></svg><span class="m-tab-label">Worlds</span></a>
+  <a class="m-tab{{ ' on' if path.startswith('/market') else '' }}" href="/market"{% if path.startswith('/market') %} aria-current="page"{% endif %}><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-bag"/></svg><span class="m-tab-label">Market</span>{% if season %}<i class="m-tab-dot is-event" aria-hidden="true"></i>{% endif %}</a>
+  {% if user %}
+  <a class="m-tab{{ ' on' if path.startswith('/inventory') else '' }}" href="/inventory"{% if path.startswith('/inventory') %} aria-current="page"{% endif %}><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-cube"/></svg><span class="m-tab-label">Inventory</span></a>
+  {% else %}
+  <a class="m-tab{{ ' on' if path == '/login' else '' }}" href="/login"{% if path == '/login' %} aria-current="page"{% endif %}><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-login"/></svg><span class="m-tab-label">Sign in</span></a>
+  {% endif %}
+  <button class="m-tab m-tab-more{{ ' on' if m_more_on else '' }}" type="button" data-m-more aria-controls="main-nav" aria-expanded="false" aria-haspopup="dialog"><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-more"/></svg><span class="m-tab-label">More</span><i class="m-tab-dot"{% if not (nav_unread or nav_requests) %} hidden{% endif %} aria-hidden="true"></i></button>
+</nav>
 <script src="{{ asset('/static/js/engine/gl.js') }}"></script>
 <script src="{{ asset('/static/js/engine/geometry.js') }}"></script>
 <script src="{{ asset('/static/js/engine/shapes.js') }}"></script>

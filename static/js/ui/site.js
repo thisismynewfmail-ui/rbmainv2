@@ -28,10 +28,13 @@
     if (!wrap) {
       wrap = document.createElement('div');
       wrap.id = 'site-toasts';
+      // read out as it arrives, without taking focus
+      wrap.setAttribute('aria-live', 'polite');
       document.body.appendChild(wrap);
     }
     var el = document.createElement('div');
-    el.className = 'notice ' + (kind === 'bad' ? 'bad' : (kind === 'info' ? 'info' : ''));
+    el.className = 'notice ' + (kind === 'bad' ? 'bad' : (kind === 'info' ? 'info' :
+      (kind === 'warn' ? 'warn' : '')));
     el.style.cssText = 'margin:0;box-shadow:0 4px 14px rgba(0,0,0,.3);max-width:320px';
     el.textContent = message;
     wrap.appendChild(el);
@@ -41,7 +44,16 @@
       el.style.transform = 'translateY(8px)';
       setTimeout(function () { el.remove(); }, 420);
     }, 3200);
+    return el;
   };
+
+  // the modern interface ("M") is on, and motion is welcome
+  function modernMotion() {
+    if (document.documentElement.getAttribute('data-ui') !== 'modern') return false;
+    try {
+      return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) { return true; }
+  }
 
   Site.escape = function (text) {
     var div = document.createElement('div');
@@ -87,8 +99,17 @@
         '<button class="btn ' + (options.danger ? 'danger' : 'primary') +
         '" data-modal="ok">' + Site.escape(confirmLabel) + '</button>' +
         '</div></div></div>';
+      var closed = false;
       function close(result) {
-        scrim.remove();
+        if (closed) return;
+        closed = true;
+        // the modern look lets the dialog leave the way it came in
+        if (modernMotion()) {
+          scrim.classList.add('m-closing');
+          setTimeout(function () { scrim.remove(); }, 230);
+        } else {
+          scrim.remove();
+        }
         document.removeEventListener('keydown', onKey);
         if (options.onClose) { try { options.onClose(); } catch (e) {} }
         resolve(result);
@@ -308,7 +329,17 @@
       var button = event.target.closest('.themetoggle');
       if (!button) return;
       event.preventDefault();
-      Site.setTheme(Site.isDark() ? 'light' : 'dark');
+      var next = Site.isDark() ? 'light' : 'dark';
+      // modern: the new palette grows out of the switch (modern.js); the
+      // page-wide colour transition would only smear it, so it is skipped
+      if (modernMotion() && window.BHUI && BHUI.transition) {
+        BHUI.transition(function () {
+          Site.setTheme(next);
+          document.documentElement.classList.remove('theme-swap');
+        }, button);
+        return;
+      }
+      Site.setTheme(next);
     });
     if (window.matchMedia) {
       var query = window.matchMedia('(prefers-color-scheme: dark)');
