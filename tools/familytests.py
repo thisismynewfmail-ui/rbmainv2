@@ -1012,11 +1012,67 @@ def test_modern():
           "an account that never chose leaves the device's own choice alone")
 
 
+def test_community():
+    """The landing pages' live numbers (app/family/community.py): counted
+    from the site, real people only -- never a bot, never a test account --
+    a zero left out, and drawn on both tellings of the landing page."""
+    from app import webapp
+    from app.http.router import Request
+    from app.family import community
+
+    def call(path, cookies=""):
+        hdrs = {"host": "localhost", "user-agent": "tests"}
+        if cookies:
+            hdrs["cookie"] = cookies
+        path_only, _, query = path.partition("?")
+        return webapp.dispatch(Request("GET", path_only, query, hdrs, b"", "127.0.0.1"))
+
+    db.invalidate_cache() if hasattr(db, "invalidate_cache") else None
+    before = community._snapshot()
+    real = player("Real")
+    db.execute("UPDATE users SET last_seen=? WHERE id=?", (int(time.time()), real["id"]))
+    make_bot()                                   # a bot never counts
+    from app.models import users
+    users.create_user("test_zzqq%d" % _n[0], "pass1234")   # nor a test tool's throwaway
+    after = community._snapshot()
+    check(after["noogers"] == before["noogers"] + 1,
+          "community: a real player counts; a bot and a test account do not (%d -> %d)"
+          % (before["noogers"], after["noogers"]))
+    check(after["online"] >= 1, "community: a player seen just now is online")
+    par = parent("Commun")
+    kid(par)
+    after2 = community._snapshot()
+    check(after2["families"] == after["families"] + 1 and after2["kids"] == after["kids"] + 1,
+          "community: families and kids with a dashboard are counted")
+    db.execute("DELETE FROM family_alerts WHERE kind IN ('blocked_in','blocked_out')")
+    snap = dict(after2, stopped=0)
+    original = community.snapshot
+    community.snapshot = lambda: snap
+    try:
+        tiles = community.for_landing()["tiles"]
+        check(all(t["value"] > 0 for t in tiles) and not any(t["key"] == "stopped" for t in tiles)
+              and len(tiles) <= 6, "community: no zero is ever shown, and six tiles at most")
+        snap.update(online=1, noogers=5, families=1)
+        check(community.for_landing()["line"] == [],
+              "community: the hero's one-liner waits for numbers worth showing")
+        snap.update(online=12, noogers=4800, families=640)
+        line = community.for_landing()["line"]
+        check([p["text"] for p in line] == ["12", "4,800", "640"],
+              "community: the one-liner reads online, noogers, families, with thousands marked")
+    finally:
+        community.snapshot = original
+    for path, cookie, cls in (("/parent_signup_l", "bh_ui=classic", "lp-comm-tile"),
+                              ("/parent_signup_l_m", "", "ml-comm-tile")):
+        page = call(path, cookie).body.decode("utf-8")
+        check('id="community"' in page and cls in page and "data-count-to=" in page,
+              "community: %s shows the live numbers" % path)
+
+
 GROUPS = [("shield", test_shield), ("accounts", test_accounts), ("social", test_social),
           ("privacy", test_privacy), ("play", test_play), ("money", test_money),
           ("bots", test_bots), ("game", test_game), ("insights", test_insights),
           ("evidence", test_evidence), ("pages", test_pages), ("reset", test_reset),
-          ("modern", test_modern)]
+          ("modern", test_modern), ("community", test_community)]
 
 
 def main(argv):

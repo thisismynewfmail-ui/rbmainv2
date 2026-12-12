@@ -268,7 +268,7 @@
     var live = el('bz-live');
     if (live) live.textContent = 'live — ' + new Date().toLocaleTimeString();
     if (BZ.sub === 'stats') { drawWorldCards(); }
-    if (BZ.sub === 'creation') { drawJob(); }
+    if (BZ.sub === 'creation') { drawJob(); drawPetCensus(); }
     if (BZ.sub === 'llm') { drawLLMStatus(); drawProfiles(); loadProfiles(); }
     if (BZ.sub === 'chatter' || BZ.sub === 'messages' || BZ.sub === 'friends') { drawFeeds(); }
     if (BZ.sub === 'presence') { drawCurve(); }
@@ -681,6 +681,7 @@
         f.kind !== 'chances' && f.kind !== 'shares') {
       ctl = '<div class="bz-ctl">' + ctl + '</div>';
     }
+    if (f.key === 'creation.pet_chance') ctl += petShuffleHtml();
     return '<div class="bz-field' + (wide ? ' wide' : '') + (Object.prototype.hasOwnProperty.call(BZ.dirty, f.key) ? ' dirty' : '') +
       '" data-bz-field="' + f.key + '"><div class="bz-field-head"><label>' + esc(f.label) + '</label>' +
       '<span class="bz-scope ' + f.scope + '" title="' + esc(SCOPE_HELP[f.scope] || '') + '">' +
@@ -983,6 +984,18 @@
     }).join('') + '</div><div class="bz-list">' + d.tags.map(function (t) {
       return '<div class="tiny">• ' + esc(t.prompt) + '</div>';
     }).join('') + (d.style.length ? '<div class="tiny"><b>Types:</b> ' + esc(d.style.join(' ')) + '</div>' : '') + '</div></section>';
+    if (d.pet) {
+      var pc = d.pet.colors || {};
+      html += '<section><h4>Pet</h4><div class="tiny"><b style="font-size:13px">' + esc(d.pet.name) + '</b> the ' +
+        esc(d.pet.species) + (d.pet.tags.length ? ' • ' + esc(d.pet.tags.join(', ')) : '') + '</div>' +
+        '<div style="display:flex;gap:4px;margin:6px 0">' + ['hair', 'outfit', 'accent', 'eyes', 'legs', 'skin'].map(function (k) {
+          return '<span title="' + k + ' ' + esc(pc[k] || '') + '" style="width:18px;height:18px;border-radius:5px;border:1px solid rgba(0,0,0,.25);background:' +
+            esc(pc[k] || 'transparent') + '"></span>';
+        }).join('') + '</div><div class="tiny muted">' +
+        (d.pet.outfit.length ? 'Wearing: ' + esc(d.pet.outfit.join(', ')) : 'No outfit') + '</div></section>';
+    } else {
+      html += '<section><h4>Pet</h4><div class="tiny muted">No pet.</div></section>';
+    }
     html += '<section><h4>Traits</h4>' + traitBars(d.traits) + '</section>';
     html += '<section><h4>Schedule</h4><dl class="bz-kv">' +
       '<dt>State since</dt><dd>' + ago(p.since) + '</dd>' +
@@ -1049,6 +1062,29 @@
     });
   }
 
+  /* Under the "Arrive with a pet" slider: how many bots have a pet now, and
+     the button that deals pets afresh to every bot at the slider's rate. */
+  function petCensusText() {
+    var c = (BZ.overview && BZ.overview.pets) || null;
+    if (!c || !c.bots) return 'No bots yet.';
+    return num(c.with_pet) + ' of ' + num(c.bots) + ' bots have a pet (' +
+      Math.round(c.with_pet / c.bots * 100) + '%).';
+  }
+
+  function petShuffleHtml() {
+    return '<div class="bz-petshuffle" style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:10px">' +
+      '<button class="btn small primary" type="button" data-bz="pet-shuffle">Shuffle pets</button>' +
+      '<span class="tiny" id="bz-pet-census">' + esc(petCensusText()) + '</span></div>' +
+      '<div class="help" style="margin-top:6px">Every bot that is not in a live round loses the pet it has, and at the ' +
+      'chance above is dealt a brand-new one: its own species, name, colours, persona and outfit, each different ' +
+      'from every other pet. Save the slider first if you have just moved it. Players&rsquo; pets are never touched.</div>';
+  }
+
+  function drawPetCensus() {
+    var box = el('bz-pet-census');
+    if (box) box.textContent = petCensusText();
+  }
+
   // ======================================================== creation pane
   function creationPane() {
     return '<div class="bz-grid2"><div><b>Generate bots now</b>' +
@@ -1087,7 +1123,8 @@
     if (job) {
       var pct = job.total ? Math.min(100, job.done / job.total * 100) : 0;
       var verb = job.kind === 'delete' ? 'Deleting' : job.kind === 'shuffle' ? 'Shuffling the hotbars of' :
-        job.kind === 'open_shuffle' ? 'Dealing market weapons to' : 'Creating';
+        job.kind === 'open_shuffle' ? 'Dealing market weapons to' :
+        job.kind === 'pet_shuffle' ? 'Dealing pets (' + (job.chance || 0) + '%) to' : 'Creating';
       html += '<div class="bz-job"><b>' + verb + ' ' + num(job.total) +
         ' bot' + (job.total === 1 ? '' : 's') + '</b> ' + (job.running ? '<span class="loading"></span>' : '<span class="pill green">done</span>') +
         '<div class="progress"><i style="width:' + pct + '%"></i></div><div class="tiny">' + num(job.done) + ' done' +
@@ -1096,6 +1133,9 @@
           ' left as they were (nothing else to carry, or now in a live round)' : '') +
         (job.kind === 'open_shuffle' ? ' • ' + num(job.changed || 0) + ' dealt new hotbars, ' + num(job.given || 0) +
           ' weapons added to inventories, ' + num(job.skipped || 0) + ' left as they were (now in a live round)' : '') +
+        (job.kind === 'pet_shuffle' ? ' • ' + num(job.given || 0) + ' dealt a new pet, ' + num(job.removed || 0) +
+          ' old pets taken away, ' + num(job.skipped || 0) + ' left as they were (in a live round)' : '') +
+        (job.kind === 'create' && job.pets ? ' • ' + num(job.pets) + ' arrived with a pet' : '') +
         (job.kind === 'create' ? ' • names: ' + num(job.names_llm || 0) + ' from the model, ' + num(job.names_generated || 0) +
           ' generated, ' + num(job.duplicates || 0) + ' duplicates refused • profiles from the model: ' + num(job.profiles_llm || 0) : '') +
         '</div><div class="bz-joblog">' + (job.log || []).slice().reverse().map(function (l) {
@@ -1626,6 +1666,24 @@
             Site.toast(res.message);
             if (BZ.overview) BZ.overview.job = res.job;
             drawJob();
+          });
+        });
+      } else if (action === 'pet-shuffle') {
+        var rate = current('creation.pet_chance');
+        if (Object.prototype.hasOwnProperty.call(BZ.dirty, 'creation.pet_chance')) {
+          Site.toast('Save the new chance first, then shuffle.', 'info');
+          return;
+        }
+        Site.confirm('Shuffle every bot’s pet?', 'Every bot that is not in a live round loses the pet it has, and ' +
+                     (rate || 0) + '% of them are dealt a brand-new one, each different from every other pet.',
+                     { confirm: 'Shuffle pets' }).then(function (ok) {
+          if (!ok) return;
+          Site.post('/api/admin/bots/pet-shuffle', {}).then(function (res) {
+            if (!res.ok) { Site.toast(res.error, 'bad'); return; }
+            Site.toast(res.message);
+            if (BZ.overview) { BZ.overview.job = res.job; BZ.overview.pets = res.pets; }
+            drawJob();
+            drawPetCensus();
           });
         });
       } else if (action === 'cancel-job') {

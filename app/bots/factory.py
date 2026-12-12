@@ -38,7 +38,7 @@ from .. import db
 from ..models import catalog, users
 from ..models import event_worlds as _event_worlds
 from . import config as bot_config
-from . import arms, llm, names, personas, prompts, social, storage
+from . import arms, llm, names, personas, petgen, prompts, social, storage
 
 BOT_PASSWORD_HASH = "!bot"      # never verifies: bots cannot be signed in to
 
@@ -170,6 +170,89 @@ def start_open_shuffle(uids: Sequence[int]) -> Tuple[bool, str]:
     return True, "Dealing market weapons to %d bot%s." % (len(uids), "" if len(uids) == 1 else "s")
 
 
+def start_pet_shuffle(uids: Sequence[int]) -> Tuple[bool, str]:
+    """Deal pets afresh to ``uids`` (the Bots Zone's "Shuffle pets"): each one
+    loses whatever pet it had, and at the "Arrive with a pet" chance gets a
+    brand-new one (app/bots/petgen.py), as a background job like creation."""
+    global _job
+    uids = [int(u) for u in uids]
+    chance = int(round(float(bot_config.get("creation.pet_chance") or 0)))
+    with _lock:
+        if _job and _job.get("running"):
+            return False, "A job is already running."
+        _job = {"id": _now(), "kind": "pet_shuffle", "total": len(uids), "done": 0,
+                "failed": 0, "skipped": 0, "given": 0, "removed": 0, "chance": chance,
+                "running": True, "cancel": False, "started": _now(), "log": []}
+        job = _job
+    threading.Thread(target=_run_pet_shuffle, args=(job, uids), daemon=True,
+                     name="bots-pet-shuffle").start()
+    return True, "Dealing pets to %d bot%s at %d%%." % (len(uids), "" if len(uids) == 1 else "s",
+                                                     chance)
+
+
+def _run_pet_shuffle(job: Dict[str, Any], uids: List[int]) -> None:
+    """The pet shuffle, two hundred bots at a time, each chunk in one
+    transaction.  A bot in a live round -- one with people in it -- is left
+    alone (nobody sees a pet appear or vanish at a bot's side mid-round),
+    including one that went into a live round after the button was pressed."""
+    from . import director as director_module
+    rng = random.Random()
+    chance = max(0.0, min(1.0, float(job.get("chance") or 0) / 100.0))
+    try:
+        director = director_module.running() or director_module.get()
+        names, looks = petgen.taken()
+        for start in range(0, len(uids), 200):
+            if job["cancel"]:
+                break
+            chunk = uids[start:start + 200]
+            live = director.live_uids()
+            marks = ",".join("?" * len(chunk))
+            info = {int(r["id"]): r for r in db.query(
+                "SELECT u.id, u.created_at, b.tags, b.traits, a.user_id AS has_avatar"
+                " FROM users u LEFT JOIN bot_profiles b ON b.user_id=u.id"
+                " LEFT JOIN avatars a ON a.user_id=u.id"
+                " WHERE u.is_bot=1 AND u.id IN (%s)" % marks, chunk)}
+            now = _now()
+            with db.transaction() as conn:
+                serial: Dict[str, int] = {}
+
+                def next_serial(item_id: str) -> int:
+                    if item_id not in serial:
+                        serial[item_id] = int(conn.execute(
+                            "SELECT COALESCE(MAX(serial),0) FROM inventory WHERE item_id=?",
+                            (item_id,)).fetchone()[0])
+                    serial[item_id] += 1
+                    return serial[item_id]
+
+                for uid in chunk:
+                    row = info.get(uid)
+                    if row is None or uid in live or not row["has_avatar"]:
+                        job["skipped"] += 1
+                        continue
+                    job["removed"] += petgen.clear(conn, uid)
+                    if rng.random() >= chance:
+                        continue
+                    tags = [t for t in str(row["tags"] or "").split(",") if t]
+                    traits = personas.unpack_traits(row["traits"] or "")
+                    pet = petgen.design(rng, traits, tags, names, looks)
+                    joined = int(row["created_at"] or now)
+                    # she has been with them a while -- never before they joined
+                    earliest = max(joined, now - 86400 * 150)
+                    acquired = int(earliest + (max(earliest, now - 3600) - earliest) * rng.random())
+                    petgen.write(conn, uid, pet, acquired, now, next_serial, rng)
+                    job["given"] += 1
+            job["done"] += len(chunk)
+        _log(job, "finished: %d bots dealt a new pet, %d pets taken away, %d left as they were"
+             % (job["given"], job["removed"], job["skipped"]))
+        db.audit(None, "bots.pet_shuffle", "", {"given": job["given"], "removed": job["removed"],
+                                                "skipped": job["skipped"], "chance": job["chance"]})
+    except Exception as exc:
+        traceback.print_exc()
+        _log(job, "stopped: %s" % exc)
+    finally:
+        _finish(job)
+
+
 def cancel() -> bool:
     with _lock:
         if _job and _job.get("running"):
@@ -184,6 +267,7 @@ def _finish(job: Dict[str, Any]) -> None:
         job["finished"] = _now()
         _finished.append({k: job.get(k) for k in (
             "id", "kind", "origin", "total", "done", "failed", "skipped", "changed", "given",
+            "removed", "pets", "chance",
             "started", "finished", "names_llm", "names_generated", "duplicates")})
         del _finished[:-30]
 
@@ -909,6 +993,7 @@ def create_batch(count: int, rng: random.Random,
             traceback.print_exc()
     _after(created, rng, now)
     if job:
+        job["pets"] = int(job.get("pets") or 0) + sum(1 for c in created if c.get("pet_inv"))
         _log(job, "created %d: %s%s" % (len(created),
                                         ", ".join(c["name"] for c in created[:6]),
                                         "..." if len(created) > 6 else ""))
@@ -928,6 +1013,13 @@ def _design(reserved: List[str], rng: random.Random, now: int,
     c_lo, c_hi = bot_config.get("creation.credits") or [150, 14000]
     unusual = float(bot_config.get("creation.unusual_chance") or 0)
     off_window = bot_config.get("presence.offline_hours") or [1, 48]
+    # the share of new bots that arrive with a pet (app/bots/petgen.py), and
+    # the names and looks already taken, so no two pets are alike
+    pet_chance = max(0.0, min(1.0, float(bot_config.get("creation.pet_chance") or 0) / 100.0))
+    pet_names, pet_looks = petgen.taken() if pet_chance > 0 else (set(), set())
+    # pets draw from their own stream (seeded from this batch's names), so
+    # the rest of every bot is drawn exactly as it was before pets existed
+    pet_rng = random.Random("pets:" + ",".join(reserved) + ":%d" % now)
     cards = []
     for name in reserved:
         tags = personas.draw_tags(rng, rng.randint(int(t_lo), int(t_hi)), weights)
@@ -954,6 +1046,8 @@ def _design(reserved: List[str], rng: random.Random, now: int,
             "privacy": privacy, "theme": theme, "prefs": prefs,
             "history": _history(joined, traits, rng, now)
             if bot_config.get("creation.seed_stats") else {},
+            "pet": (petgen.design(pet_rng, traits, tags, pet_names, pet_looks)
+                    if pet_chance > 0 and pet_rng.random() < pet_chance else None),
         })
     source = bot_config.get("creation.profile_source") or "llm_then_procedural"
     texts: Dict[str, Tuple[str, str]] = {}
@@ -1017,7 +1111,8 @@ def _write(cards: List[Dict[str, Any]], now: int) -> List[Dict[str, Any]]:
         for card in cards:
             owned = [it for it in (catalog.get(i) for i in card["items"]) if it]
             spent = sum(_cost(it) for it in owned)
-            opening = card["credits"] + spent
+            pet = card.get("pet")
+            opening = card["credits"] + spent + (petgen.price(pet) if pet else 0)
             place_visits = sum(h["visits"] for h in card["history"].values())
             cur = conn.execute(
                 "INSERT OR IGNORE INTO users(username, username_lower, password_hash,"
@@ -1042,6 +1137,24 @@ def _write(cards: List[Dict[str, Any]], now: int) -> List[Dict[str, Any]]:
                 when = min(now, when + rng.randint(600, 86400 * 20))
                 balance -= _cost(it)
                 ledger.append((uid, -_cost(it), balance, _bought(it), when))
+            pet_at = when
+            if pet:
+                # she was bought on the market like anybody's, and her outfit
+                # a little after
+                when = min(now, when + rng.randint(3600, 86400 * 25))
+                pet_at = when
+                species_price = int(petgen.pet_model.SPECIES[pet["species"]]["price"])
+                balance -= species_price
+                label = (catalog.get(pet["item_id"]) or {}).get("name") or \
+                    petgen.pet_model.SPECIES[pet["species"]]["name"]
+                ledger.append((uid, -species_price, balance, "Bought %s" % label, when))
+                wardrobe = petgen.price(pet) - species_price
+                if wardrobe:
+                    when = min(now, when + rng.randint(600, 86400 * 10))
+                    balance -= wardrobe
+                    pieces = len(pet.get("outfit") or [])
+                    ledger.append((uid, -wardrobe, balance,
+                                   "Bought %d pet item%s" % (pieces, "" if pieces == 1 else "s"), when))
             rest = owned[4:]
             if rest:
                 when = min(now, when + rng.randint(600, 86400 * 40))
@@ -1081,6 +1194,8 @@ def _write(cards: List[Dict[str, Any]], now: int) -> List[Dict[str, Any]]:
             if pinned:
                 conn.execute("UPDATE users SET pinned=? WHERE id=?",
                              (json.dumps(pinned), uid))
+            if pet:
+                card["pet_inv"] = petgen.write(conn, uid, pet, pet_at, now, next_serial, rng)
             conn.execute(
                 "INSERT INTO bot_profiles(user_id,tags,traits,voice,generator,created_at)"
                 " VALUES(?,?,?,?,?,?)",

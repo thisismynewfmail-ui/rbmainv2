@@ -56,6 +56,10 @@
         <a class="f-btn f-btn-sun f-btn-xl lp-shine" href="{{ signup_href }}" data-cta="hero">{{ go_label }}</a>
         <a class="lp-textlink" href="#why">Why parents are switching <svg class="f-ic sm"><use href="#i-down"/></svg></a>
       </div>
+      {% if community.line %}
+      {# live, from app/family/community.py: real players only #}
+      <p class="lp-liveline"><i class="lp-livedot" aria-hidden="true"></i>{% for part in community.line %}<span><b>{{ part.text }}</b> {{ part.label }}</span>{% endfor %}</p>
+      {% endif %}
       {% if paid %}
       <ul class="lp-assure">
         <li><svg class="f-ic sm"><use href="#i-check"/></svg> {% if trial %}{{ trial }} days free &middot; cancel anytime{% else %}Cancel anytime, online{% endif %}</li>
@@ -400,6 +404,32 @@
   </div>
 </section>
 
+{% if community.tiles %}
+<!-- ========================================================== COMMUNITY
+     Live, counted from the site a minute ago at most (app/family/community.py):
+     real players and families only, and a number that is zero is left out. -->
+<section class="lp-sec lp-comm-sec" id="community" aria-labelledby="comm-title">
+  <div class="wrap">
+    <header class="lp-head center">
+      <p class="lp-eyebrow green"><i class="lp-livedot" aria-hidden="true"></i> Live on {{ brand }}</p>
+      <h2 id="comm-title" class="f-reveal">A real community, right now.</h2>
+      <p class="lp-head-sub f-reveal">Real kids and real families &mdash; counted straight from {{ brand }}, never rounded up.</p>
+    </header>
+    <ul class="lp-comm" role="list">
+      {% for t in community.tiles %}
+      <li class="lp-comm-tile f-reveal{{ ' is-live' if t.live else '' }}" style="--d:{{ round(loop.index0 * 0.08, 2) }}s">
+        <span class="lp-comm-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ t.icon }}"/></svg></span>
+        <b class="lp-comm-n" data-count-to="{{ t.value }}">{{ t.text }}</b>
+        <span class="lp-comm-l">{{ t.label }}</span>
+        <small class="lp-comm-s">{{ t.sub }}</small>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="lp-comm-note"><i class="lp-livedot" aria-hidden="true"></i> Counted live from {{ brand }} itself &mdash; updated every minute.</p>
+  </div>
+</section>
+
+{% endif %}
 {% if paid %}
 <!-- ============================================================ PRICING
      Only while memberships are on: the two plans, priced from what Stripe

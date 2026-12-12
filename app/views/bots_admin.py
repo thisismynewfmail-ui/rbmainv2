@@ -14,7 +14,7 @@ from typing import Any, Dict, List
 from .. import db
 from ..bots import config as bot_config
 from ..bots import director as bot_director
-from ..bots import factory, llm, names, personas, storage
+from ..bots import factory, llm, names, personas, petgen, storage
 from ..http.router import Request
 from ..models import worlds
 from .base import admin_required, api_error, api_ok, router
@@ -33,6 +33,7 @@ def overview(req: Request):
     return api_ok(
         stats=stats,
         population=factory.population(),
+        pets=petgen.census(),
         job=factory.job_status(),
         llm=client.snapshot(),
         chatter=director.chatter.snapshot() if director.chatter else {},
@@ -317,7 +318,20 @@ def bot_detail(req: Request):
         traits=traits, style=personas.style_notes(traits),
         presence=director.presence(uid) if director.loaded else {},
         friends=shared, written=written, wall=wall, posts=posts, stats=stats,
-        pending=pending, logs=storage.list_logs(uid, row["username"]))
+        pending=pending, logs=storage.list_logs(uid, row["username"]),
+        pet=_pet_of(uid))
+
+
+def _pet_of(uid: int):
+    """The bot's active pet, for the drawer: who she is, how she looks and
+    what she wears."""
+    from ..models import pets as pet_model
+    pet = pet_model.payload(uid)
+    if not pet:
+        return None
+    return {"name": pet["name"], "species": pet["species_name"], "colors": pet["colors"],
+            "tags": [t["name"] for t in pet.get("tag_info") or []],
+            "outfit": [entry["name"] for entry in (pet.get("items") or {}).values()]}
 
 
 @router.get("/api/admin/bots/log")
@@ -413,6 +427,27 @@ def open_shuffle(req: Request):
     if live:
         message += " %d in live rounds are left alone." % len(live)
     return api_ok(message=message, job=factory.job_status())
+
+
+@router.post("/api/admin/bots/pet-shuffle")
+@admin_required
+def pet_shuffle(req: Request):
+    """Shuffle pets: every bot that isn't in a live round loses the pet it
+    had, and at the "Arrive with a pet" chance is given a brand-new one."""
+    live = _director().live_uids()
+    uids = [int(r["id"]) for r in db.query("SELECT id FROM users WHERE is_bot=1")
+            if int(r["id"]) not in live]
+    if not uids:
+        return api_error("There are no bots out of a live round to deal pets to.")
+    ok, message = factory.start_pet_shuffle(uids)
+    if not ok:
+        return api_error(message)
+    db.audit(int(req.user["id"]), "bots.pet_shuffle.start", "",
+             {"count": len(uids), "live": len(live),
+              "chance": bot_config.get("creation.pet_chance")})
+    if live:
+        message += " %d in live rounds are left alone." % len(live)
+    return api_ok(message=message, job=factory.job_status(), pets=petgen.census())
 
 
 @router.post("/api/admin/bots/cancel")

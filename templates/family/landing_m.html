@@ -100,6 +100,10 @@
         <a class="ml-btn ml-btn-primary ml-btn-xl ml-shine" href="{{ cta_href }}"{% if not parent %} data-cta="hero"{% endif %} data-magnet><span>{{ home_label if parent else go_label }}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></a>
         <a class="ml-textlink" href="#safety">How it keeps them safe<svg class="f-ic sm" aria-hidden="true"><use href="#i-down"/></svg></a>
       </div>
+      {% if community.line %}
+      {# live, from app/family/community.py: real players only #}
+      <p class="ml-liveline"><i class="ml-livedot" aria-hidden="true"></i>{% for part in community.line %}<span><b>{{ part.text }}</b> {{ part.label }}</span>{% endfor %}</p>
+      {% endif %}
       {% if paid %}
       <ul class="ml-assure">
         <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>{% if trial %}{{ trial }} days free &middot; cancel anytime{% else %}Cancel anytime, online{% endif %}</li>
@@ -517,6 +521,33 @@
   </div>
 </section>
 
+{% if community.tiles %}
+<!-- =========================================================== COMMUNITY
+     Live, counted from the site a minute ago at most (app/family/community.py):
+     real players and families only, and a number that is zero is left out.
+     A band between the steps and the price, not a chapter of its own. -->
+<section class="ml-sec ml-comm" id="community" aria-labelledby="comm-title">
+  <div class="ml-wrap">
+    <header class="ml-head" data-ml-reveal>
+      <p class="ml-eyebrow is-mint"><i class="ml-livedot" aria-hidden="true"></i>Live on {{ brand }}</p>
+      <h2 id="comm-title">A real community, right&nbsp;now.</h2>
+      <p class="ml-sub">Real kids and real families &mdash; counted straight from {{ brand }}, never rounded&nbsp;up.</p>
+    </header>
+    <ul class="ml-comm-grid" role="list" data-ml-stagger>
+      {% for t in community.tiles %}
+      <li class="ml-comm-tile{{ ' is-live' if t.live else '' }}" data-k="{{ t.key }}">
+        <span class="ml-comm-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ t.icon }}"/></svg></span>
+        <b class="ml-comm-n" data-count-to="{{ t.value }}">{{ t.text }}</b>
+        <span class="ml-comm-l">{{ t.label }}</span>
+        <small class="ml-comm-s">{{ t.sub }}</small>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="ml-comm-note" data-ml-reveal><i class="ml-livedot" aria-hidden="true"></i>Counted live from {{ brand }} itself &mdash; updated every&nbsp;minute.</p>
+  </div>
+</section>
+
+{% endif %}
 {% if paid %}
 <!-- ============================================================= PRICING
      Only while memberships are on: the two plans, priced from what Stripe
