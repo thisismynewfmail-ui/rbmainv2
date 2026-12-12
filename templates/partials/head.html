@@ -61,6 +61,13 @@ html:not([data-ui="modern"]) .m-only { display: none !important; }
 @media (max-width: 860px) {
   html:not([data-ui="modern"]) .topbar #theme-toggle + .uitoggle { display: none; }
 }
+/* A signed-in classic bar between the phone layout and a wide desk has no
+   width to spare: the M would take it from the search box (down to a
+   sliver for an admin).  There it waits in Settings and the profile
+   editor, beside Dark mode. */
+@media (min-width: 861px) and (max-width: 1040px) {
+  html:not([data-ui="modern"]) .topbar:has(.wallet) #theme-toggle + .uitoggle { display: none; }
+}
 </style>
 <link rel="stylesheet" href="{{ asset('/static/css/modern/core.css') }}" data-m-sheet media="{{ 'all' if ui == 'modern' else 'not all' }}">
 <link rel="stylesheet" href="{{ asset('/static/css/modern/pages.css') }}" data-m-sheet media="{{ 'all' if ui == 'modern' else 'not all' }}">

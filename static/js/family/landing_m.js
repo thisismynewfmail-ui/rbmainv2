@@ -537,7 +537,9 @@
     if (host) {
       host.addEventListener('haven:ready', function () { if (orb) orb.classList.add('is-ready'); });
       listenBlocked(host, notes, 'Mia');
-      win.requestAnimationFrame(function () { win.requestAnimationFrame(function () { later(mount, 30); }); });
+      // once the page has settled (idle, or 1.2s at the latest), so the
+      // headline and the first paint never wait on the 3D
+      (win.requestIdleCallback || function (f) { return later(f, 600); })(mount, { timeout: 1200 });
     }
 
     /* the quieter news, between the blocks */
@@ -829,6 +831,9 @@
       paint();
       if (w) w.setLight(light);
       if (reduce) { still(n); return; }
+      // the island acts only what the page tells it (data-haven-calm); and
+      // whatever hour this is, the kids are out again after a bedtime
+      if (w && w.quiet) w.quiet(false);
       if (n === 1) {
         later(function () {
           var ww = world(host), k = ww && someKid(ww);
@@ -836,7 +841,9 @@
           notes.push(NOTES[1]);
         }, 500);
       } else if (n === 2) {
-        if (w && !reduce) { w.launch(); later(function () { w.launch(); }, 900); later(function () { w.launch(); }, 1900); }
+        // one message, blocked at the shield (the island keeps it to one in
+        // flight at a time, so the moment reads clearly)
+        if (w && !reduce) w.launch();
       } else if (n === 3) {
         if (w && !reduce) w.event('balloons');
         later(function () { notes.push(NOTES[3]); }, 700);
@@ -850,6 +857,8 @@
           paint();
           var ww = world(host);
           if (ww) ww.setLight('night');
+          // bedtime: no more chatter, and the kids walk home and go in
+          if (ww && ww.quiet) ww.quiet(true);
         }, 4200);
       }
     }

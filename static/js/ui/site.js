@@ -1141,7 +1141,10 @@
       if (big && res.credits !== undefined) big.textContent = Site.number(res.credits);
       if (res.theme && res.theme !== Site.theme()) Site.setTheme(res.theme, false);
       // the "M" interface, when the account chose one on another device
-      if (res.ui && window.BHUI && res.ui !== BHUI.get()) BHUI.set(res.ui, { persist: false });
+      // (not while a switch made on this page is still being saved: the
+      // answer may predate it, and would flip the page straight back)
+      if (res.ui && window.BHUI && res.ui !== BHUI.get() &&
+          !(BHUI.saving && BHUI.saving())) BHUI.set(res.ui, { persist: false });
       if (res.notes && res.notes.length) showNotes(res.notes);
     }).catch(function () {});
   }

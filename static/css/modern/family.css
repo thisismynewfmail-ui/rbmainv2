@@ -958,6 +958,14 @@ html[data-ui="modern"] .si-card > .panel-foot {
 }
 html[data-ui="modern"] .su-foot .f-ic { width: 15px; height: 15px; margin-right: 4px; vertical-align: -3px; color: var(--m-ok-ink); }
 html[data-ui="modern"] .si-card > .panel-foot a { font-weight: 650; }
+/* "Forgot your password?" under the field: quiet, right-aligned, and a
+   full finger's height to tap */
+html[data-ui="modern"] .si-card .si-forgot { margin: 6px 0 0; text-align: right; font-size: 13px; line-height: 1.2; }
+html[data-ui="modern"] .si-card .si-forgot a {
+  display: inline-flex; align-items: center; min-height: 32px; padding: 0 2px;
+  color: var(--m-primary-2); font-weight: 650; text-decoration: none;
+}
+html[data-ui="modern"] .si-card .si-forgot a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- the night panel: the island under its shield, and the promises */
 html[data-ui="modern"] .su-side,
@@ -1086,6 +1094,10 @@ html[data-ui="modern"] .ob-side-ticks .fm-dup { display: none; }
    no WebGL or no script shows the island as a still) */
 html[data-ui="modern"] .su-world-cap .su-tap { display: none; }
 html[data-ui="modern"] .su-world:has(.haven-live) .su-world-cap .su-tap { display: inline; }
+/* a phone's caption is one line: the tap hint goes, the name stays */
+@media (max-width: 480px) {
+  html[data-ui="modern"] .su-world:has(.haven-live) .su-world-cap .su-tap { display: none; }
+}
 /* the password's strength appears with the first character */
 html[data-ui="modern"] .su-card .f-strength[data-score="0"] { display: none; }
 /* A computer's first screen holds the whole form, its button included: the

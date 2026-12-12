@@ -2080,7 +2080,9 @@ html[data-ui="modern"] .ed-savebar {
   box-shadow: var(--m-inner-hi), var(--m-shadow-2);
   transition: border-color var(--m-dur-3) var(--m-ease), box-shadow var(--m-dur-3) var(--m-ease), background-color var(--m-dur-3) var(--m-ease);
 }
-html[data-ui="modern"] body.has-dock .ed-savebar { padding-right: 12px; margin-right: 150px; }
+/* (on a desktop the messenger lives in the bar, so nothing floats beside
+   the save bar; a phone keeps room for its round button, below) */
+html[data-ui="modern"] body.has-dock .ed-savebar { padding-right: 12px; }
 html[data-ui="modern"] .ed-savebar .btn { --btn-h: 42px; min-width: 104px; }
 html[data-ui="modern"] .ed-save-state,
 html[data-ui="modern"] .ed-save-intro { padding-left: 4px; color: var(--m-ink-3); font-size: 12.5px; line-height: 1.4; }

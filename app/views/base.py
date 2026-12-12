@@ -66,7 +66,8 @@ def site_ticker() -> str:
     stats = feed.stats_snapshot()
     bits.append("%d noogers registered" % stats["users"])
     playing = game_registry.total_players()
-    bits.append("%d player%s in game right now" % (playing, "" if playing == 1 else "s"))
+    if playing:     # "0 players in game right now" is not news
+        bits.append("%d player%s in game right now" % (playing, "" if playing == 1 else "s"))
     bits.append("%d place visits logged" % stats["visits"])
     # New sign-ups are the friendliest thing on the strip, so they lead.
     now = time.time()

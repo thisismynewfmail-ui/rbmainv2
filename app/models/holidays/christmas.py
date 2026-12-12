@@ -2387,10 +2387,9 @@ def _north_star(at, k, c=FROST, glow="#e8fbff", yaw=0.0):
 XM26 = Event(
     "christmas_2026", "christmas", 2026, "xm26",
     name="Aurora Winterlight", title="Aurora Winterlight",
-    blurb="Christmas 2026 the sky over the pole is going to light up green and violet "
-          "every night of December, and Blockhaven is packing for the trip: glacier ice "
-          "that holds the light, owls and bears and foxes in the snow, and a star to "
-          "steer home by. It has not started yet. The crates are already boxed.",
+    blurb="All through December the sky over the pole lights up green and violet "
+          "every night, and Blockhaven has made the trip: glacier ice that holds the "
+          "light, owls and bears and foxes in the snow, and a star to steer home by.",
     tagline="Look up.",
     starts="2026-12-01", ends="2026-12-30",
     colors={"accent": "#3dffb0", "deep": "#0c1430", "glow": "#a45aff"},

@@ -1563,7 +1563,9 @@ html[data-ui="modern"] .m-tabbar { display: none; }
     color: var(--m-ink); font: 650 14.5px/1.2 var(--m-font);
   }
   :root[data-ui="modern"] #main-nav .drawer-extra .uitoggle-pair { gap: 10px; }
-  :root[data-ui="modern"] #main-nav .drawer-extra .uitoggle { width: 38px; height: 38px; }
+  /* the M is already in the bar above the sheet: one is enough in view
+     (classic's drawer M, its only one on a phone, is untouched) */
+  :root[data-ui="modern"] #main-nav .drawer-extra .uitoggle { display: none; }
   :root[data-ui="modern"] #main-nav .drawer-extra.sn-drawer-row { margin-top: 0; }
 
   /* ---- the tab bar ------------------------------------------------------ */

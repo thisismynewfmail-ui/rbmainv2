@@ -74,19 +74,29 @@
     var BH = global.BH;
     if (persist === false || !BH || !BH.user) return;
     // signed in on the kids' site: keep it on the account too
+    // While the save is on its way (and a moment after), the counts poll
+    // must not flip the page back to the account's previous choice.
+    saving++;
+    var settled = false;
+    function fin() {
+      if (settled) return;
+      settled = true;
+      global.setTimeout(function () { saving = Math.max(0, saving - 1); }, 2000);
+    }
     try {
       if (global.Site && global.Site.post) {
-        global.Site.post('/api/settings/ui', { ui: ui }).catch(function () {});
+        global.Site.post('/api/settings/ui', { ui: ui }).then(fin, fin);
       } else if (global.fetch) {
         global.fetch('/api/settings/ui', {
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': BH.csrf || '',
                      'X-Requested-With': 'fetch' },
           body: JSON.stringify({ ui: ui })
-        }).catch(function () {});
-      }
-    } catch (e) { /* the cookie already carries it */ }
+        }).then(fin, fin);
+      } else fin();
+    } catch (e) { fin(); /* the cookie already carries it */ }
   }
+  var saving = 0;     // look changes still on their way to the account
 
   function syncButtons() {
     var on = get() === 'modern';
@@ -173,9 +183,16 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
+  var vtNow = null;   // the view transition that is running, if any
+
   function transition(update, from) {
     var point = pointOf(from);
     if (reduced() || doc.hidden || !doc.body) { update(); return; }
+    // A second switch while the circle is still growing (a quick double
+    // press, or the counts poll landing mid-reveal) swaps at once: starting
+    // a new view transition over a running one, whose clip-path animation
+    // sits on ::view-transition-new(root), can take the whole tab down.
+    if (vtNow) { update(); return; }
     if (typeof doc.startViewTransition !== 'function') {
       update();
       try {
@@ -194,9 +211,15 @@
       update();
       return;
     }
-    function done() { root.classList.remove(cls); }
+    vtNow = vt;
+    function done() {
+      if (vtNow !== vt) return;
+      vtNow = null;
+      root.classList.remove(cls);
+    }
     if (point) {
       vt.ready.then(function () {
+        if (vtNow !== vt) return;
         var w = global.innerWidth, h = global.innerHeight;
         var radius = Math.ceil(Math.sqrt(Math.pow(Math.max(point.x, w - point.x), 2) +
                                          Math.pow(Math.max(point.y, h - point.y), 2)));
@@ -239,7 +262,11 @@
     remember(ui, opts.persist);
     var href = root.getAttribute('data-ui-href-' + ui);
     if (href) {
-      // two different pages: go to the other telling
+      // two different pages: go to the other telling.  The page it goes to
+      // is in the other look, which does not opt into cross-document view
+      // transitions -- so this one stops asking too (otherwise the browser
+      // aborts the transition and logs it as an error on arrival).
+      setPageTransitions(false);
       if (global.location) global.location.href = href;
       return;
     }
@@ -1407,7 +1434,9 @@
     transition: transition,
     toast: toast,
     reveal: function (scope) { reveal(scope || doc, true); },
-    count: count
+    count: count,
+    // true while a look change made here is still being saved to the account
+    saving: function () { return saving > 0; }
   };
 
   /* The M of the new look is not always where the old one was (the two

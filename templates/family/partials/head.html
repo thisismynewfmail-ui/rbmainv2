@@ -94,6 +94,13 @@
   document.head.appendChild(vt);
 })();
 </script>
+{% if page_class.startswith('fam-signup') %}
+{# A sign-up link from the landing carries the parent's email (?email=...)
+   to prefill the field.  The field already has it from the server, so the
+   address leaves the URL before anything else can read it: the ad pixel's
+   page view and the browser history never see it. #}
+<script>(function(){try{var u=new URL(location.href);if(u.searchParams.has('email')){u.searchParams.delete('email');history.replaceState(history.state,'',u.pathname+u.search+u.hash);}}catch(e){}})();</script>
+{% endif %}
 {% if pixel %}{% include "family/partials/pixel.html" %}{% endif %}
 </head>
 <body class="fam {{ page_class }}">

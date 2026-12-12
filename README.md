@@ -2328,6 +2328,7 @@ they create and watch over. The brand parents see is one setting
 | `/parent_signup_l_m` | The same landing page told in the [modern interface](#the-modern-interface), for an ad that should open in it; the browser keeps that choice. The M on either page switches between the two, carrying the ad's campaign tags. |
 | `/parent-signup` | Creating a parent account. This is the only way one is made. |
 | `/parent-signin`, `/parent-signout` | A parent's own sign-in. The ordinary `/login` also accepts a parent's details and sends them to the right place. |
+| `/parent-reset`, `/parent-reset/<token>` | A forgotten password ("Forgot your password?" on the sign-in page): the parent gives their username or email and gets a link by email that works once, within the hour, to choose a new password. See *Password reset email* below. |
 | `/parent_<name>` | The family page: every child at a glance, things waiting for an OK, the account. |
 | `/parent_<name>/setup` | Setting up a child's account, best done with the child sitting alongside. |
 | `/parent_<name>/child/<username>` | One child's dashboard. |
@@ -2337,6 +2338,25 @@ they create and watch over. The brand parents see is one setting
 Every `/parent_<name>` page belongs to that parent alone. Anybody else, signed
 in or not, is sent away from it, and none of the pages behind sign-in can be
 indexed by search engines.
+
+### Password reset email
+
+The reset link is the one email the family side sends. It goes out through
+any SMTP server, set up from the environment:
+
+| Variable | What it is |
+| --- | --- |
+| `BLOCKHAVEN_SMTP_HOST` | The mail server. Unset: no email leaves the machine. |
+| `BLOCKHAVEN_SMTP_PORT` | `587` by default (`465` for TLS from the start). |
+| `BLOCKHAVEN_SMTP_SECURITY` | `starttls` (the default), `ssl` or `none`. |
+| `BLOCKHAVEN_SMTP_USER`, `BLOCKHAVEN_SMTP_PASSWORD` | The mail server's sign-in, when it wants one. |
+| `BLOCKHAVEN_MAIL_FROM` | The From line; by default the brand, from `no-reply@` the site's own domain. |
+| `BLOCKHAVEN_PUBLIC_URL` | The site's address for the link, like `https://example.com`. By default the one saved in the admin's Payments tab, or `https://` + `BLOCKHAVEN_DOMAIN`. A link is never built from the request's Host header. |
+
+Until both a mail server and the site's address are known (a development
+machine), each message is written to `data/outbox/` as an `.eml` file and
+noted on the server console, and the pages say plainly that the link went to
+the server rather than to an inbox.
 
 ### Two kinds of account, one connection nobody can see
 
