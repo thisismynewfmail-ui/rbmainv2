@@ -1217,13 +1217,14 @@
     this._slotNameTimer = setTimeout(function () { if (tag.parentNode) tag.remove(); }, 2700);
   };
 
-  // the chat's glass panel shows while the room is talking
+  // #chat-wrap.m-live while the room is talking (a hook only: the modern
+  // chat has no panel any more -- its lines are type over the world)
   HUD.prototype.chatLive = function () {
     var wrap = el('chat-wrap');
     if (!wrap) return;
     wrap.classList.add('m-live');
     clearTimeout(this._chatLive);
-    // the panel goes when the lines go (each fades eighteen seconds on)
+    // it ends when the lines go (each fades eighteen seconds on)
     this._chatLive = setTimeout(function () { wrap.classList.remove('m-live'); }, 17200);
   };
 

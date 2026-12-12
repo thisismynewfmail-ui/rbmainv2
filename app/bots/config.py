@@ -277,6 +277,12 @@ FIELDS: List[Field] = [
       "creation", "The site rate is 0.005 (0.5%).", 0, 1, 0.001),
     F("creation.female_share", "Female build share", "pct", 45, "creation",
       "", 0, 100, 1, "%"),
+    F("creation.pet_chance", "Arrive with a pet", "pct", 25, "creation",
+      "The chance a new bot is created with a pet following it about. Each "
+      "is made from scratch: a species it could afford, a name no other pet "
+      "has, colours from the pet editor's palette in a look no other bot's "
+      "pet has, persona tags that fit together and sometimes an outfit -- "
+      "bought on the market like anybody's.", 0, 100, 1, "%"),
     F("creation.seed_friendships", "Arrive with friends", "bool", True,
       "creation", "Older accounts are created with friendships they would "
       "already have made, back-dated, with associated bots."),

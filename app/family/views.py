@@ -284,7 +284,7 @@ def _landing_modern(req: Request) -> Response:
     promise, the same evidence and the same way in as the classic one, told
     in the modern interface, around the modern island (haven.js with
     data-haven-style="modern")."""
-    from . import evidence
+    from . import community, evidence
     fam = current(req)
     return render(req, "landing_m.html", fam,
                   page_title="Let them play. Know they’re safe.",
@@ -292,6 +292,7 @@ def _landing_modern(req: Request) -> Response:
                   ui="modern", bare=True,
                   worlds=_landing_worlds(),
                   evidence=evidence.for_landing(),
+                  community=community.for_landing(),
                   signup_href="/parent-signup" + _passthrough(req),
                   utm=_utm(req),
                   year=time.gmtime().tm_year,
@@ -315,13 +316,14 @@ def landing(req: Request):
     cookie) gets the modern telling of the same page at the same address."""
     if _ui(req) == "modern":
         return _landing_modern(req)
-    from . import evidence
+    from . import community, evidence
     fam = current(req)
     return render(req, "landing.html", fam,
                   page_title="Let them play. Know they’re safe.",
                   page_class="fam-landing",
                   worlds=_landing_worlds(),
                   evidence=evidence.for_landing(),
+                  community=community.for_landing(),
                   signup_href="/parent-signup" + _passthrough(req),
                   utm=_utm(req),
                   year=time.gmtime().tm_year,

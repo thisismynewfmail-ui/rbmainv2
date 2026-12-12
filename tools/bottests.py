@@ -1720,10 +1720,184 @@ def test_scale(count: int) -> None:
           " %d bot folders" % (rss, size / 1e6, size / 1024.0 / max(1, count), folders))
 
 
+def test_pets() -> None:
+    """Bots' pets (app/bots/petgen.py): each one well made and unlike any
+    other, stored the way a player's is, and dealt at the Bots Zone's rate --
+    on creation and by "Shuffle pets"."""
+    print("\n== bot pets ==")
+    from app import bootstrap, db
+    with contextlib.redirect_stdout(io.StringIO()):
+        bootstrap.seed()
+    from app.bots import config as bot_config, factory, petgen, personas
+    from app.models import avatars, catalog, market, pet_care, users
+    from app.models import pets as pet_model
+
+    # ---- the designs themselves
+    rng = random.Random(41)
+    names, looks = set(), set()
+    designs = []
+    for i in range(700):
+        tags = personas.draw_tags(rng, rng.randint(6, 9), {})
+        traits = personas.derive_traits(tags, rng)
+        designs.append((petgen.design(rng, traits, tags, names, looks), traits))
+    allowed = set(catalog.PALETTE_HEX)
+    bad_colour, bad_tags, bad_outfit, bad_name = [], [], [], []
+    for pet, _traits in designs:
+        own = {c.lower() for c in pet_model.SPECIES[pet["species"]]["colors"].values()}
+        cols = pet["colors"]
+        if sorted(cols) != sorted(pet_model.COLOR_KEYS) or any(
+                v not in allowed and v not in own for v in cols.values()) \
+                or cols["eyes"] == cols["skin"] or cols["hair"] == cols["skin"]:
+            bad_colour.append(pet["name"])
+        tags = pet["tags"]
+        if not (1 <= len(tags) <= pet_model.MAX_TAGS) or len(set(tags)) != len(tags) or \
+                any(t not in pet_model.TAGS for t in tags) or \
+                any(frozenset((a, b)) in petgen.CONFLICTS for a in tags for b in tags if a != b):
+            bad_tags.append((pet["name"], tags))
+        slots = [pet_model.ITEMS_BY_ID[i]["slot"] for i in pet["outfit"]
+                 if i in pet_model.ITEMS_BY_ID]
+        if len(slots) != len(pet["outfit"]) or len(set(slots)) != len(slots) or \
+                len(slots) > 4 or any(s not in pet_model.COSMETIC_SLOTS for s in slots):
+            bad_outfit.append((pet["name"], pet["outfit"]))
+        if pet_model.clean_name(pet["name"], "x") != pet["name"] or len(pet["name"]) > pet_model.NAME_MAX:
+            bad_name.append(pet["name"])
+    pets_only = [p for p, _t in designs]
+    check("pets: every colour is the editor's palette or her species' own, faces readable",
+          not bad_colour, bad_colour[:5])
+    check("pets: one to three persona tags that fit together", not bad_tags, bad_tags[:3])
+    check("pets: an outfit of up to four pieces, one per slot", not bad_outfit, bad_outfit[:3])
+    check("pets: every name is a valid pet name", not bad_name, bad_name[:5])
+    check("pets: 700 pets, 700 different names",
+          len({p["name"].lower() for p in pets_only}) == 700)
+    check("pets: 700 pets, 700 different looks",
+          len({petgen._look_key(p["species"], p["colors"]) for p in pets_only}) == 700)
+    species = collections.Counter(p["species"] for p in pets_only)
+    schemes = collections.Counter(p["scheme"] for p in pets_only)
+    check("pets: all five species and every colour scheme turn up",
+          set(species) == set(pet_model.SPECIES_ORDER) and len(schemes) == len(petgen.SCHEMES),
+          (dict(species), dict(schemes)))
+    dressed = sum(1 for p in pets_only if p["outfit"])
+    tag_counts = collections.Counter(len(p["tags"]) for p in pets_only)
+    check("pets: most wear something and tag counts vary",
+          0.4 < dressed / 700.0 < 0.95 and len(tag_counts) == 3, (dressed, dict(tag_counts)))
+    led = set(petgen.LED_EYES) | {pet_model.SPECIES["pixel"]["colors"]["eyes"].lower()}
+    check("pets: Pixel's LED eyes are always a bright colour",
+          all(p["colors"]["eyes"] in led for p in pets_only if p["species"] == "pixel"),
+          sorted({p["colors"]["eyes"] for p in pets_only if p["species"] == "pixel"} - led))
+    rng2 = random.Random(7)
+    rich = [petgen.design(rng2, {"wealth": 0.95}, (), set(), set()) for _ in range(400)]
+    poor = [petgen.design(rng2, {"wealth": 0.05}, (), set(), set()) for _ in range(400)]
+    epic = lambda group: sum(1 for p in group if pet_model.SPECIES[p["species"]]["rarity"] == "epic") / float(len(group))
+    check("pets: richer owners have Epic pets more often", epic(rich) > epic(poor) + 0.1,
+          (round(epic(rich), 2), round(epic(poor), 2)))
+
+    # ---- created with a pet
+    bot_config.save({"llm.enabled": False, "creation.username_source": "procedural",
+                     "creation.profile_source": "procedural", "creation.pet_chance": 100})
+    made = factory.create_batch(40, random.Random(42), None)
+    problems = []
+    for card in made:
+        uid = int(card["id"])
+        owned = pet_model.owned(uid)
+        payload = pet_model.payload(uid)
+        desc = avatars.descriptor(uid)
+        row = users.get_by_id(uid)
+        last = db.query_one("SELECT balance_after FROM credit_ledger WHERE user_id=?"
+                            " ORDER BY created_at DESC, id DESC LIMIT 1", (uid,))
+        care = pet_care.state(uid, payload["inv_id"]) if payload else None
+        wear_ok = payload is not None and all(
+            slot in pet_model.COSMETIC_SLOTS for slot in (payload.get("items") or {}))
+        if not (len(owned) == 1 and payload and desc.get("pet") and desc["pet"]["name"] == card["pet"]["name"]
+                and payload["colors"] == card["pet"]["colors"] and payload["tags"] == card["pet"]["tags"]
+                and len(payload["items"]) == len(card["pet"]["outfit"]) and wear_ok and care
+                and last is not None and int(last["balance_after"]) == int(row["credits"])):
+            problems.append(card["name"])
+    check("pets: at 100%%, all %d new bots arrive with their pet, drawn, worn and cared for" % len(made),
+          len(made) == 40 and not problems, problems[:4])
+    sample = made[0]
+    uid, inv = int(sample["id"]), pet_model.active_id(int(sample["id"]))
+    renamed = pet_model.save(uid, inv, name="Testpet")
+    check("pets: a bot's pet answers the player's own pet calls (rename, compact, expand)",
+          renamed["name"] == "Testpet"
+          and pet_model.expand(pet_model.compact(pet_model.payload(uid)))["name"] == "Testpet")
+    bot_config.save({"creation.pet_chance": 0})
+    none = factory.create_batch(30, random.Random(43), None)
+    check("pets: at 0%, nobody arrives with a pet",
+          len(none) == 30 and not any(pet_model.payload(int(c["id"])) for c in none))
+    bot_config.save({"creation.pet_chance": 40})
+    some = factory.create_batch(300, random.Random(44), None)
+    share = sum(1 for c in some if pet_model.payload(int(c["id"]))) / max(1, len(some))
+    check("pets: at 40%, about 40% arrive with a pet", 0.31 < share < 0.49, "%.1f%%" % (share * 100))
+
+    # ---- a real player's pet is never touched by a shuffle
+    player = users.create_user("pet_owner_test", "hunter22")
+    db.execute("UPDATE users SET credits=50000 WHERE id=?", (player["id"],))
+    market.purchase(int(player["id"]), "pet_luna")
+    theirs = pet_model.payload(int(player["id"]))
+
+    def shuffle(chance: int) -> Dict[str, Any]:
+        bot_config.save({"creation.pet_chance": chance})
+        uids = [int(r["id"]) for r in db.query("SELECT id FROM users WHERE is_bot=1")]
+        ok, _msg = factory.start_pet_shuffle(uids)
+        deadline = time.time() + 120
+        while time.time() < deadline:
+            job = factory.job_status()["job"]
+            if job and job.get("kind") == "pet_shuffle" and not job.get("running"):
+                return job
+            time.sleep(0.2)
+        return {"timeout": True, "ok": ok}
+
+    def audit() -> Dict[str, Any]:
+        bots = [int(r["id"]) for r in db.query("SELECT id FROM users WHERE is_bot=1")]
+        with_pet = [u for u in bots if pet_model.payload(u)]
+        species_ids = petgen.species_item_ids()
+        marks = ",".join("?" * len(species_ids))
+        doubles = db.scalar("SELECT COUNT(*) FROM (SELECT user_id FROM inventory i JOIN users u ON u.id=i.user_id"
+                            " WHERE u.is_bot=1 AND i.item_id IN (%s) GROUP BY user_id HAVING COUNT(*)>1)" % marks,
+                            species_ids, 0)
+        orphans = db.scalar("SELECT COUNT(*) FROM pets p LEFT JOIN inventory i ON i.id=p.inv_id WHERE i.id IS NULL", (), 0) + \
+            db.scalar("SELECT COUNT(*) FROM pet_care c LEFT JOIN inventory i ON i.id=c.inv_id WHERE i.id IS NULL", (), 0)
+        stray = db.scalar("SELECT COUNT(*) FROM avatars a JOIN users u ON u.id=a.user_id WHERE u.is_bot=1 AND a.pet>0"
+                          " AND NOT EXISTS (SELECT 1 FROM inventory i WHERE i.id=a.pet AND i.user_id=a.user_id)", (), 0)
+        loose = 0
+        for u in bots:
+            if not pet_model.payload(u) and db.scalar(
+                    "SELECT COUNT(*) FROM inventory WHERE user_id=? AND item_id IN (%s)"
+                    % ",".join("?" * len(petgen.all_item_ids())), [u] + petgen.all_item_ids(), 0):
+                loose += 1
+        names = [pet_model.payload(u)["name"].lower() for u in with_pet]
+        looks = [petgen._look_key(pet_model.payload(u)["species"], pet_model.payload(u)["colors"]) for u in with_pet]
+        return {"bots": len(bots), "with": len(with_pet), "doubles": doubles, "orphans": orphans,
+                "stray": stray, "loose": loose, "unique_names": len(set(names)) == len(names),
+                "unique_looks": len(set(looks)) == len(looks)}
+
+    job = shuffle(50)
+    a = audit()
+    clean = lambda a: not a["doubles"] and not a["orphans"] and not a["stray"] and not a["loose"]
+    check("pets: a 50% shuffle leaves about half the bots with a pet",
+          not job.get("timeout") and 0.4 < a["with"] / max(1, a["bots"]) < 0.6, (job.get("given"), a))
+    check("pets: after the shuffle, one pet each, nothing orphaned or left lying about", clean(a), a)
+    check("pets: after the shuffle, every bot's pet has her own name and her own look",
+          a["unique_names"] and a["unique_looks"], a)
+    shuffle(100)
+    a100 = audit()
+    check("pets: a 100% shuffle gives every bot a pet, still all different",
+          a100["with"] == a100["bots"] and clean(a100) and a100["unique_names"] and a100["unique_looks"], a100)
+    shuffle(0)
+    a0 = audit()
+    check("pets: a 0% shuffle takes every bot's pet away, and her outfit", a0["with"] == 0 and clean(a0), a0)
+    mine = pet_model.payload(int(player["id"]))
+    check("pets: a player's own pet is never touched by a shuffle",
+          mine is not None and theirs is not None and mine["inv_id"] == theirs["inv_id"]
+          and mine["name"] == theirs["name"])
+    census = petgen.census()
+    check("pets: the Bots Zone's census counts them", census["bots"] == a0["bots"] and census["with_pet"] == 0, census)
+
+
 def main(argv: List[str]) -> int:
     global VERBOSE
     parser = argparse.ArgumentParser()
-    parser.add_argument("groups", nargs="*", default=["unit", "llm", "chat", "live", "profiles", "scale"])
+    parser.add_argument("groups", nargs="*", default=["unit", "llm", "chat", "live", "profiles", "pets", "scale"])
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--bots", type=int, default=20000)
     parser.add_argument("--seconds", type=float, default=150.0)
@@ -1740,6 +1914,8 @@ def main(argv: List[str]) -> int:
         test_live(args.seconds)
     if "profiles" in args.groups:
         test_profiles()
+    if "pets" in args.groups:
+        test_pets()
     if "scale" in args.groups:
         test_scale(args.bots)
     print("\n%d passed, %d failed" % (len(PASSED), len(FAILED)))

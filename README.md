@@ -2227,7 +2227,10 @@ stay in Midnight.
   tiles with rarity rims; the inventory's key mode; the Pet Shop, and the Pet
   Zone's actions as a bar of rounded keys.
 * **The Game View.** A glass HUD: a status pill, the objective as lit score
-  tiles either side of the clock, a kill feed, chat that hugs its lines,
+  tiles either side of the clock, a kill feed, a chat with no background at
+  all (type written onto the world, with a dark halo on every letter so it
+  reads over a white wall; the newest lines brightest, the older ones
+  fading back; typing is a scope label and a glowing underline),
   health with a pale trail showing what the last hit took, ammo that kicks
   with each shot, a dock for the hotbar, and the pause menu, settings,
   round-end card and loading screen to match. **Pause → Display & audio →
@@ -2557,6 +2560,16 @@ fills as they go:
 * **How it works** (`#how`): three steps that a road joins up as the reader
   scrolls; then the questions, and the way in, where the last dome waits at
   dusk and sets off fireworks once the email address is right.
+* **The community, live** (`#community`, between the steps and the price, in
+  both tellings): up to six numbers counted from the site itself, a minute old
+  at most (`app/family/community.py`) -- noogers (and how many joined this
+  week), who is online right now, families, kids with a parent's dashboard,
+  unsafe messages Safe Chat stopped, friend requests a parent decided, rounds
+  played and worlds -- each counting up as it arrives. A one-liner under the
+  hero's call to action carries the first three once they are worth showing
+  (3 online, 10 noogers, 3 families). Every number counts real people only:
+  never a bot, never a test tool's `test_` account, nothing rounded up, and a
+  number that is zero is left out.
 
 Everything moves only while it is on screen. With `prefers-reduced-motion`
 the page stands still and reads the same, and without JavaScript every
@@ -3400,6 +3413,38 @@ inventory and outfit, a join date from the configured range, a play history in
 proportion to its age, and friendships it would already have made. Each batch
 is one database transaction.
 
+**Pets for bots** (`app/bots/petgen.py`). *Arrive with a pet* (a slider, 0 to
+100%, 25% to begin with) is the chance a new bot is created with a pet
+following it about. Each one is designed from scratch and stored exactly as a
+player's is -- her species item and outfit bought on the market and paid for
+in the bot's ledger, her `pets` row, a `pet_care` row and `avatars.pet` -- so
+she stands beside the bot in its profile preview and thumbnails, follows it
+into every world (the pet AI in `static/js/game/pets.js`), and answers every
+pet call a player's pet does. No two are alike:
+
+* the species is weighted by what the bot could afford (an Epic pet costs
+  more than twice a Fern) and by its persona (night owls lean to Luna, the
+  chaotic to Ember, explorers to Pixel, the kind to Mochi)
+* a name no pet on the site already has, from a long list of pet names, then
+  with a title (*Captain Biscuit*), then with a little variation
+* one of five colour schemes -- the species' own colours with a personal touch,
+  analogous, contrasting, one family in two shades, or one bright colour against
+  a neutral -- built only from the colours the pet editor offers, in a look no
+  other bot's pet has (Pixel's LED eyes always a bright one)
+* one to three persona tags that fit together (never Shy and a Show-off, never
+  Sleepy and Energetic), nudged by the bot's own traits
+* an outfit of none to four pieces of the pet wardrobe, more for a fashionable
+  bot or a *Pet lover*, and a bond with her in proportion to how long it has
+  had her
+
+Pets draw from a random stream of their own, so the rest of every bot is drawn
+exactly as before. **Shuffle pets**, under the slider, deals pets afresh to
+the bots already there: every bot that is not in a live round loses the pet it
+has (and her outfit), and at the slider's chance is given a brand-new one. It
+runs as a background job like the loadout shuffles, with a live count beside
+the button (*N of M bots have a pet*); players' pets are never touched. A
+bot's drawer shows its pet: her name, species, persona, colours and outfit.
+
 ### Bots Zone
 
 The admin tab has a live header (every count, a chart of online and in-world
@@ -3447,6 +3492,7 @@ node tools/petsheet.js --scale          # render the pets to a contact sheet
 node tools/haventests.js                # the dome's town: layout, walking, crossings, cars, headless
 node tools/haventests.js 20 400         # ...more towns, run for longer
 tools/bottests.py                       # bot unit tests, headless rounds, scale
+tools/bottests.py pets                  # ...just the bots' pets: designs, creation, Shuffle pets
 tools/bottests.py scale --bots 100000   # ...just the scale test, bigger
 tools/mockllm.py --port 5055            # a stand-in language model endpoint
 ```
