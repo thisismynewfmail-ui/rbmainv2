@@ -106,6 +106,14 @@ FAMILY_PASSWORD_MIN = 8
 # sign-up page ONLY -- never on a page a child sees -- with automatic form
 # scraping switched off (autoConfig false).
 FAMILY_FB_PIXEL = os.environ.get("BLOCKHAVEN_FB_PIXEL", "").strip()
+# The interface a device sees before anybody chose one (the "M" button):
+# a first visit to the site, and the setting a new account starts with.
+# "modern" by default; BLOCKHAVEN_DEFAULT_UI=classic puts it back.  A device
+# or an account that chose keeps its choice either way.  (The parents' ad
+# landing /parent_signup_l keeps its classic first visit; /parent_signup_l_m
+# is the modern one.)
+DEFAULT_UI = "classic" if os.environ.get("BLOCKHAVEN_DEFAULT_UI", "modern").strip().lower() == "classic" \
+    else "modern"
 # The live community numbers on the parent landing pages
 # (app/family/community.py): whether the bot population counts towards the
 # players, who is online and the rounds played.  On by default;

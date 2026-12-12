@@ -39,6 +39,25 @@ def check(name: str, condition: bool, detail: Any = "") -> bool:
     return bool(condition)
 
 
+def merge_cookies(jar: str, set_cookies: List[str]) -> str:
+    """A browser's cookie jar in one Cookie header: ``jar`` with each
+    Set-Cookie applied in order (a Max-Age=0 or empty value deletes)."""
+    pairs: Dict[str, str] = {}
+    for chunk in (jar or "").split(";"):
+        name, eq, value = chunk.strip().partition("=")
+        if eq and name:
+            pairs[name] = value
+    for header in set_cookies:
+        name, _, value = header.split(";")[0].strip().partition("=")
+        if not name:
+            continue
+        if not value or "max-age=0" in header.lower().replace(" ", ""):
+            pairs.pop(name, None)
+        else:
+            pairs[name] = value
+    return "; ".join("%s=%s" % item for item in pairs.items())
+
+
 class Client:
     def __init__(self, host: str, port: int, tls: bool = False):
         self.host, self.port = host, port
@@ -73,8 +92,12 @@ class Client:
         response = conn.getresponse()
         data = response.read()
         out_headers = {k.lower(): v for k, v in response.getheaders()}
-        if "set-cookie" in out_headers:
-            self.cookie = out_headers["set-cookie"].split(";")[0]
+        set_cookies = [v for k, v in response.getheaders() if k.lower() == "set-cookie"]
+        if set_cookies:
+            # every cookie a response sets, not only the last: a page that
+            # re-stamps bh_ui must not cost the browser its session
+            out_headers["set-cookie"] = ", ".join(set_cookies)
+            self.cookie = merge_cookies(self.cookie, set_cookies)
         status = response.status
         conn.close()
         return status, data, out_headers
@@ -680,9 +703,30 @@ def run_interface(host: str, port: int, tls: bool, player: str) -> None:
             client.cookie = saved
         return status, data.decode("utf-8", "replace"), headers
 
+    # the server's default for a device that never chose (app/config.DEFAULT_UI)
+    default = "classic" if os.environ.get("BLOCKHAVEN_DEFAULT_UI", "modern").strip().lower() \
+        == "classic" else "modern"
+    other = "classic" if default == "modern" else "modern"
+    parent_page = "/parent_signup_l_m" if default == "modern" else "/parent_signup_l"
+
     anon = Client(host, port, tls)
     status, page, _ = fetch(anon, "GET", "/")
-    check("ui: a first visit is classic", 'data-ui="classic"' in html_tag(page), html_tag(page))
+    check("ui: a first visit gets the site's default (%s)" % default,
+          'data-ui="%s"' % default in html_tag(page), html_tag(page))
+    check("ui: ...and the page knows nobody chose, so a stored choice can still win",
+          'uiChosen: ""' in page and 'uiDefault: "%s"' % default in page)
+    check("ui: links to the parents' page follow the interface shown",
+          'href="%s"' % parent_page in page, parent_page)
+    sized = re.search(r'class="hero-facts" style="--chars: (\d+)"', page)
+    figures = [int(n) for n in re.findall(r'<b data-count="(\d+)">', page)]
+    check("home: the hero's figures are sized from the longest of them",
+          sized is not None and len(figures) == 4
+          and int(sized.group(1)) == max(len("{:,}".format(n)) for n in figures),
+          (sized and sized.group(1), figures))
+    status, page, _ = fetch(anon, "GET", "/", cookie="bh_ui=" + other)
+    check("ui: a device that chose %s keeps it" % other,
+          'data-ui="%s"' % other in html_tag(page) and 'uiChosen: "%s"' % other in page,
+          html_tag(page))
     check("ui: every page carries the M button and the modern sheets",
           "data-ui-toggle" in page and "/static/css/modern/core.css" in page)
     status, page, _ = fetch(anon, "GET", "/", cookie="bh_ui=modern")
@@ -725,6 +769,25 @@ def run_interface(host: str, port: int, tls: bool, player: str) -> None:
     counts = client.get_api("/api/social/counts")
     check("ui: the Settings form (no JavaScript) switches back to classic",
           status in (302, 303) and counts.get("ui") == "classic", (status, counts.get("ui")))
+
+    fresh = Client(host, port, tls)
+    status, _, _ = fresh.request("POST", "/register", urlencode(
+        {"username": random_name(), "password": "hunter22", "confirm": "hunter22"}))
+    if status in (302, 303):
+        counts = fresh.get_api("/api/social/counts")
+        check("ui: a new account starts on the site's default (%s)" % default,
+              counts.get("ui") == default, counts.get("ui"))
+    else:
+        check("ui: a new account starts on the site's default (%s)" % default, False,
+              "registration refused (%s) -- the per-hour limit?" % status)
+    chooser = Client(host, port, tls)
+    chooser.cookie = "bh_ui=" + other
+    status, _, _ = chooser.request("POST", "/register", urlencode(
+        {"username": random_name(), "password": "hunter22", "confirm": "hunter22"}))
+    if status in (302, 303):
+        counts = chooser.get_api("/api/social/counts")
+        check("ui: ...unless the device already chose: the account keeps that (%s)" % other,
+              counts.get("ui") == other, counts.get("ui"))
 
     status, page, headers = fetch(anon, "GET", "/parent_signup_l_m?utm_source=ad", cookie="")
     check("ui: /parent_signup_l_m lands in modern and remembers it",

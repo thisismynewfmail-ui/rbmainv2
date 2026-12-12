@@ -183,9 +183,19 @@ class Bot:
         conn.request(method, path, body, headers)
         response = conn.getresponse()
         data = response.read()
-        setcookie = response.getheader("Set-Cookie")
-        if setcookie:
-            self.cookie = setcookie.split(";")[0]
+        # keep every cookie the server sets (the session and the bh_ui
+        # interface cookie a page may re-stamp), as a browser would
+        jar = dict(chunk.strip().split("=", 1) for chunk in (self.cookie or "").split(";")
+                   if "=" in chunk)
+        for key, setcookie in response.getheaders():
+            if key.lower() != "set-cookie":
+                continue
+            name, _, value = setcookie.split(";")[0].strip().partition("=")
+            if not value or "max-age=0" in setcookie.lower().replace(" ", ""):
+                jar.pop(name, None)
+            elif name:
+                jar[name] = value
+        self.cookie = "; ".join("%s=%s" % item for item in jar.items())
         conn.close()
         return response.status, data
 

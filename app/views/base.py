@@ -172,12 +172,19 @@ def ui_cookie(req: Request) -> str:
     return cookie if cookie in users.UI_MODES else ""
 
 
-def ui_for(req: Request) -> str:
-    """The interface this request renders in: the account's choice when it
-    made one, otherwise this browser's; "" when neither chose (the page then
-    renders classic and the head script checks localStorage)."""
+def ui_choice(req: Request) -> str:
+    """The interface somebody actually chose: the account's when it made
+    one, otherwise this browser's cookie; "" when neither did."""
     choice = users.ui_of(req.user) if req.user else ""
     return choice or ui_cookie(req)
+
+
+def ui_for(req: Request) -> str:
+    """The interface this request renders in: the choice, or -- for a first
+    visit, or an account that never chose -- the site's default
+    (config.DEFAULT_UI).  A browser whose only choice is in localStorage
+    gets it from the head script before the first paint."""
+    return ui_choice(req) or config.DEFAULT_UI
 
 
 def remember_ui(resp: Response, ui: str) -> Response:
@@ -252,6 +259,10 @@ def context(req: Request, **extra: Any) -> Dict[str, Any]:
         "theme": theme_for(req),
         # "classic", "modern", or "" (never chosen: renders classic)
         "ui": ui_for(req),
+        "ui_chosen": ui_choice(req),
+        "ui_default": config.DEFAULT_UI,
+        # the parents' landing in the look this page is in
+        "parent_landing": "/parent_signup_l_m" if ui_for(req) == "modern" else "/parent_signup_l",
         # A child account's own play-time strip (app/family): today's time
         # left and quiet hours.  None for every other account.
         "family_kid": _family_banner(user),

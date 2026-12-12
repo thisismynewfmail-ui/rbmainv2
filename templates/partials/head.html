@@ -80,6 +80,8 @@ window.BH = {
   path: "{{ path }}",
   theme: "{{ theme }}",
   ui: "{{ ui }}",
+  uiChosen: "{{ ui_chosen }}",
+  uiDefault: "{{ ui_default }}",
   season: {{& to_json(season.client) if season else 'null' }}
 };
 /* Applied before first paint so a dark-theme reload never flashes white.
@@ -95,20 +97,26 @@ window.BH = {
   if (theme !== 'light' && theme !== 'dark') theme = 'auto';
   document.documentElement.setAttribute('data-theme', theme);
   window.BH.theme = theme;
-  /* The interface ("M"): the server's answer (account, then the bh_ui
-     cookie) is already on <html>; only when neither ever chose does
-     localStorage get a say. */
-  var ui = window.BH.ui;
+  /* The interface ("M"): the server's answer is already on <html> -- the
+     account's choice, then the bh_ui cookie, then the site's default for a
+     first visit.  When nobody chose (uiChosen empty), a choice this browser
+     kept only in localStorage still beats the default -- and goes back into
+     the cookie, so the server draws the next page that way itself. */
+  var ui = window.BH.uiChosen;
   if (ui !== 'modern' && ui !== 'classic') {
     try { ui = localStorage.getItem('blockhaven.ui'); } catch (e) {}
+    if (ui === 'modern' || ui === 'classic') {
+      try {
+        document.cookie = 'bh_ui=' + ui + '; Path=/; Max-Age=31536000; SameSite=Lax' +
+          (location.protocol === 'https:' ? '; Secure' : '');
+      } catch (e) {}
+    }
   }
-  if (ui !== 'modern') ui = 'classic';
+  if (ui !== 'modern' && ui !== 'classic') ui = window.BH.uiDefault === 'classic' ? 'classic' : 'modern';
   document.documentElement.setAttribute('data-ui', ui);
   window.BH.ui = ui;
-  if (ui === 'modern') {
-    var sheets = document.querySelectorAll('link[data-m-sheet]');
-    for (var i = 0; i < sheets.length; i++) sheets[i].media = 'all';
-  }
+  var sheets = document.querySelectorAll('link[data-m-sheet]');
+  for (var i = 0; i < sheets.length; i++) sheets[i].media = ui === 'modern' ? 'all' : 'not all';
 })();
 /* The browser chrome colour follows the theme from the first paint too (the
    tag carries both), and a player who muted the seasonal critters on this
@@ -314,7 +322,7 @@ window.BH = {
     <a class="off" aria-disabled="true" title="The world editor is not ready yet."><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-pencil"/></svg><span class="m-label">Editor</span><span class="soon">soon</span></a>
     <a class="off" aria-disabled="true" title="The economy pages are not ready yet."><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-chart"/></svg><span class="m-label">Economy</span><span class="soon">soon</span></a>
     <a href="/help" class="m-only m-help-link"{% if path == '/help' %} aria-current="page"{% endif %}><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-help"/></svg><span class="m-label">Help</span></a>
-    <a href="/parent_signup_l" class="m-only m-parents-link"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-shield"/></svg><span class="m-label">For parents</span></a>
+    <a href="{{ parent_landing }}" class="m-only m-parents-link"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-shield"/></svg><span class="m-label">For parents</span></a>
     <a href="/login" class="m-in-bar m-signin"{% if path == '/login' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-login"/></svg><span class="m-label">Sign in</span></a>
     <a href="/register" class="m-join"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-userplus"/></svg><span class="m-label">Create account</span></a>
     {% endif %}

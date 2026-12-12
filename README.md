@@ -2181,7 +2181,10 @@ tiles still open the item preview when clicked.
 
 A second interface for the whole platform, switched on with the small **M**
 beside the day/night switch (in the top bar, and beside the switch in
-Settings and Edit Profile). Classic stays the default, and switching back puts
+Settings and Edit Profile). **Modern is the default**: a first visit to the
+site opens in it, and a new account starts with its *Modern look* switch on
+(`BLOCKHAVEN_DEFAULT_UI=classic` makes classic the default again). Anyone who
+pressed the M keeps what they chose, and switching back puts
 every page exactly as it was: every modern rule lives in its own stylesheets,
 scoped to `html[data-ui="modern"]` and loaded after the classic ones, so the
 classic look never sees them.
@@ -2218,7 +2221,10 @@ stay in Midnight.
 * **The site pages.** Home as one grid under a welcome card, the weekly
   spotlight with a countdown whose digits flip, world cards that light up in
   their world's own colours (and carry their picture into the world page's
-  banner as you open it), the kids' welcome page as a night stage, the world
+  banner as you open it), the kids' welcome page as a night stage (its four
+  figures -- noogers, items owned, Unusuals pulled and players joined this
+  week -- stand four across while each tile has room and two by two when it
+  does not, each figure sized to fit its tile), the world
   browser's filters and sorts rearranging the cards in place, profiles under
   a cover band tinted from the player's own character, and the editors as a
   workbench with the character beside every section.
@@ -2251,6 +2257,18 @@ another device left behind, and the twenty-second check every signed-in page
 makes for new messages carries it too, so a desktop and a phone signed in
 together agree. `POST /api/settings/ui` sets it, signed in or not; without
 JavaScript the Settings page posts it as a plain form.
+
+Where nobody chose, the site's default applies (`config.DEFAULT_UI`, from
+`BLOCKHAVEN_DEFAULT_UI`: `modern` unless it says `classic`). The server
+renders a first visit in it, and the page is told that nobody chose
+(`BH.uiChosen` empty, `BH.uiDefault`), so a choice this browser kept only in
+`localStorage` still wins before the first paint and is written back into the
+cookie. A new account is saved with the device's choice if it made one, and
+the default otherwise, so its switch in Settings matches what it sees. An
+account that never chose follows the default too. Links to the parents' page
+(the footer, the home page, the menu, sign-in and sign-up) go to the landing
+in the interface the page is showing: `/parent_signup_l_m` in modern,
+`/parent_signup_l` in classic.
 
 **Switching** grows the new look out of the M button in a circle (the View
 Transitions API, where the browser has it), and moving between pages
@@ -2343,7 +2361,7 @@ they create and watch over. The brand parents see is one setting
 
 | Page | What it is |
 | --- | --- |
-| `/parent_signup_l` | The landing page for advertising (a Facebook ad, say). It opens in whichever interface the browser chose — classic for a first visit. |
+| `/parent_signup_l` | The landing page for advertising (a Facebook ad, say). It opens in whichever interface the browser chose — classic for a first visit, whatever the site's default, so an ad can pick its look by its link (`/parent_signup_l_m` is the modern one). |
 | `/parent_signup_l_m` | The same landing page told in the [modern interface](#the-modern-interface), for an ad that should open in it; the browser keeps that choice. The M on either page switches between the two, carrying the ad's campaign tags. |
 | `/parent-signup` | Creating a parent account. This is the only way one is made. |
 | `/parent-signin`, `/parent-signout` | A parent's own sign-in. The ordinary `/login` also accepts a parent's details and sends them to the right place. |
@@ -2564,7 +2582,9 @@ fills as they go:
   dusk and sets off fireworks once the email address is right.
 * **The community, live** (`#community`, between the steps and the price, in
   both tellings): three numbers counted from the site itself, a minute old at
-  most (`app/family/community.py`) -- noogers (and how many joined this week),
+  most (`app/family/community.py`) -- noogers (and how many joined this week:
+  a bot counts from the day the Bots Zone made it, not the join date its
+  profile shows, as it does in the home page's "players joined this week"),
   who is online right now and rounds played -- each counting up as it arrives.
   On a computer they stand in one row of equal tiles (as many columns as there
   are numbers); on a phone each is a full-width card. Every number is sized to

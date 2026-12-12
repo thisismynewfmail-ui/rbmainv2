@@ -8,7 +8,8 @@ running bot director), at most a minute old.  What counts:
     accounts never count
   * the bot population counts towards the players, who is online right now
     and the rounds played while ``config.FAMILY_COMMUNITY_BOTS`` is on (the
-    default; BLOCKHAVEN_COMMUNITY_BOTS=0 counts people only)
+    default; BLOCKHAVEN_COMMUNITY_BOTS=0 counts people only); "joined this
+    week" counts a bot from the day the Bots Zone made it
   * families, kids with a parent's dashboard, the friend requests a parent
     decided and the messages Safe Chat stopped come from the family tables,
     so they are people either way
@@ -61,6 +62,17 @@ def _bots_online() -> int:
         return 0
 
 
+def _joined_week(now: int, players: str) -> int:
+    """Players who joined in the last seven days -- a bot counting from when
+    the Bots Zone made it, not the join date its profile shows (see
+    app/social/feed.py ``joined_since``)."""
+    try:
+        from ..social import feed
+        return feed.joined_since(now - 7 * 86400, players)
+    except Exception:
+        return 0
+
+
 def _snapshot(bots: bool) -> Dict[str, Any]:
     from ..models import users, worlds
     now = int(time.time())
@@ -76,8 +88,7 @@ def _snapshot(bots: bool) -> Dict[str, Any]:
     return {
         "noogers": _count("SELECT COUNT(*) FROM users WHERE " + players),
         "online": online,
-        "new_week": _count("SELECT COUNT(*) FROM users WHERE " + players + " AND created_at>?",
-                           (now - 7 * 86400,)),
+        "new_week": _joined_week(now, players),
         "families": _count("SELECT COUNT(*) FROM family_parents WHERE is_disabled=0"),
         "kids": _count("SELECT COUNT(*) FROM family_children"),
         "stopped": _count("SELECT COUNT(*) FROM family_alerts WHERE kind IN ('blocked_in','blocked_out')"),

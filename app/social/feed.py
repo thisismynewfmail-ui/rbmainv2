@@ -57,6 +57,25 @@ def recent_activity(limit: int = 18) -> List[Dict[str, Any]]:
     return events[:limit]
 
 
+# When an account joined, as far as a "joined this week" count is concerned.
+# A player's is created_at.  A bot from the admin's Bots Zone carries a
+# made-up join date on its profile (so the population looks like it grew over
+# months), but it arrived when the Bots Zone made it -- bot_profiles.created_at
+# -- so that counts as well: whichever of the two is later.
+_JOINED_AT = "MAX(u.created_at, COALESCE(bp.created_at, 0))"
+
+
+def joined_since(since: int, where: str = "") -> int:
+    """Accounts that joined after ``since`` (a unix time), bots included as
+    above.  ``where`` narrows it further; it may name the users table's own
+    columns unqualified (username_lower, is_bot)."""
+    sql = ("SELECT COUNT(*) FROM users u LEFT JOIN bot_profiles bp ON bp.user_id=u.id"
+           " WHERE " + _JOINED_AT + ">?")
+    if where:
+        sql += " AND (" + where + ")"
+    return int(db.scalar(sql, (int(since),)) or 0)
+
+
 def stats_snapshot() -> Dict[str, int]:
     return dict(db.cached("feed.stats", 10.0, _stats_snapshot))
 
@@ -68,8 +87,8 @@ def _stats_snapshot() -> Dict[str, int]:
         "users": int(db.scalar("SELECT COUNT(*) FROM users")),
         "new_users_today": int(db.scalar(
             "SELECT COUNT(*) FROM users WHERE created_at > ?", (day,))),
-        "new_users_week": int(db.scalar(
-            "SELECT COUNT(*) FROM users WHERE created_at > ?", (now - 7 * 86400,))),
+        # players and the Bots Zone's bots that arrived in the last seven days
+        "new_users_week": joined_since(now - 7 * 86400),
         "posts": int(db.scalar("SELECT COUNT(*) FROM posts")),
         "messages": int(db.scalar("SELECT COUNT(*) FROM messages")),
         "friendships": int(db.scalar(

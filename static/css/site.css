@@ -1412,9 +1412,14 @@ dl.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .hero-facts li {
   background: rgba(0,0,0,.26); border: 1px solid rgba(255,255,255,.16);
   border-radius: 5px; padding: 7px 8px; min-width: 0;
+  container-type: inline-size;      /* the figure below sizes itself to the tile */
 }
 .hero-facts b {
   display: block; font-size: 17px; color: #ffe08a; font-variant-numeric: tabular-nums;
+  /* never wider than its tile: the page sets --chars to the longest figure's
+     length, so a site with a million items still fits on one line */
+  font-size: min(17px, calc(100cqi / (var(--chars, 7) * .64)));
+  white-space: nowrap;
 }
 .hero-facts span {
   display: block; font-size: 8.5px; line-height: 1.3; text-transform: uppercase; letter-spacing: .6px;
