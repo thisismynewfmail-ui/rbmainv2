@@ -67,8 +67,11 @@
   };
 
   /* --------------------------------------------------------------- modal
-     FAM.confirm({title, body, confirm, cancel, danger, match, placeholder})
-     resolves true (or the typed text when ``match`` is set), or false. */
+     FAM.confirm({title, body, confirm, cancel, danger, match, placeholder,
+                  tone, focus}) resolves true (or the typed text when
+     ``match`` is set), or false.  ``tone: 'warn'`` dresses it as a caution
+     (the modern look); ``focus: 'cancel'`` starts on the way out. */
+  var modalSeq = 0;
   FAM.confirm = function (opts) {
     opts = opts || {};
     return new Promise(function (resolve) {
@@ -76,14 +79,20 @@
       wrap.className = 'f-modal';
       wrap.setAttribute('role', 'dialog');
       wrap.setAttribute('aria-modal', 'true');
+      var id = 'f-modal-' + (++modalSeq);
       var card = doc.createElement('div');
-      card.className = 'f-modal-card';
+      card.className = 'f-modal-card' + (opts.tone ? ' is-' + opts.tone : '');
       var h = doc.createElement('h3');
       h.textContent = opts.title || 'Are you sure?';
+      // (its title names the dialog, its text describes it)
+      h.id = id + '-title';
+      wrap.setAttribute('aria-labelledby', h.id);
       card.appendChild(h);
       if (opts.body) {
         var p = doc.createElement('p');
         p.textContent = opts.body;
+        p.id = id + '-body';
+        wrap.setAttribute('aria-describedby', p.id);
         card.appendChild(p);
       }
       var input = null;
@@ -136,6 +145,16 @@
       function onKey(e) {
         if (e.key === 'Escape') done(false);
         if (e.key === 'Enter' && input && check()) done(input.value);
+        // the modern look keeps the keyboard inside the dialog while it is up
+        if (e.key === 'Tab' && modernUI()) {
+          var stops = Array.prototype.filter.call(card.querySelectorAll('input, button'), function (n) { return !n.disabled; });
+          if (!stops.length) return;
+          var at = stops.indexOf(doc.activeElement);
+          if (at < 0 || (e.shiftKey && at === 0) || (!e.shiftKey && at === stops.length - 1)) {
+            e.preventDefault();
+            stops[e.shiftKey ? stops.length - 1 : 0].focus();
+          }
+        }
       }
       if (opts.match) {
         yes.disabled = true;
@@ -145,12 +164,21 @@
       yes.addEventListener('click', function () { if (check()) done(input ? input.value : true); });
       wrap.addEventListener('click', function (e) { if (e.target === wrap) done(false); });
       doc.addEventListener('keydown', onKey);
-      setTimeout(function () { (input || yes).focus(); }, 30);
+      // where the keyboard starts: the field to type in; in the modern look,
+      // the safe way out of anything that can't be undone (a stray Enter
+      // must not remove a friend); otherwise the answer
+      var start = input || ((opts.focus === 'cancel' || (opts.danger && modernUI())) ? no : yes);
+      setTimeout(function () { start.focus(); }, 30);
     });
   };
 
   /* -------------------------------------------------------------- motion */
-  /* the modern look ("M", static/js/ui/modern.js), with motion allowed */
+  /* the modern look ("M", static/js/ui/modern.js) */
+  function modernUI() {
+    return !!(global.BHUI && global.BHUI.get() === 'modern');
+  }
+  FAM.modern = modernUI;
+  /* the modern look, with motion allowed */
   function modernMotion() {
     var ui = global.BHUI;
     return !!(ui && ui.get() === 'modern' && (!ui.motion || ui.motion()));
@@ -201,6 +229,20 @@
     var hours = Math.floor(minutes / 60);
     var rest = minutes % 60;
     return rest ? hours + 'h ' + (rest < 10 ? '0' : '') + rest + 'm' : hours + 'h';
+  };
+  /* The modern look writes every duration one way, the way the week totals
+     are written ("3h 46m"): the server's "1 hr 4 min" -> "1h 04m", "59 min"
+     -> "59m", "45 sec" -> "45s".  Anything else comes back as it was. */
+  FAM.shortDur = function (text) {
+    var t = String(text == null ? '' : text).trim();
+    var sec = /^(\d+)\s*sec$/.exec(t);
+    if (sec) return sec[1] + 's';
+    var m = /^(?:(\d+)\s*hr)?\s*(?:(\d+)\s*min)?$/.exec(t);
+    if (!m || (m[1] === undefined && m[2] === undefined)) return text;
+    var h = m[1] ? parseInt(m[1], 10) : 0;
+    var mins = m[2] ? parseInt(m[2], 10) : 0;
+    if (!h) return mins + 'm';
+    return mins ? h + 'h ' + (mins < 10 ? '0' : '') + mins + 'm' : h + 'h';
   };
   FAM.minutesLabel = function (minutes) {
     if (minutes === null || minutes === undefined) return 'No limit';
@@ -279,10 +321,60 @@
     if (e.detail && e.detail.ui === 'modern') setTimeout(revealTab, 60);
   });
 
+  /* /parent-signin in the modern look: the form's own messages under each
+     field (as on the sign-up page), not the browser's grey bubble -- and a
+     screen reader hears them (aria-invalid, aria-describedby).  The classic
+     page keeps the browser's checks. */
+  function signinForm() {
+    var form = $('form[action="/parent-signin"]');
+    if (!form) return;
+    var words = { login: 'Enter your username or email.', password: 'Enter your password.' };
+    var inputs = ['login', 'password'].map(function (id) { return doc.getElementById(id); }).filter(Boolean);
+    function say(input, text) {
+      var box = input.closest('.f-field');
+      if (!box) return;
+      var msg = box.querySelector('.f-fieldmsg');
+      if (!msg && text) {
+        msg = doc.createElement('span');
+        msg.className = 'f-fieldmsg';
+        msg.id = input.id + '-msg';
+        box.appendChild(msg);
+        input.setAttribute('aria-describedby', msg.id);
+      }
+      box.classList.toggle('is-bad', !!text);
+      if (msg) msg.textContent = text || '';
+      if (text) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
+    function sync() {
+      form.noValidate = modernUI();
+      if (!modernUI()) inputs.forEach(function (input) { say(input, ''); });
+    }
+    sync();
+    doc.addEventListener('bh:uichange', sync);
+    form.addEventListener('submit', function (e) {
+      if (!modernUI()) return;
+      var first = null;
+      inputs.forEach(function (input) {
+        var empty = !input.value.trim();
+        say(input, empty ? words[input.id] : '');
+        if (empty && !first) first = input;
+      });
+      if (first) { e.preventDefault(); first.focus(); }
+    });
+    inputs.forEach(function (input) {
+      input.addEventListener('input', function () {
+        var box = input.closest('.f-field');
+        if (box && box.classList.contains('is-bad') && input.value.trim()) say(input, '');
+      });
+    });
+  }
+
   function ready() {
     $$('[data-theme-toggle]').forEach(function (b) { b.setAttribute('aria-pressed', effectiveDark() ? 'true' : 'false'); });
     FAM.reveal();
     revealTab();
+    signinForm();
   }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', ready);
   else ready();

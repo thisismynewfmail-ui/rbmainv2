@@ -16,11 +16,11 @@
                    survival team list under it
      top centre    the objective: team scores either side of the clock
      top right     the kill feed; event worlds' side card mid-right
-     centre        crosshair, hit marker, prompt, hold and down bars,
-                   banners and toasts above it
+     centre        crosshair, hit marker, prompt, hold and down bars;
+                   banners and the big (round) toasts above it
      bottom        health (left), the hotbar dock (centre), ammo (right),
                    chat above health, statuses above health, meters above
-                   ammo
+                   ammo; every other toast in the lane over the dock
 
    LOCAL CUSTOM PROPERTIES (the HUD's own, derived from the tokens)
      --hud-glass / --hud-glass-strong / --hud-menu   surfaces over the 3D view
@@ -54,24 +54,47 @@
      .m-bindgroup               a heading between groups of key bindings
      #game-root.m-reskin        the look was just switched in the round
      #game-root[data-m-lite]    Render scale under 75%: glass without live blur
+     #game-root[data-m-fps]     Display & audio's "Show FPS" is on (#perf shows)
+     #m-toast-lane              the lane over the hotbar for every toast that is
+                                not a big one (#toast-wrap keeps those)
+     .toast.m-again / .m-out    the same toast again / folding away
+     #hotbar-hud .slot.m-tail   an empty slot after a small kit's last item
+     .m-menufoot                the settings sheets' sticky foot (display:
+                                contents in classic)
+     h3 .m-scope                a section saved somewhere else than the badge says
+     #end-body .m-end-me        your team's result; .m-end-rewards what you earned
+     #objective .m-tank         Last Light's "· TANK", hidden under a wave banner
+     #objective.arena .m-word   a side with a name and no number
+     [data-m-save]              the phone card's "Save it for my computer"
    ========================================================================== */
 
 /* ------------------------------------------------------------ the page */
 html[data-ui="modern"] body {
-  --hud-glass: color-mix(in srgb, var(--m-bg) 58%, transparent);
-  --hud-glass-strong: color-mix(in srgb, var(--m-surface) 86%, transparent);
+  /* The glass is dark enough, and the world behind it dimmed enough
+     (brightness in the filter, no saturation boost), that a noon sky or a
+     white wall cannot wash a panel out: its captions keep 4.5:1. */
+  --hud-glass: color-mix(in srgb, var(--m-bg) 76%, transparent);
+  --hud-glass-strong: color-mix(in srgb, var(--m-surface) 90%, transparent);
   --hud-menu: linear-gradient(180deg, color-mix(in srgb, var(--m-surface-2) 94%, transparent), color-mix(in srgb, var(--m-surface) 96%, transparent));
   --hud-line: var(--m-line-2);
   --hud-line-strong: color-mix(in srgb, var(--m-primary-2) 34%, transparent);
   --hud-line-soft: var(--m-line-soft);
-  --hud-blur: blur(14px) saturate(140%);
+  --hud-blur: blur(14px) saturate(115%) brightness(.62);
+  --hud-blur-sm: blur(10px) saturate(115%) brightness(.62);
+  /* an event world's accent as text: lifted toward white so it reads on the
+     glass whatever the world's own colour is */
+  --ar-accent-ink: color-mix(in srgb, var(--ar-accent, #7aa2ff) 62%, #fff);
   --hud-ink: var(--m-ink);
   --hud-ink-2: var(--m-ink-2);
-  --hud-ink-3: var(--m-ink-3);
+  /* the quiet ink a shade lighter than the site's: on glass over a white
+     wall it still clears 4.5:1 */
+  --hud-ink-3: color-mix(in srgb, var(--m-ink-3) 78%, var(--m-ink-2));
   --hud-red-ink: color-mix(in srgb, var(--m-team-red) 78%, #fff);
   --hud-blue-ink: color-mix(in srgb, var(--m-team-blue) 74%, #fff);
   --hud-shadow: 0 10px 28px -14px rgba(0, 0, 0, .75);
-  --hud-text-shadow: 0 1px 2px rgba(0, 0, 0, .85), 0 0 14px rgba(0, 0, 0, .35);
+  /* text straight on the world (no panel): a tight two-layer halo, so each
+     glyph carries its own dark edge over snow, sky or a white wall */
+  --hud-text-shadow: 0 0 2px rgba(0, 0, 0, .9), 0 1px 3px rgba(0, 0, 0, .8), 0 0 12px rgba(0, 0, 0, .4);
   --hud-key-bg: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .06));
 
   /* icons: masks (black strokes; painted with currentColor or a tone) */
@@ -87,6 +110,7 @@ html[data-ui="modern"] body {
   --hud-i-signal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3' y='14' width='4.2' height='6.5' rx='1.2'/%3E%3Crect x='9.9' y='9' width='4.2' height='11.5' rx='1.2'/%3E%3Crect x='16.8' y='4' width='4.2' height='16.5' rx='1.2'/%3E%3C/svg%3E");
   --hud-i-monitor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='12' rx='2.2'/%3E%3Cpath d='M8.5 20h7M12 16.5V20'/%3E%3C/svg%3E");
   --hud-i-chevup: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 16'%3E%3Cpath d='M2 15.5 20 2.5 38 15.5 31 15.5 20 7.6 9 15.5z'/%3E%3C/svg%3E");
+  --hud-i-user: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8.2' r='3.9'/%3E%3Cpath d='M4.6 20.2a7.4 7.4 0 0 1 14.8 0'/%3E%3C/svg%3E");
   --hud-i-trophy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 4h8v5.2a4 4 0 0 1-8 0z'/%3E%3Cpath d='M8 6H5.2A3.2 3.2 0 0 0 8.2 10M16 6h2.8a3.2 3.2 0 0 1-3 4M12 13.2V17M8.6 20.5h6.8M10 17h4'/%3E%3C/svg%3E");
   /* images: the health cross and the pause menu's icon tiles */
   --hud-img-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='9.4' y='4' width='5.2' height='16' rx='1.8' fill='%23fff'/%3E%3Crect x='4' y='9.4' width='16' height='5.2' rx='1.8' fill='%23fff'/%3E%3C/svg%3E");
@@ -104,8 +128,8 @@ html[data-ui="modern"] .hud :focus-visible { outline: 2px solid var(--m-ring); o
 /* a slower machine (Render scale under 75%, hud.js data-m-lite): plain glass,
    no live blur of the moving 3D view behind every panel */
 html[data-ui="modern"] #game-root[data-m-lite] {
-  --hud-glass: color-mix(in srgb, var(--m-bg) 80%, transparent);
-  --hud-glass-strong: color-mix(in srgb, var(--m-surface) 95%, transparent);
+  --hud-glass: color-mix(in srgb, var(--m-bg) 88%, transparent);
+  --hud-glass-strong: color-mix(in srgb, var(--m-surface) 96%, transparent);
 }
 html[data-ui="modern"] #game-root[data-m-lite] .hud *,
 html[data-ui="modern"] #game-root[data-m-lite] .hud *::before,
@@ -154,7 +178,9 @@ html[data-ui="modern"] #ping-badge[data-q="good"]::after { background: var(--m-m
 html[data-ui="modern"] #ping-badge[data-q="ok"]::after { background: var(--m-amber); }
 html[data-ui="modern"] #ping-badge[data-q="bad"]::after { background: var(--m-rose); }
 html[data-ui="modern"] #zoom-badge { color: var(--m-gold-text); font-weight: 750; }
-/* the frame counter: tiny, under the pill, out of the way */
+/* the frame counter: only when Display & audio's "Show FPS" is on (hud.js
+   markFps; on for admins), then tiny, under the pill, out of the way */
+html[data-ui="modern"] #game-root:not([data-m-fps]) #perf { display: none; }
 html[data-ui="modern"] #perf {
   left: 22px; right: auto; top: 56px; text-align: left; opacity: .7;
   font: 600 10.5px/1 var(--m-font-mono); color: var(--hud-ink-3); text-shadow: var(--hud-text-shadow);
@@ -357,7 +383,7 @@ html[data-ui="modern"] .kf {
   height: 32px; margin: 0; padding: 0 13px; overflow: hidden;
   border-radius: 11px; border: 1px solid var(--hud-line);
   background: var(--hud-glass);
-  -webkit-backdrop-filter: blur(10px) saturate(135%); backdrop-filter: blur(10px) saturate(135%);
+  -webkit-backdrop-filter: var(--hud-blur-sm); backdrop-filter: var(--hud-blur-sm);
   box-shadow: var(--m-inner-hi), 0 8px 18px -12px rgba(0, 0, 0, .8);
   font-size: 0; font-weight: 700; color: var(--hud-ink);
   animation: hud-kf-in 460ms var(--m-ease-spring) backwards;
@@ -423,6 +449,18 @@ html[data-ui="modern"] #chat-wrap::before {
 }
 html[data-ui="modern"] #chat-wrap.m-live:has(.chat-line)::before,
 html[data-ui="modern"] #chat-wrap:has(#chat-input-wrap.on)::before { opacity: 1; transition-duration: 220ms; }
+/* once the panel has gone, the last lines keep a soft, borderless shade
+   under them (no box: it fades out to the right and at the ends), so they
+   still read over a white wall or a noon sky */
+html[data-ui="modern"] #chat-wrap::after {
+  content: ""; position: absolute; inset: -6px -56px -6px -10px; z-index: -2; pointer-events: none;
+  border-radius: 22px;
+  background: linear-gradient(90deg, rgba(5, 7, 15, .66), rgba(5, 7, 15, .58) calc(100% - 66px), rgba(5, 7, 15, 0));
+  -webkit-mask-image: linear-gradient(transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  opacity: 0; transition: opacity 900ms var(--m-ease);
+}
+html[data-ui="modern"] #chat-wrap:has(.chat-line:not(.fading)):not(.m-live):not(:has(#chat-input-wrap.on))::after { opacity: 1; }
 html[data-ui="modern"] #chat-log { max-height: 196px; font: 500 13px/1.45 var(--m-font); }
 html[data-ui="modern"] #chat-log.expanded {
   max-height: 300px; overflow-y: auto; scrollbar-width: thin;
@@ -452,8 +490,9 @@ html[data-ui="modern"] .chat-line.team .name + span {
 }
 html[data-ui="modern"] .chat-line.team .name + span::after {
   content: "TEAM"; display: inline-block; padding: 2px 5px 1px; border-radius: 5px;
-  background: color-mix(in srgb, var(--m-mint) 22%, transparent); color: var(--m-ok-ink);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-mint) 40%, transparent);
+  /* an opaque chip: it must read with no panel behind it */
+  background: color-mix(in srgb, var(--m-mint) 24%, #07111c); color: var(--m-ok-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-mint) 48%, #07111c);
   font: 800 9px/1.2 var(--m-font); letter-spacing: .06em; text-shadow: none;
 }
 html[data-ui="modern"] .chat-line.fading { opacity: 0; transition: opacity 1s var(--m-ease); }
@@ -661,6 +700,8 @@ html[data-ui="modern"] #hotbar-hud .slot .n {
 }
 html[data-ui="modern"] #hotbar-hud .slot.on .n { color: var(--hud-ink); }
 html[data-ui="modern"] #hotbar-hud .slot.empty .n { display: none; }
+/* a world's small kit: no row of empty seats after its last item (hud.js) */
+html[data-ui="modern"] #hotbar-hud .slot.m-tail { display: none; }
 html[data-ui="modern"] #hotbar-hud .slot.empty { opacity: 1; background: none; box-shadow: inset 0 0 0 1px var(--hud-line-soft); }
 html[data-ui="modern"] #hotbar-hud .slot.empty .k { background: none; box-shadow: none; color: color-mix(in srgb, var(--hud-ink-3) 70%, transparent); }
 html[data-ui="modern"] #hotbar-hud .slot.on {
@@ -744,10 +785,45 @@ html[data-ui="modern"] #focus-hint::after {
 html[data-ui="modern"] #focus-hint b { color: var(--hud-ink); font: 750 15px/1.3 var(--m-font-display); }
 html[data-ui="modern"] #focus-hint span { color: var(--hud-ink-2); opacity: 1; margin-top: 3px; font: 500 12.5px/1.45 var(--m-font); }
 
-/* toasts: glass pills with the kind's icon; a big one is a headline */
+/* toasts: glass pills with the kind's icon.  Two lanes (hud.js
+   modernToast): the centre, high over the crosshair, holds only a big one
+   -- a round announcement, a headline; everything else (Noogets, the camera,
+   a flag, a teammate down, a pickup) runs in a lane over the hotbar, out of
+   the aim.  Each shows two at most; the oldest folds away. */
 html[data-ui="modern"] #toast-wrap {
   top: 25%; display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: 80vw;
   transition: top var(--m-dur-3) var(--m-ease);
+}
+html[data-ui="modern"] #m-toast-lane {
+  position: absolute; left: 50%; bottom: 142px; z-index: 5; transform: translateX(-50%);
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px;
+  width: max-content; max-width: max(320px, min(540px, calc(100vw - 940px)));
+  pointer-events: none; text-align: center;
+  transition: bottom var(--m-dur-3) var(--m-ease);
+}
+html[data-ui="modern"] #m-toast-lane:empty { display: none; }
+/* a badge medallion or the spectator's caption sits over the dock: the
+   lane steps up over it */
+html[data-ui="modern"] body:has(.hud-badge) #m-toast-lane,
+html[data-ui="modern"] #game-root:has(#ll-watch.on) #m-toast-lane,
+html[data-ui="modern"] #game-root:has(#ar-spec.on) #m-toast-lane { bottom: 194px; }
+/* a bar under the crosshair (down, reviving, holding E): only the newest */
+html[data-ui="modern"] #game-root:has(#ll-down.on, #ll-revive.on, #ar-hold.on) #m-toast-lane .toast:not(:last-child) { display: none; }
+html[data-ui="modern"] #m-toast-lane .toast {
+  padding: 7px 15px 7px 35px; max-width: 100%;
+  font: 650 13px/1.3 var(--m-font);
+  animation: hud-lane-in 420ms var(--m-ease-spring) backwards;
+}
+html[data-ui="modern"] #m-toast-lane .toast::before { left: 12px; width: 16px; height: 16px; margin-top: -8px; }
+/* the same news again: the one on screen nods */
+html[data-ui="modern"] :is(#toast-wrap, #m-toast-lane) .toast.m-again { animation: hud-again 420ms var(--m-ease-spring); }
+/* folding away (the newest has pushed it out, or its time is up) */
+html[data-ui="modern"] :is(#toast-wrap, #m-toast-lane) .toast.m-out { animation: hud-toast-out 300ms var(--m-ease) forwards; }
+html[data-ui="modern"] .toast .m-key {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin: 0 1px; padding: 0 6px; vertical-align: 1px;
+  border-radius: 6px; background: linear-gradient(#fff, #dfe6ff); color: #0b1020;
+  box-shadow: 0 2px 0 rgba(140, 160, 220, .8);
+  font: 800 11px/1 var(--m-font-mono);
 }
 html[data-ui="modern"] #game-root:has(#ll-banner.on) #toast-wrap,
 html[data-ui="modern"] #game-root:has(#ar-banner.on) #toast-wrap { top: max(37%, calc(var(--m-obj-bottom, 116px) + 210px)); }
@@ -799,6 +875,9 @@ html[data-ui="modern"] .hud-badge small { font: 800 10.5px/1.2 var(--m-font); le
 html[data-ui="modern"] .hud-badge b { margin: 2px 0 1px; font: 800 18px/1.15 var(--m-font-display); letter-spacing: -.01em; color: var(--hud-ink); }
 html[data-ui="modern"] .hud-badge span { font: 600 12px/1.3 var(--m-font); color: var(--hud-ink-2); }
 html[data-ui="modern"] .hud-badge.tier-mythic { border-color: color-mix(in srgb, var(--m-unusual) 80%, transparent); box-shadow: var(--m-inner-hi), var(--m-shadow-3), 0 0 40px -6px rgba(255, 107, 213, .7); }
+/* while the round's result is up, a badge earned is listed on the card
+   ("This round", hud.js noteReward): the medallion would land on its vote */
+html[data-ui="modern"] body:has(#endcard.on) .hud-badge { visibility: hidden; }
 html[data-ui="modern"] .hud-badge.tier-mythic small { color: #f1b8ff; }
 
 /* the respawn count: the number in a ring that sweeps once a second */
@@ -824,8 +903,12 @@ html[data-ui="modern"] #respawn .big::before {
 }
 html[data-ui="modern"] #respawn .big.m-tick { animation: hud-tick 520ms var(--m-ease-spring); }
 html[data-ui="modern"] #respawn .big.m-tick::before { animation: hud-sweep 1s linear; }
-html[data-ui="modern"] #respawn .sub { margin-top: 2px; font: 600 15px/1.35 var(--m-font); color: var(--hud-ink); text-shadow: var(--hud-text-shadow); }
+html[data-ui="modern"] #respawn .sub { margin-top: 4px; font: 600 15px/1.35 var(--m-font); color: var(--hud-ink); text-shadow: var(--hud-text-shadow); }
 html[data-ui="modern"] #respawn .sub b { color: var(--hud-red-ink); font-weight: 800; }
+html[data-ui="modern"] #respawn-by span { display: block; margin-top: 4px; }
+/* while you wait to come back there is nothing to aim at: the crosshair,
+   the hit marker and a trade kill's name chip step aside for the count */
+html[data-ui="modern"] #game-root:has(#respawn.on) :is(#crosshair, #hitmarker, #m-confirm) { opacity: 0; }
 html[data-ui="modern"] #respawn .sub + .sub {
   margin-top: 8px; opacity: 1 !important;
   font: 700 11px/1.2 var(--m-font); letter-spacing: var(--m-track-caps); text-transform: uppercase; color: var(--hud-ink-3);
@@ -927,6 +1010,17 @@ html[data-ui="modern"] .menu .mbody h3 {
   margin: 20px 0 4px; font: 700 11px/1.2 var(--m-font); letter-spacing: .1em; text-transform: uppercase; color: var(--hud-ink-3);
 }
 html[data-ui="modern"] .menu .mbody > h3:first-child { margin-top: 10px; }
+/* a section that lives somewhere else than the sheet's badge says (the
+   Interface switch is on the account, the rest on this device) */
+html[data-ui="modern"] .menu .mbody h3 .m-scope {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; margin-left: 10px; padding: 0 8px 0 7px; vertical-align: 1px;
+  border-radius: var(--m-r-pill); background: var(--m-primary-soft); color: var(--m-info-ink);
+  font: 700 10.5px/1 var(--m-font); letter-spacing: .02em; text-transform: none;
+}
+html[data-ui="modern"] .menu .mbody h3 .m-scope::before {
+  content: ""; width: 11px; height: 11px; background: currentColor;
+  -webkit-mask: var(--hud-i-user) center / contain no-repeat; mask: var(--hud-i-user) center / contain no-repeat;
+}
 /* buttons */
 html[data-ui="modern"] .menu button,
 html[data-ui="modern"] .menu a.btn {
@@ -1070,23 +1164,25 @@ html[data-ui="modern"] #helpbox .mbody {
 }
 html[data-ui="modern"] #settings .mbody > *,
 html[data-ui="modern"] #helpbox .mbody > * { grid-column: 1 / -1; }
-/* the two buttons at the foot sit side by side and stay in view */
-html[data-ui="modern"] #btn-defaults,
-html[data-ui="modern"] #btn-binds-default,
-html[data-ui="modern"] #btn-settings-close,
-html[data-ui="modern"] #btn-help-close {
-  position: sticky; bottom: 0; z-index: 2; margin: 18px 0 22px;
+/* The foot: Reset and Done side by side, always in view, on a solid band
+   (12px of it above the buttons) with a fade over the list above that --
+   the list scrolls out under the fade, never under the buttons.  The
+   wrapper (.m-menufoot) is display: contents in classic, so the classic
+   sheet lays its buttons out exactly as before.  The two sheets are solid
+   (the band matches the sheet's own foot colour). */
+html[data-ui="modern"] #settings .menu,
+html[data-ui="modern"] #helpbox .menu { background: linear-gradient(180deg, var(--m-surface-2), var(--m-surface) 70%); }
+html[data-ui="modern"] .m-menufoot {
+  display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px;
+  grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 2;
+  margin: 30px -24px 0; padding: 12px 24px 22px;
+  background: var(--m-surface);
 }
-html[data-ui="modern"] #settings .mbody > #btn-defaults,
-html[data-ui="modern"] #helpbox .mbody > #btn-binds-default { grid-column: 1; }
-html[data-ui="modern"] #settings .mbody > #btn-settings-close,
-html[data-ui="modern"] #helpbox .mbody > #btn-help-close { grid-column: 2; }
-html[data-ui="modern"] #settings .mbody::after,
-html[data-ui="modern"] #helpbox .mbody::after {
-  content: ""; grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 1;
-  height: 96px; margin-top: -96px; pointer-events: none;
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--m-surface) 0%, transparent), color-mix(in srgb, var(--m-surface) 97%, transparent) 46%);
+html[data-ui="modern"] .m-menufoot::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 30px; pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--m-surface) 0%, transparent), var(--m-surface));
 }
+html[data-ui="modern"] .m-menufoot button { margin: 0; }
 html[data-ui="modern"] #btn-defaults,
 html[data-ui="modern"] #btn-binds-default { background: var(--m-surface-2); }
 html[data-ui="modern"] #btn-defaults:hover,
@@ -1173,7 +1269,7 @@ html[data-ui="modern"] .menu .m-bindgroup {
   grid-column: 1 / -1; margin: 16px 0 2px;
   font: 700 10.5px/1.2 var(--m-font); letter-spacing: .1em; text-transform: uppercase; color: var(--hud-ink-3);
 }
-html[data-ui="modern"] .menu .m-bindgroup:first-child { margin-top: 4px; }
+html[data-ui="modern"] .menu .m-bindgroup:first-child { margin-top: 16px; }
 html[data-ui="modern"] .menu .keyrow {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0;
   border-bottom: 1px solid var(--hud-line-soft); font: 600 13.5px/1.25 var(--m-font); color: var(--hud-ink);
@@ -1237,7 +1333,7 @@ html[data-ui="modern"] #endcard[data-winner="blue"] #end-body h2 {
   html[data-ui="modern"] #endcard.on #end-body h2 { animation: hud-win 760ms var(--m-ease-spring) 120ms backwards; }
 }
 html[data-ui="modern"] #end-body > p { margin: 0 0 14px; font: 500 14.5px/1.5 var(--m-font); color: var(--hud-ink-2); }
-html[data-ui="modern"] #end-body > div {
+html[data-ui="modern"] #end-body > div:not(.m-only) {   /* the table's scroller */
   max-height: 232px !important; padding-bottom: 6px; scrollbar-width: thin;
   -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
 }
@@ -1252,6 +1348,61 @@ html[data-ui="modern"] #end-body tr[data-team="red"] td:first-child { box-shadow
 html[data-ui="modern"] #end-body tr[data-team="blue"] td:first-child { box-shadow: inset 3px 0 0 var(--m-team-blue); }
 html[data-ui="modern"] #end-body tr.me td { background: color-mix(in srgb, var(--m-gold) 16%, transparent); }
 html[data-ui="modern"] #end-body tr.me td:first-child { color: var(--m-gold-text); }
+html[data-ui="modern"] #end-body tr.me td:first-child::after {
+  content: "YOU"; margin-left: 8px; padding: 2px 6px 1px; border-radius: 5px; vertical-align: 1px;
+  background: var(--m-gold); color: var(--m-gold-ink); font: 800 9px/1.2 var(--m-font); letter-spacing: .06em;
+}
+/* the columns, named (hud.js modernEndCard), like every other results card */
+html[data-ui="modern"] #end-body th {
+  padding: 0 12px 4px; border: 0; background: none;
+  font: 700 10.5px/1.2 var(--m-font); letter-spacing: .1em; text-transform: uppercase; color: var(--hud-ink-3);
+}
+html[data-ui="modern"] #end-body th:first-child { text-align: left; }
+html[data-ui="modern"] #end-body th:last-child { text-align: right; }
+/* what the round meant to you: your team's result, under the headline */
+html[data-ui="modern"] #end-body .m-end-me {
+  display: inline-flex; align-items: center; gap: 8px; margin: 4px 0 10px; padding: 7px 15px 7px 11px;
+  border-radius: var(--m-r-pill); font: 750 14px/1.2 var(--m-font);
+}
+html[data-ui="modern"] #end-body .m-end-me::before {
+  content: ""; width: 16px; height: 16px; flex: 0 0 auto; background: currentColor;
+  -webkit-mask: var(--m-i-spark) center / contain no-repeat; mask: var(--m-i-spark) center / contain no-repeat;
+}
+html[data-ui="modern"] #end-body .m-end-me.is-won {
+  color: var(--m-ok-ink); background: color-mix(in srgb, var(--m-mint) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-mint) 42%, transparent), 0 0 24px -10px var(--m-mint);
+}
+html[data-ui="modern"] #end-body .m-end-me.is-lost {
+  color: var(--hud-ink-2); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--hud-line);
+}
+html[data-ui="modern"] #end-body .m-end-me.is-lost::before { -webkit-mask-image: var(--m-i-arrow); mask-image: var(--m-i-arrow); }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-ui="modern"] #endcard.on #end-body .m-end-me { animation: hud-pop 460ms var(--m-ease-spring) 380ms backwards; }
+}
+/* earned while the card is up: Noogets in gold, badges with a star */
+html[data-ui="modern"] #end-body .m-end-rewards {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin: 12px 0 2px;
+}
+html[data-ui="modern"] #end-body .m-end-rewards:empty { display: none; }
+html[data-ui="modern"] #end-body .m-end-rewards::before {
+  content: "This round"; flex: 0 0 100%; margin-bottom: 2px;
+  font: 700 10.5px/1.2 var(--m-font); letter-spacing: .1em; text-transform: uppercase; color: var(--hud-ink-3);
+}
+html[data-ui="modern"] #end-body .m-reward {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px 0 10px;
+  border-radius: var(--m-r-pill); background: color-mix(in srgb, var(--m-gold) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-gold) 40%, transparent);
+  font: 700 12.5px/1 var(--m-font); color: var(--m-gold-text);
+  animation: hud-pop 420ms var(--m-ease-spring) backwards;
+}
+html[data-ui="modern"] #end-body .m-reward::before {
+  content: ""; width: 13px; height: 13px; background: var(--m-gold);
+  -webkit-mask: var(--hud-i-star) center / contain no-repeat; mask: var(--hud-i-star) center / contain no-repeat;
+}
+html[data-ui="modern"] #end-body .m-reward-coins::before {
+  -webkit-mask: none; mask: none; border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff6cf 0 12%, #ffd75e 38%, #f4a90c 74%, #c47c00 100%);
+}
 /* the shuffle vote */
 html[data-ui="modern"] #vote {
   margin: 4px 24px 24px; padding: 16px 16px 14px; border-radius: 18px;
@@ -1366,6 +1517,8 @@ html[data-ui="modern"] #ll-team {
   box-shadow: var(--m-inner-hi), var(--hud-shadow);
 }
 html[data-ui="modern"] #ll-team:empty { display: none; }
+/* no frame counter between it and the status pill: it closes up */
+html[data-ui="modern"] #game-root:not([data-m-fps]) #ll-team { top: 58px; }
 html[data-ui="modern"] .ll-mate {
   --mate: var(--m-mint);
   position: relative; gap: 8px; height: 28px; margin: 0; padding: 0 9px 0 12px; border: 0; border-radius: 9px;
@@ -1394,11 +1547,17 @@ html[data-ui="modern"] #ll-boss { top: calc(var(--m-obj-bottom, 116px) + 12px); 
 html[data-ui="modern"] #ll-boss.on { animation: hud-boss-in 620ms var(--m-ease-out) backwards; }
 html[data-ui="modern"] #ll-boss .ll-boss-name {
   display: inline-flex; align-items: center; gap: 10px; margin-bottom: 6px;
-  font: 900 12.5px/1 var(--m-font); letter-spacing: .34em; color: #ffb08f; text-shadow: 0 2px 10px rgba(0, 0, 0, .8), 0 0 18px rgba(255, 90, 60, .55);
+  font: 900 12.5px/1 var(--m-font); letter-spacing: .34em; color: #ffb08f;
+  text-shadow: 0 0 2px rgba(0, 0, 0, .9), 0 1px 3px rgba(0, 0, 0, .8), 0 0 18px rgba(255, 90, 60, .55);
 }
 html[data-ui="modern"] #ll-boss .ll-boss-name::before,
 html[data-ui="modern"] #ll-boss .ll-boss-name::after { content: ""; width: 26px; height: 1px; background: linear-gradient(90deg, transparent, #ff8a6a); }
 html[data-ui="modern"] #ll-boss .ll-boss-name::after { transform: scaleX(-1); }
+/* while a wave's banner is up it says what is coming: the objective's
+   "· TANK" and the bar's caption wait until it has gone (the bar stays) */
+html[data-ui="modern"] #ll-boss .ll-boss-name { transition: opacity var(--m-dur-3) var(--m-ease); }
+html[data-ui="modern"] #game-root:has(#ll-banner.on) #ll-boss .ll-boss-name { opacity: 0; }
+html[data-ui="modern"] #game-root:has(#ll-banner.on) #objective .m-tank { display: none; }
 html[data-ui="modern"] #ll-boss .ll-boss-bar {
   position: relative; height: 14px; border-radius: var(--m-r-pill); border: 1px solid rgba(255, 120, 90, .6);
   background: rgba(10, 5, 8, .72); box-shadow: 0 0 22px -6px rgba(255, 70, 50, .85), inset 0 1px 3px rgba(0, 0, 0, .6);
@@ -1579,17 +1738,19 @@ html[data-ui="modern"] #objective.arena .ar-r b {
   text-shadow: 0 0 16px color-mix(in srgb, currentColor 45%, transparent);
 }
 html[data-ui="modern"] #objective.arena .ar-l i,
-html[data-ui="modern"] #objective.arena .ar-r i { margin-top: 4px; font: 700 9.5px/1.2 var(--m-font); letter-spacing: .12em; color: var(--hud-ink-3); opacity: 1; }
+html[data-ui="modern"] #objective.arena .ar-r i { margin-top: 4px; font: 700 9.5px/1.2 var(--m-font); letter-spacing: .12em; color: var(--hud-ink-2); opacity: 1; }
+/* a side with no number to show (arena.js sideCount): its name, set small */
+html[data-ui="modern"] #objective.arena .m-word b { font-size: 15px; line-height: 1.25; letter-spacing: 0; }
 html[data-ui="modern"] #objective.arena .ar-mid { min-width: 150px; }
 html[data-ui="modern"] #objective.arena .m-bump { animation: hud-bump 700ms var(--m-ease-spring); }
-html[data-ui="modern"] #objective.arena .ar-title { font: 800 10.5px/1.25 var(--m-font); letter-spacing: .16em; color: var(--ar-accent); }
+html[data-ui="modern"] #objective.arena .ar-title { font: 800 10.5px/1.25 var(--m-font); letter-spacing: .16em; color: var(--ar-accent-ink); }
 html[data-ui="modern"] #objective.arena .ar-timer { margin-top: 3px; font: 800 23px/1.05 var(--m-font-display); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--hud-ink); }
 html[data-ui="modern"] #objective.arena .ar-sub {
   margin: 8px 2px 0; padding: 6px 8px 0; border-top: 1px solid var(--hud-line-soft); opacity: 1;
   font: 600 11.5px/1.4 var(--m-font); color: var(--hud-ink-2);
 }
 html[data-ui="modern"] #objective.arena .ar-sub:empty { display: none; }
-html[data-ui="modern"] #objective.arena .ar-sub b { color: var(--ar-accent); }
+html[data-ui="modern"] #objective.arena .ar-sub b { color: var(--ar-accent-ink); }
 html[data-ui="modern"] #objective.arena .ar-bars:empty { display: none; }
 html[data-ui="modern"] #objective.arena.urgent .ar-timer { color: var(--m-bad-ink); animation: none; }
 @media (prefers-reduced-motion: no-preference) {
@@ -1669,14 +1830,14 @@ html[data-ui="modern"] #ar-side {
 html[data-ui="modern"] #ar-side.on { display: block; animation: hud-side-in 420ms var(--m-ease-out) backwards; }
 html[data-ui="modern"] #ar-side b { color: var(--hud-ink); }
 html[data-ui="modern"] #ar-side h4,
-html[data-ui="modern"] #ar-side .ar-side-h { margin: 0 0 6px; font: 800 10.5px/1.2 var(--m-font); letter-spacing: .14em; text-transform: uppercase; color: var(--ar-accent); }
+html[data-ui="modern"] #ar-side .ar-side-h { margin: 0 0 6px; font: 800 10.5px/1.2 var(--m-font); letter-spacing: .14em; text-transform: uppercase; color: var(--ar-accent-ink); }
 /* the round's results */
 html[data-ui="modern"] #ar-end {
   background: radial-gradient(ellipse at center, rgba(8, 10, 22, .76), rgba(2, 3, 8, .94));
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 html[data-ui="modern"] .ar-end-in { width: 700px; }
-html[data-ui="modern"] .ar-end-k { font: 800 12px/1.2 var(--m-font); letter-spacing: .36em; color: var(--ar-accent); }
+html[data-ui="modern"] .ar-end-k { font: 800 12px/1.2 var(--m-font); letter-spacing: .36em; color: var(--ar-accent-ink); }
 html[data-ui="modern"] .ar-end-in h2 {
   margin: 10px 0 8px; font: 900 50px/1.02 var(--m-font-display); letter-spacing: -.02em; color: #fff;
   text-shadow: 0 6px 30px rgba(0, 0, 0, .7);
@@ -1757,18 +1918,39 @@ html[data-ui="modern"] #mobile-block .back:visited {
   font: 700 15px/1.2 var(--m-font); text-decoration: none; -webkit-tap-highlight-color: transparent;
   transition: transform var(--m-dur-1) var(--m-ease), filter var(--m-dur-2) var(--m-ease), background-color var(--m-dur-2) var(--m-ease);
 }
-html[data-ui="modern"] #mobile-block .back:first-of-type {
-  position: relative; overflow: hidden; isolation: isolate; border-color: transparent; color: var(--m-on-accent);
+/* the one thing a phone can do for this world: keep it for the computer
+   (hud.js puts it in the player's Favourites) -- the card's primary action */
+html[data-ui="modern"] #mobile-block .m-mb-save {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 52px; margin: 0 0 10px; padding: 0 20px;
+  border: 0; border-radius: var(--m-r-pill); cursor: pointer; color: var(--m-on-accent);
   background: var(--m-grad-primary); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), var(--m-glow-primary);
+  font: 750 15.5px/1.2 var(--m-font); -webkit-tap-highlight-color: transparent;
+  transition: transform var(--m-dur-1) var(--m-ease), filter var(--m-dur-2) var(--m-ease), background-color var(--m-dur-3) var(--m-ease), box-shadow var(--m-dur-3) var(--m-ease);
 }
-html[data-ui="modern"] #mobile-block .back:first-of-type::before {
+html[data-ui="modern"] #mobile-block .m-mb-save svg { width: 19px; height: 19px; flex: 0 0 auto; fill: currentColor; }
+html[data-ui="modern"] #mobile-block .m-mb-save::before {
   content: ""; position: absolute; inset: 0; z-index: -1; background: var(--m-grad-sheen); transform: translateX(-130%);
 }
 @media (prefers-reduced-motion: no-preference) {
-  html[data-ui="modern"] #mobile-block .back:first-of-type::before { animation: m-sheen 6s var(--m-ease-in-out) 1.4s infinite; }
+  html[data-ui="modern"] #mobile-block .m-mb-save:not(.is-saved)::before { animation: m-sheen 6s var(--m-ease-in-out) 1.4s infinite; }
+  html[data-ui="modern"] #mobile-block .m-mb-save.is-saved svg { animation: hud-again 520ms var(--m-ease-spring); }
+}
+html[data-ui="modern"] #mobile-block .m-mb-save:active { transform: scale(.97); }
+html[data-ui="modern"] #mobile-block .m-mb-save[aria-busy="true"] { filter: saturate(.6) brightness(.9); cursor: progress; }
+html[data-ui="modern"] #mobile-block .m-mb-save.is-saved {
+  cursor: default; color: var(--m-ok-ink); background: color-mix(in srgb, var(--m-mint) 14%, var(--m-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-mint) 45%, transparent);
+}
+/* the two ways on, side by side under it */
+html[data-ui="modern"] #mobile-block .m-mb-links { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; }
+html[data-ui="modern"] #mobile-block .m-mb-links .back { min-height: 48px; margin: 0; padding: 0 10px; font-size: 14px; text-align: center; }
+@media (max-width: 380px) {
+  html[data-ui="modern"] #mobile-block .m-mb-links { grid-template-columns: 1fr; gap: 8px; }
 }
 html[data-ui="modern"] #mobile-block .back:active { transform: scale(.97); }
 html[data-ui="modern"] #mobile-block .back:focus-visible,
+html[data-ui="modern"] #mobile-block .m-mb-save:focus-visible,
 html[data-ui="modern"] .m-mb-jump a:focus-visible { outline: 2px solid var(--m-ring); outline-offset: 2px; }
 html[data-ui="modern"] .m-mb-jump {
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 10px; padding-top: 16px;
@@ -1814,6 +1996,10 @@ html[data-ui="modern"] .m-mb-jump a:active { transform: scale(.95); background: 
   html[data-ui="modern"] #ammo .mag { font-size: 29px; }
   html[data-ui="modern"] #ammo .wname { max-width: 110px; }
   html[data-ui="modern"] #ar-side { width: 210px; }
+  /* the lane stays clear of the (360px) chat either side of centre */
+  html[data-ui="modern"] #m-toast-lane { max-width: max(240px, calc(100vw - 784px)); }
+  /* the status pill sheds the instance number so it clears the objective */
+  html[data-ui="modern"] #instance-badge { display: none; }
   html[data-ui="modern"] #ll-banner .t,
   html[data-ui="modern"] #ar-banner > b { font-size: 48px; }
 }
@@ -1854,6 +2040,9 @@ html[data-ui="modern"] .m-mb-jump a:active { transform: scale(.95); background: 
 @keyframes hud-kf-in { from { opacity: 0; transform: translateX(44px) scale(.96); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes hud-chat-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes hud-toast-in { from { opacity: 0; transform: translateY(-14px) scale(.92); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes hud-lane-in { from { opacity: 0; transform: translateY(12px) scale(.94); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes hud-again { 0% { transform: none; } 35% { transform: scale(1.06); } 100% { transform: none; } }
+@keyframes hud-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-6px) scale(.95); } }
 @keyframes hud-toast-big {
   0% { opacity: 0; transform: scale(.7); filter: blur(8px); letter-spacing: .12em; }
   60% { opacity: 1; filter: none; }

@@ -10,6 +10,7 @@ send a parent on to their dashboard without ambiguity.
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
 import re
 import time
@@ -198,6 +199,9 @@ def update_profile(parent_id: int, display_name: str, email: str,
     db.execute("UPDATE family_parents SET display_name=?, email=?, email_lower=?,"
                " timezone=?, relation=? WHERE id=?",
                (display_name, email, email.lower(), tz, relation, parent_id))
+    if email.lower() != (parent["email_lower"] or ""):
+        # a reset link mailed to the old address stops working
+        retire_resets(parent_id)
     return get(parent_id)  # type: ignore[return-value]
 
 
@@ -211,7 +215,102 @@ def change_password(parent_id: int, current: str, new: str) -> None:
         raise ParentError("Use at least %d characters." % config.FAMILY_PASSWORD_MIN, "new")
     db.execute("UPDATE family_parents SET password_hash=? WHERE id=?",
                (security.hash_password(new), parent_id))
+    retire_resets(parent_id)
     db.audit(None, "family.parent_password", parent["username"])
+
+
+# ------------------------------------------------------- forgotten password
+# A parent who can't sign in can't watch over their children, so there is a
+# way back in that needs nothing but their inbox: /parent-reset emails them a
+# link (mailer.py) that sets a new password.  Only a hash of the link's token
+# is stored.  A link works once, for RESET_TTL; asking for another, changing
+# the password or changing the email address retires it.
+
+RESET_TTL = 60 * 60
+RESET_EXPIRED = "This link has expired or has already been used."
+
+
+def _reset_hash(token: str) -> str:
+    return hashlib.sha256(str(token).encode("utf-8")).hexdigest()
+
+
+def reset_target(login: str) -> Optional[Dict[str, Any]]:
+    """The account a "forgot my password" request names (by username or by
+    email), if a link can be sent to it.  The page says the same either way,
+    so it can't be used to find out who has a family account."""
+    login = (login or "").strip()[:254]
+    parent = get_by_email(login) if "@" in login else get_by_username(login)
+    if parent is None or parent["is_disabled"] or not EMAIL_RE.match(parent["email"] or ""):
+        return None
+    return parent
+
+
+def start_reset(parent: Dict[str, Any], ip: str = "") -> str:
+    """A fresh reset link's token for this parent (the one before it stops
+    working)."""
+    token = security.new_token(32)
+    now = _now()
+    with db.transaction() as conn:
+        # one live link per account (and the long-dead ones swept up)
+        conn.execute("DELETE FROM family_resets WHERE parent_id=? OR expires_at<?",
+                     (parent["id"], now))
+        conn.execute("INSERT INTO family_resets(token_hash, parent_id, created_at,"
+                     " expires_at, ip) VALUES(?,?,?,?,?)",
+                     (_reset_hash(token), parent["id"], now, now + RESET_TTL,
+                      (ip or "")[:64]))
+    db.audit(None, "family.reset_asked", parent["username"], {"ip": (ip or "")[:64]})
+    return token
+
+
+def reset_for(token: str) -> Optional[Dict[str, Any]]:
+    """The parent a reset link belongs to, while the link is still good."""
+    if not token or len(token) > 128:
+        return None
+    key = _reset_hash(token)
+    row = db.query_one("SELECT parent_id, expires_at FROM family_resets WHERE token_hash=?",
+                       (key,))
+    if row is None:
+        return None
+    if int(row["expires_at"]) < _now():
+        db.execute("DELETE FROM family_resets WHERE token_hash=?", (key,))
+        return None
+    parent = get(int(row["parent_id"]))
+    if parent is None or parent["is_disabled"]:
+        return None
+    return parent
+
+
+def finish_reset(token: str, password: str) -> Dict[str, Any]:
+    """Set a new password through a reset link, which is then spent.
+
+    Every session the account had is ended, so whoever knew the old
+    password is signed out wherever they are; the caller signs this browser
+    back in.  A password the rules refuse leaves the link working."""
+    parent = reset_for(token)
+    if parent is None:
+        raise ParentError(RESET_EXPIRED, "token")
+    if not (config.FAMILY_PASSWORD_MIN <= len(password or "") <= config.PASSWORD_MAX):
+        raise ParentError("Use at least %d characters for your password."
+                          % config.FAMILY_PASSWORD_MIN, "password")
+    if (password or "").lower() == str(parent["username"]).lower():
+        raise ParentError("Your password can't be your username.", "password")
+    hashed = security.hash_password(password)
+    now = _now()
+    with db.transaction() as conn:
+        # spent here, inside the write lock: two tabs can't both use it
+        if conn.execute("DELETE FROM family_resets WHERE token_hash=?",
+                        (_reset_hash(token),)).rowcount != 1:
+            raise ParentError(RESET_EXPIRED, "token")
+        conn.execute("DELETE FROM family_resets WHERE parent_id=?", (parent["id"],))
+        conn.execute("UPDATE family_parents SET password_hash=?, last_login=?, last_seen=?"
+                     " WHERE id=?", (hashed, now, now, parent["id"]))
+        conn.execute("DELETE FROM family_sessions WHERE parent_id=?", (parent["id"],))
+    db.audit(None, "family.parent_reset", parent["username"])
+    return get(int(parent["id"]))  # type: ignore[return-value]
+
+
+def retire_resets(parent_id: int) -> None:
+    db.execute("DELETE FROM family_resets WHERE parent_id=?", (int(parent_id),))
 
 
 def set_setup_state(parent_id: int, state: str) -> None:

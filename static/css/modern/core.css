@@ -213,8 +213,10 @@
   --m-surface: #ffffff;
   --m-surface-2: #f7f9ff;
   --m-surface-3: #eef2ff;
-  --m-surface-glass: rgba(255, 255, 255, .74);
-  --m-surface-glass-2: rgba(255, 255, 255, .86);
+  --m-surface-glass: rgba(255, 255, 255, .9);     /* opaque enough that the gold
+                                                     wallet and the tab labels keep
+                                                     AA over a dark hero scrolling under */
+  --m-surface-glass-2: rgba(255, 255, 255, .93);
   --m-sunken: #f0f3fb;
   --m-scrim: rgba(15, 22, 48, .42);
 
@@ -475,6 +477,13 @@ html[data-ui="modern"] body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
+/* A short page (a thread, an empty search, the friends list) keeps its
+   footer at the foot of the window instead of floating it mid-screen: the
+   site's page is a column whose content grows.  (Site pages only -- the
+   ones built around #main; the body's own wraps keep their full width.) */
+html[data-ui="modern"] body:has(> #main.m-main) { display: flex; flex-direction: column; }
+html[data-ui="modern"] body:has(> #main.m-main) > .wrap { width: 100%; }
+html[data-ui="modern"] body > #main.m-main { flex: 1 0 auto; }
 /* The night ground: three soft lights on a fixed layer (a fixed pseudo-
    element rather than background-attachment:fixed, which iOS ignores), and
    a whisper of grain so the gradients never band. */
@@ -639,6 +648,10 @@ html[data-ui="modern"] .m-press:active { transform: scale(.97); transition-durat
    stands: a classic button on a panel (Settings, the profile editor), and a
    glass brick in the glossy blue bar and the red drawer.  These first rules
    are deliberately unscoped (the only classic styling in this file).
+   NOTE: the site pages switch this whole file off in the classic look (it
+   is fetched quietly but costs no first paint), so partials/head.html
+   carries a copy of these unscoped rules -- and of the .m-only rule below
+   -- inline (style#m-classic).  Keep the two in step.
    ========================================================================== */
 .uitoggle-pair { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .uitoggle {
@@ -715,6 +728,18 @@ html[data-ui="modern"] .uitoggle:hover { transform: translateY(-1px); box-shadow
 html[data-ui="modern"] .uitoggle:hover::after { transform: translateX(120%); transition: transform 650ms var(--m-ease-out); }
 html[data-ui="modern"] .uitoggle:active { transform: scale(.92); transition-duration: var(--m-dur-1); }
 html[data-ui="modern"] .uitoggle:focus-visible { outline: 2px solid var(--m-ring); outline-offset: 2px; }
+/* just switched on: a soft ring says "the M is here now" (modern.js) */
+html[data-ui="modern"] .uitoggle.m-pulse { animation: m-pulse-ring 1100ms var(--m-ease-out) 1; }
+@keyframes m-pulse-ring {
+  0% { box-shadow: var(--m-inner-hi), 0 0 0 0 color-mix(in srgb, var(--m-primary-2) 70%, transparent); }
+  100% { box-shadow: var(--m-inner-hi), 0 0 0 14px color-mix(in srgb, var(--m-primary-2) 0%, transparent); }
+}
+@media (min-width: 861px) {
+  /* a visitor's bar: the look (day/night, M) a step apart from Sign in /
+     Join free -- which also lands the M where the classic bar has it at
+     the common desktop widths, so undoing the switch hits the M again */
+  :root[data-ui="modern"] .topbar > .wrap > .topnav.no-mobile:not(.m-out-pill) { margin-left: 16px; }
+}
 
 /* ==========================================================================
    THE DARK-MODE SWITCH (modern)
@@ -734,17 +759,48 @@ html[data-ui="modern"] .themetoggle .knob {
   box-shadow: 0 1px 3px rgba(0, 0, 0, .35), 0 0 10px rgba(255, 210, 90, .8);
   transition: transform 460ms var(--m-ease-spring), background var(--m-dur-3) var(--m-ease), box-shadow var(--m-dur-3) var(--m-ease);
 }
-html[data-ui="modern"] .themetoggle[aria-pressed="true"] {
+/* Night or day is read from <html> itself in the modern look ("auto" and
+   "dark" are the Midnight palette, "light" is Daylight), not from the
+   button's aria-pressed, which site.js only sets once it runs: so the
+   switch is right from the first paint, and a page arriving mid-transition
+   never flashes the day switch.  The moon's phase comes from the head's
+   inline script until site.js paints it on the knob (the same numbers). */
+:root[data-ui="modern"]:not([data-theme="light"]) .themetoggle {
   background: linear-gradient(180deg, #1c2550, #0c1230);
   border-color: var(--m-line-2);
 }
-html[data-ui="modern"] .themetoggle[aria-pressed="true"] .knob {
+:root[data-ui="modern"]:not([data-theme="light"]) .themetoggle .knob {
   transform: translateX(22px);
   --moon-lit: #f4f6ff; --moon-dark: #4a5585;
   background: radial-gradient(circle at 38% 34%, #ffffff, #dfe6f7 62%, #b9c5e0);
   box-shadow: 0 1px 3px rgba(0, 0, 0, .55), 0 0 12px rgba(170, 195, 255, .55);
 }
-html[data-ui="modern"] .themetoggle[aria-pressed="true"] .knob::after { border-color: rgba(214, 226, 255, .7); }
+:root[data-ui="modern"].m-moon-full:not([data-theme="light"]) .themetoggle .knob { --term-fill: var(--moon-lit); }
+:root[data-ui="modern"]:not([data-theme="light"]) .themetoggle .knob .limb,
+:root[data-ui="modern"]:not([data-theme="light"]) .themetoggle .knob .term { display: block; position: absolute; top: -1px; bottom: -1px; }
+:root[data-ui="modern"]:not([data-theme="light"]) .themetoggle .knob .limb { width: 52%; left: var(--limb-side, 0%); background: var(--moon-dark); }
+:root[data-ui="modern"]:not([data-theme="light"]) .themetoggle .knob .term {
+  left: 50%; width: var(--term-w, 0%); transform: translateX(-50%);
+  border-radius: 50%; background: var(--term-fill, var(--moon-dark));
+}
+:root[data-ui="modern"]:not([data-theme="light"]) .themetoggle .knob::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  border: 1px solid rgba(214, 226, 255, .7);
+}
+:root[data-ui="modern"]:not([data-theme="light"]) .themetoggle .sky i { opacity: .9; }
+/* Daylight: the sun, whatever aria-pressed says at this instant */
+:root[data-ui="modern"][data-theme="light"] .themetoggle {
+  background: linear-gradient(180deg, #8fc9ff, #4f97ec); border-color: var(--m-line-2);
+}
+:root[data-ui="modern"][data-theme="light"] .themetoggle .knob {
+  transform: none;
+  background: radial-gradient(circle at 34% 30%, #fffbe6, #ffd34d 58%, #f2a30f);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35), 0 0 10px rgba(255, 210, 90, .8);
+}
+:root[data-ui="modern"][data-theme="light"] .themetoggle .knob .limb,
+:root[data-ui="modern"][data-theme="light"] .themetoggle .knob .term,
+:root[data-ui="modern"][data-theme="light"] .themetoggle .knob::after { display: none; }
+:root[data-ui="modern"][data-theme="light"] .themetoggle .sky i { opacity: 0; }
 html[data-ui="modern"] .themetoggle .sky i:nth-child(1) { left: 31px; top: 7px; }
 html[data-ui="modern"] .themetoggle .sky i:nth-child(2) { left: 38px; top: 16px; }
 html[data-ui="modern"] .themetoggle .sky i:nth-child(3) { left: 9px; top: 9px; }
@@ -781,6 +837,20 @@ html[data-ui="modern"] .themetoggle:focus-visible { outline: 2px solid var(--m-r
 :root[data-ui="modern"] .topbar .brand:hover .brand-logo { transform: translateY(-1px) rotate(-1.5deg) scale(1.03); }
 :root[data-ui="modern"] .topbar .brand:active .brand-logo { transform: scale(.97); }
 :root[data-ui="modern"] .topbar .brand-tag { display: none; }
+/* Daylight: the logo's lettering is drawn white and outlined, for a night
+   sky, and reads as a sticker on a white bar.  By day the bar keeps the
+   mascot from the art (the first square of it) and sets the name in ink. */
+html[data-ui="modern"] .m-wordmark { display: none; }
+:root[data-ui="modern"][data-theme="light"] .topbar .brand:has(> .m-wordmark) .brand-logo {
+  width: auto; aspect-ratio: 192 / 195; object-fit: cover; object-position: 0 50%;   /* the mascot: x 0-186 of 720 */
+  filter: drop-shadow(0 2px 5px rgba(20, 30, 70, .18));
+}
+:root[data-ui="modern"][data-theme="light"] .topbar .brand > .m-wordmark,
+:root[data-ui="modern"][data-theme="light"] .m-foot-brand > .m-wordmark {
+  display: inline-block; color: var(--m-ink); white-space: nowrap;
+  font: 800 21px/1 var(--m-font-display); letter-spacing: -.035em;
+}
+:root[data-ui="modern"][data-theme="light"] .topbar .brand:has(> .m-wordmark) { gap: 8px; }
 
 /* search: a pill with the magnifier inside, a "/" hint, and a go-arrow that
    appears once there is something to search for */
@@ -810,13 +880,20 @@ html[data-ui="modern"] .themetoggle:focus-visible { outline: 2px solid var(--m-r
   position: absolute; right: 5px; top: 50%; width: 30px; height: 30px; margin-top: -15px; padding: 0;
   border: 0; border-radius: 50%; cursor: pointer; font-size: 0; color: transparent;
   background: var(--m-grad-primary); box-shadow: 0 4px 12px -4px rgba(91, 140, 255, .7);
-  transition: transform var(--m-dur-2) var(--m-ease-spring), opacity var(--m-dur-2) var(--m-ease);
+  visibility: visible;
+  transition: transform var(--m-dur-2) var(--m-ease-spring), opacity var(--m-dur-2) var(--m-ease), visibility 0s;
 }
 :root[data-ui="modern"] .topbar .searchbox button::before {
   content: ""; position: absolute; inset: 8px; background: #fff;
   -webkit-mask: var(--m-i-arrow) center / contain no-repeat; mask: var(--m-i-arrow) center / contain no-repeat;
 }
-:root[data-ui="modern"] .topbar .searchbox input:placeholder-shown ~ button { opacity: 0; transform: scale(.6); pointer-events: none; }
+/* hidden while there is nothing to search for -- and out of the tab order
+   then too (visibility, after the fade), so the keyboard never lands on an
+   invisible button; Enter in the field searches either way */
+:root[data-ui="modern"] .topbar .searchbox input:placeholder-shown ~ button {
+  opacity: 0; transform: scale(.6); pointer-events: none; visibility: hidden;
+  transition: transform var(--m-dur-2) var(--m-ease-spring), opacity var(--m-dur-2) var(--m-ease), visibility 0s linear var(--m-dur-2);
+}
 :root[data-ui="modern"] .topbar .searchbox::after {
   content: "/"; position: absolute; right: 12px; top: 50%; margin-top: -10px;
   display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px;
@@ -842,20 +919,17 @@ html[data-ui="modern"] .themetoggle:focus-visible { outline: 2px solid var(--m-r
 :root[data-ui="modern"] .topbar .topnav a.on:hover { background: var(--m-surface-3); color: var(--m-ink); }
 :root[data-ui="modern"] .topbar .topnav a .m-ico { width: 17px; height: 17px; color: var(--m-ink-3); }
 @media (min-width: 861px) {
-  /* the bar's own items, in the bar's own order (flex order, no markup moved) */
+  /* The bar's own items.  The markup is already in the order you see --
+     search, Admin, the wallet, day/night, the M, the messenger, your face
+     -- so the keyboard walks it left to right; Worlds and Market live in the
+     tab row, and the face that used to sit among the links (.m-me-link) is
+     replaced by the account button after the M. */
   :root[data-ui="modern"] .topbar .topnav.push { display: contents; }
   :root[data-ui="modern"] .topbar .topnav.push > a[href="/worlds"],
-  :root[data-ui="modern"] .topbar .topnav.push > a[href="/market"] { display: none; }
-  /* (direct children of the site's bar only: the family bars keep their own order) */
-  :root[data-ui="modern"] .topbar > .wrap > .brand { order: 0; }
-  :root[data-ui="modern"] .topbar > .wrap > .searchbox { order: 1; }
-  :root[data-ui="modern"] .topbar .topnav.push > .m-admin-link { order: 2; }
-  :root[data-ui="modern"] .topbar > .wrap > .wallet { order: 3; }
-  :root[data-ui="modern"] .topbar > .wrap > #theme-toggle { order: 4; margin-left: 4px; }
-  :root[data-ui="modern"] .topbar > .wrap > .uitoggle { order: 5; }
-  :root[data-ui="modern"] .topbar .topnav.push > .m-me-link { order: 6; }
-  :root[data-ui="modern"] .topbar > .wrap > .topnav.no-mobile { order: 7; }
-  :root[data-ui="modern"] .topbar > .wrap > .navtoggle { order: 8; }
+  :root[data-ui="modern"] .topbar .topnav.push > a[href="/market"],
+  :root[data-ui="modern"] .topbar .topnav.push > a.m-me-link,
+  :root[data-ui="modern"] .topbar > .wrap > .topnav.m-out-pill { display: none; }
+  :root[data-ui="modern"] .topbar > .wrap > #theme-toggle { margin-left: 4px; }
 }
 /* your face: the 3D avatar, framed on the head (Thumbs paints it) */
 :root[data-ui="modern"] .topbar .topnav a.m-me-link {
@@ -872,6 +946,129 @@ html[data-ui="modern"] .themetoggle:focus-visible { outline: 2px solid var(--m-r
   transform: scale(2); transform-origin: 50% 22%;
 }
 
+/* ---- the messenger, in the bar (desktop): a round glass button with the
+   unread count; it drops the messenger panel down under the bar.  On a
+   phone the messenger stays the round bubble over the tab bar. */
+:root[data-ui="modern"] .topbar .m-bar-chat {
+  position: relative; display: inline-grid; place-items: center; flex: 0 0 auto;
+  width: 36px; height: 36px; padding: 0; margin: 0; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--m-line-2); background: var(--m-surface-2); color: var(--m-ink-2);
+  box-shadow: var(--m-inner-hi);
+  transition: transform var(--m-dur-2) var(--m-ease-spring), background-color var(--m-dur-2) var(--m-ease),
+              color var(--m-dur-2) var(--m-ease), border-color var(--m-dur-2) var(--m-ease);
+}
+:root[data-ui="modern"] .topbar .m-bar-chat .m-ico { width: 19px; height: 19px; transition: transform var(--m-dur-3) var(--m-ease-spring); }
+:root[data-ui="modern"] .topbar .m-bar-chat:hover { color: var(--m-ink); background: var(--m-surface-3); transform: translateY(-1px); }
+:root[data-ui="modern"] .topbar .m-bar-chat:hover .m-ico { transform: rotate(-8deg) scale(1.06); }
+:root[data-ui="modern"] .topbar .m-bar-chat:active { transform: scale(.94); }
+:root[data-ui="modern"] .topbar .m-bar-chat[aria-expanded="true"] {
+  color: var(--m-primary-2); border-color: color-mix(in srgb, var(--m-primary) 50%, transparent);
+  background: linear-gradient(var(--m-primary-soft), var(--m-primary-soft)), var(--m-surface-2);
+}
+:root[data-ui="modern"] .topbar .m-bar-count {
+  position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: var(--m-r-pill); background: var(--m-rose-strong); color: #fff;
+  font: 800 10.5px/18px var(--m-font); font-variant-numeric: tabular-nums; text-align: center;
+  box-shadow: 0 0 0 2px var(--m-bg);
+}
+:root[data-ui="modern"] .topbar .m-bar-count.m-pop { animation: m-badge-pop 620ms var(--m-ease-spring); }
+
+/* ---- your account: your face opens a small menu -- your profile,
+   Settings, Sign out -- so the bar and the tab row stop carrying them */
+:root[data-ui="modern"] .topbar .m-acct { position: relative; flex: 0 0 auto; margin-left: 2px; }
+:root[data-ui="modern"] .topbar .m-acct-btn {
+  position: relative; display: block; width: 38px; height: 38px; padding: 0; margin: 0;
+  border: 0; border-radius: 50%; background: none; cursor: pointer;
+}
+:root[data-ui="modern"] .topbar .m-acct-ava {
+  position: absolute; inset: 0; overflow: hidden; border-radius: 50%;
+  /* the last page's picture of your face (--m-face, head.html) under the
+     canvas until Thumbs paints it: framed exactly as the canvas is */
+  background: var(--m-face, none) 50% 22% / 200% 200% no-repeat, var(--preview-bg);
+  box-shadow: 0 0 0 1px var(--m-line-2), 0 0 0 3px transparent;
+  transition: box-shadow var(--m-dur-2) var(--m-ease), transform var(--m-dur-2) var(--m-ease-spring);
+}
+:root[data-ui="modern"] .topbar .m-acct-ava canvas,
+:root[data-ui="modern"] .topbar .m-acct-mface canvas {
+  display: block; width: 100%; height: 100%; max-width: none;
+  transform: scale(2); transform-origin: 50% 22%;
+}
+:root[data-ui="modern"] .topbar .m-acct-caret {
+  position: absolute; right: -3px; bottom: -2px; z-index: 1; display: grid; place-items: center;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--m-surface-3); color: var(--m-ink-2); box-shadow: 0 0 0 2px var(--m-bg);
+  transition: transform var(--m-dur-3) var(--m-ease-spring), background-color var(--m-dur-2) var(--m-ease), color var(--m-dur-2) var(--m-ease);
+}
+:root[data-ui="modern"] .topbar .m-acct-caret .m-ico { width: 11px; height: 11px; stroke-width: 2.6; }
+:root[data-ui="modern"] .topbar .m-acct-btn:hover .m-acct-ava { box-shadow: 0 0 0 1px var(--m-primary), 0 0 0 4px var(--m-primary-soft); transform: translateY(-1px); }
+:root[data-ui="modern"] .topbar .m-acct-btn:active .m-acct-ava { transform: scale(.95); }
+:root[data-ui="modern"] .topbar .m-acct-btn[aria-expanded="true"] .m-acct-ava,
+:root[data-ui="modern"] .topbar .m-acct-btn.is-here .m-acct-ava { box-shadow: 0 0 0 2px var(--m-primary), 0 0 0 5px var(--m-primary-soft); }
+:root[data-ui="modern"] .topbar .m-acct-btn[aria-expanded="true"] .m-acct-caret { transform: rotate(180deg); background: var(--m-primary); color: #fff; }
+/* the menu: a solid raised card (inside the glass bar a second blur would
+   only see the bar itself), dropped from the face */
+:root[data-ui="modern"] .topbar .m-acct-menu,
+:root[data-ui="modern"] #main-nav .m-more-menu {
+  position: absolute; z-index: 2; width: 256px; padding: 6px;
+  border-radius: var(--m-r-lg); border: 1px solid var(--m-line-2);
+  background: var(--m-surface); box-shadow: var(--m-inner-hi), var(--m-shadow-3);
+  animation: m-menu-in 220ms var(--m-ease-out) both;
+}
+:root[data-ui="modern"] .topbar .m-acct-menu { right: -6px; top: calc(100% + 12px); transform-origin: calc(100% - 24px) -8px; }
+:root[data-ui="modern"] .topbar .m-acct-menu[hidden],
+:root[data-ui="modern"] #main-nav .m-more-menu[hidden] { display: none; }
+:root[data-ui="modern"] .topbar .m-acct-menu a,
+:root[data-ui="modern"] .topbar .m-acct-menu a:visited,
+:root[data-ui="modern"] #main-nav .m-more-menu a,
+:root[data-ui="modern"] #main-nav .m-more-menu a:visited {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 12px;
+  border: 0; border-radius: 12px; background: none; color: var(--m-ink); text-decoration: none; white-space: nowrap;
+  font: 600 13.5px/1.2 var(--m-font);
+  transition: background-color var(--m-dur-1) var(--m-ease), color var(--m-dur-1) var(--m-ease);
+}
+:root[data-ui="modern"] .topbar .m-acct-menu a .m-ico,
+:root[data-ui="modern"] #main-nav .m-more-menu a .m-ico { width: 18px; height: 18px; color: var(--m-ink-3); transition: color var(--m-dur-1) var(--m-ease); }
+:root[data-ui="modern"] .topbar .m-acct-menu a:hover,
+:root[data-ui="modern"] .topbar .m-acct-menu a:focus-visible,
+:root[data-ui="modern"] #main-nav .m-more-menu a:hover,
+:root[data-ui="modern"] #main-nav .m-more-menu a:focus-visible { background: var(--m-hover); color: var(--m-ink); text-decoration: none; }
+:root[data-ui="modern"] .topbar .m-acct-menu a:focus-visible,
+:root[data-ui="modern"] #main-nav .m-more-menu a:focus-visible { outline-offset: -2px; }
+:root[data-ui="modern"] .topbar .m-acct-menu a:hover .m-ico,
+:root[data-ui="modern"] #main-nav .m-more-menu a:hover .m-ico { color: var(--m-ink-2); }
+:root[data-ui="modern"] .topbar .m-acct-menu a[aria-current="page"],
+:root[data-ui="modern"] #main-nav .m-more-menu a.on { background: var(--m-primary-soft); }
+:root[data-ui="modern"] .topbar .m-acct-menu a[aria-current="page"] .m-ico,
+:root[data-ui="modern"] #main-nav .m-more-menu a.on .m-ico { color: var(--m-primary-2); }
+/* you, at the top: your face, your name, your profile */
+:root[data-ui="modern"] .topbar .m-acct-menu a.m-acct-me {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto;
+  column-gap: 12px; row-gap: 3px; align-content: center; min-height: 64px; padding: 10px; margin-bottom: 7px;
+}
+:root[data-ui="modern"] .topbar .m-acct-mface {
+  grid-row: 1 / 3; position: relative; width: 44px; height: 44px; overflow: hidden; border-radius: 50%;
+  background: var(--preview-bg); box-shadow: 0 0 0 1px var(--m-line-2);
+}
+:root[data-ui="modern"] .topbar .m-acct-name { align-self: end; overflow: hidden; text-overflow: ellipsis; font: 750 15px/1.2 var(--m-font-display); letter-spacing: -.01em; color: var(--m-ink); }
+:root[data-ui="modern"] .topbar .m-acct-sub { align-self: start; font: 600 12.5px/1.2 var(--m-font); color: var(--m-ink-3); }
+/* hairlines between you, your settings and the way out */
+:root[data-ui="modern"] .topbar .m-acct-menu a.m-acct-me::after,
+:root[data-ui="modern"] .topbar .m-acct-menu a.m-acct-out::before {
+  content: ""; position: absolute; left: 10px; right: 10px; height: 1px; background: var(--m-line); pointer-events: none;
+}
+:root[data-ui="modern"] .topbar .m-acct-menu a.m-acct-me::after { bottom: -4px; }
+:root[data-ui="modern"] .topbar .m-acct-menu a.m-acct-out { margin-top: 7px; color: var(--m-bad-ink); }
+:root[data-ui="modern"] .topbar .m-acct-menu a.m-acct-out::before { top: -4px; }
+:root[data-ui="modern"] .topbar .m-acct-menu a.m-acct-out .m-ico,
+:root[data-ui="modern"] .topbar .m-acct-menu a.m-acct-out:hover { color: var(--m-bad-ink); }
+:root[data-ui="modern"] .topbar .m-acct-menu a.m-acct-out:hover { background: var(--m-rose-soft); }
+@keyframes m-menu-in { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (max-width: 860px) {
+  /* a phone keeps all of this in the "More" sheet, and the messenger bubble */
+  :root[data-ui="modern"] .topbar .m-acct,
+  :root[data-ui="modern"] .topbar .m-bar-chat { display: none; }
+}
+
 /* sign out / sign in: ghost pills; Join: the primary */
 :root[data-ui="modern"] .topbar .topnav.no-mobile { margin-left: 4px; }
 :root[data-ui="modern"] .topbar .topnav.no-mobile a,
@@ -886,6 +1083,8 @@ html[data-ui="modern"] .themetoggle:focus-visible { outline: 2px solid var(--m-r
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 8px 22px -10px rgba(91, 140, 255, .9);
 }
 :root[data-ui="modern"] .topbar .topnav.no-mobile a[href="/register"]:hover { filter: brightness(1.08); }
+/* "Join free": the two words a word-space apart (the link is a flex row) */
+:root[data-ui="modern"] .topbar .topnav.no-mobile a[href="/register"] { gap: .3em; }
 :root[data-ui="modern"] .topbar .navtoggle { display: none; }
 
 /* the wallet: a gold Noogets chip (the number counts when it changes) */
@@ -902,6 +1101,11 @@ html[data-ui="modern"] .themetoggle:focus-visible { outline: 2px solid var(--m-r
   transition: transform var(--m-dur-2) var(--m-ease-spring), box-shadow var(--m-dur-2) var(--m-ease), border-color var(--m-dur-2) var(--m-ease);
 }
 :root[data-ui="modern"] .topbar .wallet:hover { box-shadow: var(--m-glow-gold); border-color: color-mix(in srgb, var(--m-gold) 55%, transparent); transform: translateY(-1px); }
+/* Daylight: an opaque tint, so the gold number keeps AA (about 5:1) over
+   whatever dark hero scrolls under the glass bar */
+:root[data-ui="modern"][data-theme="light"] .topbar .wallet,
+:root[data-ui="modern"][data-theme="light"] .topbar .wallet:visited,
+:root[data-ui="modern"][data-theme="light"] .topbar .wallet:hover { background: color-mix(in srgb, var(--m-gold) 14%, #fff); }
 :root[data-ui="modern"] .topbar .wallet:active { transform: scale(.96); }
 html[data-ui="modern"] .wallet #wallet-amount { color: inherit; min-width: 3ch; }
 html[data-ui="modern"] .coin {
@@ -916,15 +1120,23 @@ html[data-ui="modern"] .coin::after {   /* the stud on the Nooget */
 }
 html[data-ui="modern"] .wallet.m-bump { animation: m-bump 600ms var(--m-ease-spring); }
 html[data-ui="modern"] .wallet.m-bump .coin { animation: m-coin-flip 700ms var(--m-ease-out); }
+/* the change itself, beside the chip and inside the bar (never over the
+   tab row): it slides out to the left, rises a touch and fades */
 html[data-ui="modern"] .wallet .m-delta {
-  position: absolute; left: 50%; top: 100%; margin-top: 6px; pointer-events: none;
-  padding: 3px 8px; border-radius: var(--m-r-pill); white-space: nowrap;
+  position: absolute; right: calc(100% + 8px); top: 50%; left: auto; margin: 0; pointer-events: none;
+  padding: 4px 9px; border-radius: var(--m-r-pill); white-space: nowrap;
   background: var(--m-gold); color: var(--m-gold-ink);
   font: 800 12px/1 var(--m-font-display); font-variant-numeric: tabular-nums;
   box-shadow: var(--m-glow-gold);
-  animation: m-float-up 1600ms var(--m-ease-out) both;
+  animation: m-delta-out 1600ms var(--m-ease-out) both;
 }
-html[data-ui="modern"] .wallet .m-delta.is-down { background: var(--m-surface-3); color: var(--m-ink-2); box-shadow: var(--m-shadow-2); }
+html[data-ui="modern"] .wallet .m-delta.is-down { background: var(--m-surface-3); color: var(--m-ink); box-shadow: var(--m-shadow-2); }
+@keyframes m-delta-out {
+  0% { opacity: 0; transform: translate(10px, -50%) scale(.8); }
+  14% { opacity: 1; transform: translate(0, -50%) scale(1); }
+  72% { opacity: 1; transform: translate(0, -50%); }
+  100% { opacity: 0; transform: translate(-2px, calc(-50% - 7px)); }
+}
 
 /* ==========================================================================
    SHELL -- the tab row (desktop): pill tabs with icons under the bar.  It
@@ -968,25 +1180,56 @@ html[data-ui="modern"] .wallet .m-delta.is-down { background: var(--m-surface-3)
 :root[data-ui="modern"] .tabbar .wrap > a:hover .m-ico { color: var(--m-ink-2); transform: translateY(-1px); }
 :root[data-ui="modern"] .tabbar .wrap > a:active { transform: scale(.96); }
 :root[data-ui="modern"] .tabbar .wrap > a.on,
-:root[data-ui="modern"] .tabbar .wrap > a.on:hover {
+:root[data-ui="modern"] .tabbar .wrap > a.on:hover,
+:root[data-ui="modern"] #main-nav .wrap > a[aria-current="page"],
+:root[data-ui="modern"] #main-nav .wrap > a[aria-current="page"]:hover {
   color: var(--m-ink); background: var(--m-surface-3);
   box-shadow: inset 0 0 0 1px var(--m-line-2), var(--m-inner-hi);
 }
-:root[data-ui="modern"] .tabbar .wrap > a.on .m-ico { color: var(--m-primary-2); }
-:root[data-ui="modern"] #main-nav .wrap > a.on { view-transition-name: m-tab-on; }
-:root[data-ui="modern"] .tabbar .wrap > a.off,
-:root[data-ui="modern"] .tabbar .wrap > a.off:hover {
-  opacity: .5; cursor: not-allowed; background: none; color: var(--m-ink-2); transform: none;
-}
-:root[data-ui="modern"] .tabbar .wrap > a.off .m-ico { transform: none; }
-:root[data-ui="modern"] .tabbar .soon {
-  display: inline-flex; align-items: center; height: 17px; padding: 0 6px; margin-left: 1px;
-  border-radius: var(--m-r-pill); border: 1px solid var(--m-line-2);
-  font: 700 9.5px/1 var(--m-font); letter-spacing: .07em; text-transform: uppercase;
-  color: var(--m-ink-3); opacity: 1; vertical-align: 0;
-}
+:root[data-ui="modern"] .tabbar .wrap > a.on .m-ico,
+:root[data-ui="modern"] #main-nav .wrap > a[aria-current="page"] .m-ico { color: var(--m-primary-2); }
+:root[data-ui="modern"] #main-nav .wrap > a.on,
+:root[data-ui="modern"] #main-nav .wrap > a[aria-current="page"] { view-transition-name: m-tab-on; }
+/* The two "soon" places (the world editor, the economy pages) are not
+   places yet: the modern look leaves them out of the row and the sheet
+   rather than drawing dead, half-faded tabs.  (Classic keeps its strip.) */
+:root[data-ui="modern"] #main-nav .wrap > a.off { display: none; }
 :root[data-ui="modern"] .tabbar .badge { margin-left: 1px; }
-:root[data-ui="modern"] .tabbar .wrap > .m-settings-link { margin-left: auto; }
+/* a visitor's row: the places, Help, and -- at the far end, in the shield's
+   colour -- the way to the parents' pages */
+:root[data-ui="modern"] #main-nav .wrap > a.m-parents-link .m-ico { color: var(--m-cyan); }
+@media (min-width: 861px) {
+  :root[data-ui="modern"] #main-nav .wrap > a.m-parents-link { margin-left: auto; }
+  /* Settings (and Sign out) live in the account menu on a desktop; the
+     sheet-only extras (Help, signed in) are for the phone sheet */
+  :root[data-ui="modern"] #main-nav .wrap > a.m-settings-link,
+  :root[data-ui="modern"] #main-nav .wrap > a.m-sheet-only { display: none; }
+}
+/* "More": when the row is too narrow for every place, the last ones fold
+   into this menu (priority-plus, modern.js) instead of being cut off */
+:root[data-ui="modern"] #main-nav .m-more-btn {
+  position: relative; z-index: 1; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 11px 0 13px; margin: 0 0 0 auto; border: 0; border-radius: var(--m-r-pill);
+  background: none; color: var(--m-ink-2); cursor: pointer;
+  font: 600 13.5px/1 var(--m-font); letter-spacing: -.005em; white-space: nowrap;
+  transition: color var(--m-dur-2) var(--m-ease), background-color var(--m-dur-2) var(--m-ease), transform var(--m-dur-1) var(--m-ease);
+}
+:root[data-ui="modern"] #main-nav .m-more-btn[hidden] { display: none; }
+:root[data-ui="modern"] #main-nav .m-more-btn .m-ico { width: 16px; height: 16px; color: var(--m-ink-3); transition: transform var(--m-dur-3) var(--m-ease-spring), color var(--m-dur-2) var(--m-ease); }
+:root[data-ui="modern"] #main-nav .m-more-btn:hover { color: var(--m-ink); background: var(--m-hover); }
+:root[data-ui="modern"] #main-nav .wrap.m-ind-on .m-more-btn:hover { background: none; }
+:root[data-ui="modern"] #main-nav .m-more-btn:active { transform: scale(.96); }
+:root[data-ui="modern"] #main-nav .m-more-btn[aria-expanded="true"] { color: var(--m-ink); background: var(--m-surface-3); }
+:root[data-ui="modern"] #main-nav .m-more-btn[aria-expanded="true"] .m-ico { transform: rotate(180deg); color: var(--m-ink-2); }
+/* a folded place with a count lends "More" a dot */
+:root[data-ui="modern"] #main-nav .m-more-btn.has-count::after {
+  content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--m-rose-strong); box-shadow: 0 0 0 2px var(--m-surface);
+}
+:root[data-ui="modern"] #main-nav .wrap > a.m-folded { display: none; }
+:root[data-ui="modern"] #main-nav .m-more-menu { top: calc(100% - 2px); width: 232px; transform-origin: calc(100% - 28px) -6px; }
+:root[data-ui="modern"] #main-nav .m-more-menu .badge { margin-left: auto; }
+:root[data-ui="modern"] #main-nav .m-more-menu .sn-navtag { margin-left: auto; }
 /* the hover light that glides between tabs (modern.js places it) */
 :root[data-ui="modern"] .tabbar .m-hover-ind {
   position: absolute; left: 0; top: 50%; z-index: 0; height: 36px; margin-top: -18px; width: 0;
@@ -999,7 +1242,10 @@ html[data-ui="modern"] .wallet .m-delta.is-down { background: var(--m-surface-3)
   /* in the bar already (Sign in, Join, your face, Admin, Sign out): not twice */
   :root[data-ui="modern"] #main-nav .wrap > .only-mobile,
   :root[data-ui="modern"] #main-nav .wrap > a.m-signin,
-  :root[data-ui="modern"] #main-nav .wrap > a.m-join { display: none; }
+  :root[data-ui="modern"] #main-nav .wrap > a.m-join,
+  :root[data-ui="modern"] #main-nav .wrap > a.m-profile-row,
+  :root[data-ui="modern"] #main-nav .wrap > a.m-signout-row,
+  :root[data-ui="modern"] #main-nav .m-sheet-close { display: none; }
 }
 /* the seasonal tag on Market: one small warm pill */
 :root[data-ui="modern"] .tabbar .sn-navtag,
@@ -1012,25 +1258,38 @@ html[data-ui="modern"] .wallet .m-delta.is-down { background: var(--m-surface-3)
 :root[data-ui="modern"][data-season] .tabbar .sn-navtag span { text-transform: uppercase; }
 
 /* ==========================================================================
-   SHELL -- the news strip: a slim rounded rail, a live dot, edge fades
+   SHELL -- the news: one quiet line under the bar, one headline at a time
+   (modern.js turns the classic marquee into a slow rotation that pauses
+   under the pointer, the keyboard and a finger).  Not shown where a
+   visitor decides to join (.m-ticker-off: welcome, sign in, sign up).
    ========================================================================== */
 :root[data-ui="modern"] .ticker {
   height: auto; line-height: normal; overflow: visible;
   background: none; border: 0; color: var(--m-ink-2); font-size: 13px;
 }
+:root[data-ui="modern"] .ticker.m-ticker-off { display: none; }
 :root[data-ui="modern"] .ticker .wrap {
-  position: relative; isolation: isolate; display: flex; align-items: center; gap: 12px;
-  height: 40px; margin-top: var(--m-s4); padding-left: calc(var(--m-gutter) + 6px); padding-right: calc(var(--m-gutter) + 6px);
-}
-:root[data-ui="modern"] .ticker .wrap::before {
-  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: var(--m-gutter); right: var(--m-gutter);
-  border-radius: var(--m-r-pill); background: color-mix(in srgb, var(--m-surface) 72%, transparent);
-  border: 1px solid var(--m-line); box-shadow: var(--m-inner-hi);
+  position: relative; display: flex; align-items: center; gap: 12px;
+  height: 30px; margin-top: 10px;
 }
 :root[data-ui="modern"] .ticker .wrap > b {
-  display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; padding-left: 6px;
-  color: var(--m-ink); font: 800 11px/1 var(--m-font); letter-spacing: var(--m-track-caps);
+  display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto;
+  color: var(--m-ink-3); font: 800 11px/1 var(--m-font); letter-spacing: var(--m-track-caps);
 }
+/* the rotating line (modern.js) */
+:root[data-ui="modern"] .ticker.m-news-on .ticker-window { display: none; }
+:root[data-ui="modern"] .ticker .m-news {
+  position: relative; flex: 1 1 auto; min-width: 0; height: 22px; overflow: hidden; border-radius: 6px;
+}
+:root[data-ui="modern"] .ticker .m-news:focus-visible { outline-offset: 3px; }
+:root[data-ui="modern"] .ticker .m-news-item {
+  position: absolute; left: 0; right: 0; top: 0;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--m-ink-2); font: 500 13px/22px var(--m-font);
+  transition: opacity 420ms var(--m-ease), transform 520ms var(--m-ease-out);
+}
+:root[data-ui="modern"] .ticker .m-news-item.is-next { opacity: 0; transform: translateY(9px); }
+:root[data-ui="modern"] .ticker .m-news-item.is-gone { opacity: 0; transform: translateY(-9px); }
 :root[data-ui="modern"] .ticker .wrap > b::before {
   content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--m-mint);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--m-mint) 22%, transparent), 0 0 10px var(--m-mint);
@@ -1038,16 +1297,20 @@ html[data-ui="modern"] .wallet .m-delta.is-down { background: var(--m-surface-3)
 /* live: a slow ping off the dot */
 :root[data-ui="modern"] .ticker .wrap > b { position: relative; }
 :root[data-ui="modern"] .ticker .wrap > b::after {
-  content: ""; position: absolute; left: 6px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px;
+  content: ""; position: absolute; left: 0; top: 50%; width: 7px; height: 7px; margin-top: -3.5px;
   border-radius: 50%; background: var(--m-mint); pointer-events: none;
   animation: m-ping 2.8s var(--m-ease-out) infinite;
 }
+/* without JavaScript the classic marquee stays (slow, and it stops under
+   the pointer or the keyboard); with it, the line above replaces it */
 :root[data-ui="modern"] .ticker-window {
-  height: 40px; line-height: 40px;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 56px), transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 56px), transparent);
+  height: 22px; line-height: 22px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 48px), transparent);
 }
+:root[data-ui="modern"].m-js .ticker-window { visibility: hidden; }
 :root[data-ui="modern"] .ticker-track { animation-duration: 150s; }
+:root[data-ui="modern"] .ticker:focus-within .ticker-track { animation-play-state: paused; }
 :root[data-ui="modern"] .ticker-track span { padding-right: 3em; color: var(--m-ink-2); }
 
 /* the seasonal event chip: a gradient pill with its countdown */
@@ -1139,14 +1402,25 @@ html[data-ui="modern"] .m-tabbar { display: none; }
   :root[data-ui="modern"] .topbar .wallet:visited,
   :root[data-ui="modern"] .topbar .wallet:hover { margin-left: 0; height: 36px; padding: 0 12px 0 7px; font-size: 14px; }
   :root[data-ui="modern"] .topbar .uitoggle { width: 36px; height: 36px; }
+  /* Thumbs, not cursors: the bar keeps its 36px look but every control in
+     it answers a 44px touch (an invisible ring around it); the logo link
+     grows the same way.  (The M's hover sheen has no use on a touch screen,
+     so it gives up its clipping for the ring.) */
+  :root[data-ui="modern"] .topbar .uitoggle { overflow: visible; }
+  :root[data-ui="modern"] .topbar .uitoggle::after { display: none; }
+  :root[data-ui="modern"] .topbar :is(.uitoggle, .wallet, .topnav.no-mobile a)::before {
+    content: ""; position: absolute; inset: -4px;
+  }
+  :root[data-ui="modern"] .topbar .topnav.no-mobile a { position: relative; }
+  :root[data-ui="modern"] .topbar .brand { padding: 7px 0; margin-top: -7px; margin-bottom: -7px; }
   /* signed out: Join stays in reach in the bar (Sign in is in the tab bar) */
   :root[data-ui="modern"] .topbar .topnav.no-mobile:has(a[href="/register"]) { display: flex !important; margin-left: 0; }
   :root[data-ui="modern"] .topbar .topnav.no-mobile a[href="/login"] { display: none; }
   :root[data-ui="modern"] .topbar .topnav.no-mobile a[href="/register"] { height: 36px; padding: 0 16px; }
 
-  /* the news strip, slimmer */
-  :root[data-ui="modern"] .ticker .wrap { height: 36px; margin-top: var(--m-s3); gap: 10px; }
-  :root[data-ui="modern"] .ticker-window { height: 36px; line-height: 36px; }
+  /* the news line, a touch tighter */
+  :root[data-ui="modern"] .ticker .wrap { height: 28px; margin-top: 8px; gap: 10px; }
+  :root[data-ui="modern"] .ticker .m-news-item { font-size: 12.5px; }
   :root[data-ui="modern"] .ticker { font-size: 12.5px; }
   html[data-ui="modern"] .m-main { padding-top: var(--m-s4) !important; }
 
@@ -1188,12 +1462,20 @@ html[data-ui="modern"] .m-tabbar { display: none; }
     transition: transform 560ms cubic-bezier(.2, 1.12, .32, 1);
   }
   :root[data-ui="modern"] #main-nav.tabbar.m-dragging .wrap { transition: none; }
-  /* the grabber */
+  /* the grabber (drag the sheet down by it, or anywhere); it is also a
+     real "close" button for the keyboard and screen readers (modern.js) */
   :root[data-ui="modern"] #main-nav .wrap::before {
     content: ""; position: absolute; left: 50%; top: 10px; width: 40px; height: 5px; margin-left: -20px;
-    border-radius: 3px; background: var(--m-line-2);
+    border-radius: 3px; background: var(--m-line-2); pointer-events: none;
   }
-  :root[data-ui="modern"] #main-nav .m-hover-ind { display: none; }
+  :root[data-ui="modern"] #main-nav .m-sheet-close {
+    position: absolute; left: 50%; top: 0; z-index: 1; width: 96px; height: 28px; margin: 0 0 0 -48px; padding: 0;
+    border: 0; border-radius: 0 0 14px 14px; background: none; cursor: pointer;
+  }
+  :root[data-ui="modern"] #main-nav .m-sheet-close:focus-visible { outline-offset: -4px; }
+  :root[data-ui="modern"] #main-nav .m-hover-ind,
+  :root[data-ui="modern"] #main-nav .m-more-btn,
+  :root[data-ui="modern"] #main-nav .m-more-menu { display: none !important; }
   /* search across the top */
   :root[data-ui="modern"] #main-nav .drawer-search.only-mobile.only-mobile {
     grid-column: 1 / -1; display: flex; position: relative; padding: 0 0 6px;
@@ -1231,66 +1513,58 @@ html[data-ui="modern"] .m-tabbar { display: none; }
   :root[data-ui="modern"] #main-nav .wrap > a.on .m-ico { background: var(--m-grad-primary); color: #fff; }
   :root[data-ui="modern"] #main-nav .wrap > a .m-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :root[data-ui="modern"] #main-nav .wrap > a .badge,
-  :root[data-ui="modern"] #main-nav .wrap > a .soon,
   :root[data-ui="modern"] #main-nav .wrap > a .sn-navtag { margin-left: auto; flex: 0 0 auto; }
-  :root[data-ui="modern"] #main-nav .wrap > a.off,
-  :root[data-ui="modern"] #main-nav .wrap > a.off:hover { opacity: .6; background: none; }
-  :root[data-ui="modern"] #main-nav .wrap > a.off .m-ico { background: var(--m-surface-3); color: var(--m-ink-3); }
-  :root[data-ui="modern"] #main-nav .wrap > .m-settings-link { margin-left: 0; }
-  :root[data-ui="modern"] #main-nav .wrap { grid-auto-flow: row dense; }
-  :root[data-ui="modern"] #main-nav .wrap > .drawer-search { order: -2; }
+  /* The sheet reads in its markup order -- search, you, the places, the
+     look, the way out -- so the keyboard and a screen reader walk it top to
+     bottom.  (The classic drawer's own "My profile" and "Sign out" rows
+     give way to the modern-only ones placed for this order.) */
+  :root[data-ui="modern"] #main-nav .wrap > a.m-profile-link.only-mobile.only-mobile,
+  :root[data-ui="modern"] #main-nav .wrap > a.m-signout.only-mobile.only-mobile { display: none; }
+  /* an odd place out spans the row instead of standing alone (modern.js) */
+  :root[data-ui="modern"] #main-nav .wrap > a.m-span { grid-column: 1 / -1; }
   /* you, first: your face, your name, your profile */
-  :root[data-ui="modern"] #main-nav .wrap > a.m-profile-link.only-mobile.only-mobile {
-    order: -1; grid-column: 1 / -1; height: 68px; padding: 0 16px 0 12px;
+  :root[data-ui="modern"] #main-nav .wrap > a.m-profile-row {
+    grid-column: 1 / -1; height: 68px; padding: 0 16px 0 12px;
     display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; grid-template-rows: auto auto;
     align-content: center; column-gap: 14px; row-gap: 3px;
   }
-  :root[data-ui="modern"] #main-nav .wrap > a.m-profile-link .m-ico { display: none; }
-  :root[data-ui="modern"] #main-nav .m-profile-link .m-face {
+  :root[data-ui="modern"] #main-nav .m-profile-row .m-face {
     grid-row: 1 / 3; position: relative; display: block; width: 46px; height: 46px; border-radius: 50%; overflow: hidden;
     background: var(--preview-bg); box-shadow: 0 0 0 1px var(--m-line-2), 0 0 0 4px var(--m-primary-soft);
   }
-  :root[data-ui="modern"] #main-nav .m-profile-link .m-face canvas {
+  :root[data-ui="modern"] #main-nav .m-profile-row .m-face canvas {
     display: block; width: 100%; height: 100%; max-width: none;
     transform: scale(1.9); transform-origin: 50% 22%;
   }
-  :root[data-ui="modern"] #main-nav .m-profile-link .m-sub { grid-row: 1; grid-column: 2; font: 750 16px/1.2 var(--m-font-display); color: var(--m-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :root[data-ui="modern"] #main-nav .m-profile-link .m-label { grid-row: 2; grid-column: 2; font: 600 12.5px/1.2 var(--m-font); color: var(--m-ink-3); }
-  :root[data-ui="modern"] #main-nav .m-profile-link::after {
+  :root[data-ui="modern"] #main-nav .m-profile-row .m-sub { grid-row: 1; grid-column: 2; align-self: end; font: 750 16px/1.2 var(--m-font-display); color: var(--m-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root[data-ui="modern"] #main-nav .m-profile-row .m-label { grid-row: 2; grid-column: 2; align-self: start; font: 600 12.5px/1.2 var(--m-font); color: var(--m-ink-3); }
+  :root[data-ui="modern"] #main-nav .m-profile-row::after {
     content: ""; grid-row: 1 / 3; grid-column: 3; width: 18px; height: 18px; background: var(--m-ink-3);
     -webkit-mask: var(--m-i-chev) center / contain no-repeat; mask: var(--m-i-chev) center / contain no-repeat; transform: rotate(-90deg);
   }
-  /* not ready yet: quieter, after the real places, the name over a tiny "Soon" */
-  :root[data-ui="modern"] #main-nav .wrap > a.off {
-    order: 5; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: 12px; row-gap: 3px;
-    border-style: dashed; border-color: var(--m-line-2); background: none; box-shadow: none;
-  }
-  :root[data-ui="modern"] #main-nav .wrap > a.off .m-ico { grid-row: 1 / 3; }
-  :root[data-ui="modern"] #main-nav .wrap > a.off .soon { grid-column: 2; grid-row: 2; justify-self: start; margin: 0; height: 15px; font-size: 8.5px; padding: 0 5px; }
-  :root[data-ui="modern"] #main-nav .wrap > a.off .m-label { grid-column: 2; grid-row: 1; }
   /* the four in the tab bar are not repeated in the sheet */
   :root[data-ui="modern"] #main-nav .wrap > a.m-in-bar { display: none; }
   /* full-width rows at the foot: create an account / sign out, then the look */
   :root[data-ui="modern"] #main-nav .wrap > a.m-join {
-    grid-column: 1 / -1; order: 7; justify-content: center; height: 50px; border: 0;
+    grid-column: 1 / -1; justify-content: center; height: 50px; border: 0;
     background: var(--m-grad-primary); color: var(--m-on-accent);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), var(--m-glow-primary);
   }
   :root[data-ui="modern"] #main-nav .wrap > a.m-join .m-ico { width: 22px; height: 22px; padding: 0; background: none; color: inherit; }
-  :root[data-ui="modern"] #main-nav .wrap > a.m-signout {
-    grid-column: 1 / -1; order: 9; justify-content: center; height: 48px;
+  :root[data-ui="modern"] #main-nav .wrap > a.m-signout-row {
+    grid-column: 1 / -1; justify-content: center; height: 48px;
     background: none; border-color: var(--m-line-2); color: var(--m-bad-ink); box-shadow: none;
   }
-  :root[data-ui="modern"] #main-nav .wrap > a.m-signout .m-ico { width: 20px; height: 20px; padding: 0; background: none; color: inherit; }
+  :root[data-ui="modern"] #main-nav .wrap > a.m-signout-row .m-ico { width: 20px; height: 20px; padding: 0; background: none; color: inherit; }
   :root[data-ui="modern"] #main-nav .drawer-extra.only-mobile.only-mobile {
-    grid-column: 1 / -1; order: 8; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
     min-height: 58px; padding: 10px 12px 10px 16px; margin-top: 4px;
     border-radius: var(--m-r); border: 1px solid var(--m-line-soft); background: var(--m-sunken);
     color: var(--m-ink); font: 650 14.5px/1.2 var(--m-font);
   }
   :root[data-ui="modern"] #main-nav .drawer-extra .uitoggle-pair { gap: 10px; }
   :root[data-ui="modern"] #main-nav .drawer-extra .uitoggle { width: 38px; height: 38px; }
-  :root[data-ui="modern"] #main-nav .drawer-extra.sn-drawer-row { order: 8; margin-top: 0; }
+  :root[data-ui="modern"] #main-nav .drawer-extra.sn-drawer-row { margin-top: 0; }
 
   /* ---- the tab bar ------------------------------------------------------ */
   html[data-ui="modern"] .m-tabbar {
@@ -1321,6 +1595,10 @@ html[data-ui="modern"] .m-tabbar { display: none; }
   }
   html[data-ui="modern"] .m-tab-label { position: relative; z-index: 1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   html[data-ui="modern"] .m-tab.on { color: var(--m-ink); }
+  /* Daylight: the resting labels a step darker (AA over whatever scrolls
+     under the glass) */
+  html[data-ui="modern"][data-theme="light"] .m-tab { color: var(--m-ink-2); }
+  html[data-ui="modern"][data-theme="light"] .m-tab.on { color: var(--m-ink); }
   html[data-ui="modern"] .m-tab.on .m-ico { color: var(--m-primary-2); }
   html[data-ui="modern"] .m-tab.on .m-tab-pill { opacity: 1; transform: none; view-transition-name: m-btab-pill; }
   html[data-ui="modern"] .m-tab-more[aria-expanded="true"] { color: var(--m-ink); }
@@ -1509,8 +1787,13 @@ html[data-ui="modern"] :is(input, textarea, select):focus {
 html[data-ui="modern"] :is(input, textarea, select)[readonly] { background: var(--m-surface-2); color: var(--m-ink-3); }
 html[data-ui="modern"] :is(input, textarea, select):disabled { opacity: .55; cursor: not-allowed; }
 :where(html[data-ui="modern"]) textarea { min-height: 96px; line-height: 1.55; resize: vertical; }
-:where(html[data-ui="modern"]) select {
-  -webkit-appearance: none; appearance: none; padding-right: 38px; cursor: pointer;
+/* The chevron is part of what makes a dropdown read as one.  The field rule
+   above sets the `background` shorthand at (0,1,1) -- :is() weighs as its
+   heaviest argument -- which would wipe a lighter background-image, so the
+   chevron rule weighs (0,1,2): it lands on every plain select and still
+   loses to a page sheet's own select rule (.f-select, .jump-sort select). */
+:where(html[data-ui="modern"]) select { -webkit-appearance: none; appearance: none; padding-right: 38px; cursor: pointer; }
+html[data-ui="modern"] select {
   background-image: var(--m-select-chev); background-repeat: no-repeat;
   background-position: right 12px center; background-size: 16px 16px;
 }
@@ -1586,8 +1869,8 @@ html[data-ui="modern"] .notice::before {
   -webkit-mask: var(--m-tone-icon) center / contain no-repeat; mask: var(--m-tone-icon) center / contain no-repeat;
 }
 html[data-ui="modern"] .notice a { color: var(--m-tone-ink); font-weight: 650; }
-html[data-ui="modern"] .m-main > .notice:first-child,
-html[data-ui="modern"] .m-main > .notice { animation: m-rise var(--m-dur-4) var(--m-ease-out) backwards; }
+/* a flash notice settles in (transform only: it is readable at once) */
+html[data-ui="modern"] .m-main > .notice { animation: m-settle 620ms var(--m-ease-out) backwards; }
 
 /* ---------------------------------------------------------------- tables */
 html[data-ui="modern"] table.grid { width: 100%; border-collapse: separate; border-spacing: 0; }
@@ -1844,7 +2127,22 @@ html[data-ui="modern"] .dock-head .dock-back {
 }
 html[data-ui="modern"] .dock-head .dock-back.on { display: grid; place-items: center; animation: m-pop-in 260ms var(--m-ease-spring) both; }
 html[data-ui="modern"] .dock-head .dock-back:hover { background: var(--m-surface-3); }
+/* the way out, always in the panel's corner */
+html[data-ui="modern"] .dock-head .dock-close {
+  display: grid; place-items: center; flex: 0 0 auto; width: 34px; height: 34px; padding: 0; margin: -4px -4px -4px 2px;
+  border: 0; border-radius: 50%; background: none; color: var(--m-ink-3); cursor: pointer;
+  transition: background-color var(--m-dur-2) var(--m-ease), color var(--m-dur-2) var(--m-ease), transform var(--m-dur-2) var(--m-ease-spring);
+}
+html[data-ui="modern"] .dock-head .dock-close .m-ico { width: 18px; height: 18px; }
+html[data-ui="modern"] .dock-head .dock-close:hover { background: var(--m-hover); color: var(--m-ink); transform: rotate(90deg); }
+html[data-ui="modern"] .dock-head .dock-headlinks { margin-left: auto; }
 html[data-ui="modern"] .dock-screens { transition: transform 460ms var(--m-ease-out); }
+/* only the screen in view can be reached: the other one leaves the tab
+   order (and the screen reader) once it has slid away */
+html[data-ui="modern"] .dock-screens:not(.at-dm) #dock-screen-dm,
+html[data-ui="modern"] .dock-screens.at-dm #dock-screen-list { visibility: hidden; transition: visibility 0s linear 460ms; }
+html[data-ui="modern"] .dock-screens #dock-screen-dm,
+html[data-ui="modern"] .dock-screens #dock-screen-list { transition: visibility 0s; }
 html[data-ui="modern"] .dock-body .msgrow { padding: 11px 16px; gap: 12px; }
 html[data-ui="modern"] .dock-body .msgrow .who-thumb { width: 38px; height: 38px; flex-basis: 38px; border-radius: 12px; }
 html[data-ui="modern"] .dock-body .msglist { border-top: 0; }
@@ -1862,6 +2160,32 @@ html[data-ui="modern"] .dock-compose .btn { --btn-h: 42px; padding: 0 16px; }
 html[data-ui="modern"] .dock-blank { padding: 40px 24px; color: var(--m-ink-3); font-size: 13px; }
 html[data-ui="modern"] .dock-blank b { margin-bottom: 4px; color: var(--m-ink); font: 750 15px/1.3 var(--m-font-display); }
 html[data-ui="modern"] .dock .muted.tiny { color: var(--m-ink-3); }
+/* the bubble's close mark (phones and tablets: it turns into an X while
+   the panel is open) */
+html[data-ui="modern"] .dock-toggle .dock-ico-x { display: none; }
+
+/* A desktop: no bubble floats over the page.  The bar's chat button
+   (.m-bar-chat, modern.js) opens the same panel, dropped from the bar and
+   squared with the bar's right edge, the way an inbox should open. */
+@media (min-width: 861px) {
+  html[data-ui="modern"] .dock {
+    top: calc(var(--m-nav-h) + 10px); bottom: auto !important;
+    right: max(var(--m-gutter), calc((100% - var(--m-wrap)) / 2));
+    pointer-events: none;
+  }
+  html[data-ui="modern"] .dock-toggle { display: none; }
+  html[data-ui="modern"] .dock-panel {
+    pointer-events: auto; transform-origin: calc(100% - 64px) -10px;
+    max-height: min(600px, calc(100vh - var(--m-nav-h) - 36px));
+  }
+  html[data-ui="modern"] .dock.open .dock-panel { animation: m-menu-in 260ms var(--m-ease-out) both; }
+  html[data-ui="modern"] body.has-dock #site-toasts { bottom: 20px; }
+  html[data-ui="modern"] body.has-dock .footer { margin-bottom: var(--m-s6); }
+}
+/* while a bar menu is open it sits above the open messenger panel (the
+   bar's own menu above the tab row, which it drops over) */
+:root[data-ui="modern"].m-pop-open .topbar { z-index: calc(var(--m-z-dock) + 2); }
+:root[data-ui="modern"].m-pop-open #main-nav.tabbar { z-index: calc(var(--m-z-dock) + 1); }
 
 /* ---------------------------------------------------------------- footer */
 html[data-ui="modern"] .footer {
@@ -1873,6 +2197,10 @@ html[data-ui="modern"] .m-foot-brand,
 html[data-ui="modern"] .footer a.m-foot-brand { margin: 0; padding: 0; line-height: 0; border-radius: var(--m-r-sm); }
 html[data-ui="modern"] .m-foot-brand img { display: block; height: 26px; width: auto; opacity: .92; transition: transform var(--m-dur-3) var(--m-ease-spring), opacity var(--m-dur-2) var(--m-ease); }
 html[data-ui="modern"] .m-foot-brand:hover img { opacity: 1; transform: rotate(-2deg) scale(1.04); }
+/* Daylight: the mascot and the name in ink, as in the bar */
+:root[data-ui="modern"][data-theme="light"] .footer .m-foot-brand { display: inline-flex; align-items: center; gap: 7px; }
+:root[data-ui="modern"][data-theme="light"] .m-foot-brand img { width: auto; aspect-ratio: 192 / 195; object-fit: cover; object-position: 0 50%; }
+:root[data-ui="modern"][data-theme="light"] .m-foot-brand > .m-wordmark { font-size: 16px; line-height: 26px; color: var(--m-ink-2); }
 html[data-ui="modern"] .m-foot-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 4px; }
 html[data-ui="modern"] .m-foot-links a,
 html[data-ui="modern"] .footer .m-foot-links a:visited {
@@ -1936,16 +2264,29 @@ html[data-ui="modern"] body.has-dock .footer { margin-bottom: 96px; }
   html[data-ui="modern"] body.has-dock #site-toasts { bottom: calc(var(--m-bottom-offset) + 76px); }
   html[data-ui="modern"] #site-toasts .notice,
   html[data-ui="modern"] .m-toast { max-width: none !important; }
-  /* the messenger: a round bubble above the tab bar */
+  /* the messenger: a round bubble above the tab bar.  Any page can raise
+     it over its own bottom-right UI with --m-dock-lift on <body> (or keep
+     it tucked away with body[data-m-dock="tuck"]); modern.js tucks it
+     while you scroll down, while you type, over a control it would cover,
+     and on the messages pages themselves. */
   html[data-ui="modern"] .dock {
-    right: 14px; bottom: calc(var(--m-bottom-offset) + 14px);
+    right: 14px; bottom: calc(var(--m-bottom-offset) + 14px + var(--m-dock-lift, 0px));
     transform: translateY(calc(-1 * var(--dock-lift, 0px)));
     transition: transform var(--m-dur-2) var(--m-ease), bottom var(--m-dur-2) var(--m-ease);
   }
   html[data-ui="modern"] .dock.keyboard-up { bottom: 10px; }
-  html[data-ui="modern"] .dock-toggle { width: 54px; height: 54px; padding: 0; justify-content: center; border-radius: 50%; }
+  html[data-ui="modern"] .dock-toggle {
+    width: 54px; height: 54px; padding: 0; justify-content: center; border-radius: 50%;
+    transition: transform 320ms var(--m-ease), opacity 240ms var(--m-ease), box-shadow var(--m-dur-2) var(--m-ease), background-color var(--m-dur-2) var(--m-ease);
+  }
+  html[data-ui="modern"] .dock.m-tucked:not(.open) .dock-toggle {
+    transform: translateY(calc(100% + 26px)) scale(.86); opacity: 0; pointer-events: none;
+  }
   html[data-ui="modern"] .dock-toggle .dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  html[data-ui="modern"] .dock-toggle .m-ico { width: 24px; height: 24px; }
+  html[data-ui="modern"] .dock-toggle .m-ico { width: 24px; height: 24px; transition: transform 380ms var(--m-ease-spring), opacity var(--m-dur-2) var(--m-ease); }
+  html[data-ui="modern"] .dock-toggle .dock-ico-x { display: block; position: absolute; left: 50%; top: 50%; margin: -12px 0 0 -12px; opacity: 0; transform: rotate(-90deg) scale(.6); }
+  html[data-ui="modern"] .dock.open .dock-toggle .dock-ico-chat { opacity: 0; transform: rotate(90deg) scale(.6); }
+  html[data-ui="modern"] .dock.open .dock-toggle .dock-ico-x { opacity: 1; transform: none; }
   html[data-ui="modern"] .dock-toggle .dockbadge { position: absolute; top: -3px; right: -3px; }
   html[data-ui="modern"] .dock-panel {
     width: calc(100vw - 28px); max-width: 520px;
@@ -1959,9 +2300,43 @@ html[data-ui="modern"] body.has-dock .footer { margin-bottom: 96px; }
   html[data-ui="modern"] .dock.keyboard-up.dm-open .dock-panel {
     min-height: 0; max-height: calc(var(--vvh, 100dvh) - 96px);
   }
-  /* footer: stacked and centred */
+  /* footer: stacked and centred, its links full 44px touch rows */
   html[data-ui="modern"] .footer { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; margin: var(--m-s7) 0 var(--m-s5); gap: 14px; }
   html[data-ui="modern"] body.has-dock .footer { margin-bottom: var(--m-s5); padding-bottom: 64px; }
+  html[data-ui="modern"] .m-foot-links { row-gap: 0; }
+  html[data-ui="modern"] .m-foot-links a,
+  html[data-ui="modern"] .footer .m-foot-links a:visited { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; }
+  html[data-ui="modern"] .footer a.m-foot-brand { padding: 9px 0; }
+  /* switches answer a 44px touch too (their look stays slim) */
+  html[data-ui="modern"] :is(.switch, .themetoggle) { position: relative; overflow: visible; }
+  html[data-ui="modern"] :is(.switch, .themetoggle)::before { content: ""; position: absolute; inset: -8px -4px; }
+}
+@media (max-width: 480px) {
+  /* A phone opens the messenger as a sheet, like "More": docked on the
+     tab bar over a dimmed page (tap the dimmed page, the X or the bubble's
+     place to close), with the grabber on top. */
+  html[data-ui="modern"] .dock.open { left: 0; right: 0; bottom: var(--m-bottom-offset); gap: 0; align-items: stretch; }
+  html[data-ui="modern"] .dock.open.keyboard-up { bottom: 0; }
+  html[data-ui="modern"] .dock.open::before {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; z-index: -1; height: 200vh;
+    background: var(--m-scrim); animation: m-fade-in var(--m-dur-3) var(--m-ease) both;
+  }
+  html[data-ui="modern"] .dock.open .dock-toggle { display: none; }
+  html[data-ui="modern"] .dock-panel,
+  html[data-ui="modern"] .dock.dm-open .dock-panel {
+    position: relative; width: 100%; max-width: none; padding-top: 12px;
+    border-radius: var(--m-r-xl) var(--m-r-xl) 0 0; border-bottom: 0;
+    max-height: calc(var(--vvh, 100dvh) - var(--m-bottom-offset) - 48px);
+  }
+  html[data-ui="modern"] .dock-panel { min-height: min(58dvh, calc(var(--vvh, 100dvh) - var(--m-bottom-offset) - 48px)); }
+  html[data-ui="modern"] .dock.dm-open .dock-panel { min-height: min(76dvh, calc(var(--vvh, 100dvh) - var(--m-bottom-offset) - 48px)); }
+  html[data-ui="modern"] .dock.keyboard-up .dock-panel,
+  html[data-ui="modern"] .dock.keyboard-up.dm-open .dock-panel { min-height: 0; max-height: calc(var(--vvh, 100dvh) - 24px); }
+  html[data-ui="modern"] .dock.open .dock-panel { animation: m-sheet-up 460ms var(--m-ease-out) both; }
+  html[data-ui="modern"] .dock-panel::before {
+    content: ""; position: absolute; left: 50%; top: 7px; width: 40px; height: 5px; margin-left: -20px;
+    border-radius: 3px; background: var(--m-line-2); pointer-events: none;
+  }
 }
 
 /* ==========================================================================
@@ -1974,6 +2349,15 @@ html[data-ui="modern"] body.has-dock .footer { margin-bottom: 96px; }
    (transform/opacity) and all of it stops under reduced motion.
    ========================================================================== */
 @keyframes m-rise { from { opacity: 0; transform: translateY(14px); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+/* phones: the same rise without the blur (a blurred card is the costliest
+   thing a phone can be asked to animate) */
+@media (max-width: 860px) {
+  @keyframes m-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+}
+/* the first screen of a fresh visit: drawn from the first paint and settled
+   into place -- transform only, so it is readable (and counted as painted)
+   from the first frame */
+@keyframes m-settle { from { transform: translateY(10px); } to { transform: none; } }
 @keyframes m-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes m-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes m-pop-in { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
@@ -2030,10 +2414,10 @@ html[data-ui="modern"] .m-shake { animation: m-shake 420ms var(--m-ease-in-out);
 /* an idle sheen on a hero CTA (one per view): .btn.primary.m-shine */
 html[data-ui="modern"] .btn.primary.m-shine::before { animation: m-sheen 6s var(--m-ease-in-out) 1.2s infinite; }
 /* the night's stars twinkle on the dark-mode switch */
-html[data-ui="modern"] .themetoggle[aria-pressed="true"] .sky i { animation: m-twinkle 3.2s var(--m-ease-in-out) infinite; }
-html[data-ui="modern"] .themetoggle[aria-pressed="true"] .sky i:nth-child(2) { animation-delay: -1.1s; }
-html[data-ui="modern"] .themetoggle[aria-pressed="true"] .sky i:nth-child(3) { animation-delay: -2s; }
-html[data-ui="modern"] .themetoggle[aria-pressed="true"] .sky i:nth-child(4) { animation-delay: -.5s; }
+html[data-ui="modern"]:not([data-theme="light"]) .themetoggle .sky i { animation: m-twinkle 3.2s var(--m-ease-in-out) infinite; }
+html[data-ui="modern"]:not([data-theme="light"]) .themetoggle .sky i:nth-child(2) { animation-delay: -1.1s; }
+html[data-ui="modern"]:not([data-theme="light"]) .themetoggle .sky i:nth-child(3) { animation-delay: -2s; }
+html[data-ui="modern"]:not([data-theme="light"]) .themetoggle .sky i:nth-child(4) { animation-delay: -.5s; }
 
 /* -------------------------------------------------- reveal on scroll
    Only ever hidden while JavaScript is running (html.m-js, set in the page
@@ -2043,7 +2427,12 @@ html[data-ui="modern"] .themetoggle[aria-pressed="true"] .sky i:nth-child(4) { a
    .m-in plays its entrance.  Without JavaScript, or with reduced motion,
    nothing here applies and every card is simply there. */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-ui="modern"].m-js.m-boot :is(.m-main .panel, [data-m-reveal], [data-m-stagger] > *) { opacity: 0; }
+  /* the site pages (partials/foot.html settles them in: .m-first) draw the
+     first screen from the first paint, a few pixels low ... */
+  html[data-ui="modern"].m-js.m-boot body:has(> #main.m-main) :is(.m-main .panel, [data-m-reveal], [data-m-stagger] > *) { transform: translateY(10px); }
+  /* ... other pages built on these hooks (the family pages) keep the
+     original hold for their own fade-in */
+  html[data-ui="modern"].m-js.m-boot body:not(:has(> #main.m-main)) :is(.m-main .panel, [data-m-reveal], [data-m-stagger] > *) { opacity: 0; }
   html[data-ui="modern"].m-js .m-rv:not(.m-in) { opacity: 0; }
   html[data-ui="modern"].m-js .m-rv.m-in {
     animation: m-rise var(--m-dur-4) var(--m-ease-out) backwards;
@@ -2051,6 +2440,11 @@ html[data-ui="modern"] .themetoggle[aria-pressed="true"] .sky i:nth-child(4) { a
   }
   html[data-ui="modern"].m-js [data-m-reveal="fade"].m-rv.m-in { animation-name: m-fade-in; }
   html[data-ui="modern"].m-js [data-m-reveal="pop"].m-rv.m-in { animation-name: m-pop-in; animation-timing-function: var(--m-ease-spring); }
+  /* (the first screen of a fresh visit: settle, never hide) */
+  html[data-ui="modern"].m-js .m-rv.m-in.m-first,
+  html[data-ui="modern"].m-js [data-m-reveal].m-rv.m-in.m-first {
+    animation: m-settle 620ms var(--m-ease-out) backwards; animation-delay: var(--m-delay, 0ms);
+  }
 }
 
 /* ------------------------------------------- page to page (View Transitions)
@@ -2059,15 +2453,20 @@ html[data-ui="modern"] .themetoggle[aria-pressed="true"] .sky i:nth-child(4) { a
    across; the current tab's pill slides to the new one. */
 ::view-transition-old(root) { animation: 150ms cubic-bezier(.4, 0, 1, 1) both m-vt-out; }
 ::view-transition-new(root) { animation: 260ms cubic-bezier(.16, 1, .3, 1) both m-vt-in; }
+/* The bar holds still: the old one stays fully drawn through the change and
+   the new one fades in over it late, once the new page has had a moment to
+   settle (and head.html draws the new bar right from its first paint:
+   the switch's night, your face), so a click never flashes a half-drawn
+   bar. */
 ::view-transition-group(m-nav),
 ::view-transition-group(m-subnav),
 ::view-transition-group(m-bottomnav) { animation: none; }
 ::view-transition-old(m-nav),
 ::view-transition-old(m-subnav),
-::view-transition-old(m-bottomnav) { animation: none; opacity: 0; }
+::view-transition-old(m-bottomnav) { animation: none; opacity: 1; }
 ::view-transition-new(m-nav),
 ::view-transition-new(m-subnav),
-::view-transition-new(m-bottomnav) { animation: none; }
+::view-transition-new(m-bottomnav) { animation: m-fade-in 120ms linear 240ms both; }
 ::view-transition-group(m-tab-on),
 ::view-transition-group(m-btab-pill) { animation-duration: 380ms; animation-timing-function: cubic-bezier(.2, .9, .25, 1.05); }
 @keyframes m-vt-out { to { opacity: 0; } }
@@ -2086,6 +2485,24 @@ html[data-ui="modern"] .themetoggle[aria-pressed="true"] .sky i:nth-child(4) { a
   html[data-ui="modern"] .dot.on::after, html[data-ui="modern"] .dot.game::after,
   html[data-ui="modern"] .m-skeleton::after { display: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* ------------------------------------------- forced colours (High Contrast)
+   The system paints every surface in its own few colours, so states drawn
+   with a fill or a knob vanish: they are redrawn here with outlines and
+   system colours (the switch's knob and its "on" track keep their own). */
+@media (forced-colors: active) {
+  html[data-ui="modern"] :is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"], [aria-expanded="true"]),
+  html[data-ui="modern"] .tabbar .wrap > a.on,
+  html[data-ui="modern"] .tabs a.on,
+  html[data-ui="modern"] .m-tab.on { outline: 2px solid Highlight; outline-offset: 1px; }
+  html[data-ui="modern"] .switch { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+  html[data-ui="modern"] .switch i { forced-color-adjust: none; background: CanvasText; border: 0; box-shadow: none; }
+  html[data-ui="modern"] .switch[aria-checked="true"] { background: Highlight; border-color: Highlight; }
+  html[data-ui="modern"] .switch[aria-checked="true"] i { background: HighlightText; }
+  html[data-ui="modern"] .themetoggle { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+  html[data-ui="modern"] .themetoggle .knob { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
+  html[data-ui="modern"] .m-tab-dot, html[data-ui="modern"] .m-bar-count, html[data-ui="modern"] .badge { forced-color-adjust: none; border: 1px solid CanvasText; }
 }
 
 /* ----------------------------------------------------------------- print */

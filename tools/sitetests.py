@@ -684,9 +684,11 @@ def run_interface(host: str, port: int, tls: bool, player: str) -> None:
     counts = client.get_api("/api/social/counts")
     check("ui: the counts poll carries it to the account's other devices",
           counts.get("ui") == "modern", counts.get("ui"))
-    status, page, _ = fetch(client, "GET", "/settings", cookie=session + "; bh_ui=classic")
+    status, page, headers = fetch(client, "GET", "/settings", cookie=session + "; bh_ui=classic")
     check("ui: the account's choice wins over another device's cookie",
           'data-ui="modern"' in html_tag(page), html_tag(page))
+    check("ui: ...and re-stamps that device's cookie, so its family pages agree",
+          "bh_ui=modern" in headers.get("set-cookie", ""), headers.get("set-cookie", ""))
     check("ui: Settings shows the M button beside the dark-mode toggle",
           'class="uitoggle-pair"' in page and "data-ui-toggle" in page)
     status, page, _ = fetch(client, "GET", "/last_light", cookie=session)

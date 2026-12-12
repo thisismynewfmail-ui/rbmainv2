@@ -209,6 +209,30 @@
     vt.finished.then(done, done);
   }
 
+  /* The site pages keep their two big modern sheets switched off in the
+     classic look (media="not all", partials/head.html): they are fetched
+     quietly with the page, so turning modern on only flips them on -- and
+     waits for one only in the rare case it has not arrived yet. */
+  function sheetsOn(then) {
+    var links = doc.querySelectorAll('link[data-m-sheet]');
+    var pending = 0, done = false;
+    function go() { if (!done) { done = true; then(); } }
+    for (var i = 0; i < links.length; i++) {
+      var link = links[i];
+      if (link.media !== 'all') link.media = 'all';
+      var ready = false;
+      try { ready = !!(link.sheet && link.sheet.cssRules); } catch (e) { ready = !!link.sheet; }
+      if (!ready) {
+        pending++;
+        var settle = function () { if (--pending <= 0) go(); };
+        link.addEventListener('load', settle, { once: true });
+        link.addEventListener('error', settle, { once: true });
+      }
+    }
+    if (!pending) go();
+    else global.setTimeout(go, 2500);      // never hold the switch for long
+  }
+
   function set(ui, opts) {
     opts = opts || {};
     ui = ui === 'modern' ? 'modern' : 'classic';
@@ -220,9 +244,14 @@
       return;
     }
     if (ui === get()) { syncButtons(); return; }
-    // the Game View swaps in place: its canvas is busy enough
-    if (opts.animate === false || onGamePage()) { apply(ui, opts.from); return; }
-    transition(function () { apply(ui, opts.from); }, opts.from);
+    function swap() {
+      if (ui === get()) { syncButtons(); return; }
+      // the Game View swaps in place: its canvas is busy enough
+      if (opts.animate === false || onGamePage()) { apply(ui, opts.from); return; }
+      transition(function () { apply(ui, opts.from); }, opts.from);
+    }
+    if (ui === 'modern') sheetsOn(swap);
+    else swap();
   }
 
   function toggle(opts) {
@@ -325,7 +354,7 @@
     var el = event.currentTarget;
     if (event.target !== el) return;
     el.removeEventListener('animationend', revealEnd);
-    el.classList.remove('m-rv', 'm-in');
+    el.classList.remove('m-rv', 'm-in', 'm-first');
     el.style.removeProperty('--m-delay');
   }
 
@@ -398,7 +427,7 @@
       var running = false;
       try { running = el.getAnimations().length > 0; } catch (e) { running = false; }
       if (running) el.addEventListener('animationend', revealEnd);
-      else { el.classList.remove('m-rv', 'm-in'); el.style.removeProperty('--m-delay'); }
+      else { el.classList.remove('m-rv', 'm-in', 'm-first'); el.style.removeProperty('--m-delay'); }
       startCount(el);          // its numbers count in with it
     }
   }
@@ -406,7 +435,7 @@
   function revealAll() {
     var pending = doc.querySelectorAll('.m-rv');
     for (var i = 0; i < pending.length; i++) {
-      pending[i].classList.remove('m-rv', 'm-in');
+      pending[i].classList.remove('m-rv', 'm-in', 'm-first');
       pending[i].style.removeProperty('--m-delay');
     }
   }
@@ -479,7 +508,96 @@
     update();
   }
 
+  // ------------------------------------------------- small popover menus
+  /* The account menu, the tab row's "More" and (on a desktop) the
+     messenger panel are the bar's popovers: one open at a time.  A
+     disclosure pattern -- the button says aria-expanded, the panel is a
+     plain list of links -- with the keys people expect: Enter/Space or
+     Down opens it (from the keyboard, on its first item), Up/Down/Home/End
+     move, Escape closes and hands focus back, and a click outside or Tab
+     past the end lets it go. */
+  var POPS = [];
+  function closePops(except) {
+    for (var i = 0; i < POPS.length; i++) if (POPS[i] !== except) POPS[i].close(false);
+  }
+
+  function popover(button, panel, opts) {
+    opts = opts || {};
+    var pop = { button: button, panel: panel, open: false };
+    function items() {
+      return Array.prototype.slice.call(panel.querySelectorAll('a[href], button:not([disabled])'));
+    }
+    function show(focusFirst) {
+      if (pop.open) return;
+      closePops(pop);
+      if (opts.beforeOpen) opts.beforeOpen();
+      panel.hidden = false;
+      pop.open = true;
+      button.setAttribute('aria-expanded', 'true');
+      root.classList.add('m-pop-open');      // above an open messenger panel
+      if (opts.place) opts.place();
+      if (focusFirst) {
+        var list = items();
+        if (list[0]) list[0].focus();
+      }
+    }
+    function hide(focusButton) {
+      if (!pop.open) return;
+      pop.open = false;
+      panel.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+      if (!POPS.some(function (p) { return p.open; })) root.classList.remove('m-pop-open');
+      if (focusButton) button.focus();
+    }
+    pop.show = show;
+    pop.close = hide;
+    listen(button, 'click', function (event) {
+      event.preventDefault();
+      if (pop.open) hide(false);
+      else show(event.detail === 0);       // detail 0: Enter or Space
+    });
+    listen(button, 'keydown', function (event) {
+      if (event.key === 'ArrowDown') { event.preventDefault(); show(true); }
+    });
+    listen(panel, 'keydown', function (event) {
+      var list = items();
+      var i = list.indexOf(doc.activeElement);
+      var next = null;
+      if (event.key === 'ArrowDown') next = list[i + 1] || list[0];
+      else if (event.key === 'ArrowUp') next = list[i - 1] || list[list.length - 1];
+      else if (event.key === 'Home') next = list[0];
+      else if (event.key === 'End') next = list[list.length - 1];
+      if (next) { event.preventDefault(); next.focus(); }
+    });
+    listen(doc, 'keydown', function (event) {
+      if (event.key === 'Escape' && pop.open) { event.preventDefault(); hide(true); }
+    });
+    listen(doc, 'pointerdown', function (event) {
+      if (pop.open && !panel.contains(event.target) && !button.contains(event.target)) hide(false);
+    });
+    listen(panel, 'focusout', function (event) {
+      var to = event.relatedTarget;
+      if (pop.open && to && !panel.contains(to) && to !== button) hide(false);
+    });
+    // a link in it: the menu goes with the page
+    listen(panel, 'click', function (event) {
+      if (event.target.closest && event.target.closest('a[href]')) hide(false);
+    });
+    POPS.push(pop);
+    M.cleanups.push(function () {
+      hide(false);
+      var at = POPS.indexOf(pop);
+      if (at >= 0) POPS.splice(at, 1);
+    });
+    return pop;
+  }
+
   // -------------------------------------------- the tab row (desktop)
+  /* Priority-plus: when the row is too narrow for every place, the last
+     ones -- never the page you are on -- fold into a "More" menu at its
+     end, so no tab is ever cut off behind a fade, and the row sits still
+     from page to page (nothing scrolls it).  On a phone the row is the
+     "More" sheet and shows everything. */
   function initTabRow() {
     var nav = doc.getElementById('main-nav');
     var wrap = nav && nav.querySelector('.wrap');
@@ -488,13 +606,45 @@
     ind.className = 'm-hover-ind';
     ind.setAttribute('aria-hidden', 'true');
     wrap.insertBefore(ind, wrap.firstChild);
+
+    var moreBtn = doc.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'm-more-btn';
+    moreBtn.hidden = true;
+    moreBtn.setAttribute('aria-expanded', 'false');
+    moreBtn.setAttribute('aria-controls', 'm-more-menu');
+    moreBtn.innerHTML = '<span class="m-label">More</span>' +
+      '<svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-chev"/></svg>';
+    wrap.appendChild(moreBtn);
+    var menu = doc.createElement('div');
+    menu.className = 'm-more-menu';
+    menu.id = 'm-more-menu';
+    menu.hidden = true;
+    nav.appendChild(menu);
+    var pop = popover(moreBtn, menu, {
+      place: function () {
+        var nb = nav.getBoundingClientRect(), bb = moreBtn.getBoundingClientRect();
+        var w = menu.offsetWidth || 232;
+        var left = Math.min(bb.right - nb.left - w + 4, nb.width - w - 8);
+        menu.style.left = Math.max(8, Math.round(left)) + 'px';
+      }
+    });
+
+    var folded = [];
+    function dot() { moreBtn.classList.toggle('has-count', !!menu.querySelector('.badge')); }
+    var bo = new MutationObserver(dot);
+    bo.observe(menu, { childList: true, subtree: true });
+
     M.cleanups.push(function () {
-      if (ind.parentNode) ind.parentNode.removeChild(ind);
+      bo.disconnect();
+      folded.forEach(function (a) { a.classList.remove('m-folded'); });
+      folded = [];
+      [ind, moreBtn, menu].forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
       wrap.classList.remove('m-ind-on', 'm-ind-snap');
       nav.classList.remove('m-overflow', 'm-at-start', 'm-at-end');
     });
     function place(a) {
-      if (!a || a.classList.contains('off') || phone()) { wrap.classList.remove('m-ind-on'); return; }
+      if (!a || phone()) { wrap.classList.remove('m-ind-on'); return; }
       var snap = !wrap.classList.contains('m-ind-on');
       if (snap) wrap.classList.add('m-ind-snap');
       ind.style.width = a.offsetWidth + 'px';
@@ -504,26 +654,408 @@
     }
     listen(wrap, 'pointerover', function (event) {
       if (event.pointerType && event.pointerType !== 'mouse') return;
-      var a = event.target.closest ? event.target.closest('a') : null;
+      var a = event.target.closest ? event.target.closest('a, .m-more-btn') : null;
       if (a && a.parentNode === wrap) place(a);
     });
     listen(wrap, 'pointerleave', function () { wrap.classList.remove('m-ind-on'); });
+
+    function over() { return wrap.scrollWidth > wrap.clientWidth + 1; }
     function fit() {
-      if (phone()) { nav.classList.remove('m-overflow'); return; }
-      var over = wrap.scrollWidth > wrap.clientWidth + 2;
-      nav.classList.toggle('m-overflow', over);
+      folded.forEach(function (a) { a.classList.remove('m-folded'); });
+      folded = [];
+      moreBtn.hidden = true;
+      if (phone()) {
+        pop.close(false);
+        menu.textContent = '';
+        nav.classList.remove('m-overflow');
+        return;
+      }
+      if (over()) {
+        moreBtn.hidden = false;
+        var links = [];
+        for (var i = 0; i < wrap.children.length; i++) {
+          var a = wrap.children[i];
+          if (a.tagName !== 'A' || !a.offsetWidth) continue;
+          if (a.classList.contains('on') || a.getAttribute('aria-current') === 'page') continue;
+          links.push(a);
+        }
+        for (var j = links.length - 1; j >= 0 && over(); j--) {
+          links[j].classList.add('m-folded');
+          folded.unshift(links[j]);
+        }
+      }
+      if (!folded.length) { moreBtn.hidden = true; pop.close(false); }
+      // the menu holds copies of the folded places (their counts follow:
+      // site.js updates every matching link in the strip)
+      menu.textContent = '';
+      folded.forEach(function (a) {
+        var copy = a.cloneNode(true);
+        copy.classList.remove('m-folded', 'm-in-bar');
+        copy.removeAttribute('id');
+        menu.appendChild(copy);
+      });
+      dot();
+      // a last resort, should even that not fit: the old edge fade
+      var still = over();
+      nav.classList.toggle('m-overflow', still);
       nav.classList.toggle('m-at-start', wrap.scrollLeft < 4);
       nav.classList.toggle('m-at-end', wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 4);
     }
-    listen(global, 'resize', fit, { passive: true });
-    listen(wrap, 'scroll', fit, { passive: true });
-    fit();
-    // the current tab in view when the row has to scroll
-    var on = wrap.querySelector('a.on');
-    if (on && nav.classList.contains('m-overflow') && on.offsetLeft + on.offsetWidth > wrap.clientWidth) {
-      wrap.scrollLeft = on.offsetLeft - 48;
-      fit();
+    var raf = 0;
+    function refit() {
+      if (raf) return;
+      raf = global.requestAnimationFrame(function () { raf = 0; fit(); });
     }
+    if ('ResizeObserver' in global) {
+      var ro = new ResizeObserver(refit);
+      ro.observe(wrap);
+      M.cleanups.push(function () { ro.disconnect(); });
+    }
+    listen(global, 'resize', refit, { passive: true });
+    listen(wrap, 'scroll', function () {
+      nav.classList.toggle('m-at-start', wrap.scrollLeft < 4);
+      nav.classList.toggle('m-at-end', wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 4);
+    }, { passive: true });
+    // whatever the keyboard lands on is brought fully into view
+    listen(wrap, 'focusin', function (event) {
+      if (phone() || !nav.classList.contains('m-overflow')) return;
+      var t = event.target;
+      if (t && t.scrollIntoView) {
+        try { t.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch (e) { t.scrollIntoView(false); }
+      }
+    });
+    fit();
+    // the row's labels settle once the display face has loaded
+    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(refit, function () {});
+  }
+
+  // ------------------------------------------------------ the messenger
+  /* site.js owns the messenger (#msg-dock): its open state, its two
+     screens, the conversation.  The modern look adds, on top:
+       - a desktop opens it from the bar's chat button (.m-bar-chat), which
+         carries the unread count; no bubble floats over the page there
+       - a close button, Escape, focus that goes in when it opens and comes
+         back to whatever opened it when it closes
+       - a phone's bubble steps aside while you scroll down (and comes back
+         when you scroll up or stop), while you type in a field, wherever it
+         would sit on a control, and on the messages pages themselves */
+  function initDock() {
+    var dock = doc.getElementById('msg-dock');
+    var toggle = doc.getElementById('dock-toggle');
+    if (!dock || !toggle) return;
+    var barBtn = doc.querySelector('.topbar [data-m-chat]');
+    var closeBtn = doc.getElementById('dock-close');
+    var text = doc.getElementById('dock-body-text');
+    function isOpen() { return dock.classList.contains('open'); }
+    function setOpen(open) { if (isOpen() !== open) toggle.click(); }
+    function opener() { return (barBtn && barBtn.offsetWidth) ? barBtn : toggle; }
+    function focusIn() {
+      var screens = doc.getElementById('dock-screens');
+      var target;
+      if (screens && screens.classList.contains('at-dm')) {
+        var toRow = doc.getElementById('dock-to-row');
+        target = toRow && !toRow.classList.contains('hidden') ? doc.getElementById('dock-to') : text;
+      } else {
+        target = doc.getElementById('dock-new');
+      }
+      // (a phone would pop its keyboard up for a text field: the panel's own
+      // close button takes the focus there instead)
+      if (phone() && target && /^(INPUT|TEXTAREA)$/.test(target.tagName)) target = closeBtn;
+      if (target) { try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); } }
+    }
+    function closeAndReturn() {
+      setOpen(false);
+      var to = opener();
+      if (to) { try { to.focus({ preventScroll: true }); } catch (e) { to.focus(); } }
+    }
+    function sync() {
+      var open = isOpen();
+      if (barBtn) barBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      decide(false);
+    }
+    if (barBtn) {
+      listen(barBtn, 'click', function (event) {
+        event.preventDefault();
+        var opening = !isOpen();
+        if (opening) closePops(null);
+        setOpen(opening);
+        if (opening) global.setTimeout(focusIn, 40);
+      });
+      // the unread count rides along with the bubble's own (site.js)
+      var badge = doc.getElementById('dock-badge');
+      var count = barBtn.querySelector('.m-bar-count');
+      if (badge && count) {
+        var last = String(badge.textContent || '').trim();
+        var mirror = function () {
+          var n = String(badge.textContent || '').trim();
+          var on = !badge.classList.contains('hidden') && n !== '' && n !== '0';
+          if (count.firstChild && count.firstChild.nodeType === 3) count.firstChild.nodeValue = n;
+          count.hidden = !on;
+          if (on && n !== last && !reduced()) {
+            count.classList.remove('m-pop');
+            void count.offsetWidth;
+            count.classList.add('m-pop');
+          }
+          last = n;
+        };
+        var bo = new MutationObserver(mirror);
+        bo.observe(badge, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        M.cleanups.push(function () { bo.disconnect(); });
+      }
+    }
+    // the bubble itself (phones and tablets): focus goes into the panel
+    listen(toggle, 'click', function (event) {
+      if (isOpen() && event.detail === 0) global.setTimeout(focusIn, 40);
+    });
+    if (closeBtn) listen(closeBtn, 'click', function (event) { event.preventDefault(); closeAndReturn(); });
+    // Escape closes it (after the name list under "To", which closes first)
+    listen(dock, 'keydown', function (event) {
+      if (event.key !== 'Escape' || !isOpen()) return;
+      var list = dock.querySelector('.ac-list');
+      if (list && !list.hidden) return;
+      event.preventDefault();
+      closeAndReturn();
+    }, true);
+    // a phone's dimmed page around the sheet closes it
+    listen(dock, 'click', function (event) {
+      if (event.target === dock && isOpen()) closeAndReturn();
+    });
+    /* A desktop's panel hangs from the bar's chat button, so the keyboard
+       walks it as if it sat right there: Tab past its last control goes on
+       to your account button, Shift+Tab before its first goes back to the
+       chat button (instead of off to the footer, where the markup is). */
+    if (barBtn) {
+      listen(dock, 'keydown', function (event) {
+        if (event.key !== 'Tab' || !isOpen() || phone() || !barBtn.offsetWidth) return;
+        var list = Array.prototype.filter.call(
+          dock.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+          function (el) { return (el.offsetWidth || el.offsetHeight) && getComputedStyle(el).visibility !== 'hidden'; });
+        if (!list.length) return;
+        var at = doc.activeElement;
+        if (!event.shiftKey && at === list[list.length - 1]) {
+          var next = doc.querySelector('.topbar .m-acct-btn');
+          if (next) { event.preventDefault(); next.focus(); }
+        } else if (event.shiftKey && at === list[0]) {
+          event.preventDefault();
+          barBtn.focus();
+        }
+      });
+      listen(barBtn, 'keydown', function (event) {
+        // from the chat button, Tab steps into the open panel first
+        if (event.key !== 'Tab' || event.shiftKey || !isOpen() || phone()) return;
+        event.preventDefault();
+        focusIn();
+      });
+      var acctBtn = doc.querySelector('.topbar .m-acct-btn');
+      if (acctBtn) {
+        listen(acctBtn, 'keydown', function (event) {
+          // and back again: Shift+Tab from your face lands at the panel's end
+          if (event.key !== 'Tab' || !event.shiftKey || !isOpen() || phone()) return;
+          var list = Array.prototype.filter.call(dock.querySelectorAll('a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled])'),
+            function (el) { return (el.offsetWidth || el.offsetHeight) && getComputedStyle(el).visibility !== 'hidden'; });
+          if (!list.length) return;
+          event.preventDefault();
+          list[list.length - 1].focus();
+        });
+      }
+    }
+    // "press Enter" is a keyboard's instruction
+    var placeholder = text ? text.getAttribute('placeholder') : null;
+    if (text && media('(pointer: coarse)')) text.setAttribute('placeholder', 'Write a message');
+
+    // ---- stepping aside (phones)
+    var onMessages = /^\/messages(\/|$)/.test((global.location && global.location.pathname) || '');
+    var tucked = false, scrolling = false, idle = 0, ticking = false;
+    var lastY = global.pageYOffset || 0;
+    var CONTROL = 'a[href], button, input, select, textarea, summary, label, [role="button"], [role="link"], [role="tab"], [data-m-dock-avoid]';
+    function typing() {
+      var a = doc.activeElement;
+      if (!a || dock.contains(a)) return false;
+      if (a.isContentEditable) return true;
+      if (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
+      return a.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|color|file|image)$/i.test(a.type || '');
+    }
+    /* Would the bubble sit on something you might tap?  The first thing
+       under it, at its middle and near its corners: a control (a button, a
+       price, a field, a small tile -- not a whole big card) or anything a
+       page marked data-m-dock-avoid. */
+    function covering() {
+      if (!doc.elementsFromPoint) return false;
+      var r = dock.getBoundingClientRect();
+      if (!r.width || !r.height) return false;
+      var pts = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 9, r.top + 9],
+                 [r.right - 9, r.top + 9], [r.left + 9, r.bottom - 9], [r.right - 9, r.bottom - 9]];
+      for (var i = 0; i < pts.length; i++) {
+        var under = doc.elementsFromPoint(pts[i][0], pts[i][1]);
+        for (var j = 0; j < under.length; j++) {
+          var el = under[j];
+          if (dock.contains(el)) continue;
+          if (el === doc.documentElement || el === doc.body) break;
+          var hit = el.closest(CONTROL);
+          if (hit && !hit.closest('#msg-dock, .m-tabbar')) {
+            if (hit.hasAttribute('data-m-dock-avoid')) return true;
+            var hr = hit.getBoundingClientRect();
+            if (hr.height <= 120) return true;
+          }
+          break;
+        }
+      }
+      return false;
+    }
+    function decide(scrollingDown) {
+      var hide = false;
+      if (phone() && !isOpen()) {
+        hide = onMessages || doc.body.getAttribute('data-m-dock') === 'tuck' ||
+          root.classList.contains('m-sheet-open') || typing() || scrollingDown || scrolling || covering();
+      }
+      if (hide !== tucked) { tucked = hide; dock.classList.toggle('m-tucked', hide); }
+    }
+    listen(global, 'scroll', function () {
+      if (ticking) return;
+      ticking = true;
+      global.requestAnimationFrame(function () {
+        ticking = false;
+        if (!phone()) return;
+        var y = Math.max(0, global.pageYOffset || 0);
+        var dy = y - lastY;
+        if (Math.abs(dy) < 6) return;
+        lastY = y;
+        scrolling = dy > 0 && y > 60;
+        decide(scrolling);
+        if (idle) global.clearTimeout(idle);
+        idle = global.setTimeout(function () { idle = 0; scrolling = false; decide(false); }, 1200);
+      });
+    }, { passive: true });
+    listen(doc, 'focusin', function () { decide(false); });
+    listen(doc, 'focusout', function () { global.setTimeout(function () { decide(false); }, 60); });
+    listen(global, 'resize', function () { decide(false); }, { passive: true });
+    var mo = new MutationObserver(sync);
+    mo.observe(dock, { attributes: true, attributeFilter: ['class'] });
+    var so = new MutationObserver(function () { decide(false); });
+    so.observe(root, { attributes: true, attributeFilter: ['class'] });
+    // (the page's own content settles in after load: look again then)
+    var settle = global.setTimeout(function () { decide(false); }, 900);
+    M.cleanups.push(function () {
+      mo.disconnect();
+      so.disconnect();
+      global.clearTimeout(settle);
+      if (idle) global.clearTimeout(idle);
+      dock.classList.remove('m-tucked');
+      if (text && placeholder != null) text.setAttribute('placeholder', placeholder);
+    });
+    sync();
+  }
+
+  // --------------------------------------------------------- the news
+  /* The classic strip is a marquee that never stops.  The modern look
+     shows one headline at a time and turns to the next every ~6s with a
+     soft rise; it holds still while the pointer is over it, while it has
+     the keyboard's focus, and for a while after a finger touches it.  A
+     screen reader gets the whole list once, quietly (no live region). */
+  function initTicker() {
+    var ticker = doc.querySelector('.ticker');
+    var source = ticker && ticker.querySelector('.ticker-track > span');
+    var win = ticker && ticker.querySelector('.ticker-window');
+    if (!ticker || !source || !win || ticker.classList.contains('m-ticker-off')) return;
+    var heads = String(source.textContent || '').split('•').map(function (s) {
+      return s.replace(/\s+/g, ' ').trim();
+    }).filter(Boolean);
+    if (!heads.length) return;
+    var line = doc.createElement('div');
+    line.className = 'm-news';
+    line.tabIndex = 0;
+    line.setAttribute('role', 'group');
+    line.setAttribute('aria-label', 'News');
+    var all = doc.createElement('span');
+    all.className = 'm-sr';
+    all.textContent = heads.join('. ');
+    line.appendChild(all);
+    var item = doc.createElement('span');
+    item.className = 'm-news-item';
+    item.setAttribute('aria-hidden', 'true');
+    line.appendChild(item);
+    win.parentNode.insertBefore(line, win.nextSibling);
+    ticker.classList.add('m-news-on');
+    var at = 0, timer = 0, hold = 0, hovered = false, focused = false;
+    item.textContent = heads[0];
+    function paused() { return hovered || focused || hold > Date.now() || doc.hidden; }
+    function turn() {
+      timer = 0;
+      if (heads.length < 2) return;
+      if (paused()) { schedule(1500); return; }
+      at = (at + 1) % heads.length;
+      if (reduced()) { item.textContent = heads[at]; schedule(); return; }
+      // the next headline rises in as the last one rises away
+      var next = doc.createElement('span');
+      next.className = 'm-news-item is-next';
+      next.setAttribute('aria-hidden', 'true');
+      next.textContent = heads[at];
+      line.appendChild(next);
+      void next.offsetWidth;
+      item.classList.add('is-gone');
+      next.classList.remove('is-next');
+      var gone = item;
+      item = next;
+      global.setTimeout(function () { if (gone.parentNode) gone.parentNode.removeChild(gone); }, 600);
+      schedule();
+    }
+    function schedule(ms) {
+      if (timer) global.clearTimeout(timer);
+      timer = global.setTimeout(turn, ms || 6000);
+    }
+    listen(ticker, 'pointerenter', function (event) { if (event.pointerType === 'mouse') hovered = true; });
+    listen(ticker, 'pointerleave', function () { hovered = false; });
+    listen(ticker, 'pointerdown', function (event) {
+      if (event.pointerType !== 'mouse') hold = Date.now() + 9000;
+    });
+    listen(line, 'focus', function () { focused = true; });
+    listen(line, 'blur', function () { focused = false; });
+    schedule();
+    M.cleanups.push(function () {
+      if (timer) global.clearTimeout(timer);
+      if (line.parentNode) line.parentNode.removeChild(line);
+      ticker.classList.remove('m-news-on');
+    });
+  }
+
+  // ------------------------------------------------ between two pages
+  /* As a page goes, it leaves two notes for the next one (head.html reads
+     them before the first paint): that you came from a modern page just
+     now -- so the next page skips the first-screen entrance and lets the
+     page cross-fade do the work -- and the picture of your face in the bar,
+     so the next bar shows it at once instead of an empty circle. */
+  function initMemory() {
+    var face = doc.querySelector('.topbar .m-acct-face');
+    var name = global.BH && global.BH.user && global.BH.user.name;
+    listen(global, 'pagehide', function () {
+      try { global.sessionStorage.setItem('m-left', String(Date.now())); } catch (e) { /* private mode */ }
+      if (!face || !name || !face.width) return;
+      try {
+        var px = face.getContext('2d').getImageData(face.width >> 1, face.height >> 2, 1, 1).data;
+        if (px[3] < 8) return;                         // not painted yet
+        global.sessionStorage.setItem('m-face:' + name, face.toDataURL('image/png'));
+      } catch (e) { /* no room, or no canvas: the next bar paints it itself */ }
+    });
+  }
+
+  // ---------------------------------------------------- your account
+  function initAccount() {
+    var button = doc.querySelector('.topbar .m-acct-btn');
+    var menu = doc.getElementById('m-acct-menu');
+    if (!button || !menu) return;
+    popover(button, menu, {
+      // the menu shows your face too: a copy of the bar's, already painted
+      beforeOpen: function () {
+        var from = button.querySelector('canvas');
+        var to = menu.querySelector('.m-acct-mface canvas');
+        if (!from || !to || !to.getContext) return;
+        try {
+          var g = to.getContext('2d');
+          g.clearRect(0, 0, to.width, to.height);
+          g.drawImage(from, 0, 0, to.width, to.height);
+        } catch (e) { /* not painted yet: the frame's own colour shows */ }
+      }
+    });
   }
 
   // ----------------------------------------- "More": the sheet (phones)
@@ -536,7 +1068,7 @@
     var more = doc.querySelector('[data-m-more]');
     if (!nav || !navToggle) return;
     var sheet = nav.querySelector('.wrap');
-    var locked = false, savedOverflow = '';
+    var locked = false, savedOverflow = '', modal = false;
     function isOpen() { return nav.classList.contains('open'); }
     function setOpen(open) { if (isOpen() !== open) navToggle.click(); }
     function lock(on) {
@@ -545,14 +1077,67 @@
       if (on) { savedOverflow = doc.body.style.overflow; doc.body.style.overflow = 'hidden'; }
       else doc.body.style.overflow = savedOverflow;
     }
+    // the grabber doubles as a real close button (keyboard, screen readers)
+    var closer = null;
+    if (sheet) {
+      closer = doc.createElement('button');
+      closer.type = 'button';
+      closer.className = 'm-sheet-close';
+      closer.setAttribute('aria-label', 'Close the menu');
+      sheet.insertBefore(closer, sheet.firstChild);
+      listen(closer, 'click', function (event) {
+        event.preventDefault();
+        setOpen(false);
+        if (more) more.focus();
+      });
+    }
+    /* While the sheet is open it is a dialog: named, modal, and the page
+       behind it (the bar, the news, the page, the footer, the messenger
+       and the other tabs) is inert, so Tab and a screen reader's swipe stay
+       in the sheet.  "More" itself stays live: it is how the sheet closes. */
+    var BEHIND = '.m-skip, .topbar, .ticker, #main, .footer, #msg-dock, .m-tabbar .m-tab:not([data-m-more])';
+    function setModal(on) {
+      if (on === modal || !sheet) return;
+      modal = on;
+      if (on) {
+        sheet.setAttribute('role', 'dialog');
+        sheet.setAttribute('aria-modal', 'true');
+        sheet.setAttribute('aria-label', 'More');
+      } else {
+        sheet.removeAttribute('role');
+        sheet.removeAttribute('aria-modal');
+        sheet.removeAttribute('aria-label');
+      }
+      var behind = doc.querySelectorAll(BEHIND);
+      for (var i = 0; i < behind.length; i++) {
+        var el = behind[i].classList.contains('footer') ? (behind[i].parentElement || behind[i]) : behind[i];
+        if (on) el.setAttribute('inert', '');
+        else el.removeAttribute('inert');
+      }
+    }
+    // an odd place out spans the whole row rather than standing alone
+    function span() {
+      if (!sheet) return;
+      var tiles = [];
+      for (var i = 0; i < sheet.children.length; i++) {
+        var el = sheet.children[i];
+        el.classList.remove('m-span');
+        if (el.tagName !== 'A' || !el.offsetWidth) continue;
+        if (/\b(m-profile-row|m-join|m-signout-row)\b/.test(el.className)) continue;
+        tiles.push(el);
+      }
+      if (tiles.length % 2) tiles[tiles.length - 1].classList.add('m-span');
+    }
     function sync() {
       var open = isOpen() && phone();
       if (more) more.setAttribute('aria-expanded', open ? 'true' : 'false');
       root.classList.toggle('m-sheet-open', open);
       lock(open);
+      setModal(open);
       if (open) {
         root.classList.remove('m-nav-tuck');
         nav.style.removeProperty('--m-sheet-drag');
+        span();
         // a sheet that fits takes the drag itself; a long one keeps its scroll
         if (sheet) sheet.style.touchAction = sheet.scrollHeight > sheet.clientHeight + 2 ? 'pan-y' : 'none';
         if (sheet && !sheet.hasAttribute('tabindex')) sheet.setAttribute('tabindex', '-1');
@@ -560,6 +1145,20 @@
           try { sheet.focus({ preventScroll: true }); } catch (e) { sheet.focus(); }
         }
       }
+    }
+    // Tab wraps inside the open sheet
+    if (sheet) {
+      listen(sheet, 'keydown', function (event) {
+        if (event.key !== 'Tab' || !modal) return;
+        var list = Array.prototype.filter.call(
+          sheet.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'),
+          function (el) { return el.offsetWidth > 0 || el.offsetHeight > 0; });
+        if (!list.length) return;
+        var first = list[0], last = list[list.length - 1];
+        var at = doc.activeElement;
+        if (event.shiftKey && (at === first || at === sheet)) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && at === last) { event.preventDefault(); first.focus(); }
+      });
     }
     if (more) {
       listen(more, 'click', function (event) {
@@ -623,18 +1222,31 @@
     M.cleanups.push(function () {
       mo.disconnect();
       lock(false);
+      setModal(false);
       root.classList.remove('m-sheet-open');
       nav.classList.remove('m-dragging');
       nav.style.removeProperty('--m-sheet-drag');
-      if (sheet) { sheet.style.removeProperty('touch-action'); sheet.removeAttribute('tabindex'); }
+      if (closer && closer.parentNode) closer.parentNode.removeChild(closer);
+      if (sheet) {
+        sheet.style.removeProperty('touch-action');
+        sheet.removeAttribute('tabindex');
+        var spans = sheet.querySelectorAll('.m-span');
+        for (var i = 0; i < spans.length; i++) spans[i].classList.remove('m-span');
+      }
     });
-    // "More" carries a dot while anything in the sheet has a count
+    // "More" carries a dot while anything in the sheet has a count -- and
+    // says so to a screen reader, which cannot see the dot
     var dot = more && more.querySelector('.m-tab-dot');
     if (dot) {
-      var badges = function () { dot.hidden = !nav.querySelector('.wrap > a:not(.m-in-bar) .badge'); };
+      var badges = function () {
+        var on = !!nav.querySelector('.wrap > a:not(.m-in-bar) .badge');
+        dot.hidden = !on;
+        if (on) more.setAttribute('aria-label', 'More, new messages or friend requests');
+        else more.removeAttribute('aria-label');
+      };
       var bo = new MutationObserver(badges);
       bo.observe(nav, { childList: true, subtree: true });
-      M.cleanups.push(function () { bo.disconnect(); });
+      M.cleanups.push(function () { bo.disconnect(); more.removeAttribute('aria-label'); });
       badges();
     }
     sync();
@@ -762,7 +1374,11 @@
     initCounts();
     initHeader();
     initTabRow();
+    initAccount();
     initSheet();
+    initDock();
+    initTicker();
+    initMemory();
     initWallet();
     initPointer();
     initKeys();
@@ -794,11 +1410,51 @@
     count: count
   };
 
+  /* The M of the new look is not always where the old one was (the two
+     bars are laid out differently), and a second click at the same spot
+     would land on whatever sits there now -- Sign in, Sign out, the day/
+     night switch.  So for a moment after a switch made with the pointer,
+     one stray click near that spot is caught: nothing happens, and the M
+     shows where it is now (focus, and in the modern look a soft ring). */
+  function visibleToggle() {
+    var all = doc.querySelectorAll('[data-ui-toggle]');
+    for (var i = 0; i < all.length; i++) if (all[i].offsetWidth && all[i].getClientRects().length) return all[i];
+    return null;
+  }
+  function pulse(button) {
+    if (!button || get() !== 'modern' || reduced()) return;
+    button.classList.remove('m-pulse');
+    void button.offsetWidth;
+    button.classList.add('m-pulse');
+    global.setTimeout(function () { button.classList.remove('m-pulse'); }, 1200);
+  }
+  function guardAfterSwitch(at) {
+    var until = Date.now() + 1500;
+    function off() { doc.removeEventListener('click', onClick, true); }
+    function onClick(event) {
+      if (Date.now() > until) { off(); return; }
+      if (event.target.closest && event.target.closest('[data-ui-toggle]')) { off(); return; }
+      if (Math.abs(event.clientX - at.x) > 32 || Math.abs(event.clientY - at.y) > 32) return;
+      event.preventDefault();
+      event.stopPropagation();
+      off();
+      var m = visibleToggle();
+      if (m) { try { m.focus({ preventScroll: true }); } catch (e) { m.focus(); } pulse(m); }
+    }
+    doc.addEventListener('click', onClick, true);
+    global.setTimeout(off, 1600);
+  }
+
   doc.addEventListener('click', function (event) {
     var button = event.target && event.target.closest ? event.target.closest('[data-ui-toggle]') : null;
     if (!button) return;
     event.preventDefault();
+    var at = event.detail > 0 ? { x: event.clientX, y: event.clientY } : null;
+    var was = get();
     toggle({ from: button });
+    if (at && !root.getAttribute('data-ui-href-modern')) guardAfterSwitch(at);
+    // the new look's M, easy to find: a soft ring once the circle has grown
+    if (was === 'classic') global.setTimeout(function () { pulse(visibleToggle()); }, reduced() ? 0 : 720);
   });
 
   doc.addEventListener('bh:uichange', function (event) {
@@ -864,16 +1520,30 @@
   function bindCountdown() {
     var cells = doc.querySelectorAll('[data-countdown] [data-cd]');
     if (!cells.length || !('MutationObserver' in global)) return;
+    // "1 day", "1 hr" (the shared markup says "days", "hrs" whatever the
+    // number; the classic look keeps its words)
+    var words = { d: ['day', 'days'], h: ['hr', 'hrs'] };
+    function name(cell) {
+      var w = words[cell.getAttribute('data-cd')];
+      var label = cell.nextElementSibling;
+      if (!w || !label) return;
+      var one = modern() && parseInt(cell.textContent, 10) === 1;
+      var want = one ? w[0] : w[1];
+      if (label.textContent !== want) label.textContent = want;
+    }
     Array.prototype.forEach.call(cells, function (cell) {
       var last = cell.textContent;
       new MutationObserver(function () {
         var now = cell.textContent;
         if (now === last) return;
         last = now;
-        if (modern() && motion() && !doc.hidden) replay(cell, 'm-tick');
+        name(cell);
+        if (modern() && motion() && !doc.hidden && cell.offsetParent) replay(cell, 'm-tick');
       }).observe(cell, { childList: true, characterData: true, subtree: true });
       cell.addEventListener('animationend', function () { cell.classList.remove('m-tick'); });
+      name(cell);
     });
+    doc.addEventListener('bh:uichange', function () { Array.prototype.forEach.call(cells, name); });
   }
 
   // ------------------------------------------------------ the greeting
@@ -992,6 +1662,7 @@
     if (items.length <= 6) return;
     var more = 'Show all ' + items.length;
     panel.classList.add('m-folded');
+    button.setAttribute('aria-expanded', 'false');
     button.hidden = false;
     button.textContent = more;
     button.addEventListener('click', function () {
@@ -1014,6 +1685,7 @@
     var original = Array.prototype.slice.call(grid.querySelectorAll('.worldcard'));
     if (!original.length) return;
     var empty = doc.querySelector('.wb-empty');
+    var status = doc.querySelector('.wb-status');
     var state = { filter: 'all', sort: 'popular' };
     try {
       var saved = global.localStorage.getItem('blockhaven.worlds.sort');
@@ -1054,13 +1726,23 @@
         if (test && n) n.textContent = String(original.filter(test).length);
       });
     }
-    function apply(animate) {
+    /* Put the cards in this order -- only if it is not the order they are
+       already in (re-inserting a card restarts its entrance, which made the
+       first card blink out while the page loaded), and carrying any running
+       entrance across the move when they do have to move. */
+    function place(order) {
+      var now = Array.prototype.filter.call(grid.children, function (n) { return n.classList.contains('worldcard'); });
+      var same = now.length === order.length && order.every(function (c, i) { return now[i] === c; });
+      if (same) return;
+      keepMotion(order, function () { order.forEach(function (c) { grid.appendChild(c); }); });
+    }
+    function apply(animate, announce) {
       animate = animate && motion();
       var before = new Map();
       if (animate) original.forEach(function (c) { if (!c.classList.contains('m-wb-out')) before.set(c, c.getBoundingClientRect()); });
       var cmp = sorts[state.sort] || sorts.popular;
       var order = original.slice().sort(function (a, b) { return cmp(a, b) || (original.indexOf(a) - original.indexOf(b)); });
-      order.forEach(function (c) { grid.appendChild(c); });
+      place(order);
       var test = tests[state.filter] || tests.all;
       var shown = 0, fresh = [];
       order.forEach(function (c) {
@@ -1070,6 +1752,10 @@
         if (on) { shown++; if (!was) fresh.push(c); }
       });
       if (empty) empty.hidden = shown > 0;
+      // say what the filter left (the empty state speaks for itself)
+      if (status && announce) {
+        status.textContent = shown ? 'Showing ' + shown + ' of ' + original.length + ' worlds' : '';
+      }
       if (!animate) return;
       fresh.forEach(function (c, i) { c.style.setProperty('--m-delay', Math.min(i, 8) * 45 + 'ms'); replay(c, 'm-wb-in'); });
       var moved = [];
@@ -1101,7 +1787,7 @@
         press('data-wb-sort', state.sort);
         try { global.localStorage.setItem('blockhaven.worlds.sort', state.sort); } catch (e) { /* fine */ }
       }
-      apply(true);
+      apply(true, true);
     });
     grid.addEventListener('animationend', function (event) {
       if (event.target.classList && event.target.classList.contains('m-wb-in')) {
@@ -1134,7 +1820,8 @@
       var ui = event.detail && event.detail.ui;
       if (ui === 'modern') { apply(false); return; }
       // the classic look keeps the server's order
-      original.forEach(function (c) { grid.appendChild(c); c.classList.remove('m-wb-out', 'm-wb-in'); });
+      place(original);
+      original.forEach(function (c) { c.classList.remove('m-wb-out', 'm-wb-in'); });
     });
     press('data-wb-sort', state.sort);
     counts();
@@ -1151,6 +1838,7 @@
       if (!list || list.children.length <= keep) return;
       var label = button.textContent;
       list.classList.add('m-folded');
+      button.setAttribute('aria-expanded', 'false');
       button.hidden = false;
       button.addEventListener('click', function () {
         var open = list.classList.contains('m-folded');
@@ -1193,6 +1881,147 @@
     global.addEventListener('resize', check, { passive: true });
   }
 
+  // ---------------------------------------------- small type, set right
+  /* The shared copy was typed for the classic look: "--" for a dash, and
+     the server's "0 seconds ago".  In the modern look the system copy (world
+     and event text, never what players wrote) gets a real em dash, and a
+     time under a minute reads "just now"; the classic look gets its own
+     words back. */
+  var TYPE_DASH = '.wd-desc, .ev-step, .wd-row .panel-foot, .ll-place p, .ll-beast p, .eventbar .tagline p, .worldcard .wtag, .sr-worlds li .muted, .h-soon .spotcard';
+  var TYPE_WHEN = '.h-online td.right, .msgwhen, .bubble .stamp, .wd-visits .muted, .h-act .tiny.muted, #wall-list .when, .worldcard .sortnote';
+  function typeset() {
+    var on = modern();
+    function pass(sel, re, to) {
+      Array.prototype.forEach.call(doc.querySelectorAll(sel), function (root) {
+        var walker = doc.createTreeWalker(root, 4 /* text */, null);
+        for (var t = walker.nextNode(); t; t = walker.nextNode()) {
+          if (on) {
+            if (t.__mOrig != null && t.data === t.__mSet) continue;
+            re.lastIndex = 0;
+            if (!re.test(t.data)) continue;
+            t.__mOrig = t.data;
+            t.__mSet = t.data.replace(re, to);
+            t.data = t.__mSet;
+          } else if (t.__mOrig != null) {
+            if (t.data === t.__mSet) t.data = t.__mOrig;
+            t.__mOrig = null;
+          }
+        }
+      });
+    }
+    pass(TYPE_DASH, / -- /g, ' \u2014 ');
+    pass(TYPE_WHEN, /\b\d{1,2} seconds ago\b/g, 'just now');
+  }
+  function bindTypeset() {
+    typeset();
+    doc.addEventListener('bh:uichange', typeset);
+    // home.js rewrites the cards' notes when "Jump back in" is re-sorted
+    var sort = doc.getElementById('jump-sort-by');
+    if (sort) sort.addEventListener('change', function () { global.setTimeout(typeset, 60); });
+  }
+
+  // ----------------------------------------------- home: reading order
+  /* The modern home shows the welcome card, "Jump back in" down the left
+     and the people (friend requests, who is online, friends, the inbox)
+     down the right.  The classic markup lists the people before the worlds,
+     so the keyboard and a screen reader went welcome -> requests -> friends
+     -> online -> back up to the worlds.  In this look the people move into
+     one rail, in the order they are shown: after the worlds on a desktop,
+     before them on a phone (where they come first).  The classic look gets
+     the original order back. */
+  function bindHomeRail() {
+    var row = doc.querySelector('.home-row');
+    if (!row) return;
+    var side = null, main = null;
+    Array.prototype.forEach.call(row.children, function (n) {
+      if (n.classList.contains('col-side')) side = n;
+      else if (n.classList.contains('col')) main = n;
+    });
+    if (!side || !main) return;
+    var me = side.querySelector('.h-me');
+    var panels = ['h-requests', 'h-online', 'h-friends', 'h-messages'].map(function (cls) {
+      var hit = null;
+      Array.prototype.forEach.call(side.children, function (n) { if (n.classList.contains(cls)) hit = n; });
+      return hit;
+    }).filter(Boolean);
+    if (!panels.length || !me) return;
+    var original = Array.prototype.slice.call(side.children);
+    var rail = doc.createElement('div');
+    rail.className = 'm-rail';
+    var phone = global.matchMedia ? global.matchMedia('(max-width: 860px)') : null;
+    function arrange() {
+      if (!modern()) {
+        if (!rail.parentNode) return;
+        var anchor = me;
+        original.forEach(function (n) {
+          if (n === me || panels.indexOf(n) < 0) return;
+          side.insertBefore(n, anchor.nextSibling);
+          anchor = n;
+        });
+        rail.parentNode.removeChild(rail);
+        return;
+      }
+      var before = phone && phone.matches ? main : main.nextSibling;
+      var placed = rail.parentNode === row && rail.nextSibling === before &&
+        panels.every(function (p, i) { return rail.children[i] === p; });
+      if (placed) return;
+      keepMotion(panels, function () {
+        panels.forEach(function (p) { rail.appendChild(p); });
+        row.insertBefore(rail, before);
+      });
+    }
+    arrange();
+    doc.addEventListener('bh:uichange', arrange);
+    if (phone) {
+      if (phone.addEventListener) phone.addEventListener('change', arrange);
+      else if (phone.addListener) phone.addListener(arrange);
+    }
+  }
+
+  // ------------------------------------------ help: the keyboard table
+  /* On a phone the controls table folds behind one button (the game needs
+     a keyboard anyway); the modern sheet only hides it while .m-js is on. */
+  function bindHelpKeys() {
+    var button = doc.querySelector('.hp-keys-toggle');
+    var docEl = button && button.closest('.hp-doc');
+    if (!docEl) return;
+    var label = button.textContent;
+    button.addEventListener('click', function () {
+      var open = !docEl.classList.contains('m-keys-open');
+      docEl.classList.toggle('m-keys-open', open);
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      button.textContent = open ? 'Hide the keyboard controls' : label;
+    });
+  }
+
+  // ------------------------------------------ the world page's actions
+  /* worlds.js writes the favourite button's text over ("★ Favourited"),
+     which drops its heart icon: put it back each time.  The rating line
+     waits for the first vote, and says "1 player". */
+  function bindWorldActions() {
+    if (!('MutationObserver' in global)) return;
+    var fav = doc.querySelector('.wd-actions [data-fav]');
+    if (fav) {
+      new MutationObserver(function () {
+        if (fav.querySelector('svg')) return;
+        var m = /^\s*([\u2605\u2606])\s*(.+?)\s*$/.exec(fav.textContent);
+        if (!m) return;
+        fav.innerHTML = '<svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-heart"/></svg>' +
+          '<span class="m-hide" aria-hidden="true">' + m[1] + ' </span>' + m[2].replace(/[<&>]/g, '');
+      }).observe(fav, { childList: true });
+    }
+    var line = doc.querySelector('.wd-rating[data-m-votes]');
+    var votes = doc.getElementById('rating-votes');
+    if (line && votes) {
+      var word = line.querySelector('[data-m-plural]');
+      new MutationObserver(function () {
+        var n = parseInt(votes.textContent, 10) || 0;
+        line.setAttribute('data-m-votes', String(n));
+        if (word) word.textContent = word.getAttribute('data-m-plural') + (n === 1 ? '' : 's');
+      }).observe(votes, { childList: true, characterData: true, subtree: true });
+    }
+  }
+
   // ------------------------------------ a profile's band takes its colours
   /* The cover band on a profile glows in the player's own colours: the
      torso and a leg of their character (custom properties only the modern
@@ -1230,6 +2059,191 @@
     });
   }
 
+  // ------------------------------- moving a node without restarting it
+  /* Re-inserting an element restarts its CSS animations, so a card that
+     was halfway through its entrance would blink out and rise again.  This
+     carries every running animation (the node's and its descendants') over
+     to the moved node at the time it had reached. */
+  function keepMotion(nodes, move) {
+    var saved = [];
+    nodes.forEach(function (n) {
+      if (!n || !n.getAnimations) return;
+      n.getAnimations({ subtree: true }).forEach(function (a) {
+        var fx = a.effect;
+        if (!a.animationName || !fx || !fx.target) return;
+        saved.push({ el: fx.target, pseudo: fx.pseudoElement || null, name: a.animationName, t: a.currentTime });
+      });
+    });
+    move();
+    saved.forEach(function (s) {
+      if (s.t == null || !s.el.getAnimations) return;
+      s.el.getAnimations().forEach(function (a) {
+        var fx = a.effect;
+        if (a.animationName === s.name && fx && (fx.pseudoElement || null) === s.pseudo) {
+          try { a.currentTime = s.t; } catch (e) { /* finished */ }
+        }
+      });
+    });
+  }
+
+  // ------------------------------------- the welcome page's event chip
+  /* The week's event rides in the hero's eyebrow ("Hat Week · 1d 18h
+     left"); it counts down by the minute, and says it in words to a screen
+     reader. */
+  function bindEventChip() {
+    var chip = doc.querySelector('.hero-event[data-m-left]');
+    if (!chip) return;
+    var text = chip.querySelector('[data-m-left-text]');
+    var name = chip.querySelector('.hero-event-name');
+    var end = Date.now() + (parseInt(chip.getAttribute('data-m-left'), 10) || 0) * 1000;
+    function unit(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+    function tick() {
+      if (doc.hidden && text.textContent) return;
+      var left = Math.max(0, Math.round((end - Date.now()) / 1000));
+      var d = Math.floor(left / 86400), h = Math.floor(left / 3600) % 24, m = Math.max(left > 0 ? 1 : 0, Math.floor(left / 60) % 60);
+      if (text) text.textContent = d ? d + 'd ' + h + 'h' : (h ? h + 'h ' + m + 'm' : m + 'm');
+      var words = d ? unit(d, 'day') + ' ' + unit(h, 'hour') : (h ? unit(h, 'hour') + ' ' + unit(m, 'minute') : unit(m, 'minute'));
+      chip.setAttribute('aria-label', (name ? name.textContent : '') + ', ' + words + ' left. ' + (chip.getAttribute('title') || ''));
+    }
+    tick();
+    global.setInterval(tick, 30000);
+    doc.addEventListener('visibilitychange', function () { if (!doc.hidden) tick(); });
+  }
+
+  // ----------------------------------- looping work rests off screen
+  /* The hero's floating bricks, the idle sheens on the calls to action and
+     the spotlight's drifting light only run while they can be seen: an
+     observer marks their host .m-off (the modern sheet pauses everything in
+     it) when it leaves the screen, and so does a hidden tab. */
+  function bindOffscreenPause() {
+    var hosts = Array.prototype.slice.call(doc.querySelectorAll('#main > .hero, #main > .eventbar, .home-row .h-me, .wd-hero'));
+    if (!hosts.length) return;
+    var seen = new Map();
+    function sync(host) { host.classList.toggle('m-off', doc.hidden || seen.get(host) === false); }
+    if ('IntersectionObserver' in global) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) { seen.set(e.target, e.isIntersecting); sync(e.target); });
+      }, { rootMargin: '80px 0px' });
+      hosts.forEach(function (h) { io.observe(h); });
+    }
+    doc.addEventListener('visibilitychange', function () { hosts.forEach(sync); });
+  }
+
+  // ---------------------------------- the 3D characters rest, too
+  /* Each live character (thumbs.js LivePreview) draws every frame.  In the
+     modern look a character that is off screen, or in a hidden tab, stops
+     drawing until it is back; and with reduced motion the welcome stage,
+     the home card and a profile's stage hold still: no turn, an outfit
+     change is a cut rather than a dissolve, and the loop draws only while
+     something changes (a new look, a drag, a resize).  Gated by wrapping
+     the instance's own loop, so thumbs.js is untouched and classic keeps
+     drawing exactly as before. */
+  function bindAvatarViews() {
+    var views = Array.prototype.filter.call(doc.querySelectorAll('#main .avatar-view'), function (v) {
+      return v.__preview && !v.__preview.failed && typeof v.__preview.loop === 'function';
+    });
+    if (!views.length) return;
+    var reducedQuery = global.matchMedia ? global.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    var gates = views.map(gate);
+
+    function gate(view) {
+      var p = view.__preview;
+      var g = { view: view, p: p, run: true, alive: true, seen: true, until: 0, timer: 0,
+                decor: view.matches('[data-avatar-hero], .h-me .avatar-view, .p-character .avatar-view') };
+      var loop = p.loop;
+      p.loop = function (now) {
+        if (!g.run) { g.alive = false; return; }
+        loop(now);
+      };
+      function wrap(name, after) {
+        var fn = p[name];
+        if (typeof fn !== 'function') return;
+        p[name] = function () {
+          var out = fn.apply(p, arguments);
+          after.apply(null, arguments);
+          return out;
+        };
+      }
+      // a theme or look change re-skies every preview (Thumbs.retheme ->
+      // applyTheme): the modern stage colours go on right after
+      wrap('applyTheme', function () { skin(g); });
+      wrap('swapModel', function () { if (still(g) && p.swapT >= 0) p.swapT = 9; wake(g, 900); });
+      wrap('glideHome', function () { if (still(g)) p.spin = false; wake(g, 900); });
+      wrap('setDescriptor', function () { wake(g, 900); });
+      wrap('setPose', function () { wake(g, 900); });
+      ['pointerdown', 'wheel'].forEach(function (type) {
+        view.addEventListener(type, function () { wake(g, 1600); }, { passive: true });
+      });
+      view.addEventListener('pointermove', function (e) { if (e.buttons) wake(g, 1600); }, { passive: true });
+      return g;
+    }
+    /* The stage colours of the modern look: the welcome stage a deep
+       indigo that belongs to the night hero around it; the other stages a
+       softer indigo by night and a pale lavender by day (not a slate-blue
+       box, and no navy tile on a white card).  Classic keeps thumbs.js's
+       own sky (applyTheme runs first). */
+    var SKIES = {
+      hero:  { sky: { top: '#0f1442', horizon: '#2a2d70', sun: [0.35, 0.85, 0.4], clouds: 0, tint: '#a9b4ff' }, ambient: '#6670b4' },
+      night: { sky: { top: '#1a2352', horizon: '#3a4789', sun: [0.4, 0.8, 0.35], clouds: 0, tint: '#a3b3ff' }, ambient: '#7083c0' },
+      day:   { sky: { top: '#a7b7ee', horizon: '#dce3f9', sun: [0.4, 0.8, 0.35], clouds: 0, tint: '#ffffff' }, ambient: '#8494c6' }
+    };
+    function skin(g) {
+      if (!modern() || !g.p.renderer || !g.p.renderer.setSky) return;
+      var hero = g.view.hasAttribute('data-avatar-hero');
+      var day = root.getAttribute('data-theme') === 'light';
+      var look = hero ? SKIES.hero : (day ? SKIES.day : SKIES.night);
+      g.p.renderer.setSky(look.sky);
+      if (g.p.renderer.setAmbient) g.p.renderer.setAmbient(look.ambient);
+      wake(g, 160);
+    }
+    function still(g) { return g.decor && modern() && !motion(); }
+    function wanted(g) {
+      if (!modern()) return true;
+      if (doc.hidden || !g.seen) return false;
+      return still(g) ? Date.now() < g.until : true;
+    }
+    function apply(g) {
+      var run = wanted(g);
+      if (run === g.run) return;
+      g.run = run;
+      if (run && !g.alive) { g.alive = true; global.requestAnimationFrame(g.p.loop); }
+    }
+    function wake(g, ms) {
+      g.until = Math.max(g.until, Date.now() + ms);
+      apply(g);
+      global.clearTimeout(g.timer);
+      g.timer = global.setTimeout(function () { apply(g); }, Math.max(0, g.until - Date.now()) + 30);
+    }
+    function settle() {
+      gates.forEach(function (g) {
+        skin(g);
+        if (still(g)) { g.stilled = true; g.p.spin = false; wake(g, 1400); return; }
+        // motion is back: the turn the still mode stopped starts again
+        if (g.stilled) { g.stilled = false; g.p.spin = true; }
+        apply(g);
+      });
+    }
+    if ('IntersectionObserver' in global) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          var g = gates.filter(function (x) { return x.view === e.target; })[0];
+          if (!g) return;
+          g.seen = e.isIntersecting;
+          if (g.seen && still(g)) wake(g, 400); else apply(g);
+        });
+      }, { rootMargin: '120px 0px' });
+      gates.forEach(function (g) { io.observe(g.view); });
+    }
+    doc.addEventListener('visibilitychange', function () { gates.forEach(apply); });
+    global.addEventListener('resize', function () { gates.forEach(function (g) { if (still(g)) wake(g, 300); }); }, { passive: true });
+    doc.addEventListener('bh:uichange', settle);
+    if (reducedQuery) {
+      if (reducedQuery.addEventListener) reducedQuery.addEventListener('change', settle);
+      else if (reducedQuery.addListener) reducedQuery.addListener(settle);
+    }
+    settle();
+  }
+
   function ready() {
     greet();
     bindCountdown();
@@ -1240,6 +2254,13 @@
     bindReadMore();
     tintProfile();
     bindLiveCounts();
+    bindHomeRail();
+    bindHelpKeys();
+    bindEventChip();
+    bindTypeset();
+    bindWorldActions();
+    bindOffscreenPause();
+    bindAvatarViews();
   }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', ready);
   else ready();

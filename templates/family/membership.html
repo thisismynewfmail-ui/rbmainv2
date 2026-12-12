@@ -44,11 +44,14 @@
     <a class="f-btn f-btn-primary f-btn-lg" href="{{ home }}">Back to your family <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg></a>
     {% endif %}
   </section>
+  {% else %}
+  {# (the modern look: the page names itself; the classic page never had a heading here) #}
+  <h1 class="mb-member-h m-only">Your membership</h1>
   {% endif %}
 
   <div class="mb-grid">
     <section class="panel mb-status" aria-labelledby="mb-status-h">
-      <div class="panel-head"><span id="mb-status-h">Your membership</span>
+      <div class="panel-head"><span id="mb-status-h"><span class="m-hide">Your membership</span><span class="m-only">Your plan</span></span>
         <span class="mb-pill is-{{ st.state }}">{{ {'trial': 'Free trial', 'active': 'Active', 'canceling': 'Ending', 'past_due': 'Payment issue'}.get(st.state, st.state) }}</span></div>
       <div class="panel-body">
         <div class="mb-plan-line">

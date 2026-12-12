@@ -1757,13 +1757,29 @@
     if (!text) return;
     var at = run.scene.tagAt || 2;
     var n = Math.floor(text.length * seg(t, at, at + text.length * 0.028));
-    if (n <= 0) return;
+    var pillIn = run.modern ? outCubic(seg(t, at - 0.2, at + 0.2)) : 0;
+    if (n <= 0 && pillIn <= 0) return;
     ctx.save();
     ctx.font = run.modern ? '600 22px ' + modernFont() : 'italic bold 21px ' + FONT;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     var full = ctx.measureText(text).width;
     var x = VW / 2 - full / 2, y = run.scene.tagY || 560;
+    // modern: the line types onto a dark pill that is sized to the whole
+    // line before the first letter (it never grows as it types), so it reads
+    // on a cream toy-shop wall as well as on a night street
+    if (pillIn > 0) {
+      ctx.save();
+      ctx.globalAlpha *= pillIn;
+      roundRect(ctx, x - 20, y - 22, full + 40, 44, 22);
+      ctx.fillStyle = 'rgba(6,9,20,0.62)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(170,190,255,0.2)';
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (n <= 0) { ctx.restore(); return; }
     ctx.shadowColor = 'rgba(0,0,0,0.95)';
     ctx.shadowBlur = 10;
     ctx.fillStyle = run.modern ? '#eef2ff' : '#f4e6c8';

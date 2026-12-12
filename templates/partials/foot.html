@@ -1,9 +1,12 @@
 </div>
 <script>
-/* The modern look: deal the first screen's cards in right here, as soon as
-   they are parsed -- not after the engine scripts below have downloaded --
-   and mark the rest to wait for the scroll (static/js/ui/modern.js takes
-   them over).  Nothing happens without html.m-boot (reduced motion, no JS). */
+/* The modern look: settle the first screen's cards in right here, as soon
+   as they are parsed -- not after the engine scripts below have downloaded
+   -- and mark the rest to wait for the scroll (static/js/ui/modern.js takes
+   them over).  The first screen is never hidden: it is drawn from the first
+   paint a few pixels low and settles into place (.m-first, transform only).
+   Nothing happens without html.m-boot (a fresh visit with motion allowed;
+   a hop between modern pages leaves it to the page cross-fade). */
 (function () {
   var root = document.documentElement;
   if (!root.classList.contains('m-boot')) return;
@@ -18,7 +21,7 @@
     var r = el.getBoundingClientRect();
     if (r.bottom > 0 && r.top < vh) {
       el.style.setProperty('--m-delay', Math.min(n++, 7) * 55 + 'ms');
-      el.classList.add('m-rv', 'm-in');
+      el.classList.add('m-rv', 'm-in', 'm-first');
     } else if (!auto) {
       el.classList.add('m-rv');
     }
@@ -40,6 +43,7 @@
         <span id="dock-heading">Messages</span>
       </span>
       <span class="dock-headlinks"><a href="/messages">Open inbox</a></span>
+      <button class="dock-close m-only" id="dock-close" type="button" aria-label="Close messages" title="Close"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-close"/></svg></button>
     </div>
     <div class="dock-screens" id="dock-screens">
       <div class="dock-screen" id="dock-screen-list">
@@ -70,8 +74,9 @@
       </div>
     </div>
   </div>
-  <button class="dock-toggle" id="dock-toggle" type="button" aria-expanded="false">
-    <svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-chat"/></svg>
+  <button class="dock-toggle" id="dock-toggle" type="button" aria-expanded="false" aria-controls="msg-dock">
+    <svg class="m-ico m-only dock-ico-chat" aria-hidden="true" focusable="false"><use href="#m-i-chat"/></svg>
+    <svg class="m-ico m-only dock-ico-x" aria-hidden="true" focusable="false"><use href="#m-i-close"/></svg>
     <span class="dock-label"><span class="dock-glyph">&#9993;</span> Messages</span>
     <span class="dockbadge hidden" id="dock-badge">0</span>
     <span class="chev">&#9650;</span>
@@ -80,8 +85,8 @@
 {% endif %}
 <div class="wrap">
   {% if season and season.holiday == 'halloween' and not season.lite %}{% include "partials/season_halloween_foot.html" %}{% endif %}
-  <div class="footer">
-    <a class="m-foot-brand m-only" href="/" aria-label="{{ SITE_NAME }} home"><img src="{{ asset('/static/img/logo.png') }}" width="720" height="195" alt="" decoding="async" loading="lazy"></a>
+  <div class="footer" role="contentinfo">
+    <a class="m-foot-brand m-only" href="/" aria-label="{{ SITE_NAME }} home"><img src="{{ asset('/static/img/logo.png') }}" width="720" height="195" alt="" decoding="async" loading="lazy"><span class="m-wordmark" aria-hidden="true">NoogBlock</span></a>
     <nav class="m-foot-links" aria-label="Footer"><a href="/">Home</a> <span class="m-sep">|</span> <a href="/worlds">Worlds</a> <span class="m-sep">|</span> <a href="/market">Market</a> <span class="m-sep">|</span>
     {% if nav_pet %}<a href="/pet-zone">Pet Zone</a> <span class="m-sep">|</span> {% endif %}<a href="/help">Help</a> <span class="m-sep">|</span>
     <a href="/parent_signup_l">For parents</a></nav>

@@ -1,6 +1,6 @@
 {% include "partials/head.html" %}
 <div class="panel fr-page">
-  <div class="panel-head green">Friends &amp; following</div>
+  <div class="panel-head green" role="heading" aria-level="1">Friends &amp; following</div>
   <div class="panel-body">
     <div class="tabs">
       <a href="/friends?tab=friends" class="{{ 'on' if tab == 'friends' else '' }}">Friends ({{ len(friends_list) }})</a>

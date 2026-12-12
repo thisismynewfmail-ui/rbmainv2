@@ -75,12 +75,21 @@ window.BH = {
     </div>
     <span class="m-only m-mb-eyebrow">Plays on a computer</span>
     <h1>{{ world.name }}</h1>
-    <p>The Game View runs on a desktop browser: it needs a keyboard, a mouse and pointer
+    {# the modern look's copy (the classic paragraphs follow, hidden there) #}
+    <p class="m-only">This game needs a computer with a keyboard and mouse.</p>
+    <p class="m-only">Everything else works right here: your profile, avatar, items, market and messages.</p>
+    <p class="m-hide">The Game View runs on a desktop browser: it needs a keyboard, a mouse and pointer
        lock, none of which a phone can provide yet.</p>
-    <p>Everything else on {{ SITE_NAME }} works here &mdash; your profile, avatar editor,
+    <p class="m-hide">Everything else on {{ SITE_NAME }} works here &mdash; your profile, avatar editor,
        inventory, market and messages.</p>
-    <a class="back" href="/worlds/{{ world.id }}">World details</a>
-    <a class="back" href="/">Back to {{ SITE_NAME }}</a>
+    {# modern: keep it for later -- into the player's Favourites (hud.js) #}
+    <button type="button" class="m-only m-mb-save" data-m-save="{{ world.id }}">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m12 3.2 2.7 5.5 6 .9-4.35 4.25 1.03 6-5.38-2.83-5.38 2.83 1.03-6L3.3 9.6l6-.9z"/></svg>
+      <span aria-live="polite">Save it for my computer</span></button>
+    <div class="m-mb-links" style="display:contents">
+      <a class="back" href="/worlds/{{ world.id }}">World details</a>
+      <a class="back" href="/"><span class="m-hide">Back to {{ SITE_NAME }}</span><span class="m-only">Back to NoogBlock</span></a>
+    </div>
     <nav class="m-only m-mb-jump" aria-label="Open on this phone">
       <a href="/profile" aria-label="Your profile"><svg aria-hidden="true" focusable="false"><use href="#hud-i-user"/></svg><span>Profile</span></a>
       <a href="/avatar" aria-label="Avatar editor"><svg aria-hidden="true" focusable="false"><use href="#hud-i-shirt"/></svg><span>Avatar</span></a>
@@ -173,7 +182,7 @@ window.BH = {
     <div class="overlay" id="settings">
       <div class="menu">
         <div class="mhead"><span class="m-hide">Display &amp; audio</span><span class="m-only">Settings</span>
-          <span>This machine only</span></div>
+          <span><span class="m-hide">This machine only</span><span class="m-only">On this device</span></span></div>
         {# the modern look only: the two settings screens as tabs #}
         <div class="m-only m-settabs" role="tablist" aria-label="Settings">
           <button type="button" role="tab" class="m-settab" data-m-tab="settings" aria-controls="settings" aria-selected="true">Display &amp; audio</button>
@@ -181,25 +190,31 @@ window.BH = {
         </div>
         <div class="mbody">
           <h3>Display</h3>
-          <div class="rowline"><label>Render scale</label>
+          <div class="rowline"><label for="set-scale">Render scale</label>
             <input type="range" id="set-scale" min="0.5" max="1" step="0.05"><span class="val" id="val-scale"></span></div>
-          <div class="rowline"><label>View distance</label>
+          <div class="rowline"><label for="set-far">View distance</label>
             <input type="range" id="set-far" min="300" max="1400" step="50"><span class="val" id="val-far"></span></div>
-          <div class="rowline"><label>Particles</label><input type="checkbox" id="set-particles"></div>
-          <div class="rowline"><label>Show names</label><input type="checkbox" id="set-names"></div>
-          <div class="rowline"><label>Show pets</label><input type="checkbox" id="set-pets"></div>
+          <div class="rowline"><label for="set-particles">Particles</label><input type="checkbox" id="set-particles"></div>
+          <div class="rowline"><label for="set-names">Show names</label><input type="checkbox" id="set-names"></div>
+          <div class="rowline"><label for="set-pets">Show pets</label><input type="checkbox" id="set-pets"></div>
+          {# the modern HUD keeps the frame counter out of sight unless asked for #}
+          <div class="rowline m-only"><label for="set-fps">Show FPS</label><input type="checkbox" id="set-fps"></div>
           <h3>Audio</h3>
-          <div class="rowline"><label>Volume</label>
+          <div class="rowline"><label for="set-vol">Volume</label>
             <input type="range" id="set-vol" min="0" max="1" step="0.05"><span class="val" id="val-vol"></span></div>
-          <h3>Interface</h3>
+          <h3>Interface<span class="m-only m-scope">On your account</span></h3>
           <div class="rowline"><label for="set-modern">Modern HUD</label><input type="checkbox" id="set-modern"></div>
-          <p class="mnote">The same switch as the M button on the site: it changes the look
+          <p class="mnote m-hide">The same switch as the M button on the site: it changes the look
             everywhere, and you can flip it back at any time.</p>
-          <p class="mnote">Render scale, view distance and volume describe this
+          <p class="mnote m-hide">Render scale, view distance and volume describe this
             machine, so they stay in this browser. Your aim settings and key
             bindings are on your account &mdash; see Controls.</p>
-          <button id="btn-defaults">Reset display &amp; audio</button>
-          <button class="primary" id="btn-settings-close">Back</button>
+          <p class="mnote m-only">The M button&rsquo;s switch: it changes the look of the whole site.</p>
+          <p class="mnote m-only">Aim and key bindings follow your account &mdash; see Controls.</p>
+          <div class="m-menufoot" style="display:contents">
+            <button id="btn-defaults">Reset display &amp; audio</button>
+            <button class="primary" id="btn-settings-close"><span class="m-hide">Back</span><span class="m-only">Done</span></button>
+          </div>
         </div>
       </div>
     </div>
@@ -217,12 +232,12 @@ window.BH = {
         </div>
         <div class="mbody">
           <h3>Aim</h3>
-          <div class="rowline"><label>Mouse sensitivity</label>
+          <div class="rowline"><label for="set-sens">Mouse sensitivity</label>
             <input type="range" id="set-sens" min="0.02" max="0.6" step="0.01"><span class="val" id="val-sens"></span></div>
-          <div class="rowline"><label>Field of view</label>
+          <div class="rowline"><label for="set-fov">Field of view</label>
             <input type="range" id="set-fov" min="60" max="110" step="1"><span class="val" id="val-fov"></span></div>
-          <div class="rowline"><label>Invert Y</label><input type="checkbox" id="set-invert"></div>
-          <div class="rowline"><label>Raw mouse input</label><input type="checkbox" id="set-raw"></div>
+          <div class="rowline"><label for="set-invert">Invert Y</label><input type="checkbox" id="set-invert"></div>
+          <div class="rowline"><label for="set-raw">Raw mouse input</label><input type="checkbox" id="set-raw"></div>
           <p class="mnote" id="raw-note">Raw input reads the mouse's own movement with
             no browser acceleration on top, so the sensitivity above is the only thing
             scaling your aim.</p>
@@ -239,8 +254,10 @@ window.BH = {
           <p class="mnote">Double click a name in chat or on the scoreboard to open
             that player's profile in a new tab. Alt-Tab and the Windows key release
             the mouse without pausing &mdash; only Esc pauses.</p>
-          <button id="btn-binds-default">Reset key bindings</button>
-          <button class="primary" id="btn-help-close">Back</button>
+          <div class="m-menufoot" style="display:contents">
+            <button id="btn-binds-default">Reset key bindings</button>
+            <button class="primary" id="btn-help-close"><span class="m-hide">Back</span><span class="m-only">Done</span></button>
+          </div>
         </div>
       </div>
     </div>

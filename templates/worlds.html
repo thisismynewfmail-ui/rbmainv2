@@ -6,13 +6,13 @@
 </div>
 <div class="panel wb-browser">
   <div class="panel-head">
-    <span>World Browser</span>
+    <span role="heading" aria-level="1">World Browser</span>
     <span class="head-links"><b id="global-players">{{ total_players }}</b> players in game &bull;
       {{ fmt_num(total_visits) }} total visits</span>
   </div>
   <div class="panel-body">
     {# modern only: filter and sort the worlds as chips (modern.js, pages section) #}
-    <div class="m-only wb-tools" role="toolbar" aria-label="Filter and sort the worlds">
+    <div class="m-only wb-tools">
       <div class="wb-chips" role="group" aria-label="Show">
         <button type="button" class="wb-chip" data-wb-filter="all" aria-pressed="true">All<span class="wb-n"></span></button>
         <button type="button" class="wb-chip" data-wb-filter="live" aria-pressed="false"><i class="wb-live-dot" aria-hidden="true"></i>Playing now<span class="wb-n"></span></button>
@@ -32,6 +32,7 @@
     <div class="worldgrid wb-grid" data-m-stagger>
       {% for row in rows %}{% include "partials/world_card.html" %}{% endfor %}
     </div>
+    <p class="m-only m-sr wb-status" role="status" aria-live="polite"></p>
     <p class="m-only wb-empty" role="status" hidden>Nobody is in that kind of world right now. Press <b>Load</b> on any world to open the first round &mdash; your friends can join you there.</p>
   </div>
   <div class="panel-foot">Player counts refresh automatically. Each world runs in its own process and
@@ -40,11 +41,14 @@
 
 <h2 class="m-only wb-live-title">Live servers</h2>
 <div class="row wb-live">
+  {# modern only: one header for the whole list (each world's own table
+     keeps its header row for screen readers; the modern sheet tucks it away) #}
+  <div class="m-only wb-live-cols" aria-hidden="true"><span>World</span><span>Server</span><span>Players</span><span>Status</span><span></span></div>
   {% for row in rows %}
   <div class="col">
     <div class="panel">
       <div class="panel-head {{ 'red' if row.world.id == 'fortress_team_2' else ('gold' if row.world.id == 'burger_tycoon' else ('purple' if row.world.id == 'blackout_relay' else 'green')) }}">
-        {{ row.world.name }} &mdash; live instances
+        <span>{{ row.world.name }}<span class="m-hide"> &mdash; live instances</span></span>
       </div>
       <div class="panel-body flush">
         <div class="tablewrap">

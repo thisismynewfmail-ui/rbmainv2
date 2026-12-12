@@ -801,6 +801,9 @@
     // and the modern look's own dice -- never this.rand, which lays out the town
     this.style = styleOf(host);
     this.fx = mulberry((seed ^ 0x5eed1e55) >>> 0);
+    // a host whose page tells the story (data-haven-calm): no messages and no
+    // events of the island's own (see "the modern pacing")
+    this.calm = host.getAttribute('data-haven-calm') !== null;
     this.build();
   }
   var WP = World.prototype;
@@ -3534,7 +3537,13 @@
       this.ro.observe(this.host);
     }
     if (global.IntersectionObserver) {
-      this.io = new IntersectionObserver(function (entries) { self.visible = entries[0].isIntersecting; });
+      // (how much of it shows, too: the modern look rests below 30% -- see seen())
+      this.io = new IntersectionObserver(function (entries) {
+        var e = entries[entries.length - 1];
+        self.ioHit = e.isIntersecting;
+        self.ioRatio = e.intersectionRatio;
+        self.visible = self.seen();
+      }, { threshold: [0, 0.3] });
       this.io.observe(this.host);
     }
   };
@@ -3728,6 +3737,7 @@
       try { f = getComputedStyle(document.documentElement).getPropertyValue('--m-font'); } catch (e) { /* no styles */ }
       this.uiFont = (f && f.replace(/\s+/g, ' ').trim()) || UI_FONT;
     }
+    this.pace();
   };
   /* The bubble's ring flares on every block: the host gets haven-hit for a
      moment (haven.css draws it).  Also callable by a page (world.pulse()). */
@@ -4057,6 +4067,271 @@
     }
   };
 
+  /* ------------------------------------------------- the modern pacing
+     What is written on the glass has to stay legible, and calm enough to
+     trust: a town where a stranger knocks every few seconds reads as a town
+     full of strangers.  So in the modern look --
+
+     * one message at a time, about every nine seconds on a hero dome and
+       ten on a panel (launch() while one is in the air launches nothing,
+       and returns false)
+     * one voice at a time: what the island does by itself (inside its own
+       step) only has a kid speak while nobody else is talking; a tap, or a
+       page's own say() or event(), takes the floor -- whoever was talking
+       stops
+     * everything written on the glass stays inside the bubble, and nothing
+       is written over anything else (drawModernOverlay): the "Blocked"
+       stamp sits on the message's edge, above it, never over its words, and
+       a kid's words make way for a message
+     * a small dome (under 160px across) writes no messages at all: a red dot
+       hits the shield and one short "Blocked" pill answers, and its kids say
+       only short words, one at a time
+
+     And for a page that tells its own story (any look):
+     * data-haven-calm on the host, or world.setCalm(true): no messages and
+       no events of the island's own -- the page sends them (launch(),
+       event()); world.setThreats(false) stops only the messages
+     * world.quiet(true): bedtime.  No messages, no events, no chatter; the
+       kids finish what they're doing and walk home (the house, or the tall
+       building) and go in.  quiet(false): out they come again.  The light
+       stays the page's to set (setLight('night')).
+
+     And the pace of the drawing (pace(), budget()): on a touch screen a
+     modern world draws at most 30 frames a second, at no more than 1.5
+     device pixels to the CSS pixel (a phone has a page to scroll and a button
+     to press too), and fades in without a blur (haven.css); anywhere, a
+     modern world that can't keep 50 frames a second settles on a steady 30
+     before it gives up pixels, and one that can't keep that even at its
+     fewest pixels settles on 20; and it rests while less than 30% of it
+     shows.  The classic world keeps its own pace. */
+  var M_THREATS = { hero: 9, panel: 10 };
+  var baseLaunch = WP.launch, baseSay = WP.say, baseStep = WP.step, baseStepThreats = WP.stepThreats;
+  var baseStepEvents = WP.stepEvents, baseUpdateKid = WP.updateKid, baseLoop = WP.loop, baseBudget = WP.budget;
+
+  WP.step = function (dt, warming) {
+    this.stepping = true;            // (what happens now, the island does by itself)
+    try { baseStep.call(this, dt, warming); } finally { this.stepping = false; }
+  };
+  WP.launch = function () {
+    if (this.style !== 'modern') return baseLaunch.apply(this, arguments);
+    if (this.threats.length) return false;           // one at a time
+    var side = Math.random() < 0.5 ? -1 : 1;
+    var az = this.camYaw + side * (0.9 + Math.random() * 0.5), phi = 0.35 + Math.random() * 0.5;
+    var list = THREATS.filter(function (s) { return s !== this.lastSpec; }, this);
+    var spec = list[Math.floor(Math.random() * list.length) % list.length];
+    this.lastSpec = spec;
+    this.threats.push({ spec: spec, p: this.domePoint(az, phi), side: side, t: 0, hit: false, y0: 0.15 + Math.random() * 0.5 });
+    // (whoever sent it -- the island or the page -- the next of the island's
+    // own keeps its distance)
+    this.nextThreat = Math.max(this.nextThreat, (M_THREATS[this.mode] || this.cfg.threats || 9) * 0.8);
+    return true;
+  };
+  WP.stepThreats = function (dt) {
+    if (this.style !== 'modern') {
+      // (a calm or quiet classic island sends none of its own either)
+      if (this.calm || this.quietOn || this.noThreats) this.nextThreat = Math.max(this.nextThreat, 1);
+      return baseStepThreats.call(this, dt);
+    }
+    this.nextThreat -= dt;
+    if (this.nextThreat <= 0) {
+      // (a small dome shows one thing at a time: its message waits for quiet)
+      if (this.small() && this.t < (this.floorUntil || 0)) this.nextThreat = 0.5;
+      else {
+        this.nextThreat = (M_THREATS[this.mode] || this.cfg.threats) * (0.8 + Math.random() * 0.5);
+        if (!this.calm && !this.quietOn && !this.noThreats) this.launch();
+      }
+    }
+    for (var i = this.threats.length - 1; i >= 0; i--) {
+      var th = this.threats[i];
+      th.t += dt / 1.15;
+      if (th.t >= 1 && !th.hit) {
+        th.hit = true;
+        this.ripple(th.p);
+        this.dispatch({ icon: th.spec.icon, what: th.spec.what, title: th.spec.title });
+        var near = this.kids[Math.floor(Math.random() * this.kids.length)];
+        if (near && near.visible && Math.random() < 0.4) this.say(near, pick(Math.random, ['nope!', 'blocked!', 'lol bye']));
+      }
+      if (th.t > 2.05) this.threats.splice(i, 1);
+    }
+  };
+  WP.stepEvents = function (dt) {
+    if (this.calm || this.quietOn) return;
+    return baseStepEvents.call(this, dt);
+  };
+  WP.say = function (k, text, secs) {
+    if (this.style === 'modern') {
+      if (this.stepping) { if (!this.mayChat(k, text)) return; }
+      else this.hush(k);
+      this.floorUntil = this.t + (secs || 2.4) + 0.5;
+    }
+    return baseSay.call(this, k, text, secs);
+  };
+  /* may a kid pipe up now?  Not over someone else, not at bedtime, not while
+     a small dome shows a message -- and there, only a short word */
+  WP.mayChat = function (k, text) {
+    if (this.quietOn || this.t < (this.floorUntil || 0) || !k.visible) return false;
+    if (this.small()) return !this.threats.length && String(text).length <= 7;
+    return true;
+  };
+  WP.hush = function (except) {
+    for (var i = 0; i < this.kids.length; i++) {
+      var o = this.kids[i];
+      if (o !== except && o.say && o.sayT > 0.18) o.sayT = 0.18;
+    }
+  };
+  /* a dome too small for whole messages (the sign-up page's and the set-up
+     wizard's on a phone) */
+  WP.small = function () {
+    var w = this.cssW || this.host.clientWidth || 300, h = this.cssH || this.host.clientHeight || 300;
+    return Math.min(w, h) < 160;
+  };
+
+  WP.setCalm = function (on) { this.calm = on !== false; };
+  WP.setThreats = function (on) { this.noThreats = on === false; };
+  WP.quiet = function (on) {
+    on = on !== false;
+    if (on === !!this.quietOn) return;
+    this.quietOn = on;
+    var i, k, self = this;
+    if (on) {
+      this.floorUntil = 0;
+      if (this.party > 0) this.party = Math.min(this.party, 0.01);
+      if (this.storm) this.storm.life = Math.min(this.storm.life, this.storm.t + 1.5);
+    }
+    for (i = 0; i < this.kids.length; i++) {
+      k = this.kids[i];
+      if (on) {
+        k.say = null; k.sayT = 0;
+        if (!this.cfg.town || k.fixed) continue;     // (the small domes have no homes to go to)
+        if (reduced) { if (k.visible) { this.release(k); k.path = null; k.visible = false; k.bed = 'in'; } continue; }
+        if (k.bed !== 'in') {
+          k.bed = 'wait'; k.bedT = 0.25 + i * 0.3 + Math.random() * 0.5;
+          // (whatever they're doing, they wrap it up)
+          if (k.act) k.dur = Math.min(k.dur || 0, k.actT + 0.6 + Math.random() * 1.2);
+        }
+      } else if (k.bed === 'in') {
+        if (reduced) { k.visible = true; k.bed = null; k.pop = 1; continue; }
+        k.bed = 'out'; k.bedT = 0.2 + i * 0.28;
+      } else if (k.bed) {
+        // turned round on the way home
+        k.bed = null; k.pop = 1; k.path = null; k.target = null; k.idle = 0.3 + Math.random();
+      }
+    }
+    if (reduced) self.frame(0);
+  };
+  WP.updateKid = function (k, dt) {
+    if (k.bed) return this.bedKid(k, dt);
+    return baseUpdateKid.call(this, k, dt);
+  };
+  /* bedtime, for one kid: a few more moments of whatever they're doing (off
+     the ride first), then home along the sidewalks, and in at the door; and
+     in the morning out of the door again */
+  WP.bedKid = function (k, dt) {
+    var t = this.t;
+    if (k.bed === 'wait') {
+      k.bedT -= dt;
+      if (k.bedT > 0 || (k.act && RIDES[k.act] && k.bedT > -3)) return baseUpdateKid.call(this, k, dt);
+      if (k.spot && (k.act || k.path)) k.home = k.spot;
+      this.release(k);
+      k.path = null; k.target = null; k.partySpot = null; k.dancing = false; k.hold = null; k.vy = 0; k.jy = 0;
+      var door = this.doorFor(k);
+      if (door) this.walkTo(k, door);
+      k.bed = k.path ? 'go' : 'in';
+      k.popT = t;
+      return;
+    }
+    if (k.bed === 'go') {
+      var got = this.advance(k, dt, k.speed * 1.2);      // (a brisk walk: it's late)
+      if (got === 'arrived') { k.path = null; k.target = null; k.bed = 'in'; k.popT = t; k.state = 'idle'; }
+      else this.watchProgress(k, dt, got);
+      k.y = 0;
+      return;
+    }
+    if (k.bed === 'in') {
+      if (k.visible) {
+        k.state = 'idle';
+        k.pop = 1 - smooth((t - k.popT) / 0.4);
+        if (k.pop <= 0.02) { k.visible = false; k.pop = 1; }
+      }
+      return;
+    }
+    if (k.bed === 'out') {
+      k.bedT -= dt;
+      if (k.bedT > 0) return;
+      var d = this.doorFor(k);
+      if (d) { k.x = d.x; k.z = d.z; }
+      k.visible = true; k.pop = 0.02; k.popT = t; k.bed = 'pop'; k.idle = 0.4; k.state = 'idle'; k.spot = null; k.act = null;
+      return;
+    }
+    // 'pop': just out of the door, growing back to full size, then off to play
+    k.pop = backOut(clamp((t - k.popT) / 0.5, 0, 1));
+    if (t - k.popT >= 0.5) { k.pop = 1; k.bed = null; }
+    return baseUpdateKid.call(this, k, dt);
+  };
+  /* the two front doors: the house's (it faces the street) and the tall
+     building's (at the end of its path), each with its way in from the
+     sidewalks */
+  WP.doors = function () {
+    if (this.doorSpots) return this.doorSpots;
+    var P = this.place, m = this.mir, back = this.look && this.look.back, list = [], i;
+    if (P && P.house) list.push({ x: (P.house[0] + 7.0) * m, z: P.house[1] });
+    if (P && P.back) list.push({ x: P.back[0] * m, z: P.back[1] + (back === 'tower' ? 5.2 : back === 'apartment' ? 4.8 : 3.3) + 1.1 });
+    for (i = 0; i < list.length; i++) list[i].node = this.accessNode(list[i].x, list[i].z, null);
+    this.doorSpots = list.filter(function (d) { return d.node >= 0; });
+    return this.doorSpots;
+  };
+  WP.doorFor = function (k) {
+    var ds = this.doors(), best = null, bd = 1e9;
+    for (var i = 0; i < ds.length; i++) {
+      var d = dist2(k.x, k.z, ds[i].x, ds[i].z);
+      if (d < bd) { bd = d; best = ds[i]; }
+    }
+    return best;
+  };
+
+  WP.pace = function () {
+    var rd = this.renderer, modern = this.style === 'modern';
+    if (!rd) return;
+    if (this.basePR === undefined) this.basePR = rd.pixelRatio;
+    var coarse = !!(global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
+    rd.pixelRatio = modern && coarse ? Math.min(this.basePR, 1.5) : this.basePR;
+    this.fpsCap = modern && coarse ? 30 : 0;
+    this.frameMs = [];
+    if (this.ioHit !== undefined) this.visible = this.seen();
+  };
+  WP.seen = function () {
+    return !!this.ioHit && (this.style !== 'modern' || (this.ioRatio || 0) >= 0.3);
+  };
+  WP.loop = function (ts) {
+    if (this.fpsCap && this.style === 'modern' && this.last && !this.dead && ts - this.last < 1000 / this.fpsCap - 3) {
+      this.raf = requestAnimationFrame(this.loop);
+      return;
+    }
+    return baseLoop.call(this, ts);
+  };
+  WP.budget = function (dt) {
+    if (this.style !== 'modern') return baseBudget.call(this, dt);
+    this.frameMs.push(dt);
+    // (the first verdict comes soon: a slow phone shouldn't wait seconds for it)
+    if (this.frameMs.length < (this.judged ? 60 : 24)) return;
+    this.judged = true;
+    var avg = this.frameMs.reduce(function (a, b) { return a + b; }, 0) / this.frameMs.length;
+    this.frameMs = [];
+    var rd = this.renderer;
+    if (!this.fpsCap) {
+      // (a steady 30 first -- fewer frames, the same picture)
+      if (avg > 0.02) this.fpsCap = 30;
+      else if (avg < 1 / 55 && rd.renderScale < 1) rd.renderScale = Math.min(1, rd.renderScale + 0.1);
+      return;
+    }
+    var each = 1 / this.fpsCap;
+    if (avg > each * 1.25) {
+      // fewer pixels; and a device that can't keep up even then, a steady 20
+      if (rd.renderScale > 0.55) rd.renderScale = Math.max(0.55, rd.renderScale - 0.15);
+      else if (this.fpsCap > 20) this.fpsCap = 20;
+    } else if (avg < each * 1.08 && rd.renderScale < 1) rd.renderScale = Math.min(1, rd.renderScale + 0.1);
+  };
+
   /* ----------------------------------------------------- the overlay */
   var GLYPH_PATHS = {};
   function glyph(ctx, name, cx, cy, size, colour, lw) {
@@ -4114,20 +4389,69 @@
     ctx.strokeStyle = edge;
     ctx.stroke();
   }
+  /* Where words may go on the glass: inside the bubble's circle, less a
+     margin for its ring (or inside the host's box, for a host with no
+     bubble).  A dome under 160px across is "small": no whole messages. */
+  WP.labelFrame = function (W, H) {
+    var d = Math.min(W, H), m = clamp(d * 0.035, 4, 14);
+    if (this.round) return { round: true, cx: W / 2, cy: H / 2, r: d / 2 - m, d: d, small: d < 160 };
+    return { round: false, x0: m, y0: m, x1: W - m, y1: H - m, d: d, small: d < 160 };
+  };
+  /* the nearest place to (x, y) for a box of half-size hw x hh inside the
+     frame (every corner inside the circle, where it fits at all) */
+  WP.keepIn = function (f, x, y, hw, hh) {
+    if (!f.round) return [clamp(x, f.x0 + hw, Math.max(f.x0 + hw, f.x1 - hw)), clamp(y, f.y0 + hh, Math.max(f.y0 + hh, f.y1 - hh))];
+    var r = f.r, ymax = Math.max(0, Math.sqrt(Math.max(0, r * r - hw * hw)) - hh);
+    var dy = clamp(y - f.cy, -ymax, ymax), ey = Math.abs(dy) + hh;
+    var xmax = Math.max(0, Math.sqrt(Math.max(0, r * r - ey * ey)) - hw);
+    return [f.cx + clamp(x - f.cx, -xmax, xmax), f.cy + dy];
+  };
+  WP.fitsIn = function (f, hw, hh) {
+    return f.round ? hw * hw + hh * hh <= f.r * f.r : hw * 2 <= f.x1 - f.x0 && hh * 2 <= f.y1 - f.y0;
+  };
+  function overlaps(a, list, gap) {
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap) return true;
+    }
+    return false;
+  }
+  /* a message in two lines, broken at the space nearest its middle */
+  function twoLines(text) {
+    var mid = text.length / 2, at = -1;
+    for (var i = 0; i < text.length; i++) if (text.charAt(i) === ' ' && (at < 0 || Math.abs(i - mid) < Math.abs(at - mid))) at = i;
+    return at < 0 ? [text] : [text.slice(0, at), text.slice(at + 1)];
+  }
   WP.drawModernOverlay = function () {
     var ctx = this.ctx, dpr = this.dpr || 1, W = this.cssW, H = this.cssH, i, font = this.uiFont || UI_FONT;
     // (type never smaller than 11px, however small the bubble)
-    var sc = clamp(Math.min(W, H) / 480, 0.92, 1.1);
+    var sc = clamp(Math.min(W, H) / 480, 0.92, 1.1), f = this.labelFrame(W, H), taken = [], plans = [];
+    // (words that must make way fade in a tenth of a second or so)
+    var dt = this.t - (this.overlayT === undefined ? this.t : this.overlayT), fade = reduced ? 1 : clamp(dt * 12, 0, 1);
+    this.overlayT = this.t;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    // what the kids are saying
-    for (i = 0; i < this.kids.length; i++) {
-      var k = this.kids[i];
-      if (!k.say || !k.visible) continue;
-      var hp = this.project([k.x, k.y + k.jy + 7.4, k.z]);
-      if (hp) this.chip(ctx, hp.x, hp.y, k.say, Math.min(1, k.sayT * 3), k.sayAt === undefined ? 1 : this.t - k.sayAt, sc, font);
+    // What is written goes where there is room for it, most important first:
+    // the message at the shield, the name on the sign (the set-up wizard),
+    // then what the kids say -- the newest first.  Nothing covers anything.
+    for (i = 0; i < this.threats.length; i++) {
+      var g = this.threatPlan(ctx, this.threats[i], f, sc, font);
+      if (g) { plans.push(g); taken.push.apply(taken, g.rects); }
+    }
+    if (this.mode === 'build' && this.stage >= 2 && this.name && this.signAt) {
+      var sp = this.project([this.signAt[0], 6.0, this.signAt[2]]);
+      var plate = sp && this.namePlate(ctx, sp.x, sp.y, this.name, this.t - (this.stageAt[2] || -10), sc, font, f);
+      if (plate) taken.push(plate);
+    }
+    var talk = this.kids.filter(function (k) { return k.say && k.visible; });
+    talk.sort(function (a, b) { return (b.sayAt || 0) - (a.sayAt || 0); });
+    for (i = 0; i < talk.length; i++) {
+      var k = talk[i], hp = this.project([k.x, k.y + k.jy + 7.4, k.z]);
+      if (!hp) continue;
+      var box = this.chip(ctx, hp.x, hp.y, k.say, Math.min(1, k.sayT * 3), k.sayAt === undefined ? 1 : this.t - k.sayAt, sc, font, f, taken, k, fade);
+      if (box) taken.push(box);
     }
     // hearts and music
     for (i = 0; i < this.hearts.length; i++) {
@@ -4150,42 +4474,65 @@
       ctx.fillText(nt.x > 0 ? '♪' : '♫', np.x + Math.sin(nt.t * 4 + nt.x) * 3, np.y);
       ctx.restore();
     }
-    // their name over the sign (the set-up wizard)
-    if (this.mode === 'build' && this.stage >= 2 && this.name && this.signAt) {
-      var sp = this.project([this.signAt[0], 6.0, this.signAt[2]]);
-      if (sp) this.namePlate(ctx, sp.x, sp.y, this.name, this.t - (this.stageAt[2] || -10), sc, font);
-    }
-    // the messages flying at the shield, and what becomes of them
-    for (i = 0; i < this.threats.length; i++) this.modernThreat(ctx, this.threats[i], W, H, sc, font);
+    // the messages at the shield, on top of everything
+    for (i = 0; i < plans.length; i++) this.drawThreatPlan(ctx, plans[i], sc, font);
     if (this.mini) this.modernMini(ctx, W, H, sc, font);
   };
-  /* a kid's words: a dark-glass chip with a little tail, popping up */
-  WP.chip = function (ctx, x, y, text, alpha, age, sc, font) {
+  /* A kid's words: a dark-glass chip with a little tail, popping up over
+     their head -- inside the bubble, and only where it covers nothing
+     already written (otherwise it waits, faded out, until there's room).
+     Returns the room it took. */
+  WP.chip = function (ctx, x, y, text, alpha, age, sc, font, f, taken, k, fade) {
     var fs = 12 * sc, h = Math.round(23 * sc), pad = 9.5 * sc, tail = 5 * sc;
     ctx.font = '600 ' + fs.toFixed(1) + 'px ' + font;
     var w = Math.round(ctx.measureText(text).width + pad * 2), in_ = reduced ? 1 : clamp(age / 0.3, 0, 1);
-    var pop = reduced ? 1 : backOut(in_), top = -h - tail;
+    var pop = reduced ? 1 : backOut(in_), top = -h - tail, hh = (h + tail) / 2;
+    var ax = Math.round(x), ay = Math.round(y - 4 * sc), cy = ay - hh, ox = 0, oy = 0, clear = true;
+    if (f) {
+      if (!this.fitsIn(f, w / 2, hh)) clear = false;          // (too long for this bubble: unsaid)
+      else {
+        var at = this.keepIn(f, ax, cy, w / 2, hh);
+        ox = Math.round(at[0] - ax); oy = Math.round(at[1] - cy);
+        // (pushed far from its kid, it wouldn't read as theirs)
+        if (Math.abs(ox) > w * 0.42 || Math.abs(oy) > h * 1.5) clear = false;
+      }
+    }
+    var rect = { x: ax + ox - w / 2, y: cy + oy - hh, w: w, h: hh * 2 };
+    if (clear && taken && overlaps(rect, taken, 7 * sc)) clear = false;     // (and a little air round it)
+    var room = 1;
+    if (k) {
+      // (k.chipVis: how much of this chip shows, easing as room comes and goes)
+      if (k.chipAt !== k.sayAt) { k.chipAt = k.sayAt; k.chipVis = clear ? 1 : 0; }
+      k.chipVis = clamp(k.chipVis + ((clear ? 1 : 0) - k.chipVis) * (fade === undefined ? 1 : fade), 0, 1);
+      room = k.chipVis;
+    } else if (!clear) room = 0;
+    if (room < 0.02) return null;
     ctx.save();
-    ctx.globalAlpha = alpha * Math.min(1, in_ * 3);
-    ctx.translate(Math.round(x), Math.round(y - 4 * sc + (1 - in_) * 5 * sc));
+    ctx.globalAlpha = alpha * Math.min(1, in_ * 3) * room;
+    ctx.translate(ax + ox, ay + oy + Math.round((1 - in_) * 5 * sc));
     ctx.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop);
     glass(ctx, -w / 2, top, w, h, h / 2, 'rgba(16, 21, 46, 0.84)', 'rgba(176, 190, 255, 0.26)', 'rgba(4, 7, 24, 0.45)', sc);
+    // the tail still points at the kid when the chip had to move aside
+    var tx = clamp(-ox, -w / 2 + h / 2, w / 2 - h / 2);
     ctx.beginPath();
-    ctx.moveTo(-tail, top + h - 1);
-    ctx.quadraticCurveTo(-1 * sc, top + h + 1 * sc, 0, 0);
-    ctx.quadraticCurveTo(1 * sc, top + h + 1 * sc, tail, top + h - 1);
+    ctx.moveTo(tx - tail, top + h - 1);
+    ctx.quadraticCurveTo(tx - 1 * sc, top + h + 1 * sc, tx, 0);
+    ctx.quadraticCurveTo(tx + 1 * sc, top + h + 1 * sc, tx + tail, top + h - 1);
     ctx.closePath();
     ctx.fillStyle = 'rgba(16, 21, 46, 0.84)';
     ctx.fill();
     ctx.fillStyle = '#eef1ff';
     ctx.fillText(text, 0, top + h / 2 + 0.5);
     ctx.restore();
+    return clear ? rect : null;
   };
-  /* the name on the sign: a plate of dark glass with a warm gold edge */
-  WP.namePlate = function (ctx, x, y, text, age, sc, font) {
+  /* the name on the sign: a plate of dark glass with a warm gold edge (kept
+     inside the bubble); returns the room it takes */
+  WP.namePlate = function (ctx, x, y, text, age, sc, font, f) {
     var fs = 12.5 * sc, h = Math.round(25 * sc), pad = 11 * sc;
     ctx.font = '700 ' + fs.toFixed(1) + 'px ' + font;
     var w = Math.round(ctx.measureText(text).width + pad * 2), pop = reduced ? 1 : backOut(clamp(age / 0.45, 0, 1));
+    if (f) { var at = this.keepIn(f, x, y, w / 2, h / 2); x = at[0]; y = at[1]; }
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     ctx.scale(pop, pop);
@@ -4193,6 +4540,7 @@
     ctx.fillStyle = '#ffffff';
     ctx.fillText(text, 0, 0.5);
     ctx.restore();
+    return { x: Math.round(x) - w / 2, y: Math.round(y) - h / 2, w: w, h: h };
   };
   WP.modernHeart = function (ctx, x, y, s, a) {
     ctx.save();
@@ -4216,119 +4564,194 @@
     ctx.restore();
   };
   /* A message at the shield: a dark-glass card (an icon for what it is,
-     what it says) that flies in from outside the bubble and meets the glass
-     with its leading edge; a "Blocked" stamp lands on it, and it folds away
-     the way it came. */
-  WP.modernThreat = function (ctx, th, W, H, sc, font) {
+     what it says) that flies in from the rim of the bubble and meets the
+     glass with its leading edge; a "Blocked" stamp lands just above that
+     edge -- on the message's edge, never over its words -- and the message
+     recoils and folds away under it.  All of it inside the bubble: a long
+     message that would fill half the bubble breaks into two lines.  In a
+     small dome only a red dot comes, and one short "Blocked" pill answers.
+     threatPlan() works out where everything is this frame (and the room it
+     takes); drawThreatPlan() draws it. */
+  WP.threatPlan = function (ctx, th, f, sc, font) {
     var hit = this.project(th.p);
-    if (!hit) return;
-    var spec = th.spec, side = th.side < 0 ? -1 : 1, fs = 12 * sc, h = Math.round(30 * sc), d = 20 * sc, pad = 5 * sc;
+    if (!hit) return null;
+    var side = th.side < 0 ? -1 : 1, g = { th: th, hit: hit, side: side, rects: [], small: f.small };
+    var b = th.t >= 1 ? Math.min(1, (th.t - 1) / 1.05) : 0;
+    g.b = b;
+    // the stamp: its size, and how it shows (a pop as it lands, a fade at the end)
+    var sfs = Math.max(11, 11.5 * sc);
+    ctx.font = '700 ' + sfs.toFixed(1) + 'px ' + font;
+    g.sfs = sfs;
+    g.sw = Math.round(ctx.measureText('Blocked').width + (f.small ? 32 : 36) * sc);
+    g.sh = Math.round((f.small ? 21 : 24) * sc);
+    g.sa = th.t >= 1 ? 1 - smooth(clamp((b - 0.72) / 0.28, 0, 1)) : 0;
+    g.sp = reduced ? 1 : backOut(clamp(b / 0.2, 0, 1));
+    if (f.small) {
+      // a dot from the rim to the glass, and off it; the pill where it struck
+      var dd = Math.round(16 * sc), rest = this.keepIn(f, hit.x, hit.y, dd / 2, dd / 2);
+      var s0 = this.keepIn(f, f.round ? f.cx + side * f.r * 2 : (side < 0 ? f.x0 : f.x1), f.round ? f.cy - f.r * (0.5 - th.y0 * 0.6) : f.y0, dd / 2, dd / 2);
+      g.w = g.h = dd;
+      if (th.t < 1) {
+        var es = smooth(th.t);
+        g.x = lerp(s0[0], rest[0], es); g.y = lerp(s0[1], rest[1], es) - Math.sin(Math.PI * es) * 4 * sc;
+        g.a = smooth(th.t / 0.22);
+      } else {
+        var bk = 1 - Math.pow(1 - Math.min(1, b / 0.5), 2), off = this.keepIn(f, rest[0] + side * 14 * sc * bk, rest[1] + 10 * sc * bk * bk, dd / 2, dd / 2);
+        g.x = off[0]; g.y = off[1];
+        g.a = 1 - smooth(clamp(b / 0.4, 0, 1));
+      }
+      var pin = this.keepIn(f, hit.x, hit.y, g.sw / 2, g.sh / 2);
+      g.stx = pin[0]; g.sty = pin[1];
+      if (g.a > 0.01) g.rects.push({ x: g.x - dd / 2, y: g.y - dd / 2, w: dd, h: dd });
+      if (g.sa > 0.01) g.rects.push({ x: g.stx - g.sw / 2, y: g.sty - g.sh / 2, w: g.sw, h: g.sh });
+      return g;
+    }
+    var spec = th.spec, fs = 12 * sc, d = 20 * sc, pad = 5 * sc, gap = 8 * sc, end = 12 * sc;
     ctx.font = '600 ' + fs.toFixed(1) + 'px ' + font;
-    var w = Math.round(pad + d + 8 * sc + ctx.measureText(spec.text).width + 12 * sc);
-    var cx = clamp(hit.x + side * (w / 2 - 8 * sc), w / 2 + 4, W - w / 2 - 4), cy = clamp(hit.y, h, H - h);
-    // (it comes out of the dark corner of the frame, outside the bubble, so
-    // nothing is cut off at the edge of the picture)
-    var sx = side < 0 ? w / 2 + 4 : W - w / 2 - 4, sy = clamp(H * (0.04 + th.y0 * 0.32), h, H - h);
-    var x, y, a = 1, rot = 0, kx = 1, ky = 1, b = 0;
+    var lines = [spec.text], tw = ctx.measureText(spec.text).width;
+    if (pad + d + gap + tw + end > (f.round ? f.r * 0.9 : (f.x1 - f.x0) * 0.5)) {
+      lines = twoLines(spec.text);
+      tw = Math.max(ctx.measureText(lines[0]).width, lines[1] ? ctx.measureText(lines[1]).width : 0);
+    }
+    var w = Math.round(pad + d + gap + tw + end), lh = Math.round(fs * 1.3);
+    var h = lines.length > 1 ? Math.round(lh * 2 + 12 * sc) : Math.round(30 * sc), up = Math.round(5 * sc) + g.sh;
+    g.lines = lines; g.w = w; g.h = h; g.fs = fs; g.lh = lh; g.d = d; g.pad = pad; g.gap = gap;
+    // at rest: its leading edge on the glass where it struck, the stamp over
+    // that edge -- the two kept inside the bubble together
+    var at = this.keepIn(f, hit.x + side * (w / 2 - 8 * sc), hit.y - up / 2, w / 2, (h + up) / 2);
+    var cx = at[0], cy = at[1] + up / 2, lead = cx - side * w / 2;
+    g.stx = lead + side * g.sw / 2; g.sty = cy - h / 2 - up + g.sh / 2;
+    // where it comes from: the bubble's rim on its side, high up
+    var st = this.keepIn(f, f.round ? f.cx + side * f.r * 2 : (side < 0 ? f.x0 : f.x1),
+                         f.round ? f.cy - f.r * (0.66 - th.y0 * 0.6) : f.y0 + (f.y1 - f.y0) * (0.04 + th.y0 * 0.32), w / 2, h / 2);
+    var sx = st[0], sy = st[1], x, y, a = 1, rot = 0, kx = 1, ky = 1, p;
     if (th.t < 1) {
       var e = smooth(th.t), mx = lerp(sx, cx, 0.55), my = Math.min(sy, cy) - 22 * sc;
-      x = (1 - e) * (1 - e) * sx + 2 * (1 - e) * e * mx + e * e * cx;
-      y = (1 - e) * (1 - e) * sy + 2 * (1 - e) * e * my + e * e * cy;
+      p = this.keepIn(f, (1 - e) * (1 - e) * sx + 2 * (1 - e) * e * mx + e * e * cx, (1 - e) * (1 - e) * sy + 2 * (1 - e) * e * my + e * e * cy, w / 2, h / 2);
+      x = p[0]; y = p[1];
       a = smooth(th.t / 0.22);
-      var grow = 0.86 + 0.14 * smooth(th.t / 0.3);
-      kx = ky = grow;
+      kx = ky = 0.86 + 0.14 * smooth(th.t / 0.3);
       rot = -side * 0.07 * Math.sin(Math.PI * e);
       // a streak of light behind it
       if (!reduced && th.t > 0.08) {
         var e0 = smooth(Math.max(0, th.t - 0.16));
-        var x0 = (1 - e0) * (1 - e0) * sx + 2 * (1 - e0) * e0 * mx + e0 * e0 * cx, y0 = (1 - e0) * (1 - e0) * sy + 2 * (1 - e0) * e0 * my + e0 * e0 * cy;
-        var gr = ctx.createLinearGradient(x0, y0, x, y);
-        gr.addColorStop(0, 'rgba(255, 92, 122, 0)');
-        gr.addColorStop(1, 'rgba(255, 92, 122, 0.4)');
-        ctx.save();
-        ctx.globalAlpha = a;
-        ctx.strokeStyle = gr;
-        ctx.lineWidth = h * 0.42;
-        ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke();
-        ctx.restore();
+        var q0 = this.keepIn(f, (1 - e0) * (1 - e0) * sx + 2 * (1 - e0) * e0 * mx + e0 * e0 * cx, (1 - e0) * (1 - e0) * sy + 2 * (1 - e0) * e0 * my + e0 * e0 * cy, w / 2, h / 2);
+        g.streak = [q0[0], q0[1]];
       }
     } else {
-      b = Math.min(1, (th.t - 1) / 1.05);
       var back = 1 - Math.pow(1 - Math.min(1, b / 0.8), 2);
-      x = cx + side * 54 * sc * back;
-      y = cy - 12 * sc * back + 42 * sc * back * back;
-      if (b < 0.14) { var q = Math.sin(Math.PI * b / 0.14); kx = 1 + 0.07 * q; ky = 1 - 0.1 * q; }
+      p = this.keepIn(f, cx + side * 54 * sc * back, cy - 12 * sc * back + 42 * sc * back * back, w / 2, h / 2);
+      x = p[0]; y = p[1];
+      if (b < 0.14) { var qq = Math.sin(Math.PI * b / 0.14); kx = 1 + 0.07 * qq; ky = 1 - 0.1 * qq; }
       var fold = clamp((b - 0.25) / 0.4, 0, 1);
       ky *= 1 - 0.7 * smooth(fold);
       rot = side * 0.3 * smooth(fold);
       a = 1 - smooth(clamp((b - 0.32) / 0.3, 0, 1));
-      // the shield answers: a ring of light where it was struck
-      if (b < 0.35) {
-        var v = b / 0.35;
+    }
+    g.x = x; g.y = y; g.a = a; g.rot = rot; g.kx = kx; g.ky = ky;
+    if (a > 0.01) g.rects.push({ x: x - w / 2 * kx, y: y - h / 2 * ky, w: w * kx, h: h * ky });
+    if (g.sa > 0.01) g.rects.push({ x: g.stx - g.sw / 2, y: g.sty - g.sh / 2, w: g.sw, h: g.sh });
+    return g;
+  };
+  WP.drawThreatPlan = function (ctx, g, sc, font) {
+    var th = g.th, spec = th.spec, hit = g.hit, side = g.side, b = g.b, w = g.w, h = g.h;
+    // a streak of light behind it, on its way in
+    if (g.streak && g.a > 0.01) {
+      var gr = ctx.createLinearGradient(g.streak[0], g.streak[1], g.x, g.y);
+      gr.addColorStop(0, 'rgba(255, 92, 122, 0)');
+      gr.addColorStop(1, 'rgba(255, 92, 122, 0.4)');
+      ctx.save();
+      ctx.globalAlpha = g.a;
+      ctx.strokeStyle = gr;
+      ctx.lineWidth = Math.min(h, 30 * sc) * 0.42;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(g.streak[0], g.streak[1]); ctx.lineTo(g.x, g.y); ctx.stroke();
+      ctx.restore();
+    }
+    // the shield answers: a ring of light where it was struck
+    if (th.t >= 1 && b < 0.35) {
+      var v = b / 0.35, rk = g.small ? 0.55 : 1;
+      ctx.save();
+      ctx.globalAlpha = 1 - v;
+      ctx.strokeStyle = '#8beeff';
+      ctx.lineWidth = 2.2 * sc * (1 - v) + 0.6;
+      ctx.shadowColor = '#3fd0ff';
+      ctx.shadowBlur = 10 * sc;
+      ctx.beginPath(); ctx.arc(hit.x, hit.y, (5 + 34 * (1 - Math.pow(1 - v, 3))) * sc * rk, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+    var dg;
+    if (g.small) {
+      // the dot: the message's icon on red, no words
+      if (g.a > 0.01) {
         ctx.save();
-        ctx.globalAlpha = 1 - v;
-        ctx.strokeStyle = '#8beeff';
-        ctx.lineWidth = 2.2 * sc * (1 - v) + 0.6;
-        ctx.shadowColor = '#3fd0ff';
-        ctx.shadowBlur = 10 * sc;
-        ctx.beginPath(); ctx.arc(hit.x, hit.y, (5 + 34 * (1 - Math.pow(1 - v, 3))) * sc, 0, TAU); ctx.stroke();
+        ctx.globalAlpha = g.a;
+        ctx.shadowColor = 'rgba(255, 92, 122, 0.6)';
+        ctx.shadowBlur = 8 * sc;
+        dg = ctx.createLinearGradient(g.x - w / 2, g.y - w / 2, g.x + w / 2, g.y + w / 2);
+        dg.addColorStop(0, '#ff5c7a');
+        dg.addColorStop(1, '#ff8a5c');
+        ctx.fillStyle = dg;
+        ctx.beginPath(); ctx.arc(g.x, g.y, w / 2, 0, TAU); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        glyph(ctx, spec.icon, g.x, g.y, w * 0.64, '#ffffff', 1.6 * sc);
         ctx.restore();
       }
-    }
-    if (a > 0.01) {
+    } else if (g.a > 0.01) {
       ctx.save();
-      ctx.globalAlpha = a;
-      ctx.translate(x, y);
-      ctx.rotate(rot);
-      ctx.scale(kx, ky);
+      ctx.globalAlpha = g.a;
+      ctx.translate(g.x, g.y);
+      ctx.rotate(g.rot);
+      ctx.scale(g.kx, g.ky);
       var blocked = th.t >= 1;
       glass(ctx, -w / 2, -h / 2, w, h, 10 * sc, blocked ? 'rgba(30, 18, 40, 0.9)' : 'rgba(16, 20, 44, 0.9)',
             blocked ? 'rgba(255, 92, 122, 0.75)' : 'rgba(255, 92, 122, 0.5)', 'rgba(60, 10, 40, 0.45)', sc);
-      var ix = -w / 2 + pad + d / 2, dg = ctx.createLinearGradient(ix - d / 2, -d / 2, ix + d / 2, d / 2);
+      var d = g.d, ix = -w / 2 + g.pad + d / 2;
+      dg = ctx.createLinearGradient(ix - d / 2, -d / 2, ix + d / 2, d / 2);
       dg.addColorStop(0, '#ff5c7a');
       dg.addColorStop(1, '#ff8a5c');
       ctx.fillStyle = dg;
       ctx.beginPath(); ctx.arc(ix, 0, d / 2, 0, TAU); ctx.fill();
       glyph(ctx, spec.icon, ix, 0, d * 0.66, '#ffffff', 1.7 * sc);
+      ctx.font = '600 ' + g.fs.toFixed(1) + 'px ' + font;
       ctx.fillStyle = blocked ? 'rgba(238, 241, 255, 0.55)' : '#f1f3ff';
       ctx.textAlign = 'left';
-      ctx.fillText(spec.text, ix + d / 2 + 8 * sc, 0.5);
+      if (g.lines.length > 1) {
+        ctx.fillText(g.lines[0], ix + d / 2 + g.gap, -g.lh / 2 + 0.5);
+        ctx.fillText(g.lines[1], ix + d / 2 + g.gap, g.lh / 2 + 0.5);
+      } else ctx.fillText(g.lines[0], ix + d / 2 + g.gap, 0.5);
       ctx.textAlign = 'center';
       ctx.restore();
     }
     // the stamp
-    if (th.t >= 1) {
-      var sa = 1 - smooth(clamp((b - 0.72) / 0.28, 0, 1)), sp = reduced ? 1 : backOut(clamp(b / 0.2, 0, 1));
-      if (sa > 0.01) {
-        var label = 'Blocked', sfs = 11.5 * sc, sh = Math.round(24 * sc);
-        ctx.font = '700 ' + sfs.toFixed(1) + 'px ' + font;
-        var sw = Math.round(ctx.measureText(label).width + 36 * sc), stx = clamp(cx, sw / 2 + 4, W - sw / 2 - 4);
-        ctx.save();
-        ctx.globalAlpha = sa;
-        ctx.translate(stx, cy);
-        ctx.rotate(-side * 0.08);
-        ctx.scale(1.35 - 0.35 * sp, 1.35 - 0.35 * sp);
-        ctx.shadowColor = 'rgba(255, 92, 122, 0.55)';
-        ctx.shadowBlur = 18 * sc;
-        var stg = ctx.createLinearGradient(-sw / 2, 0, sw / 2, 0);
-        stg.addColorStop(0, '#d6335a');
-        stg.addColorStop(1, '#e24f62');
-        rrect(ctx, -sw / 2, -sh / 2, sw, sh, sh / 2);
-        ctx.fillStyle = stg;
-        ctx.fill();
-        ctx.shadowColor = 'transparent';
-        rrect(ctx, -sw / 2 + 0.5, -sh / 2 + 0.5, sw - 1, sh - 1, sh / 2);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        glyph(ctx, 'shield', -sw / 2 + 14 * sc, 0, 14 * sc, '#ffffff', 1.8 * sc);
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'left';
-        ctx.fillText(label, -sw / 2 + 24 * sc, 0.5);
-        ctx.textAlign = 'center';
-        ctx.restore();
-      }
+    if (th.t >= 1 && g.sa > 0.01) {
+      var sw = g.sw, sh = g.sh, sp = g.sp;
+      ctx.save();
+      ctx.globalAlpha = g.sa;
+      ctx.translate(g.stx, g.sty);
+      ctx.rotate(-side * 0.05);
+      ctx.scale(1.35 - 0.35 * sp, 1.35 - 0.35 * sp);
+      ctx.shadowColor = 'rgba(255, 92, 122, 0.55)';
+      ctx.shadowBlur = 18 * sc;
+      var stg = ctx.createLinearGradient(-sw / 2, 0, sw / 2, 0);
+      stg.addColorStop(0, '#d6335a');
+      stg.addColorStop(1, '#e24f62');
+      rrect(ctx, -sw / 2, -sh / 2, sw, sh, sh / 2);
+      ctx.fillStyle = stg;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      rrect(ctx, -sw / 2 + 0.5, -sh / 2 + 0.5, sw - 1, sh - 1, sh / 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      var gs = (g.small ? 12 : 14) * sc;
+      glyph(ctx, 'shield', -sw / 2 + gs, 0, gs, '#ffffff', 1.8 * sc);
+      ctx.font = '700 ' + g.sfs.toFixed(1) + 'px ' + font;
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.fillText('Blocked', -sw / 2 + gs * 1.75, 0.5);
+      ctx.textAlign = 'center';
+      ctx.restore();
     }
   };
   /* the comparison card's little script, in the modern look */

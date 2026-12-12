@@ -16,10 +16,11 @@
     <div class="kid-hero">
       <div class="kid-ava avatar-view" data-avatar="{{ to_json(avatar) }}" aria-label="{{ child.first_name }}'s character"><span class="kid-ava-hint">drag to spin</span></div>
       <div class="kid-id">
-        <h1 id="kid-name">{{ child.first_name }}{% if report.age %}<span class="kid-age">{{ report.age }}</span>{% endif %}</h1>
+        <h1 id="kid-name">{{ child.first_name }}{% if report.age %}<span class="kid-age">{{ report.age }}<span class="m-only">&nbsp;yrs</span></span>{% endif %}</h1>
         <p class="kid-user">@{{ child.username }}</p>
         <span class="db-status big {{ st.state }}{{ ' paused' if child.paused else '' }}" id="kid-status"><span class="f-dot {{ 'live' if st.state == 'playing' else ('on' if st.state == 'online' else '') }}"></span><span data-live="label">{{ 'Paused' if child.paused else st.label }}</span>{% if st.since %}<small data-live="since">&middot; {{ st.since }}</small>{% endif %}</span>
         {% if st.state == 'offline' and st.last_seen %}<p class="kid-seen" data-live="seen">Last seen {{ st.last_seen }}</p>{% endif %}
+        {% if report.alerts.unseen %}<a class="fm-alerts-chip m-only" id="kid-alerts-chip" href="#safety"><svg class="f-ic sm" aria-hidden="true"><use href="#i-shield-check"/></svg><span data-live="alerts">{{ report.alerts.unseen }} alert{{ '' if report.alerts.unseen == 1 else 's' }} to review</span><svg class="f-ic sm fm-chev" aria-hidden="true"><use href="#i-chevron"/></svg></a>{% endif %}
         <div class="kid-numbers">
           <span><b>{{ play.week_label }}</b><small>this week</small></span>
           <span><b>{{ report.social.count }}</b><small>friend{{ '' if report.social.count == 1 else 's' }}</small></span>
@@ -51,10 +52,10 @@
       <a href="#activity">Activity</a>
       <a href="#friends">Friends{% if report.social.waiting %} <span class="tab-badge warn">{{ len(report.social.waiting) }}</span>{% endif %}</a>
       <a href="#messages">Messages</a>
-      <a href="#safety">Safety{% if report.alerts.unseen %} <span class="tab-badge bad" id="tab-alerts">{{ report.alerts.unseen }}</span>{% endif %}</a>
+      <a href="#safety"{% if report.alerts.unseen %} aria-label="Safety, {{ report.alerts.unseen }} unreviewed alert{{ '' if report.alerts.unseen == 1 else 's' }}"{% endif %}>Safety{% if report.alerts.unseen %} <span class="tab-badge bad" id="tab-alerts">{{ report.alerts.unseen }}</span>{% endif %}</a>
       <a href="#achievements">Achievements</a>
       <a href="#rules">Rules</a>
-      <a href="#account">Account</a>
+      <a href="#account"><span class="m-hide">Account</span><span class="m-only">{{ child.first_name }}&rsquo;s account</span></a>
     </div>
   </nav>
 
@@ -69,8 +70,8 @@
           <span class="kpi-delta">{% if play.week_change is None %}First week on {{ brand }}{% else %}{{ '↑' if play.week_change > 0 else ('↓' if play.week_change < 0 else '→') }} {{ abs(play.week_change) }}% vs this point last week ({{ play.last_week_label }}){% endif %}</span></div>
         <div class="kpi"><span class="kpi-label">Daily average</span><span class="kpi-val">{{ play.avg_label }}</span><span class="kpi-delta">Over the last 7 days</span></div>
         <div class="kpi"><span class="kpi-label">Days played</span><span class="kpi-val">{{ play.active_days }}<small>/7</small></span><span class="kpi-delta">{% if play.peak_label %}Mostly around {{ play.peak_label }}{% else %}No play yet{% endif %}</span></div>
-        <div class="kpi"><span class="kpi-label">Friends</span><span class="kpi-val">{{ report.social.count }}</span><span class="kpi-delta">{% if report.social.waiting %}{{ len(report.social.waiting) }} waiting for your OK{% else %}All approved by you{% endif %}</span></div>
-        <div class="kpi"><span class="kpi-label">Messages this week</span><span class="kpi-val">{{ report.messages.week }}</span><span class="kpi-delta">With {{ report.messages.partners }} {{ 'person' if report.messages.partners == 1 else 'people' }}</span></div>
+        <div class="kpi"><span class="kpi-label">Friends</span><span class="kpi-val">{{ report.social.count }}</span><span class="kpi-delta">{% if report.social.waiting %}{{ len(report.social.waiting) }} waiting for your OK{% elif not report.social.count %}<span class="m-hide">All approved by you</span><span class="m-only">No friends yet</span>{% else %}All approved by you{% endif %}</span></div>
+        <div class="kpi"><span class="kpi-label">Messages this week</span><span class="kpi-val">{{ report.messages.week }}</span><span class="kpi-delta">{% if report.messages.week %}With {{ report.messages.partners }} {{ 'person' if report.messages.partners == 1 else 'people' }}{% else %}<span class="m-hide">With {{ report.messages.partners }} {{ 'person' if report.messages.partners == 1 else 'people' }}</span><span class="m-only">None this week</span>{% endif %}</span></div>
         <div class="kpi{{ ' attn' if report.alerts.blocked_week else '' }}"><span class="kpi-label">Safe Chat stepped in</span><span class="kpi-val">{{ report.alerts.blocked_week }}</span><span class="kpi-delta">{{ 'time' if report.alerts.blocked_week == 1 else 'times' }} this week</span></div>
       </div>
 
@@ -78,7 +79,7 @@
         <figure class="db-card chart-card" data-m-reveal id="chart-days">
           <header class="db-card-head"><h3>Play time, last 14 days</h3><button class="chip-btn" type="button" data-table-toggle="chart-days">Table</button></header>
           <div class="chart" data-chart="days" aria-label="Minutes played each day for the last 14 days, with the daily limit marked"></div>
-          <figcaption class="chart-note"><span class="key-bar"></span> Minutes played <span class="key-tick"></span> Daily limit</figcaption>
+          <figcaption class="chart-note"><span class="key-bar"></span> Minutes played <span class="fm-key-limit{{ '' if any([d.limit is not None for d in play.chart]) else ' fm-none' }}"><span class="key-tick"></span> Daily limit</span></figcaption>
           <div class="chart-table" hidden>
             <table class="db-table"><thead><tr><th>Day</th><th class="num">Played</th><th class="num">Limit</th></tr></thead><tbody>
             {% for d in play.chart %}<tr><td>{{ d.label }}</td><td class="num">{{ int(d.minutes) }} min</td><td class="num">{{ ('No limit' if d.limit is None else (str(d.limit) + ' min')) }}</td></tr>{% endfor %}
@@ -90,7 +91,7 @@
           {% if play.worlds %}
           <ul class="meter-list">
             {% for w in play.worlds %}
-            <li><span class="ml-name"><i style="background:{{ w.color }}"></i>{{ w.name }} <span class="f-chip {{ 'good' if w.intensity == 'gentle' else ('grape' if w.intensity == 'intense' else 'blue') }}">{{ w.intensity_label }}</span></span>
+            <li><span class="ml-name"><i style="background:{{ w.color }}"><b class="m-only" aria-hidden="true">{{ w.name[:1] }}</b></i>{{ w.name }} <span class="f-chip {{ 'good' if w.intensity == 'gentle' else ('grape' if w.intensity == 'intense' else 'blue') }}">{{ w.intensity_label }}</span></span>
                 <span class="ml-bar"><i style="width:{{ max(2, w.share) }}%"></i></span><span class="ml-val">{{ w.label }}</span></li>
             {% endfor %}
           </ul>
@@ -115,7 +116,7 @@
         <div class="db-card" data-m-reveal>
           <header class="db-card-head"><h3>Game sessions</h3><span class="f-muted f-tiny">Most recent first</span></header>
           {% if report.sessions %}
-          <ol class="timeline" id="sessions">
+          <ol class="timeline" id="sessions" data-count="{{ len(report.sessions) }}">
             {% for s in report.sessions %}
             <li class="tl-item{{ ' live' if s.live else '' }}">
               <span class="tl-dot" style="--c:{{ s.color }}"></span>
@@ -195,7 +196,7 @@
     <!-- ===================================================== MESSAGES -->
     <section class="db-sec" id="messages" aria-labelledby="ms-h">
       <h2 class="db-sec-h" id="ms-h">Messages</h2>
-      <div class="db-grid-2">
+      <div class="db-grid-2{{ '' if sum([d.sent + d.received for d in report.messages.daily]) or report.messages.threads else ' fm-quiet' }}">
         <figure class="db-card chart-card" data-m-reveal id="chart-msgs">
           <header class="db-card-head"><h3>Messages per day</h3><button class="chip-btn" type="button" data-table-toggle="chart-msgs">Table</button></header>
           <div class="chart" data-chart="messages" aria-label="Messages sent and received each day for the last 14 days"></div>
@@ -207,7 +208,7 @@
           </div>
         </figure>
         <div class="db-card" data-m-reveal>
-          <header class="db-card-head"><h3>Conversations</h3><span class="f-muted f-tiny">Tap one to read it</span></header>
+          <header class="db-card-head"><h3>Conversations</h3>{% if report.messages.threads %}<span class="f-muted f-tiny">Tap one to read it</span>{% else %}<span class="f-muted f-tiny m-hide">Tap one to read it</span>{% endif %}</header>
           {% if report.messages.threads %}
           <ul class="convo-list">
             {% for t in report.messages.threads %}
@@ -267,7 +268,7 @@
     </section>
 
     <!-- ================================================== ACHIEVEMENTS -->
-    <section class="db-sec" id="achievements" aria-labelledby="aw-h">
+    <section class="db-sec{{ '' if report.achievements.badge_count or report.achievements.rounds else ' fm-quiet' }}" id="achievements" aria-labelledby="aw-h">
       <h2 class="db-sec-h" id="aw-h">Achievements</h2>
       <div class="kpis three" data-m-stagger>
         <div class="kpi"><span class="kpi-label">Badges earned</span><span class="kpi-val">{{ report.achievements.badge_count }}<small>/{{ report.achievements.badge_total }}</small></span><span class="kpi-delta">Across every world</span></div>
@@ -304,8 +305,8 @@
           <h3>Sign-in</h3>
           <form id="kid-pass">
             <div class="f-field"><label class="f-label" for="k-pass">Set a new password</label>
-              <div class="f-inputwrap"><input class="f-input" id="k-pass" name="password" type="text" minlength="6" maxlength="64" autocomplete="new-password" placeholder="At least 6 characters"><button class="f-peek" type="button" data-peek="k-pass" aria-label="Hide password" aria-pressed="true"><svg class="f-ic sm"><use href="#i-eye-off"/></svg></button></div>
-              <span class="f-help">They&rsquo;ll be signed out everywhere and use the new one next time.</span></div>
+              <div class="f-inputwrap"><input class="f-input" id="k-pass" name="password" type="text" minlength="6" maxlength="64" autocomplete="new-password" placeholder="At least 6 characters" aria-describedby="k-pass-help"><button class="f-peek" type="button" data-peek="k-pass" aria-label="Hide password" aria-pressed="true"><svg class="f-ic sm"><use href="#i-eye-off"/></svg></button></div>
+              <span class="f-help" id="k-pass-help">They&rsquo;ll be signed out everywhere and use the new one next time.</span></div>
             <div class="acct-row"><button class="f-btn f-btn-primary" type="submit">Change password</button><button class="f-btn f-btn-soft" type="button" id="kid-signin-here"><svg class="f-ic sm"><use href="#i-play"/></svg> Sign {{ child.first_name }} in here</button></div>
           </form>
           <div class="acct-danger">

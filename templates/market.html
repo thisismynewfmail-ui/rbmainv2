@@ -20,9 +20,9 @@
   <!-- ================================================================ toolbar -->
   <nav class="vt-bar" aria-label="Market sections">
     <div class="vt-bar-scroll">
-      {% if ev %}<a class="vt-tool ev" href="#console"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-{{ cn.icon }}"/></svg>{{ ev.name }} <b>{{ ('LAST CALL' if cn.last_call else (str(cn.days_left) + 'd')) if cn.days_left or cn.last_call else '<1d' }}</b></a>{% endif %}
-      <a class="vt-tool" href="#hall"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-hall"/></svg>Crate Hall</a>
-      {% if user %}<a class="vt-tool" href="#stash-bar"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-ring"/></svg>Key Ring</a>{% endif %}
+      {% if ev %}<a class="vt-tool ev" href="#console"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-{{ cn.icon }}"/></svg><span class="vt-tool-name">{{ ev.name }} </span><b>{{ ('LAST CALL' if cn.last_call else (str(cn.days_left) + 'd')) if cn.days_left or cn.last_call else '<1d' }}</b></a>{% endif %}
+      <a class="vt-tool" href="#hall"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-hall"/></svg><span class="vt-tool-long">Crate Hall</span><span class="m-only vt-tool-short">Hall</span></a>
+      {% if user %}<a class="vt-tool" href="#stash-bar"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-ring"/></svg><span class="vt-tool-long">Key Ring</span><span class="m-only vt-tool-short">Keys</span></a>{% endif %}
       <a class="vt-tool" href="#aisles"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-bag"/></svg>Supply</a>
       <a class="vt-tool pt-tool" href="/market/pets"><span class="pt-paw" aria-hidden="true"></span>Pets <b class="pt-new">NEW</b></a>
       <a class="vt-tool" href="#odds"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-dice"/></svg>Odds</a>
@@ -80,26 +80,28 @@
         {% endif %}
         <div class="vt-arcade-slot">
           {% if user %}
-          {% if cn.pair %}<button class="mk-btn hot vt-arcade buy" data-offer="{{ cn.pair.id }}" data-name="{{ cn.pair.name }}" data-price="{{ cn.pair.price }}" data-series="{{ ss.id }}" data-preview="{{ ss.crate }}" data-then-open="{{ ss.id }}" aria-label="Buy the {{ cn.pair.name }} for {{ cn.pair.price }} Noogets and open it"><span>Unbox now</span><em><span class="coin"></span>{{ fmt_num(cn.pair.price) }}</em></button>
+          {% if cn.pair %}<button class="mk-btn hot vt-arcade buy" data-offer="{{ cn.pair.id }}" data-kit-crates="{{ cn.pair.n_crates }}" data-kit-keys="{{ cn.pair.n_keys }}" data-name="{{ cn.pair.name }}" data-price="{{ cn.pair.price }}" data-series="{{ ss.id }}" data-preview="{{ ss.crate }}" data-then-open="{{ ss.id }}" aria-label="Buy the {{ cn.pair.name }} for {{ cn.pair.price }} Noogets and open it"><span>Unbox now</span><em><span class="coin"></span>{{ fmt_num(cn.pair.price) }}</em></button>
           {% else %}<button class="mk-btn hot vt-arcade buy" data-buy="{{ ss.crate }}" data-name="{{ ss.crate_name }}" data-price="{{ ss.crate_price }}" data-slot="crate" data-stack="0"><span>Get a crate</span><em><span class="coin"></span>{{ fmt_num(ss.crate_price) }}</em></button>{% endif %}
           <button class="mk-btn hot vt-arcade go" data-open-series="{{ ss.id }}"><span>▶ Unbox</span><em><b data-ready>{{ cn.ready }}</b> ready</em></button>
           <button class="mk-btn hot vt-arcade needkey" data-buy="{{ ss.key }}" data-name="{{ ss.key_name }}" data-price="{{ ss.key_price }}" data-slot="key" data-stack="0" data-then-open="{{ ss.id }}"><span>Get key &amp; unbox</span><em><span class="coin"></span>{{ fmt_num(ss.key_price) }}</em></button>
           <button class="mk-btn hot vt-arcade needcrate" data-buy="{{ ss.crate }}" data-name="{{ ss.crate_name }}" data-price="{{ ss.crate_price }}" data-slot="crate" data-stack="0" data-then-open="{{ ss.id }}"><span>Get crate &amp; unbox</span><em><span class="coin"></span>{{ fmt_num(ss.crate_price) }}</em></button>
-          <small class="vt-arcade-note buy">{% if cn.pair %}1 crate + 1 key, opened on the spot{% if cn.pair.saving > 0 %} · saves <span class="coin"></span>{{ fmt_num(cn.pair.saving) }}{% endif %}{% else %}It needs a {{ ss.key_name }} to open{% endif %}</small>
+          <small class="vt-arcade-note buy">{% if cn.pair %}1 crate + 1 key<span class="m-hide">, opened on the spot</span>{% if cn.pair.saving > 0 %} · <span class="st-nw">saves <span class="coin"></span>{{ fmt_num(cn.pair.saving) }}</span>{% endif %}{% else %}It needs a {{ ss.key_name }} to open{% endif %}</small>
           <small class="vt-arcade-note go">One crate + one key = one reel</small>
           <small class="vt-arcade-note needkey">You hold a crate. One key opens it on the spot</small>
           <small class="vt-arcade-note needcrate">You hold a key. Grab a crate and it opens on the spot</small>
           {% else %}
-          <a class="mk-btn hot vt-arcade" href="/login?next=/market"><span>Sign in to unbox</span></a>
-          <small class="vt-arcade-note signin">Crate <span class="coin"></span>{{ fmt_num(ss.crate_price) }} · Key <span class="coin"></span>{{ fmt_num(ss.key_price) }}{% if cn.pair %} · Pair <span class="coin"></span>{{ fmt_num(cn.pair.price) }}{% endif %}</small>
+          <a class="mk-btn hot vt-arcade m-hide" href="/login?next=/market"><span>Sign in to unbox</span></a>
+          <a class="mk-btn hot vt-arcade m-only st-join" href="/register"><span>Join free · start with <span class="st-nw"><span class="coin"></span>2,000</span></span></a>
+          <small class="vt-arcade-note signin">Crate <span class="coin"></span>{{ fmt_num(ss.crate_price) }} · Key <span class="coin"></span>{{ fmt_num(ss.key_price) }}{% if cn.pair %} · Pair <span class="coin"></span>{{ fmt_num(cn.pair.price) }}{% endif %}<a class="m-only st-have" href="/login?next=/market">I have an account</a></small>
           {% endif %}
         </div>
       </div>
-      <div class="vt-carts">
+      {% if user %}<button type="button" class="m-only st-ways" aria-expanded="false" aria-controls="vt-carts"><span>More ways to buy</span><i aria-hidden="true"></i></button>{% endif %}
+      <div class="vt-carts" id="vt-carts">
         {% if user %}
         <button class="mk-btn vt-plate" data-buy="{{ ss.crate }}" data-name="{{ ss.crate_name }}" data-price="{{ ss.crate_price }}" data-slot="crate" data-stack="1" aria-label="Buy the {{ ss.crate_name }} for {{ ss.crate_price }} Noogets"><span>Crate</span><em><span class="coin"></span>{{ fmt_num(ss.crate_price) }}</em></button>
         <button class="mk-btn vt-plate" data-buy="{{ ss.key }}" data-name="{{ ss.key_name }}" data-price="{{ ss.key_price }}" data-slot="key" data-stack="1" aria-label="Buy the {{ ss.key_name }} for {{ ss.key_price }} Noogets"><span>Key</span><em><span class="coin"></span>{{ fmt_num(ss.key_price) }}</em></button>
-        {% if cn.multi %}<button class="mk-btn vt-plate" data-offer="{{ cn.multi.id }}" data-name="{{ cn.multi.name }}" data-price="{{ cn.multi.price }}" data-series="{{ ss.id }}" data-preview="{{ ss.crate }}" aria-label="Buy the {{ cn.multi.name }} for {{ cn.multi.price }} Noogets"><span>{{ cn.multi.short }}</span><em><span class="coin"></span>{{ fmt_num(cn.multi.price) }}</em></button>{% endif %}
+        {% if cn.multi %}<button class="mk-btn vt-plate" data-offer="{{ cn.multi.id }}" data-kit-crates="{{ cn.multi.n_crates }}" data-kit-keys="{{ cn.multi.n_keys }}" data-name="{{ cn.multi.name }}" data-price="{{ cn.multi.price }}" data-series="{{ ss.id }}" data-preview="{{ ss.crate }}" aria-label="Buy the {{ cn.multi.name }} for {{ cn.multi.price }} Noogets"><span>{{ cn.multi.short }}</span><em><span class="coin"></span>{{ fmt_num(cn.multi.price) }}</em></button>{% endif %}
         {% else %}
         <a class="mk-btn vt-plate locked" href="/login?next=/market"><span>Crate</span><em><span class="coin"></span>{{ fmt_num(ss.crate_price) }}</em></a>
         <a class="mk-btn vt-plate locked" href="/login?next=/market"><span>Key</span><em><span class="coin"></span>{{ fmt_num(ss.key_price) }}</em></a>
@@ -112,7 +114,7 @@
     </div>
 
     <div class="mk-chase" aria-label="In the {{ ss.crate_name }}">
-      <small class="vt-label">IN THIS CRATE · best first</small>
+      <small class="vt-label">IN THIS CRATE · best first</small><button type="button" class="m-only st-peek" data-contents="{{ ss.id }}">Peek inside · odds</button>
       <div class="vt-chase-rail" data-m-stagger>{% for ch in cn.chase %}<button class="mk-chase-item" data-contents="{{ ss.id }}" style="--g:{{ ch.color }}" title="See the odds"><canvas class="item-thumb" width="96" height="96" data-item="{{ ch.id }}"></canvas></button>{% endfor %}</div>
     </div>
   </section>
@@ -144,8 +146,8 @@
         {% if not feed %}<span class="mk-drop empty">Nobody has opened a crate yet. Be the first name on the board.</span>{% endif %}
       </div>
     </div>
-    <span class="mk-drops-count"><b id="opened-count">{{ fmt_num(crate_stats.opened) }}</b> opened &bull;
-      <b class="vt-unu-n">{{ crate_stats.unusuals }}</b> Unusual</span>
+    <span class="mk-drops-count"><b id="opened-count">{{ fmt_num(crate_stats.opened) }}</b> opened<span class="st-unu{{ ' st-none' if not crate_stats.unusuals else '' }}"> &bull;
+      <b class="vt-unu-n">{{ crate_stats.unusuals }}</b> Unusual</span></span>
   </section>
 
   {% if user %}
@@ -276,13 +278,14 @@
     <span class="vt-bb-txt"><b>{{ ev.name if ev else ss.name }}</b><small>{% if cn.last_call %}Last call{% elif ev %}{{ cn.days_left }}d left{% else %}Always on{% endif %}</small></span>
     <div class="vt-arcade-slot">
       {% if user %}
-      {% if cn.pair %}<button class="mk-btn hot vt-arcade buy" data-offer="{{ cn.pair.id }}" data-name="{{ cn.pair.name }}" data-price="{{ cn.pair.price }}" data-series="{{ ss.id }}" data-preview="{{ ss.crate }}" data-then-open="{{ ss.id }}" aria-label="Buy the {{ cn.pair.name }} for {{ cn.pair.price }} Noogets and open it"><span>Unbox now</span><em><span class="coin"></span>{{ fmt_num(cn.pair.price) }}</em></button>
+      {% if cn.pair %}<button class="mk-btn hot vt-arcade buy" data-offer="{{ cn.pair.id }}" data-kit-crates="{{ cn.pair.n_crates }}" data-kit-keys="{{ cn.pair.n_keys }}" data-name="{{ cn.pair.name }}" data-price="{{ cn.pair.price }}" data-series="{{ ss.id }}" data-preview="{{ ss.crate }}" data-then-open="{{ ss.id }}" aria-label="Buy the {{ cn.pair.name }} for {{ cn.pair.price }} Noogets and open it"><span>Unbox now</span><em><span class="coin"></span>{{ fmt_num(cn.pair.price) }}</em></button>
       {% else %}<button class="mk-btn hot vt-arcade buy" data-buy="{{ ss.crate }}" data-name="{{ ss.crate_name }}" data-price="{{ ss.crate_price }}" data-slot="crate" data-stack="0"><span>Get a crate</span><em><span class="coin"></span>{{ fmt_num(ss.crate_price) }}</em></button>{% endif %}
       <button class="mk-btn hot vt-arcade go" data-open-series="{{ ss.id }}"><span>▶ Unbox</span><em><b data-ready>{{ cn.ready }}</b> ready</em></button>
       <button class="mk-btn hot vt-arcade needkey" data-buy="{{ ss.key }}" data-name="{{ ss.key_name }}" data-price="{{ ss.key_price }}" data-slot="key" data-stack="0" data-then-open="{{ ss.id }}"><span>Get key &amp; unbox</span><em><span class="coin"></span>{{ fmt_num(ss.key_price) }}</em></button>
       <button class="mk-btn hot vt-arcade needcrate" data-buy="{{ ss.crate }}" data-name="{{ ss.crate_name }}" data-price="{{ ss.crate_price }}" data-slot="crate" data-stack="0" data-then-open="{{ ss.id }}"><span>Get crate &amp; unbox</span><em><span class="coin"></span>{{ fmt_num(ss.crate_price) }}</em></button>
       {% else %}
-      <a class="mk-btn hot vt-arcade" href="/login?next=/market"><span>Sign in to unbox</span></a>
+      <a class="mk-btn hot vt-arcade m-hide" href="/login?next=/market"><span>Sign in to unbox</span></a>
+      <a class="mk-btn hot vt-arcade m-only st-join" href="/register"><span>Join free</span></a>
       {% endif %}
     </div>
   </div>

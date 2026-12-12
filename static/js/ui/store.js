@@ -47,6 +47,12 @@
         if (!target) return;
         e.preventDefault();
         target.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+        // modern: the keyboard goes with you, so the next Tab is inside the
+        // section you jumped to rather than back on the toolbar
+        if (document.documentElement.getAttribute('data-ui') === 'modern') {
+          if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+          try { target.focus({ preventScroll: true }); } catch (err) { /* old browsers */ }
+        }
       });
     });
     var topbar = $('.topbar');
@@ -345,6 +351,10 @@
       clearTimeout(showTimer);
       if (tip) tip.hidden = true;
     }
+    /* modern: a card that already prints its name and kind gets a tip only
+       for what it doesn't say (where it comes from, Unusual, sell-back),
+       set beside the card so it never covers a neighbour's price */
+    function isModern() { return document.documentElement.getAttribute('data-ui') === 'modern'; }
     function content(el) {
       var canvas = $('canvas[data-item]', el);
       var id = el.dataset.item || (canvas && canvas.dataset.item) || '';
@@ -354,9 +364,11 @@
       if (!name) return '';
       var grade = (cat.rarity || '').toLowerCase();
       var slot = SLOT_NAMES[cat.slot] || '';
-      var bits = ['<b class="g-' + Site.escape(grade || 'common') + '">' + Site.escape(name) + '</b>'];
+      var says = isModern() && !!nameEl;
+      var bits = says ? [] : ['<b class="g-' + Site.escape(grade || 'common') + '">' + Site.escape(name) + '</b>'];
       var small = [slot, grade ? grade.charAt(0).toUpperCase() + grade.slice(1) : ''].filter(Boolean).join(' · ');
-      if (small) bits.push('<small>' + Site.escape(small) + '</small>');
+      if (small && !says) bits.push('<small>' + Site.escape(small) + '</small>');
+      var facts = bits.length;
       if (cat.slot === 'hat') bits.push('<span>★ Can come out Unusual</span>');
       else if ($('.vt-lock', el)) bits.push('<span>Only comes out of the crate</span>');
       var shelf = el.closest('.vt-shelf');
@@ -364,6 +376,7 @@
       // an Event Armory piece says which event it came from
       if (el.dataset.from) bits.push('<span>From ' + Site.escape(el.dataset.from) + '</span>');
       if (cat.price > 0) bits.push('<span>Sells back for ' + Math.floor(cat.price * 0.4) + '</span>');
+      if (says && bits.length === facts) return '';
       return bits.join('');
     }
     function place(el) {
@@ -372,9 +385,20 @@
       (tip || make()).innerHTML = html;
       tip.hidden = false;
       var r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
-      var x = r.left + r.width / 2 - t.width / 2;
-      var y = r.top - t.height - 8;
-      if (y < 8) y = r.bottom + 8;
+      var x, y;
+      if (isModern() && $('.vt-name', el)) {
+        x = r.right + 10;
+        if (x + t.width > window.innerWidth - 8) x = r.left - t.width - 10;
+        // never over the stuck toolbar
+        var bar = $('.vt-bar'), floor = bar ? Math.max(8, bar.getBoundingClientRect().bottom + 8) : 8;
+        y = Math.max(floor, Math.min(window.innerHeight - t.height - 8, r.top + 10));
+        tip.classList.add('st-side');
+      } else {
+        x = r.left + r.width / 2 - t.width / 2;
+        y = r.top - t.height - 8;
+        if (y < 8) y = r.bottom + 8;
+        tip.classList.remove('st-side');
+      }
       x = Math.max(8, Math.min(window.innerWidth - t.width - 8, x));
       tip.style.left = Math.round(x + window.scrollX) + 'px';
       tip.style.top = Math.round(y + window.scrollY) + 'px';
@@ -397,6 +421,183 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
   }
 
+  // ------------------------------------------------- modern: shorter shelves
+  /* The modern look keeps the Vault short (a phone was 22 screens of the
+     same blocks): each past year's shelf folds to one row -- the crate, its
+     year and name -- that opens in place; the price ladder the folded
+     shelves share is said once, in their wing's head; and on a phone the
+     Supply aisle shows a dozen pieces at a time.  All of it is undone when
+     the look goes back to classic. */
+  function isModern() { return document.documentElement.getAttribute('data-ui') === 'modern'; }
+  function onLook(fn) { document.addEventListener('bh:uichange', function () { setTimeout(fn, 0); }); }
+
+  function ladderOf(shelf) {
+    return $$('.vt-plates .mk-btn', shelf).map(function (plate) {
+      var label = $('span', plate), price = $('em', plate);
+      return [label ? label.textContent.trim() : '', price ? price.textContent.trim() : ''];
+    }).filter(function (p) { return p[0] && p[1]; });
+  }
+
+  function bindFolds() {
+    var made = [];
+    function titleOf(shelf) { var t = $('.vt-shelf-title', shelf); return t ? t.textContent.trim() : ''; }
+    function setOpen(shelf, on) {
+      var b = $('.st-shelf-toggle', shelf);
+      shelf.classList.toggle('st-open', on);
+      if (!b) return;
+      b.setAttribute('aria-expanded', String(on));
+      b.setAttribute('aria-label', (on ? 'Close shelf: ' : 'Open shelf: ') + titleOf(shelf));
+    }
+    function openFromHash() {
+      var m = /^#ed-([a-z0-9_]+)$/.exec(location.hash);
+      var shelf = m && document.getElementById('ed-' + m[1]);
+      if (shelf && shelf.classList.contains('st-fold')) setOpen(shelf, true);
+    }
+    function fold() {
+      if (made.length || !isModern()) return;
+      $$('.vt-wing').forEach(function (wing) {
+        var folded = $$('.vt-shelf[data-state="past"]', wing);
+        folded.forEach(function (shelf) {
+          shelf.classList.add('st-fold');
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'st-shelf-toggle';
+          b.setAttribute('aria-controls', shelf.id);
+          b.innerHTML = '<span class="st-t-open">Open shelf</span><span class="st-t-close">Close</span><i aria-hidden="true"></i>';
+          b.addEventListener('click', function () { setOpen(shelf, !shelf.classList.contains('st-open')); });
+          shelf.appendChild(b);
+          setOpen(shelf, false);
+          made.push(shelf);
+        });
+        // the prices every folded shelf shares, said once
+        if (folded.length < 2) return;
+        var first = JSON.stringify(ladderOf(folded[0]));
+        var same = first !== '[]' && folded.every(function (s) { return JSON.stringify(ladderOf(s)) === first; });
+        var head = $('.vt-wing-head > div', wing);
+        if (!same || !head) return;
+        var line = document.createElement('p');
+        line.className = 'st-ladder';
+        line.innerHTML = '<span>Every past crate here</span>' + ladderOf(folded[0]).map(function (p) {
+          var label = p[0].charAt(0) + p[0].slice(1).toLowerCase();
+          return '<b>' + Site.escape(label) + ' <em><span class="coin"></span>' + Site.escape(p[1]) + '</em></b>';
+        }).join('');
+        head.appendChild(line);
+      });
+      openFromHash();
+    }
+    function unfold() {
+      made.forEach(function (shelf) {
+        shelf.classList.remove('st-fold', 'st-open');
+        var b = $('.st-shelf-toggle', shelf);
+        if (b) b.remove();
+      });
+      made = [];
+      $$('.st-ladder').forEach(function (n) { n.remove(); });
+    }
+    fold();
+    window.addEventListener('hashchange', openFromHash);
+    onLook(function () { if (isModern()) fold(); else unfold(); });
+  }
+
+  function bindPaging() {
+    var grid = $('#aisles .mk-grid');
+    if (!grid || !window.matchMedia) return;
+    var phone = window.matchMedia('(max-width: 600px)');
+    var FIRST = 12, MORE = 20, shown = FIRST, button = null;
+    function clear() {
+      $$('.st-later', grid).forEach(function (el) { el.classList.remove('st-later'); });
+      if (button) { button.remove(); button = null; }
+    }
+    function apply() {
+      if (!isModern() || !phone.matches) { clear(); return; }
+      var kids = Array.prototype.slice.call(grid.children);
+      var n = 0, total = 0, cut = -1;
+      kids.forEach(function (el, i) {
+        if (el.matches('article.vt-slotcard')) { total++; if (++n === shown + 1) cut = i; }
+      });
+      kids.forEach(function (el, i) { el.classList.toggle('st-later', cut >= 0 && i >= cut); });
+      var left = cut >= 0 ? total - shown : 0;
+      if (!left) { if (button) { button.remove(); button = null; } return; }
+      if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'st-more-btn';
+        button.addEventListener('click', function () {
+          var before = shown;
+          shown += MORE;
+          apply();
+          // the keyboard lands on the first of the pieces just shown
+          var next = $$('article.vt-slotcard', grid)[before];
+          var b = next && $('button, a[href]', next);
+          if (b) { try { b.focus({ preventScroll: true }); } catch (e) { b.focus(); } }
+          if (window.BHUI && BHUI.reveal) BHUI.reveal(grid);
+        });
+        grid.parentNode.insertBefore(button, grid.nextSibling);
+      }
+      button.innerHTML = 'Show ' + Math.min(MORE, left) + ' more <small>' + left + ' left</small>';
+    }
+    apply();
+    if (phone.addEventListener) phone.addEventListener('change', apply);
+    onLook(apply);
+  }
+
+  /* modern: a section's looping light (the console's aurora and sheen, the
+     live dots, the Open button's breath) rests while it is off screen */
+  function bindRest() {
+    if (!('IntersectionObserver' in window)) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        en.target.classList.toggle('st-off', isModern() && !en.isIntersecting);
+      });
+    }, { rootMargin: '80px 0px' });
+    $$('#console, .pt-teaser, #drop-feed, #stash-bar, #hall, #aisles').forEach(function (el) { io.observe(el); });
+    onLook(function () { if (!isModern()) $$('.st-off').forEach(function (el) { el.classList.remove('st-off'); }); });
+  }
+
+  /* modern: the toolbar knows when it is stuck under the site's bar, so the
+     band between the two can be painted (store.css) only then */
+  function bindStuck() {
+    var bar = $('.vt-bar');
+    if (!bar) return;
+    var frame = 0;
+    function check() {
+      frame = 0;
+      if (!isModern()) { bar.classList.remove('st-stuck'); return; }
+      // stuck once it has reached its floating place; docked, it stays so
+      // until it would float free again (no flicker across the gap)
+      var cs = getComputedStyle(bar);
+      var gap = parseFloat(cs.getPropertyValue('--st-bar-gap')) || 0;
+      var top = parseFloat(cs.top) || 0;
+      var dock = bar.classList.contains('st-stuck') ? top : top - gap;
+      bar.classList.toggle('st-stuck', bar.getBoundingClientRect().top <= dock + gap + 0.5 && window.scrollY > 0);
+    }
+    function soon() { if (!frame) frame = requestAnimationFrame(check); }
+    window.addEventListener('scroll', soon, { passive: true });
+    window.addEventListener('resize', soon);
+    onLook(check);
+    check();
+  }
+
+  /* modern: the Event Console keeps one call to action; the single crate,
+     the single key and the 3-pack wait behind "More ways to buy" (a button
+     only the modern look renders), and a count of 0 on what you hold is
+     said quietly rather than as a badge. */
+  function bindWays() {
+    var b = $('.st-ways'), console_ = $('#console');
+    if (b && console_) {
+      b.addEventListener('click', function () {
+        var on = !console_.classList.contains('st-ways-open');
+        console_.classList.toggle('st-ways-open', on);
+        b.setAttribute('aria-expanded', String(on));
+      });
+    }
+    function zeros() {
+      $$('[data-held]').forEach(function (n) { n.classList.toggle('st-zero', n.textContent.trim() === '0'); });
+    }
+    zeros();
+    document.addEventListener('crates:stash', function () { setTimeout(zeros, 0); });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     if (!$('#market.vt')) return;
     bindToolbar();
@@ -406,5 +607,10 @@
     bindUnseal();
     bindBoo();
     bindTips();
+    bindFolds();
+    bindPaging();
+    bindWays();
+    bindStuck();
+    bindRest();
   });
 })();

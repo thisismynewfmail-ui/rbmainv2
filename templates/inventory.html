@@ -33,19 +33,19 @@
                 <canvas class="thumb item-thumb" width="216" height="216" data-item="{{ st.item_id }}"></canvas>
                 <span class="stack-count">&times;<b>{{ st.count }}</b></span>
                 {% if st.event %}<span class="tier-flag event">Event</span>{% endif %}
-                <span class="stash-pick-hint">{{ 'Click to open' if st.slot == 'crate' else 'Selected' }}</span>
+                <span class="stash-pick-hint">{% if st.slot == 'crate' %}<span class="pick-click">Click to open</span><span class="m-only pick-tap">Tap to open</span>{% else %}Selected{% endif %}</span>
               </div>
               <div class="meta">
                 <span class="iname" title="{{ st.name }}">{{ st.name }}</span>
-                <span class="islot">{{ st.slot_label }} &bull; {{ info.get('name', '') }}</span>
+                <span class="islot">{{ st.slot_label }}<span class="islot-from"> &bull; {{ info.get('name', '') }}</span></span>
                 <div class="spread" style="margin-top:5px">
                   {% if st.slot == 'key' %}
-                  <button class="btn small primary" data-use-key>&#128273; Use key</button>
+                  <button class="btn small primary" data-use-key><span class="m-hide">&#128273; </span><svg class="m-only inv-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="12" r="3.6"/><path d="M11.1 12H21M17.6 12v3.2M20.4 12v2.4"/></svg>Use key</button>
                   {% else %}
-                  <button class="btn small primary {{ '' if held['keys'] else 'hidden' }}" data-open-crate>&#128275; Open</button>
+                  <button class="btn small primary {{ '' if held['keys'] else 'hidden' }}" data-open-crate><span class="m-hide">&#128275; </span><svg class="m-only inv-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2.4"/><path d="M8.4 11V8.2a3.8 3.8 0 0 1 7.2-1.7M12 14.6v2.4"/></svg>Open</button>
                   <a class="btn small {{ 'hidden' if held['keys'] else '' }}" data-need-key href="/market?slot=stash">Get a key</a>
                   {% endif %}
-                  <button class="btn small" data-contents="{{ st.series_key }}" title="What's inside">?</button>
+                  <button class="btn small" data-contents="{{ st.series_key }}" title="What's inside" aria-label="What's inside"><span class="m-hide">?</span><svg class="m-only inv-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/></svg><span class="m-only">Inside</span></button>
                   <button class="btn small" data-sell="{{ st.ids[0] }}" data-name="{{ st.name }}"
                           data-item="{{ st.item_id }}" data-refund="{{ int(st.price * 0.4) }}"
                           title="Sell one back for 40%">Sell</button>
@@ -59,7 +59,7 @@
         {% endif %}
         <div class="itemgrid" id="inv-grid" data-m-stagger>
           {% for it in items %}
-          <div class="item tier-{{ it.tier }}" data-inv="{{ it.inv_id }}">
+          <div class="item tier-{{ it.tier }}" data-inv="{{ it.inv_id }}"{% if it.inv_id in equipped %} data-worn="1"{% elif it.inv_id in hotbar %} data-hotbar="1"{% endif %}>
             <div class="thumb-wrap">
               <canvas class="thumb item-thumb" width="216" height="216"
                       data-item="{{ it.item_id }}" data-effect="{{ it.effect }}"></canvas>
@@ -73,11 +73,12 @@
               <span class="islot">{{ it.slot_label }} &bull; #{{ it.serial }}</span>
               <div class="spread" style="margin-top:5px">
                 {% if it.slot == 'usable' %}
-                <a class="btn small" href="/avatar#hotbar">Hotbar</a>
+                <a class="btn small" href="/avatar#hotbar"><span class="m-hide">Hotbar</span><span class="m-only">{{ 'On hotbar' if it.inv_id in hotbar else 'Add to hotbar' }}</span></a>
                 {% elif it.slot.startswith('pet') %}
                 <a class="btn small primary" href="/pet">Edit Pet</a>
                 {% else %}
                 <button class="btn small primary" data-equip-inv="{{ it.inv_id }}" data-slot="{{ it.slot }}">Wear</button>
+                <span class="m-only inv-wearing" tabindex="-1">Wearing</span>
                 {% endif %}
                 {% if not it.is_default %}
                 <button class="btn small" data-sell="{{ it.inv_id }}" data-name="{{ it.name }}"
@@ -90,8 +91,14 @@
           {% endfor %}
         </div>
         {% if not items and not stash_cards %}
-        <p class="muted">{{ 'No crates or keys yet. Pick some up at the' if slot == 'stash' else 'Nothing in this category.' }}
+        <p class="muted{{ ' m-hide' if slot == 'stash' else '' }}">{{ 'No crates or keys yet. Pick some up at the' if slot == 'stash' else 'Nothing in this category.' }}
           <a href="{{ '/market?slot=stash' if slot == 'stash' else '/market' }}">{{ 'Crate Hall' if slot == 'stash' else 'Go shopping' }}</a>.</p>
+        {% if slot == 'stash' %}<div class="m-only inv-empty">
+          <span class="inv-empty-art" aria-hidden="true"><canvas class="item-thumb" width="180" height="180" data-item="crate_classic"></canvas></span>
+          <b>No crates or keys yet</b>
+          <span>Every crate opens with its own key. Pick up a pair in the Crate Hall and unbox it on the spot.</span>
+          <a class="btn primary" href="/market#hall">Go to the Crate Hall</a>
+        </div>{% endif %}
         {% endif %}
       </div>
     </div>

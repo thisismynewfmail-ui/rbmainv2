@@ -77,6 +77,9 @@ def membership(req: Request, fam: Dict[str, Any], name: str = ""):
         need_for_setup=req.query.get("next") == "setup",
         kids_count=kids,
         pixel=config.FAMILY_FB_PIXEL if (welcome or event) else "",
+        # the modern look's tab row wears each child's 3D face, which needs
+        # the site's engine (the classic page shows no faces and skips it)
+        engine=fviews._ui(req) == "modern",
         scripts=["/static/js/family/membership.js"],
         boot={"csrf": fam["csrf"], "home": fviews._home_of(parent),
               "confirming": bool(started) and not st["has_access"],

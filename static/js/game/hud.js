@@ -129,6 +129,13 @@
       }
       wrap.appendChild(slot);
     }
+    // a world's kit of three things or fewer: its empty slots after the last
+    // one are left out of the modern dock (.m-tail; nothing in classic)
+    var filled = 0, last = -1;
+    for (var j = 0; j < 5; j++) if (hotbar[j]) { filled++; last = j; }
+    if (filled && filled <= 3) {
+      for (var t = last + 1; t < wrap.children.length; t++) wrap.children[t].classList.add('m-tail');
+    }
     this._mSlot = undefined;
     this.slotName(activeIndex);
   };
@@ -415,7 +422,7 @@
       var mode2 = el('score-mode');
       if (mode2) {
         mode2.textContent = mine
-          ? mine.name + ' -- ' + mine.built + '/' + mine.total + ' built'
+          ? mine.name + (modernUI() ? ' · ' : ' -- ') + mine.built + '/' + mine.total + ' built'
           : 'Claim a plot to begin';
         mode2.style.fontSize = '15px';
       }
@@ -481,7 +488,7 @@
         if (note) {
           note.textContent = data.result
             ? 'Teams shuffled for the next round.'
-            : 'Not enough votes -- teams stay as they are.';
+            : mText('Not enough votes -- teams stay as they are.');
           note.classList.remove('hidden');
         }
       }
@@ -515,6 +522,9 @@
 
   // ------------------------------------------------------------------ toasts
   HUD.prototype.toast = function (text, kind, big) {
+    // modern: only a round announcement takes the centre; the rest go to
+    // the lane over the hotbar (modernToast, below)
+    if (modernUI()) return this.modernToast(text, kind, big);
     var wrap = el('toast-wrap');
     if (!wrap) return;
     var node = document.createElement('div');
@@ -643,7 +653,7 @@
       // and the key it names sits on a key cap
       if (node._mShown === text) return;
       node._mShown = text;
-      node.innerHTML = keyCaps(text);
+      node.innerHTML = keyCaps(mText(text));
       return;
     }
     node._mShown = null;
@@ -706,12 +716,13 @@
     el('btn-defaults').addEventListener('click', function () {
       // display and audio only: somebody straightening out their render scale
       // should not lose the bindings they spent ten minutes on
-      ['renderScale', 'viewDistance', 'particles', 'showNames', 'showPets', 'volume']
+      ['renderScale', 'viewDistance', 'particles', 'showNames', 'showPets', 'showFps', 'volume']
         .forEach(function (key) { Settings[key] = Settings.DEFAULTS[key]; });
       Settings.save({ account: false });
       self.syncSettings();
       client.applySettings();
       if (self.markLite) self.markLite();
+      if (self.markFps) self.markFps();
     });
 
     /* The account only ever hears about a change once it has settled, so the
@@ -797,6 +808,7 @@
     check('set-particles', Settings.particles);
     check('set-names', Settings.showNames);
     check('set-pets', Settings.showPets);
+    check('set-fps', Settings.showFps);
     check('set-modern', modernUI());
     fillRanges();
 
@@ -899,7 +911,7 @@
     var bar = el('load-bar');
     if (bar) bar.style.width = Math.max(4, Math.min(100, percent)) + '%';
     var msg = el('load-msg');
-    if (msg && message) msg.textContent = message;
+    if (msg && message) msg.textContent = mText(message);
     if (percent >= 100) {
       setTimeout(function () {
         var loading = el('loading');
@@ -996,17 +1008,129 @@
 
   var BIND_GROUPS = { forward: 'Moving', reload: 'Actions', chat: 'Talking and info', slot1: 'Hotbar' };
 
-  /* A key named in a prompt goes on a key cap.  E is the interact action, so
-     it shows whatever the player has bound interact to. */
+  /* A key named in a prompt (or a toast) goes on a key cap, however the
+     script wrote it: in bold (<b>E</b>), in words ("press E", "hold E") or
+     with its job after a colon ("R: turn").  E is the interact action and R
+     the reload one (an event world's own R -- turn, toss -- rides on it), so
+     those show whatever the player has bound them to. */
   function keyCaps(text) {
-    var interact = Settings.binds && Settings.binds.interact;
+    var binds = Settings.binds || {};
+    function cap(key) {
+      var label = key;
+      if (key === 'E' && binds.interact && binds.interact !== 'KeyE') label = Settings.keyLabel(binds.interact);
+      else if (key === 'R' && binds.reload && binds.reload !== 'KeyR') label = Settings.keyLabel(binds.reload);
+      return '<b class="m-key">' + label + '</b>';
+    }
     return String(text)
       .replace(/<b>MASH ([A-Z])<\/b>/g, '<b>MASH</b> <b>$1</b>')
-      .replace(/<b>(E|F|R|G|Y|U|Q|Tab|Space|Enter|Esc)<\/b>/g, function (all, key) {
-        var label = key === 'E' && interact && interact !== 'KeyE' ? Settings.keyLabel(interact) : key;
-        return '<b class="m-key">' + label + '</b>';
+      .replace(/<b>(E|F|R|G|Y|U|Q|Tab|Space|Enter|Esc)<\/b>/g, function (all, key) { return cap(key); })
+      .replace(/\b([Pp]ress|[Hh]old|[Mm]ash) ([A-Z]|Space|Tab|Enter|Esc)\b(?![\w'])/g, function (all, verb, key) {
+        return verb + ' ' + cap(key);
+      })
+      .replace(/(^|[\s(>·•])([A-Z]): (?=[a-z])/g, function (all, before, key) {
+        return before + cap(key) + ' ';
       });
   }
+
+  /* Modern copy: the double hyphens the server and the scripts write set as
+     a dash in a sentence, or as a middle dot in a label.  Classic keeps its
+     text as it always was. */
+  function mText(text, label) {
+    if (text == null || !modernUI()) return text;
+    return String(text).replace(/\s+--\s+/g, label ? ' · ' : ' — ');
+  }
+  HUD.prototype.mText = mText;
+
+  /* Animate a container's children from where they were to where they are
+     after `mutate` (a toast arriving or leaving shifts the others): each
+     child that moved slides the difference instead of jumping. */
+  function flip(wrap, mutate) {
+    var kids = motionOK() && wrap.animate ? Array.prototype.slice.call(wrap.children) : null;
+    var before = kids ? kids.map(function (n) { return n.getBoundingClientRect().top; }) : null;
+    mutate();
+    if (!kids) return;
+    kids.forEach(function (n, i) {
+      if (!n.parentNode || n.classList.contains('m-out')) return;
+      var dy = before[i] - n.getBoundingClientRect().top;
+      if (Math.abs(dy) < 1) return;
+      n.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }],
+                { duration: 320, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+    });
+  }
+
+  /* The modern toasts.  A big one is a round announcement and has the
+     centre (#toast-wrap, high over the crosshair); everything else -- the
+     economy, the camera, a flag, a teammate down, a pickup -- goes to a lane
+     over the hotbar, out of the aim.  Each holds at most two: a third folds
+     one of the older ones away (the least pressing, then the oldest).  The
+     same line again is the one on screen held longer, not a second copy. */
+  var TOAST_KEEP = 2;
+  HUD.prototype.modernToast = function (text, kind, big) {
+    var wrap = big ? el('toast-wrap') : this.toastLane();
+    if (!wrap) return null;
+    var html = keyCaps(mText(text));
+    var cls = 'toast ' + (kind || '') + (big ? ' big' : '');
+    var live = wrap.querySelectorAll('.toast:not(.m-out)');
+    for (var i = 0; i < live.length; i++) {
+      if (live[i]._mHtml === html && live[i]._mCls === cls) {
+        retrigger(live[i], 'm-again');
+        this.holdToast(live[i], big);
+        return live[i];
+      }
+    }
+    var node = document.createElement('div');
+    node.className = cls;
+    node.innerHTML = html;
+    node._mHtml = html;
+    node._mCls = cls;
+    var self = this;
+    flip(wrap, function () {
+      wrap.appendChild(node);
+      // over the limit: the newest always shows; of the ones before it the
+      // least pressing folds first (a plain note before good news, good news
+      // before bad -- a stolen flag outlasts "+25 Noogets"), oldest first
+      var older = Array.prototype.filter.call(wrap.querySelectorAll('.toast:not(.m-out)'),
+                                              function (n) { return n !== node; });
+      while (older.length > TOAST_KEEP - 1) {
+        var pick = 0;
+        for (var j = 1; j < older.length; j++) if (toastRank(older[j]) < toastRank(older[pick])) pick = j;
+        self.dropToast(older.splice(pick, 1)[0]);
+      }
+    });
+    this.holdToast(node, big);
+    return node;
+  };
+  function toastRank(node) {
+    return node.classList.contains('bad') ? 3 : (node.classList.contains('good') ? 2 : 1);
+  }
+  HUD.prototype.holdToast = function (node, big) {
+    var self = this;
+    clearTimeout(node._mTimer);
+    node._mTimer = setTimeout(function () { self.dropToast(node); }, big ? 4200 : 2600);
+  };
+  // fold a toast away; the ones under it in the centre slide up into place
+  HUD.prototype.dropToast = function (node) {
+    if (!node || node.classList.contains('m-out')) return;
+    clearTimeout(node._mTimer);
+    node.classList.add('m-out');
+    setTimeout(function () {
+      var wrap = node.parentNode;
+      if (!wrap) return;
+      flip(wrap, function () { node.remove(); });
+    }, motionOK() ? 300 : 0);
+  };
+  HUD.prototype.toastLane = function () {
+    var lane = el('m-toast-lane');
+    if (lane) return lane;
+    var host = document.querySelector('#game-root .hud');
+    if (!host) return el('toast-wrap');
+    lane = document.createElement('div');
+    lane.id = 'm-toast-lane';
+    lane.className = 'm-only';
+    lane.setAttribute('role', 'status');
+    host.appendChild(lane);
+    return lane;
+  };
 
   // a slider's track filled to its value (the modern sheet's --m-fill)
   function fillRanges() {
@@ -1026,6 +1150,16 @@
      against the fullest this weapon's magazine has been seen. */
   HUD.prototype.markAmmo = function (wrap, mag, name) {
     var none = (mag === null || mag === undefined);
+    // modern: a world's own kit counts nothing with its stock 99 (a taunt, a
+    // decoy, a sniffer, the prop popper) -- it shows its name alone -- and
+    // no kit item has a reserve to show as "/ 0"
+    if (!none && modernUI() && this.client && this.client.weaponStats) {
+      var stats = this.client.weaponStats() || {};
+      if (stats.custom) {
+        if (stats.held_item || !(stats.mag < 99)) none = true;
+        if (!stats.reserve) wrap.querySelector('.res').textContent = '';
+      }
+    }
     wrap.setAttribute('data-mag', none ? 'none' : (mag === '∞' ? 'inf' : 'n'));
     var low = '';
     if (typeof mag === 'number') {
@@ -1124,6 +1258,68 @@
       if (row.team) rows[i].setAttribute('data-team', row.team);
       if (row.name === me) rows[i].classList.add('me');
     }
+    if (modernUI()) this.modernEndCard(body, data);
+  };
+
+  /* modern: the card also says what the round meant to *you* -- whether
+     your team won (the headline only names a colour), what the columns are,
+     and anything you earned while it is up (a badge, Noogets). */
+  HUD.prototype.modernEndCard = function (body, data) {
+    var table = body.querySelector('table');
+    if (table && !table.querySelector('thead')) {
+      var head = document.createElement('thead');
+      head.className = 'm-only';
+      head.innerHTML = '<tr><th>Player</th><th>K / D</th><th>Score</th></tr>';
+      table.insertBefore(head, table.firstChild);
+    }
+    var mine = this.client && this.client.myTeam;
+    var heading = body.querySelector('h2');
+    if (heading && data.winner && (mine === 'red' || mine === 'blue')) {
+      var won = mine === data.winner;
+      var kicker = document.createElement('div');
+      kicker.className = 'm-only m-end-me ' + (won ? 'is-won' : 'is-lost');
+      kicker.textContent = won ? 'Your team won!' : 'Your team lost — next round soon';
+      heading.insertAdjacentElement('afterend', kicker);
+    }
+    var rewards = document.createElement('div');
+    rewards.id = 'm-end-rewards';
+    rewards.className = 'm-only m-end-rewards';
+    body.appendChild(rewards);
+    this._endCoins = 0;
+  };
+  // a badge or Noogets earned while the result is up: onto the card too
+  HUD.prototype.noteReward = function (what) {
+    var box = el('m-end-rewards'), card = el('endcard');
+    if (!modernUI() || !box || !card || !card.classList.contains('on')) return;
+    if (what.coins) {
+      this._endCoins = (this._endCoins || 0) + what.coins;
+      var coins = box.querySelector('.m-reward-coins');
+      if (!coins) {
+        coins = document.createElement('span');
+        coins.className = 'm-reward m-reward-coins';
+        box.insertBefore(coins, box.firstChild);
+      }
+      coins.textContent = '+' + this._endCoins.toLocaleString() + ' Noogets';
+    }
+    if (what.badge) {
+      var chip = document.createElement('span');
+      chip.className = 'm-reward m-reward-badge';
+      chip.textContent = (what.badge.name || 'Badge') +
+        (what.badge.tier_label ? ' · ' + what.badge.tier_label : '');
+      box.appendChild(chip);
+    }
+  };
+  var baseBadgeToast = HUD.prototype.badgeToast;
+  HUD.prototype.badgeToast = function (msg) {
+    this.noteReward({ badge: msg || {} });
+    return baseBadgeToast.apply(this, arguments);
+  };
+  var baseSetCoins = HUD.prototype.setCoins;
+  HUD.prototype.setCoins = function (value) {
+    var was = this._coinsSeen;
+    this._coinsSeen = value;
+    if (typeof was === 'number' && value > was) this.noteReward({ coins: value - was });
+    return baseSetCoins.apply(this, arguments);
   };
 
   /* Every [data-m-bind] key hint (the pause menu's camera key, the loading
@@ -1222,6 +1418,16 @@
     else root.removeAttribute('data-m-lite');
   };
 
+  /* The frame counter is a tool, not part of the game: the modern HUD shows
+     it only when Display & audio's "Show FPS" is on (on by default for the
+     site's admins).  Classic shows it as it always has. */
+  HUD.prototype.markFps = function () {
+    var root = el('game-root');
+    if (!root) return;
+    if (Settings.showFps) root.setAttribute('data-m-fps', '');
+    else root.removeAttribute('data-m-fps');
+  };
+
   HUD.prototype.initModern = function () {
     var self = this;
     this.paintKeyHints();
@@ -1231,6 +1437,15 @@
       ranges[i].addEventListener('input', function () { fillRange(this); self.markLite(); });
     }
     this.markLite();
+    this.markFps();
+    var fps = el('set-fps');
+    if (fps) {
+      fps.addEventListener('change', function () {
+        Settings.showFps = fps.checked;
+        Settings.save({ account: false });
+        self.markFps();
+      });
+    }
 
     // Interface: the Modern HUD switch -- the M button's job, in the round
     var uiSwitch = el('set-modern');
@@ -1243,6 +1458,51 @@
       });
     }
 
+    // The menus keep the keyboard's place (modern): into a settings screen,
+    // focus lands on its selected tab; back out, on the row that opened it;
+    // and Esc inside one is Back, not "close every menu and resume".
+    var openers = { settings: 'btn-settings', helpbox: 'btn-help' };
+    function focusOn(node) {
+      if (!node) return;
+      try { node.focus({ preventScroll: true }); } catch (e) { node.focus(); }
+    }
+    function focusTab(id) {
+      var sheet = el(id);
+      focusOn(sheet && sheet.querySelector('.m-settab[aria-selected="true"]'));
+    }
+    function backToPause(sheet) {
+      self.cancelBind();
+      self.show(sheet, false);
+      self.show('pause', true);
+      focusOn(el(openers[sheet]));
+    }
+    Object.keys(openers).forEach(function (sheet) {
+      var opener = el(openers[sheet]);
+      if (opener) opener.addEventListener('click', function () { if (modernUI()) focusTab(sheet); });
+    });
+    [['btn-settings-close', 'settings'], ['btn-help-close', 'helpbox']].forEach(function (pair) {
+      var button = el(pair[0]);
+      if (button) button.addEventListener('click', function () { if (modernUI()) focusOn(el(openers[pair[1]])); });
+    });
+    var helpbox = el('helpbox');
+    if (helpbox) {
+      helpbox.addEventListener('click', function (event) {
+        if (modernUI() && event.target === helpbox) focusOn(el('btn-help'));
+      });
+    }
+    // capture, on the window: ahead of the client's own Esc (pause/resume)
+    global.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || !modernUI() || self.awaitingBind) return;
+      var sheet = ['settings', 'helpbox'].filter(function (id) {
+        var node = el(id);
+        return node && node.classList.contains('on');
+      })[0];
+      if (!sheet) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      backToPause(sheet);
+    }, true);
+
     // the settings tabs (modern-only markup), with the arrow keys too
     var tabs = document.querySelectorAll('[data-m-tab]');
     Array.prototype.forEach.call(tabs, function (tab) {
@@ -1253,6 +1513,14 @@
         self.settingsTab(tab.getAttribute('data-m-tab') === 'helpbox' ? 'settings' : 'helpbox');
       });
     });
+
+    // the objective changes height mid-round (an event world's bars arrive
+    // at GO, Last Light's wave line wraps): what hangs under it follows at
+    // once, not at the next measured state message
+    var objective = el('objective');
+    if (objective && global.ResizeObserver) {
+      new global.ResizeObserver(function () { self.measureObjective(true); }).observe(objective);
+    }
 
     // the ping's quality, for the signal bars beside it
     var ping = el('ping-badge');
@@ -1272,6 +1540,7 @@
       if (uiSwitch) uiSwitch.checked = modern;
       var helpbox = el('helpbox');
       if (helpbox && helpbox.classList.contains('on')) { self.cancelBind(); self.buildKeybinds(); }
+      self.paintKeyHints();   // the key names follow the look ("L Shift" / "Shift L")
       var prompt = el('prompt');
       if (prompt && prompt.classList.contains('on') && prompt._mRaw) {
         prompt._mShown = null;
@@ -1286,6 +1555,40 @@
       }
     });
   };
+  /* The phone card's "Save it for my computer" (modern): the world goes into
+     the player's Favourites, so it is waiting for them on the home page when
+     they sign in on a computer.  The site's favourite call toggles, so an
+     answer of "not a favourite" (it already was one, and this just took it
+     off) is asked once more -- the end state is always "saved". */
+  function saveForLater(button) {
+    var id = button.getAttribute('data-m-save');
+    if (!id || button.getAttribute('aria-busy') === 'true' || button.classList.contains('is-saved')) return;
+    var label = button.querySelector('span');
+    button.setAttribute('aria-busy', 'true');
+    function ask() {
+      return fetch('/api/worlds/favourite', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch',
+                   'X-CSRF-Token': (global.BH && global.BH.csrf) || '' },
+        body: JSON.stringify({ world_id: id })
+      }).then(function (r) { return r.json(); });
+    }
+    ask().then(function (res) {
+      return res && res.ok && res.favourite === false ? ask() : res;
+    }).then(function (res) {
+      button.removeAttribute('aria-busy');
+      if (!res || !res.ok || !res.favourite) throw new Error('not saved');
+      button.classList.add('is-saved');
+      if (label) label.textContent = 'Saved — it’s in your Favourites';
+    }).catch(function () {
+      button.removeAttribute('aria-busy');
+      if (label) label.textContent = 'Could not save it — tap to try again';
+    });
+  }
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest && event.target.closest('[data-m-save]');
+    if (button) saveForLater(button);
+  });
   /* ---- end hud: modern hooks ---- */
 
   global.HUD = HUD;

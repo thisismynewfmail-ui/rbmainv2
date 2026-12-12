@@ -14,6 +14,10 @@
   if (!wz) return;
 
   var LAST = 7;
+  /* (the modern look) how long after a step appears its buttons wait before
+     they act: long enough to swallow the second half of a double click */
+  var ARM_MS = 700;
+  var STEP_MS = 450;
   var panes = $$('.wz-pane', wz);
   var bar = $$('#wz-steps i');
   var foot = $('#wz-foot');
@@ -22,6 +26,9 @@
   var meta = $('#wz-meta-step');
 
   function clone(o) { return JSON.parse(JSON.stringify(o || {})); }
+  /* the modern look ("M", static/js/ui/modern.js): what only it does here is
+     gated on this, so the classic wizard behaves exactly as it always has */
+  function modern() { return !!(window.BHUI && window.BHUI.get() === 'modern'); }
   var base = boot.avatar || { colors: {}, body_type: 'male', items: {} };
   var state = {
     step: 0,
@@ -103,6 +110,8 @@
       if (!state.first) { n.textContent = fallback; return; }
       n.textContent = /^Their$/.test(fallback) ? possessive(state.first) : state.first;
     });
+    // (the modern look's "Over to you, Mia" on the look step)
+    $$('.wz-call').forEach(function (n) { n.textContent = state.first ? ', ' + state.first : ''; });
   }
 
   function age() {
@@ -132,6 +141,20 @@
       ? FAM.esc(state.first ? 'Create ' + possessive(state.first) + ' account' : 'Create their account') +
         ' <svg class="f-ic f-arrow"><use href="#i-check"/></svg>'
       : 'Next <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg>';
+    /* The modern look: the review's button is the one that creates the
+       account, and it takes the place of "Next" -- so the second click of a
+       double click (or tap) on "Next" must never land on it.  It wakes a
+       moment after the review arrives (.fm-arming: dimmed, not clickable;
+       the click handler checks the clock too, for the keyboard), and it
+       looks like what it is (.fm-create: the go-ahead, with a tick). */
+    state.shownAt = Date.now();
+    nextBtn.classList.toggle('fm-create', step === 6);
+    clearTimeout(state.armTimer);
+    nextBtn.classList.remove('fm-arming');
+    if (step === 6 && modern()) {
+      nextBtn.classList.add('fm-arming');
+      state.armTimer = setTimeout(function () { nextBtn.classList.remove('fm-arming'); }, ARM_MS);
+    }
     paintWorld(step);
     if (step === 3) mountPreview();
     if (step === 5) renderRules();
@@ -149,6 +172,13 @@
     box.classList.toggle('is-bad', !!bad && !!text);
     var msg = box.querySelector('.f-fieldmsg');
     if (msg) msg.textContent = text || '';
+    // (for screen readers: the field says it has a problem, and its message
+    // is its description -- setup.html ties them with aria-describedby)
+    var input = box.querySelector('input, select');
+    if (input) {
+      if (bad && text) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
   }
 
   function validate(step) {
@@ -157,6 +187,15 @@
       if (!state.first) { fieldMsg('first_name', 'Add their first name (only you see it).', true); ok = false; }
       if (!state.year) { fieldMsg('birth_year', 'Pick the year they were born.', true); ok = false; }
       return Promise.resolve(ok);
+    }
+    if (step === 2 && modern()) {
+      // a name the safety tips flag is asked about once, before moving on
+      var named = state.nameOk ? Promise.resolve() : checkName(true);
+      return named.then(function () {
+        if (!state.nameOk) return false;
+        if (!state.nameWarn || state.nameWarnOk === state.username) return true;
+        return confirmName();
+      });
     }
     if (step === 2) {
       if (state.nameOk) return Promise.resolve(true);
@@ -177,12 +216,30 @@
 
   nextBtn.addEventListener('click', function () {
     if (state.busy) return;
+    if (modern()) {
+      // a double click moves one step, never two, and never creates the
+      // account from the rules step (see show())
+      var since = Date.now() - (state.shownAt || 0);
+      if (since < (state.step === 6 ? ARM_MS : STEP_MS) || state.checking) return;
+      if (state.step === 6) { create(); return; }
+      var from = state.step;
+      state.checking = true;
+      validate(from).then(function (ok) {
+        state.checking = false;
+        if (ok && state.step === from) show(from + 1);
+      }, function () { state.checking = false; });
+      return;
+    }
     if (state.step === 6) { create(); return; }
     validate(state.step).then(function (ok) { if (ok) show(state.step + 1); });
   });
   backBtn.addEventListener('click', function () { if (state.step > 1) show(state.step - 1, true); });
   wz.addEventListener('click', function (e) {
     var go = e.target.closest('[data-go]');
+    // (a button of its own inside a card that goes somewhere -- "Show" on
+    // the password card -- does its own thing, not the card's)
+    var own = e.target.closest('button, a, input, select, label');
+    if (go && own && own !== go && go.contains(own)) return;
     if (go) show(Number(go.getAttribute('data-go')), Number(go.getAttribute('data-go')) < state.step);
   });
   wz.addEventListener('keydown', function (e) {
@@ -231,7 +288,42 @@
   var nameSeq = 0;
   function setAvail(kind, text) {
     avail.className = 'wz-avail ' + (kind || '');
-    avail.innerHTML = text ? (kind === 'good' ? '<svg class="f-ic sm"><use href="#i-check"/></svg> ' : '') + FAM.esc(text) : '';
+    var icon = kind === 'good' ? 'check' : (kind === 'warn' ? 'alert' : '');
+    avail.innerHTML = text ? (icon ? '<svg class="f-ic sm" aria-hidden="true"><use href="#i-' + icon + '"/></svg> ' : '') + FAM.esc(text) : '';
+  }
+  /* The modern look: a free username the safety tips flag is not a green
+     tick.  What it gives away, in a few words, from the server's own tips
+     (app/family/shield.py username_warnings). */
+  function giveaway(warnings) {
+    var parts = [];
+    (warnings || []).forEach(function (w) {
+      if (/first name/i.test(w)) parts.push(state.first ? possessive(state.first) + ' real name' : 'their real name');
+      else if (/birth year/i.test(w)) parts.push('a birth year');
+      else if (/numbers/i.test(w)) parts.push('a long number');
+      else if (/school/i.test(w)) parts.push('their school');
+    });
+    if (!parts.length) return 'something personal';
+    return parts.length === 1 ? parts[0] : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+  }
+  function nudgeCoach() {
+    var box = coach && coach.closest('.wz-coach');
+    if (!box) return;
+    box.classList.remove('fm-nudge');
+    void box.offsetWidth;
+    box.classList.add('fm-nudge');
+  }
+  function confirmName() {
+    var name = state.username;
+    return FAM.confirm({
+      title: 'Use “' + name + '” anyway?',
+      body: 'Every player ' + (state.first || 'your child') + ' meets will see it, and it gives away ' +
+            giveaway(state.nameWarn) + '. A made-up name keeps that private.',
+      confirm: 'Use it anyway', cancel: 'Pick another', tone: 'warn', focus: 'cancel'
+    }).then(function (yes) {
+      if (yes) { state.nameWarnOk = name; return true; }
+      setTimeout(function () { userInput.focus(); userInput.select(); }, 60);
+      return false;
+    });
   }
   function checkName(now) {
     var value = userInput.value.trim();
@@ -254,7 +346,13 @@
           return '<li class="warn">' + FAM.esc(w) + '</li>';
         }).join('') + coachBase;
       }
-      if (res.available) {
+      state.nameWarn = null;
+      if (res.available && (res.warnings || []).length && modern()) {
+        state.nameOk = true;
+        state.nameWarn = res.warnings.slice();
+        setAvail('warn', value + ' is free — but it gives away ' + giveaway(res.warnings) + '.');
+        nudgeCoach();
+      } else if (res.available) {
         state.nameOk = true;
         setAvail('good', value + ' is free!' + ((res.warnings || []).length ? ' (see the tips below)' : ''));
       } else {
@@ -393,13 +491,28 @@
   /* ------------------------------------------------------- 5: rules */
   var rulesBox = $('#wz-rules');
   var labels = boot.labels || {};
+  /* The modern look changes the rules in place: the chosen chip lights and
+     its neighbours go out, the quiet-hours times come and go -- nothing is
+     rebuilt, so keyboard focus stays on the control just used (and a screen
+     reader stays where it was).  The classic wizard rebuilds the cards. */
+  function pickChip(b) {
+    Array.prototype.forEach.call(b.parentNode.children, function (c) {
+      var on = c === b;
+      c.classList.toggle('on', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
   function chip(text, on, onClick) {
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'wz-chip' + (on ? ' on' : '');
     b.textContent = text;
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    b.addEventListener('click', function () { state.rulesTouched = true; onClick(); renderRules(); });
+    b.addEventListener('click', function () {
+      state.rulesTouched = true;
+      onClick();
+      if (modern()) pickChip(b); else renderRules();
+    });
     return b;
   }
   function card(icon, title, sub, extra) {
@@ -411,16 +524,31 @@
     if (extra) d.querySelector('.wz-rule-head').appendChild(extra);
     return d;
   }
-  function switchEl(on, onChange, label) {
+  function switchEl(on, onChange, label, inPlace) {
     var l = document.createElement('label');
     l.className = 'f-switch';
     l.innerHTML = '<input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="' + FAM.esc(label) + '"><i></i>';
     l.querySelector('input').addEventListener('change', function (e) {
       state.rulesTouched = true;
       onChange(e.target.checked);
-      renderRules();
+      if (modern()) { if (inPlace) inPlace(l); } else renderRules();
     });
     return l;
+  }
+  /* the quiet-hours times, under the switch while quiet hours are on */
+  function quietTimes(card) {
+    var times = card.querySelector('.wz-times');
+    if (state.controls.quiet && !times) {
+      times = document.createElement('div');
+      times.className = 'wz-times';
+      times.appendChild(document.createTextNode('From '));
+      times.appendChild(timeSelect('quiet_start', 17, 23));
+      times.appendChild(document.createTextNode(' until '));
+      times.appendChild(timeSelect('quiet_end', 5, 10));
+      card.appendChild(times);
+    } else if (!state.controls.quiet && times) {
+      times.remove();
+    }
   }
   function minuteChips(key) {
     var wrap = document.createElement('div');
@@ -438,10 +566,21 @@
     wrap.className = 'wz-chips';
     var options = labels[key] || {};
     Object.keys(options).forEach(function (value) {
-      wrap.appendChild(chip(options[value], state.controls[key] === value,
-        function () { state.controls[key] = value; }));
+      var b = chip(options[value], state.controls[key] === value,
+        function () { state.controls[key] = value; });
+      b.setAttribute('data-value', value);
+      wrap.appendChild(b);
     });
     return wrap;
+  }
+  /* (the modern look) the choice we'd make, marked on its chip */
+  function recommend(cardEl, value) {
+    var b = cardEl.querySelector('.wz-chip[data-value="' + value + '"]');
+    if (!b) return;
+    var tag = document.createElement('span');
+    tag.className = 'fm-rec';
+    tag.textContent = 'Recommended';
+    b.appendChild(tag);
   }
   function timeSelect(key, from, to) {
     var s = document.createElement('select');
@@ -471,7 +610,10 @@
     var c = state.controls;
     var a = age();
     var note = $('#wz-age-note span');
-    if (note) note.textContent = a ? 'Suggested starting rules for a ' + a + '-year-old' : 'Suggested starting rules';
+    /* (the modern look doesn't call where the rules start "suggested": no
+       limits and "they choose" friends are a starting point, not advice) */
+    if (note && modern()) note.textContent = 'Starting rules — pick what’s right for ' + (state.first || 'your child');
+    else if (note) note.textContent = a ? 'Suggested starting rules for a ' + a + '-year-old' : 'Suggested starting rules';
     rulesBox.innerHTML = '';
     var t1 = card('clock', 'Play time on school days', 'Monday to Friday');
     t1.appendChild(minuteChips('weekday_minutes'));
@@ -479,19 +621,13 @@
     var t2 = card('sun', 'Play time on weekends', 'Saturday and Sunday');
     t2.appendChild(minuteChips('weekend_minutes'));
     rulesBox.appendChild(t2);
-    var q = card('moon', 'Quiet hours', 'No games at bedtime', switchEl(c.quiet, function (on) { c.quiet = on; }, 'Quiet hours'));
-    if (c.quiet) {
-      var times = document.createElement('div');
-      times.className = 'wz-times';
-      times.appendChild(document.createTextNode('From '));
-      times.appendChild(timeSelect('quiet_start', 17, 23));
-      times.appendChild(document.createTextNode(' until '));
-      times.appendChild(timeSelect('quiet_end', 5, 10));
-      q.appendChild(times);
-    }
+    var q = card('moon', 'Quiet hours', 'No games at bedtime', switchEl(c.quiet, function (on) { c.quiet = on; }, 'Quiet hours',
+      function (sw) { quietTimes(sw.closest('.wz-rule')); }));
+    quietTimes(q);
     rulesBox.appendChild(q);
     var f = card('user-check', 'New friends', (boot.help || {}).friends);
     f.appendChild(choiceChips('friends'));
+    if (modern()) recommend(f, 'approve');
     rulesBox.appendChild(f);
     var m = card('message', 'Private messages', (boot.help || {}).messages);
     m.appendChild(choiceChips('messages'));
@@ -504,7 +640,7 @@
       var row = document.createElement('div');
       row.className = 'wz-world';
       var allowed = c.worlds_blocked.indexOf(world.id) < 0;
-      row.innerHTML = '<span class="wz-world-dot" style="--c:' + FAM.esc(world.color) + '"></span>' +
+      row.innerHTML = '<span class="wz-world-dot" style="--c:' + FAM.esc(world.color) + '"><b class="m-only" aria-hidden="true">' + FAM.esc(String(world.name || '').charAt(0)) + '</b></span>' +
         '<span class="wz-world-text"><b>' + FAM.esc(world.name) + ' <span class="f-chip ' +
         (world.intensity === 'gentle' ? 'good' : world.intensity === 'intense' ? 'grape' : 'blue') + '">' +
         FAM.esc(world.intensity_label) + '</span></b><small>' + FAM.esc(world.kind) + ' · ' +
@@ -554,6 +690,16 @@
         '<div><span>Spending &middot; crates</span><b>' + (c.spending ? 'On' : 'Off') + ' &middot; ' + (c.crates ? 'On' : 'Off') + '</b></div>' +
       '</div>' +
       '<div style="text-align:right"><button class="f-btn f-btn-sm f-btn-ghost" type="button" data-go="5">Change the rules</button></div>';
+    /* The modern look keeps the promise "tap any card to change it": a whole
+       card takes you back to its step (a pointer's shortcut; its Change
+       button is still the way for the keyboard and screen readers). */
+    if (modern()) {
+      $$('.wz-review-card, .wz-review-rules', box).forEach(function (cardEl) {
+        var change = cardEl.classList.contains('wz-review-rules') ? null : cardEl.querySelector('[data-go]');
+        cardEl.setAttribute('data-go', change ? change.getAttribute('data-go') : '5');
+        cardEl.classList.add('fm-tap');
+      });
+    }
     var showBtn = $('#wz-show-pass');
     if (showBtn) showBtn.addEventListener('click', function () {
       var span = $('#wz-review-pass');

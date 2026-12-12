@@ -23,7 +23,7 @@
 <div class="row home-row">
   <div class="col-side home-side">
     <div class="panel h-me">
-      <div class="panel-head"><span class="m-only h-hello" data-m-greet>Welcome back</span><span class="h-name">{{ user.username }}</span></div>
+      <div class="panel-head" role="heading" aria-level="1"><span class="m-only h-hello" data-m-greet>Welcome back</span><span class="h-name">{{ user.username }}</span></div>
       <div class="panel-body">
         <div class="avatar-view" style="height:230px" data-avatar="{{ to_json(avatar) }}"></div>
         {# modern only: the Noogets, and the quick actions (play, avatar, market) #}
@@ -51,7 +51,7 @@
 
     {% if requests %}
     <div class="panel h-requests">
-      <div class="panel-head red">Friend requests ({{ nav_requests }})</div>
+      <div class="panel-head red" role="heading" aria-level="2">Friend requests ({{ nav_requests }})</div>
       <div class="panel-body">
         {% for r in requests %}
         <div class="spread h-req" style="margin-bottom:6px">
@@ -80,7 +80,7 @@
     </a>
 
     <div class="panel h-friends">
-      <div class="panel-head green">Friends ({{ nav_friends }})</div>
+      <div class="panel-head green" role="heading" aria-level="2">Friends ({{ nav_friends }})</div>
       <div class="panel-body">
         {% if friends_list %}
         <div class="userlist" data-m-stagger>
@@ -99,7 +99,7 @@
     </div>
 
     <div class="panel h-online">
-      <div class="panel-head">Online now</div>
+      <div class="panel-head" role="heading" aria-level="2">Online now</div>
       <div class="panel-body flush">
         <div class="tablewrap">
           <table class="grid">
@@ -117,7 +117,7 @@
   <div class="col">
     <div class="panel h-jump">
       <div class="panel-head">
-        <span>Jump back in</span>
+        <span role="heading" aria-level="2">Jump back in</span>
         <form class="jump-sort" method="get" action="/" id="jump-sort">
           <label for="jump-sort-by">Sort by</label>
           <select id="jump-sort-by" name="jump">
@@ -140,7 +140,7 @@
 
   <div class="col-narrow">
     <div class="panel h-activity">
-      <div class="panel-head">Site activity</div>
+      <div class="panel-head" role="heading" aria-level="2">Site activity</div>
       <div class="panel-body">
         {% for e in activity %}
         <div class="h-act" data-kind="{{ e.kind }}" style="padding:4px 0;border-bottom:1px dotted var(--line-dot)">
@@ -156,7 +156,7 @@
     </div>
 
     <div class="panel h-soon">
-      <div class="panel-head gold">Coming up</div>
+      <div class="panel-head gold" role="heading" aria-level="2">Coming up</div>
       <div class="panel-body">
         <div class="spotgrid">
           {% for e in upcoming %}

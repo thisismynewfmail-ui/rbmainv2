@@ -41,5 +41,10 @@
     <a href="/parent_signup_l#faq">Questions</a>
     {% endif %}
     <a class="kids" href="/">Kids: play now &raquo;</a>
+    {# A classic phone under 360px wide has no room for the "M" in the bar
+       above (it would push the call to action off the screen), so there --
+       and only there -- it waits at the end of this strip, which scrolls
+       sideways (static/css/modern/family.css). #}
+    <span class="fm-pubtabs-m">{% include "partials/ui_toggle.html" %}</span>
   </div>
 </div>

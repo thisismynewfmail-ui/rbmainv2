@@ -186,6 +186,24 @@ def remember_ui(resp: Response, ui: str) -> Response:
     return resp
 
 
+def sync_ui_cookie(req: Request, resp: Response) -> Response:
+    """Bring this device's cookie into line with the signed-in account.
+
+    The account's own choice wins on every page it renders (``ui_for``), but
+    some pages only ever read the cookie: the family pages, which answer to
+    a parent rather than to a player, and every page once the player signs
+    out.  A cookie left over from before -- or none at all, on a browser
+    that signed in to an account that chose on another device -- would have
+    those pages read the other way, so one browser showed two interfaces.
+    Re-stamping the cookie whenever the two disagree lets the device adopt
+    the account's choice.  An account that never chose leaves the device's
+    own choice alone."""
+    choice = users.ui_of(req.user) if req.user else ""
+    if choice and choice != ui_cookie(req):
+        remember_ui(resp, choice)
+    return resp
+
+
 def _season(path: str) -> Optional[Dict[str, Any]]:
     """The holiday skin for this page, or None.  Decoration must never take
     a page down with it, so any failure renders the page undressed."""
@@ -247,7 +265,7 @@ def context(req: Request, **extra: Any) -> Dict[str, Any]:
 
 def render(req: Request, template: str, status: int = 200, /,
            **extra: Any) -> Response:
-    return R.template(template, status, **context(req, **extra))
+    return sync_ui_cookie(req, R.template(template, status, **context(req, **extra)))
 
 
 def login_required(fn: Callable) -> Callable:

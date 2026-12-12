@@ -103,12 +103,23 @@
     var kids = ((w && w.kids) || []).filter(function (k) { return k.visible !== false; });
     return kids.length ? pick(kids) : null;
   }
+  /* an island that cannot start (no WebGL, no engine) keeps the twilight
+     photograph of the island in its bubble instead of the dusk sky */
+  function mountIsland(host, mode) {
+    if (!host || host.haven) return host && host.haven;
+    var w = null;
+    if (win.Haven && win.Haven.mount) {
+      host.setAttribute('data-haven', host.getAttribute('data-haven-lazy') || mode);
+      w = win.Haven.mount(host);
+    }
+    if (!w) host.classList.add('ml-no-gl');
+    return w;
+  }
   function wake(host, then) {
     if (!host) return;
     near(host, function () {
-      if (!win.Haven || !win.Haven.mount || host.haven) return;
-      host.setAttribute('data-haven', host.getAttribute('data-haven-lazy') || 'panel');
-      var w = win.Haven.mount(host);
+      if (host.haven) return;
+      var w = mountIsland(host, 'panel');
       if (w && then) then(w);
     }, '700px 0px');
   }
@@ -221,6 +232,10 @@
     var land = id === 'safety' ? ($('#safety .ml-head') || target) : target;
     land.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
     try { win.history.replaceState(null, '', '#' + id); } catch (err) { /* file:// */ }
+    // the keyboard goes there too: to the chapter's headline
+    var to = target.tagName === 'SECTION' ? (target.querySelector('.ml-head h2, h2') || target) : target;
+    if (!to.hasAttribute('tabindex') && !/^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(to.tagName)) to.setAttribute('tabindex', '-1');
+    try { to.focus({ preventScroll: true }); } catch (err) { /* old browsers: the scroll is enough */ }
   });
 
   /* ============================================================ THE BAR */
@@ -228,21 +243,50 @@
     var links = $$('.ml-chapters a[data-spy]');
     var list = $('.ml-chapters');
     var pill = $('.ml-chapters-pill');
-    var nowBox = $('.ml-now');
+    var nowBox = $('#ml-now-btn');
     var nowT = $('#ml-now');
     var nowN = $('#ml-now-n');
     var thread = $('.ml-progress i');
+    var sheetList = $('#ml-sheet-list');
     var chapters = $$('[data-chapter]').map(function (el) {
       var num = el.querySelector('.ml-head .ml-num');
       return { el: el, id: el.getAttribute('data-chapter'), name: el.getAttribute('data-chapter-name') || '',
-               num: num ? num.textContent.trim() : '', top: 0, h: 1 };
+               short: el.getAttribute('data-chapter-short') || '', num: num ? num.textContent.trim() : '', top: 0, h: 1 };
     });
-    var segs = links.map(function (a) {
-      var id = a.getAttribute('data-spy');
+    // (the smallest bars say a long name shorter)
+    var tiny = media('(max-width: 380px)');
+    function onTiny() { current = ''; schedule(); }
+    if (tiny.addEventListener) tiny.addEventListener('change', onTiny);
+    else if (tiny.addListener) tiny.addListener(onTiny);
+    function chapterOf(id) {
       var c = null;
       chapters.forEach(function (ch) { if (ch.id === id) c = ch; });
-      return { a: a, b: a.querySelector('.ml-seg b'), c: c, p: -1 };
+      return c;
+    }
+    /* the chapter sheet's rows: the bar's own links, numbered like their
+       chapters (the questions, which have no number, get a "?") */
+    var rows = {};
+    if (sheetList) {
+      links.forEach(function (a) {
+        var id = a.getAttribute('data-spy');
+        var c = chapterOf(id);
+        var li = doc.createElement('li');
+        li.innerHTML = '<a href="#' + esc(id) + '" data-spy="' + esc(id) + '">' +
+          '<span class="ml-sheet-n" aria-hidden="true">' + esc((c && c.num) || '?') + '</span>' +
+          '<span class="ml-sheet-t">' + esc(a.textContent.trim()) + '</span>' +
+          '<i class="ml-sheet-bar" aria-hidden="true"><b></b></i></a>';
+        sheetList.appendChild(li);
+        rows[id] = li.firstChild;
+      });
+    }
+    var segs = links.map(function (a) {
+      var id = a.getAttribute('data-spy');
+      var row = rows[id] || null;
+      return { a: a, b: a.querySelector('.ml-seg b'), row: row, rb: row ? row.querySelector('.ml-sheet-bar b') : null,
+               c: chapterOf(id), p: -1 };
     });
+    // with the script running, the narrow bar's label opens the chapters
+    if (nowBox && sheetList) nowBox.hidden = false;
     var lit = null, current = '', scrolled = false;
 
     function place(a) {
@@ -269,6 +313,7 @@
         if (Math.abs(p - sg.p) < 0.002) return;
         sg.p = p;
         sg.b.style.setProperty('--p', p.toFixed(3));
+        if (sg.rb) sg.rb.style.setProperty('--p', p.toFixed(3));
       });
       if (cur && cur.id !== current) {
         current = cur.id;
@@ -276,15 +321,25 @@
         var a = null;
         links.forEach(function (l) { if (l.getAttribute('data-spy') === current) a = l; });
         if (a || current === 'main') {
-          links.forEach(function (l) { l.classList.toggle('is-on', l === a); });
+          segs.forEach(function (sg) {
+            var on = sg.a === a;
+            sg.a.classList.toggle('is-on', on);
+            if (on) sg.a.setAttribute('aria-current', 'true'); else sg.a.removeAttribute('aria-current');
+            if (sg.row) {
+              sg.row.classList.toggle('is-on', on);
+              if (on) sg.row.setAttribute('aria-current', 'true'); else sg.row.removeAttribute('aria-current');
+            }
+          });
           lit = a;
           place(a);
         }
         if (nowT) {
-          nowT.textContent = cur.name;
-          if (nowN) nowN.textContent = cur.num;
+          // (at the top, before any chapter: just "Chapters")
+          nowT.textContent = (tiny.matches && cur.short) || cur.name || 'Chapters';
+          if (nowN) nowN.textContent = cur.name ? cur.num : '';
           if (nowBox) {
             nowBox.classList.toggle('has-chapter', !!cur.name);
+            nowBox.setAttribute('aria-label', cur.name ? 'Chapters: now reading ' + cur.name : 'Chapters');
             if (!reduce) restartClass(nowBox, 'is-swap');
           }
         }
@@ -292,16 +347,76 @@
     });
   });
 
+  /* ================================================= the chapter sheet
+     Narrow bars have no room for the chapters: their label opens them as a
+     sheet (phones: from the bottom; wider: under the bar), with the chapter
+     being read lit and the way in at its foot. */
+  run('sheet', function () {
+    var btn = $('#ml-now-btn');
+    var sheet = $('#ml-sheet');
+    if (!btn || !sheet || btn.hidden) return;
+    var panel = sheet.querySelector('.ml-sheet-panel');
+    var narrow = media('(max-width: 1180px)');
+    var open = false, hideTimer = 0;
+    function items() {
+      return $$('a[href], button', panel).filter(function (el) { return el.offsetWidth || el.offsetHeight; });
+    }
+    function show() {
+      if (open) return;
+      open = true;
+      clearTimeout(hideTimer);
+      sheet.hidden = false;
+      void sheet.offsetWidth;
+      sheet.classList.add('is-open');
+      root.classList.add('ml-sheet-open');
+      btn.setAttribute('aria-expanded', 'true');
+      var first = panel.querySelector('.ml-sheet-list a.is-on') || panel.querySelector('.ml-sheet-list a');
+      if (first) first.focus({ preventScroll: true });
+    }
+    function hide(giveBack) {
+      if (!open) return;
+      open = false;
+      sheet.classList.remove('is-open');
+      root.classList.remove('ml-sheet-open');
+      btn.setAttribute('aria-expanded', 'false');
+      hideTimer = later(function () { sheet.hidden = true; }, reduce ? 0 : 460);
+      if (giveBack !== false) btn.focus({ preventScroll: true });
+    }
+    btn.addEventListener('click', function () { if (open) hide(); else show(); });
+    sheet.addEventListener('click', function (e) {
+      if (e.target.closest('[data-sheet-close]')) { hide(); return; }
+      // a chapter: the sheet goes, and the page's own link handler glides there
+      if (e.target.closest('a[href^="#"]')) hide(false);
+    });
+    doc.addEventListener('keydown', function (e) {
+      if (!open) return;
+      if (e.key === 'Escape') { e.preventDefault(); hide(); return; }
+      if (e.key !== 'Tab') return;
+      // (a dialog: the keyboard stays inside it)
+      var list = items();
+      if (!list.length) return;
+      var first = list[0], last = list[list.length - 1];
+      if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+      else if (!panel.contains(doc.activeElement)) { e.preventDefault(); first.focus(); }
+    });
+    function onWide(e) { if (!e.matches) hide(false); }
+    if (narrow.addEventListener) narrow.addEventListener('change', onWide);
+    else if (narrow.addListener) narrow.addListener(onWide);
+  });
+
   /* ======================================= the bar's call to action, the dock */
   run('cta', function () {
     var heroCta = $('#hero-cta');
-    var finalSec = $('#start');
+    // (the end: its form, not the section -- the headline above it is no
+    // way in by itself)
+    var finalForm = $('#start .ml-form') || $('#start');
     var foot = $('.ml-foot');
     var navCta = $('.ml-nav-cta');
     var dock = $('#ml-dock');
     var dockLink = dock ? dock.querySelector('a') : null;
     var navEnd = navCta ? navCta.parentNode : null;
-    var heroGone = false, finalHere = false, footHere = false, others = 0;
+    var heroGone = false, formHere = false, footHere = false, others = 0;
     /* while it is away, the bar's end slides over into its place */
     var measured = false;
     function room() {
@@ -323,13 +438,19 @@
     win.addEventListener('resize', room);
     if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(room);
     function update() {
-      var on = heroGone && !finalHere && others === 0;
+      // the bar's own: on once the hero's has gone, and then for the rest of
+      // the page -- it sits outside the reading, so it slides in once rather
+      // than every time another call to action comes and goes
+      var on = heroGone;
       root.classList.toggle('ml-cta-on', on);
       if (navCta) {
         navCta.tabIndex = on ? 0 : -1;
         navCta.setAttribute('aria-hidden', on ? 'false' : 'true');
       }
-      var dockOn = heroGone && !finalHere && !footHere && others === 0;
+      // the dock (phones) is in the reading: it steps aside for the page's
+      // own calls to action, for the demos while they are in use, and for the
+      // form at the end
+      var dockOn = heroGone && !formHere && !footHere && others === 0;
       if (dock) {
         dock.classList.toggle('show', dockOn);
         dock.setAttribute('aria-hidden', dockOn ? 'false' : 'true');
@@ -337,19 +458,24 @@
       }
     }
     watch(heroCta, function (v, e) { heroGone = !v && !!e && e.boundingClientRect.top < 0; update(); });
-    watch(finalSec, function (v) { finalHere = v; update(); }, { threshold: 0.12 });
+    watch(finalForm, function (v) { formHere = v; update(); }, { rootMargin: '0px 0px -90px 0px', threshold: 0.5 });
     watch(foot, function (v) { footHere = v; update(); });
-    // (one call to action at a time: the dock steps aside for the page's own)
-    $$('main [data-cta]').forEach(function (a) {
-      if (a.getAttribute('data-cta') === 'hero') return;
+    function aside(el, margin) {
       var seen = false;
-      watch(a, function (v) {
+      watch(el, function (v) {
         if (v === seen) return;
         seen = v;
         others += v ? 1 : -1;
         update();
-      }, { rootMargin: '0px 0px -90px 0px' });
+      }, { rootMargin: margin });
+    }
+    // (one call to action at a time: the dock steps aside for the page's own...)
+    $$('main [data-cta]').forEach(function (a) {
+      if (a.getAttribute('data-cta') !== 'hero') aside(a, '0px 0px -90px 0px');
     });
+    // (...and never covers something to tap: the two demos, the whole time any
+    // of them is on screen)
+    $$('.ml-try-grid, #demo').forEach(function (el) { aside(el, '0px'); });
   });
 
   /* ============================================================= NOTES
@@ -407,11 +533,7 @@
     watch(hero, function (v) { visible = v; });
 
     /* the island, right after the headline has painted */
-    function mount() {
-      if (!host || !win.Haven || !win.Haven.mount) return;
-      host.setAttribute('data-haven', host.getAttribute('data-haven-lazy') || 'hero');
-      win.Haven.mount(host);
-    }
+    function mount() { mountIsland(host, 'hero'); }
     if (host) {
       host.addEventListener('haven:ready', function () { if (orb) orb.classList.add('is-ready'); });
       listenBlocked(host, notes, 'Mia');
@@ -522,27 +644,14 @@
     }
   });
 
-  /* ========================================================= OUT THERE */
-  run('storm', function () {
-    var out = $('#why');
-    if (!out || reduce) return;
-    var on = false, timer = 0;
-    function bolt() {
-      timer = 0;
-      if (!on) return;
-      if (!doc.hidden) {
-        out.style.setProperty('--bx', (16 + Math.random() * 68).toFixed(0) + '%');
-        restartClass(out, 'flash');
-      }
-      timer = later(bolt, 6000 + Math.random() * 7000);
-    }
-    watch(out, function (v) {
-      on = v;
-      if (v && !timer) timer = later(bolt, 1800);
-    });
-  });
+  /* ========================================================= OUT THERE
+     (rain while it is on screen -- landing.css; the evidence is let speak for
+     itself, without lightning) */
 
-  /* each quote is lit word by word as it is read (a word lit stays lit) */
+  /* each quote is lit word by word as it is read (a word lit stays lit): it
+     starts as it comes up the screen and is whole by the time its last line
+     passes 70% of the way up, so a quote stopped at in the middle of the
+     screen always reads complete */
   var quotes = [];
   run('quotes', function () {
     quotes = $$('[data-quote]').map(function (fig) {
@@ -580,7 +689,7 @@
         if (!q.words.length || q.lit >= q.words.length) return;
         var top = q.top - S.y;
         if (top > S.vh || top + q.h < 0) return;
-        var p = clamp((S.vh * 0.9 - top) / (q.h + S.vh * 0.3), 0, 1);
+        var p = clamp((S.vh * 0.82 - top) / (q.h + S.vh * 0.12), 0, 1);
         var n = Math.ceil(p * q.words.length);
         while (q.lit < n) q.words[q.lit++].classList.add('on');
         if (q.lit >= q.words.length) later(function () { q.fig.classList.add('lit'); }, 200);
@@ -694,9 +803,20 @@
     var turnTop = 0, turnH = 1, headTop = 0, beatTops = [], beatEnds = [], slot = 0, lastP = -1;
     var NOTES = {
       1: { ic: 'good', icon: 'user-check', title: 'You approved Leo', sub: 'Mia’s new friend · just now' },
+      2: { icon: 'shield-check', title: 'Safe Chat blocked a phone number', sub: 'Mia never saw it · you’ve been told' },
       3: { ic: 'sun', icon: 'coin', title: 'Spent today: $0', sub: 'Nothing here costs real money' },
       4: { ic: 'grape', icon: 'moon', title: 'Quiet hours have started', sub: 'Games rest until 7:00 am' }
     };
+    // (with reduced motion nothing moves on the island, so each hour's note is
+    // the hour's news, and it stays until the next hour replaces it)
+    function still(n) {
+      if (!NOTES[n]) return;
+      notes.list.slice().forEach(function (old) { notes.drop(old); });
+      var spec = {};
+      for (var key in NOTES[n]) if (Object.prototype.hasOwnProperty.call(NOTES[n], key)) spec[key] = NOTES[n][key];
+      spec.ms = 1e9;
+      notes.push(spec);
+    }
 
     function paint() { story.setAttribute('data-beat', String(beat === 4 && night ? 5 : beat)); }
     /* what the island acts out at each hour */
@@ -708,6 +828,7 @@
       night = false;
       paint();
       if (w) w.setLight(light);
+      if (reduce) { still(n); return; }
       if (n === 1) {
         later(function () {
           var ww = world(host), k = ww && someKid(ww);
@@ -821,6 +942,10 @@
     var alertCard = $('#try-alert');
     var alertText = $('#try-alert-text');
     var chips = $('#try-chips');
+    var device = $('.ml-try-device');
+    var navBar = $('.ml-nav-bar');
+    var stacked = media('(max-width: 1023px)');
+    var coarse = media('(pointer: coarse)');
     var busy = false, alertTimer = 0, shieldTimer = 0;
 
     function trim() { while (thread.children.length > 7) thread.removeChild(thread.firstChild); }
@@ -845,6 +970,57 @@
       alertCard.classList.add('show');
       alertTimer = later(function () { alertCard.classList.remove('show'); }, 4800);
     }
+    // (on narrower screens it is a notification at the top of the screen: a
+    // tap puts it away, as one would)
+    alertCard.addEventListener('click', function () {
+      clearTimeout(alertTimer);
+      alertCard.classList.remove('show');
+    });
+    // (and it belongs to this demo: it goes when the demo is scrolled away)
+    watch($('#try'), function (v) {
+      if (v || !alertCard.classList.contains('show')) return;
+      clearTimeout(alertTimer);
+      alertCard.classList.remove('show');
+    });
+    /* One column (phones, tablets): the chips sit under the phone.  Before a
+       message flies, the page glides just enough for the phone and the chips
+       to share the screen -- what happens to the message is the point. */
+    function frame() {
+      if (!stacked.matches || !device) return Promise.resolve();
+      // (whatever in the section is still waiting to rise in stands in its
+      // place now: it is being used, and its place is what is measured)
+      var grid = device.parentNode;
+      $$('[data-ml-reveal]', grid).forEach(function (el) { el.removeAttribute('data-ml-reveal'); el.classList.remove('is-in'); });
+      $$('[data-ml-stagger]', grid).forEach(function (g) { g.classList.add('is-in'); });
+      var vh = win.innerHeight || S.vh;
+      var minTop = (navBar ? navBar.getBoundingClientRect().bottom : 0) + 12;
+      var maxBottom = vh - 12;
+      var top = device.getBoundingClientRect().top;
+      var bottom = form.getBoundingClientRect().bottom;
+      var dy = 0;
+      if (bottom - top <= maxBottom - minTop) {
+        if (top < minTop) dy = top - minTop;
+        else if (bottom > maxBottom) dy = bottom - maxBottom;
+      } else {
+        // (too tall for the screen: the newest messages, the shield, the chips)
+        var from = shield.getBoundingClientRect().top - 200;
+        if (from < minTop) dy = from - minTop;
+        else if (bottom > maxBottom) dy = Math.min(bottom - maxBottom, from - minTop);
+      }
+      if (Math.abs(dy) < 6) return Promise.resolve();
+      return new Promise(function (resolve) {
+        var done = false;
+        function finish() {
+          if (done) return;
+          done = true;
+          win.removeEventListener('scrollend', finish);
+          resolve();
+        }
+        if ('onscrollend' in win) win.addEventListener('scrollend', finish);
+        later(finish, reduce ? 30 : 700);
+        win.scrollBy({ top: dy, left: 0, behavior: reduce ? 'auto' : 'smooth' });
+      });
+    }
     function blankedHTML(text) {
       return esc(text).replace(/•+/g, function (m) { return '<span class="ml-blank">' + m + '</span>'; });
     }
@@ -864,7 +1040,8 @@
         el.innerHTML = '<b>Stranger</b>' + esc(text) + '<span class="ml-v flag">' + icon('bell', 'sm') + 'Delivered — and you were told</span>';
       } else {
         el.className = 'ml-msg them is-stranger';
-        el.innerHTML = '<b>Stranger</b>' + esc(text) + '<span class="ml-v ok">' + icon('check', 'sm') + 'Delivered — nothing risky in it</span>';
+        // (say what was looked for, not that the message is harmless)
+        el.innerHTML = '<b>Stranger</b>' + esc(text) + '<span class="ml-v ok">' + icon('check', 'sm') + 'Delivered — no personal details, links or invites in it</span>';
       }
       thread.appendChild(el);
       trim();
@@ -878,7 +1055,7 @@
       } else if (res.action === 'mask') {
         setShield('is-pass', 'Delivered · language blanked');
       } else {
-        setShield('is-pass', 'Delivered · nothing risky');
+        setShield('is-pass', 'Delivered · checked');
       }
     }
     /* the message flies from where it was sent to the foot of the phone,
@@ -929,27 +1106,36 @@
       busy = true;
       form.classList.add('is-busy');
       setShield('is-checking', 'Checking…');
-      var f = fly(fromEl, text, good);
-      var flown = new Promise(function (resolve) {
-        if (!f) { resolve(); return; }
-        f.anim.onfinish = function () { resolve(); };
-        later(resolve, 900);
-      });
+      // (asked at once; the page settles while the answer comes back)
       var asked = FAM.post ? FAM.post('/api/family/safechat-demo', { text: text })
         : Promise.resolve({ ok: false, error: 'Try again in a moment.' });
-      Promise.all([asked, flown]).then(function (all) {
-        var res = all[0] || { ok: false };
-        land(f, res);
-        later(function () {
-          deliver(text, res);
-          busy = false;
-          form.classList.remove('is-busy');
-        }, f ? (res.ok && res.action === 'block' ? 120 : 220) : 0);
+      frame().then(function () {
+        var f = fly(fromEl, text, good);
+        var flown = new Promise(function (resolve) {
+          if (!f) { resolve(); return; }
+          f.anim.onfinish = function () { resolve(); };
+          later(resolve, 900);
+        });
+        return Promise.all([asked, flown]).then(function (all) {
+          var res = all[0] || { ok: false };
+          land(f, res);
+          later(function () {
+            deliver(text, res);
+            busy = false;
+            form.classList.remove('is-busy');
+          }, f ? (res.ok && res.action === 'block' ? 120 : 220) : 0);
+        });
+      }).catch(function () {
+        busy = false;
+        form.classList.remove('is-busy');
+        setShield(null);
       });
     }
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var text = input.value;
+      // (on a touch screen the keyboard goes away, so the answer can be seen)
+      if (coarse.matches && text.trim()) input.blur();
       send(text, input, false);
       input.value = '';
     });
@@ -993,7 +1179,7 @@
     var pauseBtn = demo.querySelector('[data-demo="pause"]');
     var ring = demo.querySelector('.ml-ring');
     var bars = $$('.ml-bars i', demo);
-    var timers = [], shown = 0, visible = false, handsOn = false, paused = false;
+    var timers = [], shown = 0, visible = false, handsOn = false, paused = false, rotation = 0;
 
     function placePill(k) {
       var t = tabs[k];
@@ -1001,9 +1187,64 @@
       pill.style.width = t.offsetWidth + 'px';
       pill.style.transform = 'translateX(' + t.offsetLeft + 'px)';
     }
-    function statusHTML(kid) {
-      if (paused) return '<i class="ml-dot"></i>Paused · signed out everywhere';
+    function statusHTML(kid, isPaused) {
+      if (isPaused === undefined ? paused : isPaused) return '<i class="ml-dot"></i>Paused · signed out everywhere';
       return '<i class="ml-dot"></i>' + esc(kid.status);
+    }
+    function feedHTML(kid) {
+      return kid.feed.map(function (f) {
+        var cls = f.ask ? ' is-ask' : (f.kind ? ' is-' + f.kind : '');
+        return '<div class="ml-feed-item' + cls + '"><span class="ml-feed-ic" aria-hidden="true">' + icon(f.icon, 'sm') + '</span>' +
+          '<span class="ml-feed-t"><b>' + esc(f.title) + '</b><small>' + esc(f.sub) + '</small></span>' +
+          (f.ask ? '<span class="ml-feed-act"><button type="button" class="ml-mini is-yes">Approve</button><button type="button" class="ml-mini is-no">Decline</button>' +
+            '<span class="ml-feed-done is-yes" tabindex="-1">' + icon('check', 'sm') + 'Approved</span><span class="ml-feed-done is-no" tabindex="-1">Declined</span></span>' : '') + '</div>';
+      }).join('');
+    }
+    /* Every child's page is as tall as the tallest: where the feed wraps
+       (phones), a different child must not move the call to action under it,
+       nor the page below.  Measured on a hidden copy, so the live panel is
+       never touched. */
+    var lockedAt = 0;
+    function lockHeight() {
+      if (!body || !body.parentNode) return;
+      var w = body.offsetWidth;
+      if (!w) return;
+      lockedAt = w;
+      var probe = body.cloneNode(true);
+      probe.removeAttribute('id');
+      probe.removeAttribute('role');
+      probe.classList.remove('swap');
+      probe.setAttribute('aria-hidden', 'true');
+      probe.style.cssText = 'position:absolute;left:0;top:0;width:' + w + 'px;min-height:0;visibility:hidden;pointer-events:none;animation:none';
+      body.parentNode.appendChild(probe);
+      var st = probe.querySelector('[data-demo="status"]');
+      var fd = probe.querySelector('[data-demo="feed"]');
+      var max = 0;
+      KIDS.forEach(function (kid) {
+        if (fd) fd.innerHTML = feedHTML(kid);
+        [false, true].forEach(function (p) {
+          if (st) st.innerHTML = statusHTML(kid, p);
+          max = Math.max(max, probe.offsetHeight);
+        });
+      });
+      probe.parentNode.removeChild(probe);
+      body.style.minHeight = max ? Math.ceil(max) + 'px' : '';
+    }
+    // a friend request, answered: its line says so
+    function decided(item, yes) {
+      var sub = item.querySelector('.ml-feed-t small');
+      if (sub) sub.textContent = yes ? 'You said yes · just now' : 'You said no · they won’t be added';
+    }
+    /* while it is watched and nobody has picked a child, it shows each in turn:
+       the next one a while after this one arrived (never the moment the panel
+       comes into view) */
+    function queueNext() {
+      clearTimeout(rotation);
+      if (reduce || handsOn || !visible) return;
+      rotation = later(function () {
+        if (visible && !handsOn && !doc.hidden) render((shown + 1) % KIDS.length, true);
+        else queueNext();
+      }, 7800);
     }
     function paintStatus(kid) {
       statusEl.className = paused ? 'is-paused' : (kid.live ? 'is-live' : '');
@@ -1047,13 +1288,7 @@
       if (ring) ring.style.setProperty('--v', v.toFixed(3));
       demo.classList.toggle('is-near', v >= 0.8);
       bars.forEach(function (bar, i) { bar.style.setProperty('--h', (kid.bars[i] / 100).toFixed(2)); });
-      feedEl.innerHTML = kid.feed.map(function (f) {
-        var cls = f.ask ? ' is-ask' : (f.kind ? ' is-' + f.kind : '');
-        return '<div class="ml-feed-item' + cls + '"><span class="ml-feed-ic" aria-hidden="true">' + icon(f.icon, 'sm') + '</span>' +
-          '<span class="ml-feed-t"><b>' + esc(f.title) + '</b><small>' + esc(f.sub) + '</small></span>' +
-          (f.ask ? '<span class="ml-feed-act"><span class="ml-mini is-yes">Approve</span><span class="ml-mini">Decline</span>' +
-            '<span class="ml-feed-done">' + icon('check', 'sm') + 'Approved</span></span>' : '') + '</div>';
-      }).join('');
+      feedEl.innerHTML = feedHTML(kid);
       if (animate && !reduce && body) restartClass(body, 'swap');
       replay();
       if (win.BHUI && win.BHUI.count) win.BHUI.count(countEl, kid.played, { from: 0, duration: 1300 });
@@ -1063,8 +1298,15 @@
       if (ask && !reduce) {
         var yes = ask.querySelector('.is-yes');
         timers.push(later(function () { if (yes) yes.classList.add('press'); }, 2400));
-        timers.push(later(function () { if (yes) yes.classList.remove('press'); ask.classList.add('is-approved'); }, 2800));
+        timers.push(later(function () {
+          if (yes) yes.classList.remove('press');
+          // (unless the reader is on one of its buttons: then it waits for them)
+          if (ask.contains(doc.activeElement)) return;
+          ask.classList.add('is-approved');
+          decided(ask, true);
+        }, 2800));
       }
+      queueNext();
     }
     tabs.forEach(function (t, i) {
       t.addEventListener('click', function () { handsOn = true; render(i, true); });
@@ -1079,26 +1321,38 @@
     });
     if (pauseBtn) pauseBtn.addEventListener('click', function () {
       handsOn = true;
+      clearTimeout(rotation);
       paused = !paused;
       paintStatus(KIDS[shown]);
     });
     feedEl.addEventListener('click', function (e) {
-      var yes = e.target.closest('.ml-mini');
-      if (!yes) return;
-      var item = yes.closest('.ml-feed-item');
-      if (item) { handsOn = true; timers.forEach(clearTimeout); item.classList.add('is-approved'); }
+      var btn = e.target.closest('.ml-mini');
+      if (!btn) return;
+      var item = btn.closest('.ml-feed-item');
+      if (!item) return;
+      handsOn = true;
+      clearTimeout(rotation);
+      timers.forEach(clearTimeout);
+      var no = btn.classList.contains('is-no');
+      item.classList.add(no ? 'is-declined' : 'is-approved');
+      decided(item, !no);
+      // (the button pressed is gone: its outcome takes the focus)
+      var done = item.querySelector('.ml-feed-done.' + (no ? 'is-no' : 'is-yes'));
+      if (done) done.focus({ preventScroll: true });
     });
     var seen = false;
     watch(demo, function (v) {
       visible = v;
-      if (v && !seen) { seen = true; render(0, false); }
+      if (v && !seen) { seen = true; render(0, false); lockHeight(); }
+      else if (v) queueNext();
+      else clearTimeout(rotation);
     }, { threshold: 0.3 });
-    if (!hasIO) render(0, false);
-    win.addEventListener('resize', function () { placePill(shown); });
-    // while it is watched and nobody has picked a child, it shows each in turn
-    if (!reduce) setInterval(function () {
-      if (visible && !handsOn && !doc.hidden) render((shown + 1) % KIDS.length, true);
-    }, 7800);
+    if (!hasIO) { render(0, false); lockHeight(); }
+    win.addEventListener('resize', function () {
+      placePill(shown);
+      if (seen && body && body.offsetWidth !== lockedAt) lockHeight();
+    });
+    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(function () { if (seen) lockHeight(); });
     // it leans toward the pointer, a little
     if (!reduce && fine) {
       demo.addEventListener('pointermove', function (e) {
@@ -1120,9 +1374,16 @@
     var caption = $('#lp-look');
     if (!stage || !gl) return;
     function webglOK() {
+      // (the islands' engine already holds a context: no need to open another)
+      if (win.Renderer && $('.haven-live')) return true;
       try {
         var c = doc.createElement('canvas');
-        return !!(c.getContext('webgl') || c.getContext('experimental-webgl'));
+        var gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+        if (!gl) return false;
+        // a probe only: hand its context straight back (a phone has few)
+        var lose = gl.getExtension('WEBGL_lose_context');
+        if (lose) lose.loseContext();
+        return true;
       } catch (e) { return false; }
     }
     function loadScripts(list) {
@@ -1154,6 +1415,10 @@
       if (!Thumbs || !Thumbs.LivePreview || typeof win.Renderer === 'undefined') return;
       // the brand's character only: yellow skin, a blue body
       var BRAND = { brand: true };
+      // (standing still, an Unusual effect would be a frozen scribble over the
+      // hat: with reduced motion the look never wears one -- unusualChance -1
+      // is "never", where 0 would mean the default)
+      if (reduce) BRAND = { brand: true, forceUnusual: false, unusualChance: -1 };
       var look = Thumbs.randomLook(BRAND);
       var preview = new Thumbs.LivePreview(gl, look.descriptor);
       if (preview.failed) return;

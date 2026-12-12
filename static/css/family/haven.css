@@ -158,3 +158,13 @@ html[data-ui="modern"][data-theme="light"] .haven-bubble:not(:has(> :is([data-ha
   .haven-ring, .haven-ring::before, .haven-ring::after, .haven-hit > .haven-ring,
   :is(html[data-ui="modern"] .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-host[data-haven-style="modern"], .haven-host[data-haven-look="modern"]).haven-live > .haven-canvas { animation: none; }
 }
+/* On a touch screen the live world fades in without the blur: a blur over a
+   canvas that redraws every frame is work for the phone's GPU at the very
+   moment the page is finding its feet (haven.js keeps the world itself at 30
+   frames a second there, too). */
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  :is(html[data-ui="modern"] .haven-host:not([data-haven-style="classic"], [data-haven-look="classic"]), .haven-host[data-haven-style="modern"], .haven-host[data-haven-look="modern"]).haven-live > .haven-canvas {
+    animation-name: hv-in-soft;
+  }
+}
+@keyframes hv-in-soft { from { opacity: 0; } to { opacity: 1; } }

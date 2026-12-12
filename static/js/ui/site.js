@@ -23,16 +23,28 @@
       .then(function (r) { return r.json(); });
   };
 
-  Site.toast = function (message, kind) {
+  /* The toast stack is a live region, and it exists from the moment the page
+     is ready (see DOMContentLoaded below): a screen reader only reads what
+     arrives in a region it already knows, so a region made together with
+     the first toast would swallow that toast. */
+  function toastRegion() {
     var wrap = document.getElementById('site-toasts');
-    if (!wrap) {
+    if (!wrap && document.body) {
       wrap = document.createElement('div');
       wrap.id = 'site-toasts';
       // read out as it arrives, without taking focus
       wrap.setAttribute('aria-live', 'polite');
+      wrap.setAttribute('role', 'status');
       document.body.appendChild(wrap);
     }
+    return wrap;
+  }
+
+  Site.toast = function (message, kind) {
+    var wrap = toastRegion();
     var el = document.createElement('div');
+    // something went wrong: said at once rather than politely
+    if (kind === 'bad') el.setAttribute('role', 'alert');
     el.className = 'notice ' + (kind === 'bad' ? 'bad' : (kind === 'info' ? 'info' :
       (kind === 'warn' ? 'warn' : '')));
     el.style.cssText = 'margin:0;box-shadow:0 4px 14px rgba(0,0,0,.3);max-width:320px';
@@ -78,6 +90,7 @@
   /* Every confirmation in the site goes through here rather than
      window.confirm, so a purchase prompt is part of the page chrome instead
      of a browser alert bolted on top of it. */
+  var dialogSeq = 0;
   Site.dialog = function (options) {
     options = options || {};
     return new Promise(function (resolve) {
@@ -87,11 +100,15 @@
       scrim.className = 'modal-scrim' + (options.centered ? ' centered' : '');
       var confirmLabel = options.confirm || 'Confirm';
       var cancelLabel = options.cancel === null ? null : (options.cancel || 'Cancel');
+      // the title names the dialog for a screen reader (and a plain body
+      // describes it); attributes only, so nothing on screen changes
+      var uid = 'site-dialog-' + (++dialogSeq);
       scrim.innerHTML =
-        '<div class="panel" role="dialog" aria-modal="true">' +
+        '<div class="panel" role="dialog" aria-modal="true" aria-labelledby="' + uid + '-title"' +
+        (options.bodyHtml ? '' : ' aria-describedby="' + uid + '-body"') + '>' +
         '<div class="panel-head ' + (options.tone || '') + '">' +
-        '<span>' + Site.escape(options.title || 'Are you sure?') + '</span></div>' +
-        '<div class="panel-body">' + (options.bodyHtml || '<p>' +
+        '<span id="' + uid + '-title">' + Site.escape(options.title || 'Are you sure?') + '</span></div>' +
+        '<div class="panel-body">' + (options.bodyHtml || '<p id="' + uid + '-body">' +
           Site.escape(options.body || '') + '</p>') +
         '<div class="modal-actions">' +
         (cancelLabel ? '<button class="btn" data-modal="cancel">' +
@@ -100,6 +117,13 @@
         '" data-modal="ok">' + Site.escape(confirmLabel) + '</button>' +
         '</div></div></div>';
       var closed = false;
+      // where the keyboard was, so it goes back there when the dialog does
+      var opener = document.activeElement;
+      // The modern look ("M") treats a destructive yes with care: the focus
+      // starts on Cancel and only the red button itself says yes to Enter.
+      var guarded = !!options.danger &&
+        document.documentElement.getAttribute('data-ui') === 'modern';
+      var muted = [];
       function close(result) {
         if (closed) return;
         closed = true;
@@ -111,12 +135,42 @@
           scrim.remove();
         }
         document.removeEventListener('keydown', onKey);
+        muted.forEach(function (el) { el.removeAttribute('inert'); });
+        muted = [];
+        if (opener && opener !== document.body && opener.focus && document.contains(opener)) {
+          try { opener.focus({ preventScroll: true }); } catch (e) {}
+        }
         if (options.onClose) { try { options.onClose(); } catch (e) {} }
         resolve(result);
       }
+      function focusables() {
+        return Array.prototype.filter.call(scrim.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
+          'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'), function (el) {
+          return el.offsetWidth > 0 || el.offsetHeight > 0;
+        });
+      }
       function onKey(event) {
-        if (event.key === 'Escape') close(false);
-        if (event.key === 'Enter') close(true);
+        if (event.key === 'Escape') { close(false); return; }
+        if (event.key === 'Tab') {
+          // the keyboard stays inside the dialog while it is up
+          var list = focusables();
+          if (!list.length) return;
+          var first = list[0], last = list[list.length - 1], at = document.activeElement;
+          if (!scrim.contains(at)) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
+          else if (event.shiftKey && at === first) { event.preventDefault(); last.focus(); }
+          else if (!event.shiftKey && at === last) { event.preventDefault(); first.focus(); }
+          return;
+        }
+        if (event.key === 'Enter') {
+          // A focused button (Back, a counter, OK itself) or field answers
+          // Enter on its own: Enter on "Back" must never mean "buy".
+          var t = event.target;
+          if (t && t.closest && t.closest('button, a[href], input, select, textarea, summary, ' +
+              '[role="button"], [contenteditable="true"]')) return;
+          if (guarded) return;
+          close(true);
+        }
       }
       scrim.addEventListener('click', function (event) {
         if (event.target === scrim) return close(false);
@@ -125,8 +179,18 @@
       });
       document.addEventListener('keydown', onKey);
       document.body.appendChild(scrim);
+      // the page behind is out of reach (and out of a screen reader's way)
+      // while the dialog is up; toasts stay live
+      Array.prototype.forEach.call(document.body.children, function (el) {
+        if (el === scrim || el.hasAttribute('inert') || el.tagName === 'SCRIPT' ||
+            el.id === 'site-toasts' || el.id === 'm-toasts') return;
+        el.setAttribute('inert', '');
+        muted.push(el);
+      });
       var ok = scrim.querySelector('[data-modal="ok"]');
-      if (ok) ok.focus();
+      var cancel = scrim.querySelector('[data-modal="cancel"]');
+      var start = guarded && cancel ? cancel : ok;
+      if (start) start.focus();
       if (window.Thumbs) Thumbs.rescan();
     });
   };
@@ -1171,6 +1235,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    toastRegion();
     bindTheme();
     bindNav();
     bindDock();

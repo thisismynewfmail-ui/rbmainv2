@@ -55,17 +55,17 @@
             <p class="wz-lead">Just for you: their first name and age help us suggest the right rules, and they&rsquo;re never shown to other players.</p>
             <div class="f-field" data-field="first_name">
               <label class="f-label" for="wz-first">Their first name</label>
-              <input class="f-input" id="wz-first" type="text" maxlength="30" autocomplete="off" placeholder="e.g. Mia">
-              <span class="f-fieldmsg"></span>
+              <input class="f-input" id="wz-first" type="text" maxlength="30" autocomplete="off" placeholder="e.g. Mia" aria-describedby="wz-first-msg">
+              <span class="f-fieldmsg" id="wz-first-msg"></span>
             </div>
             <div class="f-field" data-field="birth_year">
               <label class="f-label" for="wz-year">Year they were born</label>
-              <select class="f-select" id="wz-year">
+              <select class="f-select" id="wz-year" aria-describedby="wz-age wz-year-msg">
                 <option value="">Choose a year&hellip;</option>
                 {% for y in years %}<option value="{{ y }}">{{ y }}</option>{% endfor %}
               </select>
               <span class="f-help" id="wz-age"></span>
-              <span class="f-fieldmsg"></span>
+              <span class="f-fieldmsg" id="wz-year-msg"></span>
             </div>
             <div class="f-notice"><svg class="f-ic sm"><use href="#i-lock"/></svg><span>Private: only you see this, on your dashboard.</span></div>
           </section>
@@ -76,7 +76,7 @@
             <p class="wz-lead">This is the name other players will see. Ask <b class="wz-kid">your child</b> what they&rsquo;d like to be called!</p>
             <div class="f-field" data-field="username">
               <label class="f-sr" for="wz-user">Username</label>
-              <input class="f-input wz-name-input" id="wz-user" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. PixelPanda42">
+              <input class="f-input wz-name-input" id="wz-user" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. PixelPanda42" aria-describedby="wz-avail">
               <span class="wz-avail" id="wz-avail" aria-live="polite"></span>
             </div>
             <div class="wz-ideas" id="wz-ideas"></div>
@@ -94,8 +94,8 @@
 
           <!-- 3 ------------------------------------------------- the look -->
           <section class="wz-pane" data-step="3" data-title="Their look" aria-labelledby="wz-h3">
-            <h2 id="wz-h3">Now <span class="wz-kid">they</span> pick their look!</h2>
-            <p class="wz-lead">Hand over the mouse. Everything here can be changed later in the avatar editor, with hats, faces and outfits too.</p>
+            <h2 id="wz-h3"><span class="m-hide">Now <span class="wz-kid">they</span> pick their look!</span><span class="m-only">Over to you<span class="wz-call"></span>&nbsp;&mdash; pick your look!</span></h2>
+            <p class="wz-lead"><span class="fm-fine">Hand over the mouse.</span><span class="m-only fm-coarse">Hand them the phone or tablet.</span> Everything here can be changed later in the avatar editor, with hats, faces and outfits too.</p>
             <div class="wz-look">
               <div class="wz-preview" id="wz-preview">
                 <div class="wz-poster" aria-hidden="true"><span class="poster-kid"><i class="h"></i><i class="t"></i><i class="l"></i></span></div>
@@ -125,10 +125,10 @@
             <div class="f-field" data-field="password">
               <label class="f-label" for="wz-pass">Password</label>
               <div class="f-inputwrap">
-                <input class="f-input wz-pass" id="wz-pass" type="text" maxlength="64" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="e.g. Tiger-Pancake-42">
+                <input class="f-input wz-pass" id="wz-pass" type="text" maxlength="64" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="e.g. Tiger-Pancake-42" aria-describedby="wz-pass-msg">
                 <button class="f-peek" type="button" data-peek="wz-pass" aria-label="Hide password" aria-pressed="true"><svg class="f-ic sm"><use href="#i-eye-off"/></svg></button>
               </div>
-              <span class="f-fieldmsg"></span>
+              <span class="f-fieldmsg" id="wz-pass-msg"></span>
             </div>
             <button class="f-btn f-btn-soft f-btn-sm" type="button" id="wz-make-pass"><svg class="f-ic sm"><use href="#i-sparkle"/></svg> Make one up for us</button>
             <div class="wz-pass-card"><svg class="f-ic"><use href="#i-info"/></svg><span>Write it down somewhere safe at home. If it&rsquo;s ever forgotten, you can set a new one from your dashboard in seconds &mdash; and your child can&rsquo;t change it without you.</span></div>
@@ -137,7 +137,7 @@
           <!-- 5 ------------------------------------------------ the rules -->
           <section class="wz-pane" data-step="5" data-title="Your rules" aria-labelledby="wz-h5">
             <h2 id="wz-h5">Your family rules</h2>
-            <p class="wz-lead">We&rsquo;ve filled in suggestions. Change anything you like &mdash; you can adjust every rule later from your dashboard.</p>
+            <p class="wz-lead"><span class="m-hide">We&rsquo;ve filled in suggestions. Change anything you like &mdash; you can adjust every rule later from your dashboard.</span><span class="m-only">Here&rsquo;s where each rule starts. Make them yours &mdash; you can change any of them later from your dashboard.</span></p>
             <div class="wz-age-note" id="wz-age-note"><svg class="f-ic sm"><use href="#i-sparkle"/></svg><span>Suggested starting rules</span></div>
             <div class="wz-rules" id="wz-rules"></div>
           </section>

@@ -48,6 +48,19 @@ CREATE TABLE IF NOT EXISTS family_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_family_sessions_parent ON family_sessions(parent_id);
 
+-- "Forgot your password?" links (/parent-reset, emailed to the parent).
+-- Only a hash of each link's token is kept, so this table alone can reset
+-- nobody's password.  A link works once, for an hour; asking for a new one,
+-- changing the password or changing the email address retires it.
+CREATE TABLE IF NOT EXISTS family_resets (
+    token_hash  TEXT PRIMARY KEY,
+    parent_id   INTEGER NOT NULL REFERENCES family_parents(id) ON DELETE CASCADE,
+    created_at  INTEGER NOT NULL,
+    expires_at  INTEGER NOT NULL,
+    ip          TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_family_resets_parent ON family_resets(parent_id);
+
 -- The link between a child's player account and the parent who made it.
 -- Private to that parent; see the package docstring.
 CREATE TABLE IF NOT EXISTS family_children (

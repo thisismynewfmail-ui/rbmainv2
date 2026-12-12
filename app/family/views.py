@@ -6,6 +6,7 @@
     /parent-signup                   the onboarding page: the ONLY place a
                                      parent account can be made
     /parent-signin, /parent-signout  the parents' own sign-in
+    /parent-reset[/<token>]          a forgotten password: a link by email
     /parent_<name>                   the parent's page: their family at a glance
     /parent_<name>/setup             the guided set-up of a child's account
     /parent_<name>/child/<kid>       one child's dashboard
@@ -32,7 +33,7 @@ from ..http import router as R
 from ..http.router import Request, Response
 from ..views import base
 from ..views.base import api_error, api_ok, router, to_json
-from . import accounts, activity, billing, children, controls as rules, guard, insights, shield
+from . import accounts, activity, billing, children, controls as rules, guard, insights, mailer, shield
 from .stripe_api import StripeError
 
 FAMILY_PREFIXES = ("/parent", "/api/family/")
@@ -436,6 +437,109 @@ def signout(req: Request):
     resp = R.redirect("/parent-signin?msg=%s" % quote("You're signed out. See you soon!"))
     resp.delete_cookie(config.FAMILY_COOKIE)
     return resp
+
+
+# ===================================================== a forgotten password
+#   /parent-reset            which account?  -> a link emailed to its address
+#   /parent-reset/<token>    the emailed link: choose a new password
+# One template (reset.html), in four stages: ask, sent, choose, expired.  It
+# wears the sign-in page's layout, so both interfaces dress it the same way.
+
+def _reset_page(req: Request, stage: str, status: int = 200, **extra: Any) -> Response:
+    return render(req, "reset.html", current(req), status,
+                  page_title="Reset your password",
+                  page_class="fam-signin fam-reset",
+                  extra_css=["/static/css/family/onboard.css"],
+                  stage=stage, emailed=mailer.ready(),
+                  password_min=config.FAMILY_PASSWORD_MIN,
+                  **dict({"login": "", "error": "", "field": ""}, **extra))
+
+
+def _reset_link(req: Request, token: str) -> str:
+    """The emailed link.  A real email links to the site's configured
+    address only (mailer.public_url); a message that stays in this server's
+    outbox, which nobody is sent, may use the address it was asked from."""
+    base = mailer.public_url()
+    if not base:
+        host = (req.host or "").strip()
+        if re.match(r"^[A-Za-z0-9.\-]+(:\d{1,5})?$", host):
+            base = "%s://%s" % ("https" if config.TLS_ACTIVE else "http", host)
+    return "%s/parent-reset/%s" % (base, token)
+
+
+def _send_reset(req: Request, parent: Dict[str, Any], token: str) -> None:
+    hello = parent["display_name"] or parent["username"]
+    text = (
+        "Hi %(hello)s,\n\n"
+        "Someone -- hopefully you -- asked to reset the password of the %(brand)s\n"
+        "family account \"%(user)s\".  Choose a new one here:\n\n"
+        "%(link)s\n\n"
+        "The link works once, within the next hour.  Saving a new password signs\n"
+        "your account out everywhere else.\n\n"
+        "Didn't ask?  Then ignore this email: your password stays as it is, and\n"
+        "the rules you set for your children keep working either way.\n\n"
+        "-- %(brand)s for families\n"
+    ) % {"hello": hello, "brand": config.FAMILY_BRAND, "user": parent["username"],
+         "link": _reset_link(req, token)}
+    mailer.send(parent["email"], "Reset your %s family password" % config.FAMILY_BRAND,
+                text, about="password reset for %s" % parent["username"])
+
+
+@router.route("/parent-reset", ("GET", "POST"))
+def reset_ask(req: Request):
+    if req.method == "GET":
+        return _reset_page(req, "ask", login=str(req.query.get("login", "")).strip()[:254])
+    login = str(req.data().get("login", "")).strip()[:254]
+    if not login:
+        return _reset_page(req, "ask", 400, field="login",
+                           error="Type your username or the email address on your account.")
+    if not db.rate_limit("family.reset.ip:%s" % req.remote_addr, 10, 3600):
+        return _reset_page(req, "ask", 429, login=login,
+                           error="That's a lot of tries from here. Wait a little, then try again.")
+    # Whether or not an account answers to the name, the answer is the same
+    # "check your email".  An account gets at most a few links an hour, so
+    # nobody can bury a parent's inbox in them (past that, the last link
+    # sent simply stays the good one).
+    parent = accounts.reset_target(login)
+    if parent is not None and db.rate_limit("family.reset:%d" % int(parent["id"]), 3, 3600):
+        _send_reset(req, parent, accounts.start_reset(parent, req.remote_addr))
+    return _reset_page(req, "sent", login=login)
+
+
+@router.route("/parent-reset/<token>", ("GET", "POST"))
+def reset_choose(req: Request, token: str = ""):
+    resp = _reset_choose(req, token)
+    # the address is the key: it goes nowhere, not even to this site's pages
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+
+def _reset_choose(req: Request, token: str) -> Response:
+    parent = accounts.reset_for(token)
+    if parent is None:
+        return _reset_page(req, "expired")
+    if req.method == "GET":
+        return _reset_page(req, "choose", token=token, who=parent["username"])
+    if not db.rate_limit("family.reset.set:%s" % req.remote_addr, 20, 300):
+        return _reset_page(req, "choose", 429, token=token, who=parent["username"],
+                           error="Too many tries. Wait a minute, then try again.")
+    form = req.data()
+    password = str(form.get("password", ""))
+    if form.get("confirm") is not None and str(form.get("confirm")) != password:
+        return _reset_page(req, "choose", 400, token=token, who=parent["username"],
+                           field="confirm", error="Those passwords don't match.")
+    try:
+        parent = accounts.finish_reset(token, password)
+    except accounts.ParentError as exc:
+        if exc.field == "token":
+            return _reset_page(req, "expired")
+        return _reset_page(req, "choose", 400, token=token, who=parent["username"],
+                           field=exc.field, error=str(exc))
+    session = accounts.start_session(int(parent["id"]), req.headers.get("user-agent", ""),
+                                     req.remote_addr)
+    resp = R.redirect("%s?msg=%s" % (_home_of(parent), quote(
+        "Your new password is saved, and you're signed in.")))
+    return _set_session_cookie(resp, session["token"])
 
 
 # ============================================================= parent pages

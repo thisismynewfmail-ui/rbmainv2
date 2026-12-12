@@ -9,7 +9,7 @@
       <span class="brand-fam">Family</span>
     </a>
     <div class="topnav">
-      <a class="who" href="{{ home }}#account" title="Your account"><i>{{ (parent.display_name or parent.username)[:1].upper() }}</i><span class="hide-sm">{{ parent.display_name or parent.username }}</span></a>
+      <a class="who" href="{{ home }}#account" title="Your account" aria-label="Your account ({{ parent.display_name or parent.username }})"><i>{{ (parent.display_name or parent.username)[:1].upper() }}</i><span class="hide-sm">{{ parent.display_name or parent.username }}</span></a>
       <button class="fam-theme" type="button" data-theme-toggle aria-label="Switch between light and dark" title="Light / dark">
         <svg class="f-ic sm ap-moon"><use href="#i-moon"/></svg><svg class="f-ic sm ap-sun"><use href="#i-sun"/></svg>
       </button>
@@ -20,13 +20,13 @@
 </div>
 <div class="tabbar fam-tabs">
   <div class="wrap">
-    <a href="{{ home }}" class="{{ 'on' if path == home else '' }}"><svg class="f-ic m-only fm-tab-ic" aria-hidden="true"><use href="#i-home"/></svg>My family</a>
+    <a href="{{ home }}" class="{{ 'on' if path == home else '' }}"{% if path == home %} aria-current="page"{% endif %}><svg class="f-ic m-only fm-tab-ic" aria-hidden="true"><use href="#i-home"/></svg>My family</a>
     {% for k in (nav_kids or []) %}
-    <a href="{{ home }}/child/{{ k.username }}" class="fm-kid {{ 'on' if path.endswith('/child/' + k.username) else '' }}"><span class="fm-tab-ava m-only" aria-hidden="true"><b>{{ (k.first_name or k.username)[:1].upper() }}</b><canvas class="avatar-thumb" width="64" height="64" data-user="{{ k.username }}"></canvas></span>{{ k.first_name or k.username }}</a>
+    <a href="{{ home }}/child/{{ k.username }}" class="fm-kid {{ 'on' if path.endswith('/child/' + k.username) else '' }}"{% if path.endswith('/child/' + k.username) %} aria-current="page"{% endif %}><span class="fm-tab-ava m-only" aria-hidden="true"><b>{{ (k.first_name or k.username)[:1].upper() }}</b><canvas class="avatar-thumb" width="64" height="64" data-user="{{ k.username }}"></canvas></span>{{ k.first_name or k.username }}</a>
     {% endfor %}
-    <a href="{{ home }}/setup" class="fm-add {{ 'on' if path.endswith('/setup') else '' }}"><svg class="f-ic m-only fm-tab-ic" aria-hidden="true"><use href="#i-plus"/></svg><span class="m-hide">+ </span>Add a child</a>
-    {% if member %}<a href="{{ home }}/membership" class="{{ 'on' if path.endswith('/membership') else '' }}"><svg class="f-ic m-only fm-tab-ic" aria-hidden="true"><use href="#i-shield-check"/></svg>Membership</a>{% endif %}
-    <a href="{{ home }}#account"><svg class="f-ic m-only fm-tab-ic" aria-hidden="true"><use href="#i-sliders"/></svg>Account</a>
+    <a href="{{ home }}/setup" class="fm-add {{ 'on' if path.endswith('/setup') else '' }}"{% if path.endswith('/setup') %} aria-current="page"{% endif %}><svg class="f-ic m-only fm-tab-ic" aria-hidden="true"><use href="#i-plus"/></svg><span class="m-hide">+ </span>Add a child</a>
+    {% if member %}<a href="{{ home }}/membership" class="{{ 'on' if path.endswith('/membership') else '' }}"{% if path.endswith('/membership') %} aria-current="page"{% endif %}><svg class="f-ic m-only fm-tab-ic" aria-hidden="true"><use href="#i-shield-check"/></svg>Membership</a>{% endif %}
+    <a href="{{ home }}#account"><svg class="f-ic m-only fm-tab-ic" aria-hidden="true"><use href="#i-sliders"/></svg><span class="m-hide">Account</span><span class="m-only">Your account</span></a>
     <a class="kids" href="/">The kids&rsquo; site<span class="m-hide"> &raquo;</span><svg class="f-ic m-only fm-tab-ic fm-tab-out" aria-hidden="true"><use href="#i-arrow"/></svg></a>
   </div>
 </div>

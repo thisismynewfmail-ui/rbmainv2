@@ -2,8 +2,9 @@
 <div class="panel inv-public">
   <div class="panel-head">
     <span>{{ target.username }}'s inventory</span>
-    <span class="head-links">{{ '' if private else str(summary.total) + ' items' }}
-      {{ '' if private else ('&bull; ' + str(summary.unusual) + ' Unusual') }} &bull;
+    <span class="head-links"><span class="m-hide">{{ '' if private else str(summary.total) + ' items' }}
+      {{ '' if private else ('&bull; ' + str(summary.unusual) + ' Unusual') }} &bull;</span>
+      <span class="m-only inv-pub-count">{{ '' if private else str(summary.total) + ' items · ' + str(summary.unusual) + ' Unusual' }}</span>
       <a href="/profile/{{ target.username }}">back to profile</a></span>
   </div>
   <div class="panel-body">

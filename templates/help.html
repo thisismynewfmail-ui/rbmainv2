@@ -2,13 +2,14 @@
 <div class="row hp-row">
   <div class="col">
     <div class="panel hp-doc">
-      <div class="panel-head">How to play</div>
+      <div class="panel-head" role="heading" aria-level="1">How to play</div>
       <div class="panel-body">
         <p class="notice info only-mobile">The Game View needs a keyboard and a mouse, so it
           runs on a desktop browser only. On a phone {{ SITE_NAME }} is your profile, avatar,
           inventory, market and inbox.</p>
-        <h2>Controls</h2>
-        <div class="tablewrap">
+        <h2 id="hp-controls">Controls</h2>
+        <button class="m-only hp-keys-toggle" type="button" aria-expanded="false" aria-controls="hp-keys">Show the keyboard controls</button>
+        <div class="tablewrap hp-keys-wrap" id="hp-keys">
         <table class="grid hp-keys">
           <tr><th>Key</th><th>Action</th></tr>
           <tr><td><b>W A S D</b></td><td>Move</td></tr>
@@ -26,14 +27,14 @@
           <tr><td><b>Esc</b></td><td>Pause menu, settings and quit</td></tr>
         </table>
         </div>
-        <p class="tiny muted">Alt-Tab and the Windows key release the mouse without pausing the
+        <p class="tiny muted hp-desk-note">Alt-Tab and the Windows key release the mouse without pausing the
           round &mdash; only <b>Esc</b> pauses. Loading a world takes the browser fullscreen and
           quitting puts it back the way it was.</p>
-        <h2 style="margin-top:12px">Chat</h2>
+        <h2 style="margin-top:12px" id="hp-chat">Chat</h2>
         <p>Chat sits in the lower left. While the chat box is open every other key is ignored,
            so you can type freely. <b>Double click a username</b> in chat to open that player's
            profile in a new tab.</p>
-        <h2>Your avatar</h2>
+        <h2 id="hp-avatar">Your avatar</h2>
         <p>Two builds ship: <b>Male</b>, the broader one, and <b>Female</b>, the slighter
            one, which has its own head as well &mdash; narrower, a little taller than it is
            wide, and tapered through the jaw to a smaller chin. They share the same hat
@@ -48,13 +49,13 @@
            you are wearing, so every style suits both builds. A belt is worn over your trousers, so it shows
            whatever else you have on, and the hips colour is what shows when your trousers
            do not cover them.</p>
-        <h2>Unusual items</h2>
+        <h2 id="hp-unusual">Unusual items</h2>
         <p>Buying a hat from the market has a <b>0.5%</b> chance of producing an Unusual copy.
            Unusual hats carry a particle effect that renders on your head in every world and on
            every avatar preview across the site. Only hats can roll Unusual.</p>
-        <h2>Visits</h2>
+        <h2 id="hp-visits">Visits</h2>
         <p>A visit is recorded once you have been in a world for 30 seconds.</p>
-        <h2>Instances</h2>
+        <h2 id="hp-instances">Instances</h2>
         <p>Every world has a per-round capacity. When an instance fills up the host opens a new
            one, so the browser might show "2 instances, 30 players" for a world whose round size
            is 24.</p>
@@ -62,16 +63,31 @@
     </div>
   </div>
   <div class="col-narrow">
-    <div class="panel hp-aside">
-      <div class="panel-head gold">Worlds</div>
+    {# modern only: the page's sections, to jump straight to one #}
+    <nav class="m-only panel hp-toc" aria-label="On this page">
+      <div class="panel-head" role="heading" aria-level="2">On this page</div>
       <div class="panel-body">
-        <p><b>Blackout Relay</b> &mdash; capture the flag at dusk across a long valley. Respawns
+        <a href="#hp-controls">Controls</a>
+        <a href="#hp-chat">Chat</a>
+        <a href="#hp-avatar">Your avatar</a>
+        <a href="#hp-unusual">Unusual items</a>
+        <a href="#hp-visits">Visits</a>
+        <a href="#hp-instances">Instances</a>
+      </div>
+    </nav>
+    <div class="panel hp-aside">
+      <div class="panel-head gold" role="heading" aria-level="2">Worlds</div>
+      <div class="panel-body">
+        <p class="m-only">Every world has its own page: how to play it, its places, and who is in it right now.</p>
+        <a class="m-only btn block hp-worlds-go" href="/worlds">Browse all the worlds<svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-arrow"/></svg></a>
+        <p class="m-only tiny muted">Blackout Relay and Last Light award <b>badges</b> &mdash; see your profile.</p>
+        <p class="m-hide"><b>Blackout Relay</b> &mdash; capture the flag at dusk across a long valley. Respawns
            come in waves, losing your flag moves your team into the bunkers, and the clock
            cannot end a round while a flag is still out. First to five captures.</p>
-        <p><b>Last Light</b> &mdash; co-op zombie survival for up to twenty-four. Endless waves,
+        <p class="m-hide"><b>Last Light</b> &mdash; co-op zombie survival for up to twenty-four. Endless waves,
            a Tank every fifth, revive anyone who goes down, and three tries at an area before
            the server shuffles somewhere new.</p>
-        <p class="tiny muted">Both worlds award <b>badges</b> &mdash; see your profile.</p>
+        <p class="tiny muted m-hide">Both worlds award <b>badges</b> &mdash; see your profile.</p>
       </div>
     </div>
   </div>

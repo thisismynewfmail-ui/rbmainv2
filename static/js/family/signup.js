@@ -38,7 +38,26 @@
     if (state) box.classList.add(state === 'bad' ? 'is-bad' : 'is-good');
     var msg = box.querySelector('.f-fieldmsg');
     if (msg) msg.textContent = text || '';
+    // (for screen readers: the field says it has a problem; its message is
+    // already its description, signup.html)
+    var input = box.querySelector('input:not([type=radio])');
+    if (input) {
+      if (state === 'bad' && text) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
   }
+
+  /* The modern look, on a computer: arriving from the landing page with the
+     email already filled in, the keyboard starts on the first empty field
+     (not on a phone, where that would throw the keyboard up unasked). */
+  (function () {
+    if (!window.BHUI || window.BHUI.get() !== 'modern') return;
+    if (!window.matchMedia || !matchMedia('(pointer: fine)').matches) return;
+    var email = $('email');
+    if (!email || !email.value) return;
+    var empty = ['display_name', 'email', 'username', 'password'].map($).filter(function (el) { return el && !el.value; })[0];
+    if (empty && document.activeElement === document.body) empty.focus();
+  })();
 
   /* -------------------------------------------------- username, live */
   var nameInput = $('username');

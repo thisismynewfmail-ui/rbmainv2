@@ -2,15 +2,17 @@
    the classic look; the modern card glows in them on hover). #}
 {% set wc = list(row.world.get('colors') or []) + ['#5b8cff', '#8b6cff', '#ffc845'] %}
 <div class="worldcard"{% if row.get('order') is not None %} data-order="{{ row.order }}" data-recent="{{ row.last_played }}" data-playtime="{{ row.playtime }}" data-added="{{ row.added }}" data-visits="{{ row.stats.visits }}" data-rating="{{ row.stats.rating }}" data-votes="{{ row.stats.rating_votes }}" data-fav="{{ row.fav }}" data-name="{{ row.world.name }}" data-world-id="{{ row.world.id }}"{% endif %} data-m-world="{{ row.world.id }}" data-m-teams="{{ row.world.get('team_count', 2) }}" data-m-visits="{{ row.stats.visits }}" data-m-rated="{{ row.stats.rating }}" data-m-votes="{{ row.stats.rating_votes }}" data-m-added="{{ row.world.get('added') or '' }}" data-m-name="{{ row.world.name }}" style="--wc-a:{{ wc[0] }};--wc-b:{{ wc[1] }};--wc-c:{{ wc[2] }};--wc-vt:wc-{{ row.world.id }}">
-  <a class="shot" href="/worlds/{{ row.world.id }}">
+  {# the picture repeats the title's link: one stop per world for the keyboard
+     and the screen reader (the title carries the live count and the kind) #}
+  <a class="shot" href="/worlds/{{ row.world.id }}" tabindex="-1" aria-hidden="true">
     <canvas class="world-shot" width="640" height="360"
             data-world="{{ row.world.thumb }}"
             data-world-script="{{ row.world.get('thumb_script') or '' }}"
             data-colors="{{ to_json(row.world.colors) }}"
             data-name="{{ row.world.name }}"></canvas>
-    <span class="live"><span class="dot {{ 'game' if row.status.players else 'off' }}"></span>
+    <span class="live" id="wc-live-{{ row.world.id }}"><span class="dot {{ 'game' if row.status.players else 'off' }}"></span>
       <span data-live-players="{{ row.world.id }}">{{ row.status.players }}</span> playing</span>
-    <span class="genre">{{ row.world.genre }}</span>
+    <span class="genre" id="wc-genre-{{ row.world.id }}">{{ row.world.genre }}</span>
     {% if row.get('order') is not None %}<span class="sortnote"{{ '' if row.sortnote else ' hidden' }}>{{ row.sortnote }}</span>{% endif %}
   </a>
   {# Modern only: a favourite heart on the thumbnail (wherever the page knows
@@ -22,13 +24,13 @@
   {% endif %}
   <div class="wbody">
     <div class="spread">
-      <a class="wtitle" href="/worlds/{{ row.world.id }}">{{ row.world.name }}</a>
+      <a class="wtitle" href="/worlds/{{ row.world.id }}" aria-describedby="wc-genre-{{ row.world.id }} wc-live-{{ row.world.id }}">{{ row.world.name }}</a>
       <span class="pill">{{ row.world.max_players }} max</span>
     </div>
     <div class="wtag">{{ row.world.tagline }}</div>
     <div class="wstats">
       <span><b data-live-instances="{{ row.world.id }}">{{ row.status.instances }}</b> instance{{ '' if row.status.instances == 1 else 's' }}</span>
-      <span><b>{{ fmt_num(row.stats.visits) }}</b> visits</span>
+      <span><b>{{ fmt_num(row.stats.visits) }}</b> visit<span class="m-hide">s</span>{% if row.stats.visits != 1 %}<span class="m-only">s</span>{% endif %}</span>
       <span class="wc-liked"><b>{{ row.stats.rating }}%</b> liked</span>
       {% if user and row.get('vote') is not None %}
       <button class="m-only wc-like" type="button" data-m-like="{{ row.world.id }}" aria-pressed="{{ 'true' if row.vote == 1 else 'false' }}" aria-label="Like {{ row.world.name }}"
