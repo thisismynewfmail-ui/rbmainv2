@@ -1,14 +1,26 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-ui="{{ 'modern' if ui == 'modern' else 'classic' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ world.name }} | {{ SITE_NAME }}</title>
 <link rel="stylesheet" href="{{ asset('/static/css/game.css') }}">
+{# the modern HUD (the "M" button's look), scoped to html[data-ui="modern"] #}
+<link rel="stylesheet" href="{{ asset('/static/css/modern/game.css') }}">
 <link rel="icon" href="{{ asset('/static/img/favicon.svg') }}" type="image/svg+xml">
 <script>
+/* The interface before first paint: the server's answer, else this
+   browser's localStorage (a browser that refuses cookies). */
+(function () {
+  var ui = "{{ ui }}";
+  if (ui !== 'modern' && ui !== 'classic') {
+    try { ui = localStorage.getItem('blockhaven.ui'); } catch (e) {}
+  }
+  document.documentElement.setAttribute('data-ui', ui === 'modern' ? 'modern' : 'classic');
+})();
 window.BH = {
   csrf: "{{ csrf }}",
+  ui: document.documentElement.getAttribute('data-ui'),
   user: {"id": {{ user.id }}, "name": "{{ user.username }}", "admin": {{ 1 if user.is_admin else 0 }}},
   world: {{& to_json(world) }},
   avatar: {{& to_json(avatar) }},
@@ -217,6 +229,7 @@ window.BH = {
 <script src="{{ asset('/static/js/engine/audio.js') }}"></script>
 <script src="{{ asset('/static/js/ui/thumbs.js') }}"></script>
 <script src="{{ asset('/static/js/game/settings.js') }}"></script>
+<script src="{{ asset('/static/js/ui/modern.js') }}"></script>
 <script src="{{ asset('/static/js/game/net.js') }}"></script>
 <script src="{{ asset('/static/js/game/physics.js') }}"></script>
 <script src="{{ asset('/static/js/game/hud.js') }}"></script>

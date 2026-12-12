@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ theme }}"{% if season %} data-season="{{ season.holiday }}"{% if season.lite %} data-season-lite="1"{% endif %}{% if season.calm %} data-season-calm="1"{% endif %}{% endif %}>
+<html lang="en" data-theme="{{ theme }}" data-ui="{{ 'modern' if ui == 'modern' else 'classic' }}"{% if season %} data-season="{{ season.holiday }}"{% if season.lite %} data-season-lite="1"{% endif %}{% if season.calm %} data-season-calm="1"{% endif %}{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="{{ season.theme_light if season else '#14548e' }}" data-light="{{ season.theme_light if season else '#14548e' }}" data-dark="{{ season.theme_dark if season else '#0a2b48' }}">
+<meta name="theme-color" content="{{ season.theme_light if season else '#14548e' }}" data-light="{{ season.theme_light if season else '#14548e' }}" data-dark="{{ season.theme_dark if season else '#0a2b48' }}" data-modern-light="#f4f6fc" data-modern-dark="#0b1020">
 <title>{{ page_title }} | {{ SITE_NAME }}</title>
 <link rel="stylesheet" href="{{ asset('/static/css/site.css') }}">
 <link rel="stylesheet" href="{{ asset('/static/css/market.css') }}">
@@ -11,6 +11,13 @@
 <link rel="stylesheet" href="{{ asset('/static/css/pets.css') }}">
 {% if season %}<link rel="stylesheet" href="{{ asset('/static/css/season.css') }}">{% endif %}
 {% if family_kid %}<link rel="stylesheet" href="{{ asset('/static/css/family/kid.css') }}">{% endif %}
+{# The modern interface (the "M" button).  Always linked and always last:
+   every rule in them is scoped to html[data-ui="modern"] (bar the M button's
+   own look in classic), so the classic chrome is untouched, and flipping the
+   button re-skins the page in place with nothing left to load. #}
+<link rel="stylesheet" href="{{ asset('/static/css/modern/core.css') }}">
+<link rel="stylesheet" href="{{ asset('/static/css/modern/pages.css') }}">
+<link rel="stylesheet" href="{{ asset('/static/css/modern/store.css') }}">
 <link rel="icon" href="{{ asset('/static/img/favicon.svg') }}" type="image/svg+xml">
 <script>
 window.BH = {
@@ -18,6 +25,7 @@ window.BH = {
   user: {% if user %}{"id": {{ user.id }}, "name": "{{ user.username }}", "credits": {{ user.credits }}, "admin": {{ 1 if user.is_admin else 0 }}}{% else %}null{% endif %},
   path: "{{ path }}",
   theme: "{{ theme }}",
+  ui: "{{ ui }}",
   season: {{& to_json(season.client) if season else 'null' }}
 };
 /* Applied before first paint so a dark-theme reload never flashes white.
@@ -33,15 +41,26 @@ window.BH = {
   if (theme !== 'light' && theme !== 'dark') theme = 'auto';
   document.documentElement.setAttribute('data-theme', theme);
   window.BH.theme = theme;
+  /* The interface ("M"): the server's answer (account, then the bh_ui
+     cookie) is already on <html>; only when neither ever chose does
+     localStorage get a say. */
+  var ui = window.BH.ui;
+  if (ui !== 'modern' && ui !== 'classic') {
+    try { ui = localStorage.getItem('blockhaven.ui'); } catch (e) {}
+  }
+  if (ui !== 'modern') ui = 'classic';
+  document.documentElement.setAttribute('data-ui', ui);
+  window.BH.ui = ui;
 })();
 /* The browser chrome colour follows the theme from the first paint too (the
    tag carries both), and a player who muted the seasonal critters on this
    device never sees them flash in before the script runs. */
 (function () {
-  var t = window.BH.theme;
-  var dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  var t = window.BH.theme, modern = window.BH.ui === 'modern';
+  /* the modern interface is dark-ish unless light is chosen outright */
+  var dark = t === 'dark' || (t === 'auto' && (modern || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)));
   var m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.setAttribute('content', m.getAttribute(dark ? 'data-dark' : 'data-light') || m.getAttribute('content'));
+  if (m) m.setAttribute('content', m.getAttribute((modern ? 'data-modern-' : 'data-') + (dark ? 'dark' : 'light')) || m.getAttribute('content'));
   if (window.BH.season) { try { if (localStorage.getItem('blockhaven.season.fx') === 'off') document.documentElement.setAttribute('data-season-fx', 'off'); } catch (e) {} }
 })();
 </script>
@@ -78,6 +97,7 @@ window.BH = {
       <span class="sky"><i></i><i></i><i></i><i></i></span>
       <span class="knob"><i class="limb"></i><i class="term"></i></span>
     </button>
+    {% include "partials/ui_toggle.html" %}
     {% if user %}
     <div class="topnav no-mobile"><a href="/logout">Sign out</a></div>
     {% else %}
@@ -119,11 +139,14 @@ window.BH = {
     {% endif %}
     <div class="drawer-extra only-mobile">
       <span>Dark mode</span>
-      <button class="themetoggle" id="theme-toggle-mobile" type="button"
-              aria-pressed="false" aria-label="Toggle dark mode">
-        <span class="sky"><i></i><i></i><i></i><i></i></span>
-        <span class="knob"><i class="limb"></i><i class="term"></i></span>
-      </button>
+      <span class="uitoggle-pair">
+        <button class="themetoggle" id="theme-toggle-mobile" type="button"
+                aria-pressed="false" aria-label="Toggle dark mode">
+          <span class="sky"><i></i><i></i><i></i><i></i></span>
+          <span class="knob"><i class="limb"></i><i class="term"></i></span>
+        </button>
+        {% include "partials/ui_toggle.html" %}
+      </span>
     </div>
     {% if season and not season.lite %}
     <div class="drawer-extra only-mobile sn-drawer-row">

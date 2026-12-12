@@ -12,6 +12,7 @@
 {% if boot %}<script type="application/json" id="fam-boot">{{& to_json(boot) }}</script>{% endif %}
 <script>window.FAM = { csrf: "{{ csrf }}", home: "{{ home }}", pixel: {{ 'true' if pixel else 'false' }} };</script>
 <script src="{{ asset('/static/js/family/app.js') }}"></script>
+<script src="{{ asset('/static/js/ui/modern.js') }}"></script>
 {% if haven %}<script type="application/json" id="haven-wardrobe">{{& to_json(haven_wardrobe) }}</script>{% endif %}
 {% if engine %}
 {# the site's own 3D engine: the live avatars, and the dome (haven.js) #}

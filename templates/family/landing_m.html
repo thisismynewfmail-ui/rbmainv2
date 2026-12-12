@@ -1,0 +1,19 @@
+{% include "family/partials/head.html" %}
+{#
+  /parent_signup_l_m (and /parent_signup_l for a browser in the modern
+  interface) -- the modern telling of the parent landing page.
+  STUB: replaced by the full page.
+#}
+{% set paid = pricing and pricing.on %}
+{% set trial = pricing.trial_days if paid else 0 %}
+{% set go_label = (('Start my %d-day free trial' % trial) if trial else 'Join %s Family' % brand) if paid else 'Create my free family account' %}
+<main id="main" class="ml">
+  <section class="ml-hero">
+    <h1>Let them play. Know they&rsquo;re safe.</h1>
+    <a href="{{ signup_href }}" data-cta="hero">{{ go_label }}</a>
+    {% include "partials/ui_toggle.html" %}
+    <div class="haven-bubble"><div class="haven-host" data-haven="hero" data-haven-style="modern"></div></div>
+  </section>
+</main>
+{% set no_footer = True %}
+{% include "family/partials/foot.html" %}

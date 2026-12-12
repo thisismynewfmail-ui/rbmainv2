@@ -198,5 +198,8 @@ def counts(req: Request):
                   friends=friends.count_friends(uid),
                   credits=int(fresh["credits"]),
                   theme=users.theme_of(fresh),
+                  # the "M" interface choice, "" when the account never made
+                  # one (the device's own cookie then stands)
+                  ui=users.ui_of(fresh),
                   # badges earned and crates dropped since the last look
                   notes=notifications.unseen(uid))

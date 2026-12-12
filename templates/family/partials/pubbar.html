@@ -15,6 +15,8 @@
       <a href="/parent-signin"><span class="hide-sm">Parent sign in</span><span class="only-sm">Sign in</span></a>
       {% endif %}
     </div>
+    {# these pages have no dark-mode toggle, so the "M" stands on its own #}
+    {% include "partials/ui_toggle.html" %}
     {% if not parent %}<a class="f-btn f-btn-sun f-btn-sm" href="{{ signup_href or '/parent-signup' }}" data-cta="nav">{{ ('Start free trial' if pricing.trial_days else 'Join now') if pricing and pricing.on else 'Create free account' }}</a>{% endif %}
   </div>
 </div>

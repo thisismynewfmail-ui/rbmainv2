@@ -59,14 +59,26 @@
       <div class="panel-body">
         <div class="spread">
           <span>Dark mode</span>
-          <button class="themetoggle" type="button" aria-pressed="false"
-                  aria-label="Toggle dark mode">
-            <span class="sky"><i></i><i></i><i></i><i></i></span>
-            <span class="knob"><i class="limb"></i><i class="term"></i></span>
-          </button>
+          <span class="uitoggle-pair">
+            <button class="themetoggle" type="button" aria-pressed="false"
+                    aria-label="Toggle dark mode">
+              <span class="sky"><i></i><i></i><i></i><i></i></span>
+              <span class="knob"><i class="limb"></i><i class="term"></i></span>
+            </button>
+            {% include "partials/ui_toggle.html" %}
+          </span>
         </div>
         <p class="tiny muted" style="margin-top:8px">Stored on your account, so it follows
-          you between your phone and your desktop.</p>
+          you between your phone and your desktop. The <b>M</b> beside it switches the whole
+          site &mdash; and the game&rsquo;s HUD &mdash; to the modern look.</p>
+        <noscript>
+          <form method="post" action="/settings" class="ui-nojs">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="action" value="ui">
+            <input type="hidden" name="ui" value="{{ 'classic' if ui == 'modern' else 'modern' }}">
+            <button class="btn small" type="submit">{{ 'Back to the classic look' if ui == 'modern' else 'Switch to the modern look' }}</button>
+          </form>
+        </noscript>
         <hr>
         <div class="spread">
           <span>Floating message bubble</span>

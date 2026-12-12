@@ -6,7 +6,7 @@ from ..http import router as R
 from ..http.router import Request
 from ..models import users
 from .base import (api_error, api_ok, flash_redirect, login_required,
-                   remember_theme, render, router)
+                   remember_theme, remember_ui, render, router)
 
 SAFE_NEXT_PREFIXES = ("/",)
 
@@ -114,6 +114,11 @@ def settings(req: Request):
         theme = users.set_theme(int(user["id"]), str(form.get("theme", "auto")))
         return remember_theme(
             flash_redirect("/settings", "Appearance saved."), theme)
+    if action == "ui":
+        # the no-JavaScript way to flip the "M" (modern) interface
+        ui = users.set_ui(int(user["id"]), str(form.get("ui", "")))
+        return remember_ui(
+            flash_redirect("/settings", "Appearance saved."), ui)
     if action == "password":
         from ..family import guard as family_guard
         if not family_guard.may_change_password(int(user["id"])):
@@ -144,3 +149,20 @@ def api_theme(req: Request):
     theme = users.set_theme(int(req.user["id"]),
                             str(req.data().get("theme", "auto")))
     return remember_theme(api_ok(theme=theme), theme)
+
+
+@router.post("/api/settings/ui")
+def api_ui(req: Request):
+    """The "M" button: classic or modern interface.
+
+    Signed in, the choice is stored on the account so it follows the player
+    between devices.  Signed out it still answers -- the cookie it re-stamps
+    is the whole of the setting for a visitor (or a parent, whose account
+    lives elsewhere) -- so the button works for everybody.
+    """
+    ui = str(req.data().get("ui", "")).strip().lower()
+    if ui not in users.UI_MODES:
+        ui = ""
+    if req.user is not None:
+        ui = users.set_ui(int(req.user["id"]), ui)
+    return remember_ui(api_ok(ui=ui), ui)

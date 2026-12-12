@@ -216,8 +216,11 @@
     var t = doc.documentElement.getAttribute('data-theme');
     if (t === 'dark') return true;
     if (t === 'light') return false;
+    // the modern interface ("M") is dark-ish unless light is chosen outright
+    if (doc.documentElement.getAttribute('data-ui') === 'modern') return true;
     return !!(global.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
   }
+  FAM.effectiveDark = effectiveDark;
   FAM.setTheme = function (theme) {
     doc.documentElement.setAttribute('data-theme', theme);
     try { localStorage.setItem('blockhaven.theme', theme); } catch (e) {}

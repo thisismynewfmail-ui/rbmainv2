@@ -1,6 +1,8 @@
 """The family pages and their JSON API.
 
     /parent_signup_l                 the landing page (for ads)
+    /parent_signup_l_m               the same, opening in the modern
+                                     interface (the "M" button's skin)
     /parent-signup                   the onboarding page: the ONLY place a
                                      parent account can be made
     /parent-signin, /parent-signout  the parents' own sign-in
@@ -94,6 +96,13 @@ def _theme(req: Request) -> str:
     return cookie if cookie in ("light", "dark") else "auto"
 
 
+def _ui(req: Request) -> str:
+    """The interface ("classic", "modern" or "" for never chosen).  A parent
+    account has no player prefs, so this is the device's cookie -- the same
+    one the kids' site writes, so one browser reads one way everywhere."""
+    return base.ui_cookie(req)
+
+
 def _pricing() -> Optional[Dict[str, Any]]:
     """What a membership costs, for any page that mentions it (the sign-up
     button in the header included); None if the settings can't be read, so
@@ -112,6 +121,16 @@ def context(req: Request, fam: Optional[Dict[str, Any]] = None, **extra: Any) ->
         "parent": parent,
         "csrf": fam["csrf"] if fam else "",
         "theme": _theme(req),
+        # "classic", "modern" or "" (never chosen: classic); the modern
+        # landing page passes ui="modern" itself
+        "ui": _ui(req),
+        # a page made only for the modern interface (the modern landing)
+        # leaves the classic stylesheets off
+        "bare": False,
+        # the landing page in each interface: set there, the "M" button
+        # moves between the two tellings instead of re-skinning in place
+        "classic_href": "",
+        "modern_href": "",
         "path": req.path,
         "now": int(time.time()),
         "year": time.gmtime().tm_year,
@@ -246,13 +265,50 @@ def _landing_worlds():
     return out
 
 
+def _variant_hrefs(req: Request) -> Dict[str, str]:
+    """The same landing page in the other interface, keeping the whole query
+    (the ad's campaign tags, a ?haven-seed preview) so switching with the
+    "M" button never loses where the visitor came from."""
+    q = ("?" + req.raw_query) if req.raw_query else ""
+    return {"classic_href": "/parent_signup_l" + q, "modern_href": "/parent_signup_l_m" + q}
+
+
+def _landing_modern(req: Request) -> Response:
+    """The modern landing page (templates/family/landing_m.html): the same
+    promise, the same evidence and the same way in as the classic one, told
+    in the modern interface, around the modern island (haven.js with
+    data-haven-style="modern")."""
+    from . import evidence
+    fam = current(req)
+    return render(req, "landing_m.html", fam,
+                  page_title="Let them play. Know they’re safe.",
+                  page_class="fam-landing fam-landing-m",
+                  ui="modern", bare=True,
+                  worlds=_landing_worlds(),
+                  evidence=evidence.for_landing(),
+                  signup_href="/parent-signup" + _passthrough(req),
+                  utm=_utm(req),
+                  year=time.gmtime().tm_year,
+                  pixel=config.FAMILY_FB_PIXEL,
+                  extra_css=["/static/css/modern/core.css", "/static/css/family/haven.css",
+                             "/static/css/modern/landing.css"],
+                  haven=True,
+                  scripts=["/static/js/family/haven.js", "/static/js/family/landing_m.js"],
+                  **_variant_hrefs(req))
+
+
 @router.get("/parent_signup_l")
 def landing(req: Request):
     """The landing page: a story told in one scroll -- the promise, the
     storm out there (``evidence.py``: every claim dated and linked), the
     shield in here (the live dome, lit through a day), Safe Chat for real,
     the dashboard, and the way in.  Every call to action is a plain link to
-    the sign-up page, carrying the ad's campaign tags."""
+    the sign-up page, carrying the ad's campaign tags.
+
+    A browser that chose the modern interface (the "M" button, the bh_ui
+    cookie) gets the modern telling of the same page at the same address."""
+    if _ui(req) == "modern":
+        return _landing_modern(req)
     from . import evidence
     fam = current(req)
     return render(req, "landing.html", fam,
@@ -266,7 +322,20 @@ def landing(req: Request):
                   pixel=config.FAMILY_FB_PIXEL,
                   extra_css=["/static/css/family/haven.css", "/static/css/family/landing.css"],
                   haven=True,
-                  scripts=["/static/js/family/haven.js", "/static/js/family/landing.js"])
+                  scripts=["/static/js/family/haven.js", "/static/js/family/landing.js"],
+                  **_variant_hrefs(req))
+
+
+@router.get("/parent_signup_l_m")
+def landing_modern(req: Request):
+    """The landing page's modern variant, for an ad that should land in the
+    modern interface: it always opens modern, and it remembers that on the
+    device (bh_ui) so sign-up, setup and the family pages that follow carry
+    on in the same interface.  The "M" button on it goes back to classic
+    (at /parent_signup_l, which then stays classic for this browser).
+
+    Registered before /parent_<name>, which would otherwise take it."""
+    return base.remember_ui(_landing_modern(req), "modern")
 
 
 @router.route("/parent-signup", ("GET", "POST"))

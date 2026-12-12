@@ -204,7 +204,9 @@
 
   Site.isDark = function () {
     var theme = Site.theme();
-    return theme === 'dark' || (theme === 'auto' && Site.prefersDark());
+    // the modern interface ("M") is dark-ish unless light is chosen outright
+    var modern = document.documentElement.getAttribute('data-ui') === 'modern';
+    return theme === 'dark' || (theme === 'auto' && (modern || Site.prefersDark()));
   };
 
   Site.setTheme = function (theme, persist) {
@@ -215,7 +217,12 @@
     if (window.BH) BH.theme = theme;
     syncThemeButtons();
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', Site.isDark() ? '#0a2b48' : '#14548e');
+    if (meta) {
+      // the tag carries a colour per interface and theme (season-aware)
+      var key = (root.getAttribute('data-ui') === 'modern' ? 'data-modern-' : 'data-') +
+        (Site.isDark() ? 'dark' : 'light');
+      meta.setAttribute('content', meta.getAttribute(key) || (Site.isDark() ? '#0a2b48' : '#14548e'));
+    }
     setTimeout(function () { root.classList.remove('theme-swap'); }, 350);
     // the 3D previews paint their own sky, so they need telling too
     if (window.Thumbs && Thumbs.retheme) Thumbs.retheme();
@@ -1038,6 +1045,8 @@
       var big = document.getElementById('wallet-big');
       if (big && res.credits !== undefined) big.textContent = Site.number(res.credits);
       if (res.theme && res.theme !== Site.theme()) Site.setTheme(res.theme, false);
+      // the "M" interface, when the account chose one on another device
+      if (res.ui && window.BHUI && res.ui !== BHUI.get()) BHUI.set(res.ui, { persist: false });
       if (res.notes && res.notes.length) showNotes(res.notes);
     }).catch(function () {});
   }

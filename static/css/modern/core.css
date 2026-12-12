@@ -1,0 +1,329 @@
+/* ==========================================================================
+   NOOGBLOCK MODERN -- the "M" interface.  Core: design tokens, the shell and
+   the shared components.
+
+   The classic site is a period piece on purpose (Verdana 11px, bevels,
+   gradient panel heads).  The modern interface is the same pages, re-skinned
+   in place: everything here is scoped to html[data-ui="modern"], so the
+   classic chrome is untouched, and the "M" button beside the dark-mode toggle
+   flips the attribute (static/js/ui/modern.js) with nothing left to load.
+
+   Files (all loaded after the classic sheets, all scoped the same way):
+     modern/core.css     tokens, shell (nav, drawer, bottom bar, footer),
+                         components (cards, buttons, fields, pills, notices,
+                         dialogs, tables, tabs, messenger), motion
+     modern/pages.css    the site's pages (home, profile, avatar, worlds...)
+     modern/store.css    the market, crates, inventory, pets
+     modern/game.css     the Game View's HUD
+     modern/family.css   the family pages (hub, child, setup, sign-up...)
+     modern/landing.css  the modern parent landing page (/parent_signup_l_m)
+
+   Palettes.  Modern is dark-ish by default -- "auto" (and "dark") read as
+   the Midnight palette whatever the operating system says -- and the same
+   dark-mode toggle gives a Daylight palette when light is chosen outright.
+   Every colour, radius, shadow and timing below is a token: components use
+   the tokens, never raw values, so both palettes come out of one set of
+   rules.
+
+   Specificity.  :root[data-ui="modern"] is (0,2,0) -- equal to the classic
+   :root[data-theme="dark"] and its prefers-color-scheme twin -- and this file
+   loads after them, so it wins on order.  Component rules prefix the classic
+   selector with html[data-ui="modern"], which always out-ranks the classic
+   rule it restyles.
+   ========================================================================== */
+
+/* ------------------------------------------------------------- tokens */
+:root[data-ui="modern"] {
+  /* ---- ground: a deep navy-indigo night with an aurora behind it */
+  --m-bg: #0b1020;
+  --m-bg-2: #0e1428;
+  --m-aurora-1: rgba(76, 141, 255, .16);   /* haven blue  */
+  --m-aurora-2: rgba(139, 92, 246, .14);   /* violet      */
+  --m-aurora-3: rgba(45, 212, 191, .08);   /* teal        */
+  --m-grain-opacity: .035;
+
+  /* ---- surfaces: lighter = higher */
+  --m-surface: #121a30;
+  --m-surface-2: #172241;
+  --m-surface-3: #1d2a4f;
+  --m-surface-glass: rgba(18, 26, 48, .72);
+  --m-surface-glass-2: rgba(23, 34, 65, .82);
+  --m-sunken: #0d1426;
+  --m-scrim: rgba(4, 7, 16, .66);
+
+  /* ---- hairlines */
+  --m-line: rgba(148, 170, 255, .12);
+  --m-line-2: rgba(148, 170, 255, .22);
+  --m-line-soft: rgba(148, 170, 255, .07);
+
+  /* ---- ink */
+  --m-ink: #e9eeff;
+  --m-ink-2: #b4bfdc;
+  --m-ink-3: #7d89ab;
+  --m-ink-inverse: #0b1020;
+
+  /* ---- brand + signal colours */
+  --m-primary: #5b8cff;          /* haven blue: actions, links, focus     */
+  --m-primary-2: #7aa2ff;        /* hover                                 */
+  --m-primary-soft: rgba(91, 140, 255, .16);
+  --m-primary-ink: #ffffff;
+  --m-violet: #8b6cff;
+  --m-cyan: #3fd0ff;             /* the shield                            */
+  --m-gold: #ffc845;             /* Noogets, rewards                      */
+  --m-gold-soft: rgba(255, 200, 69, .16);
+  --m-gold-ink: #2a1d00;
+  --m-mint: #2fd89b;             /* success, online                       */
+  --m-mint-soft: rgba(47, 216, 155, .14);
+  --m-rose: #ff5c7a;             /* danger, alerts, the red team          */
+  --m-rose-soft: rgba(255, 92, 122, .14);
+  --m-amber: #ffb547;            /* warnings, near a limit                */
+  --m-amber-soft: rgba(255, 181, 71, .14);
+  --m-unusual: #b57cff;          /* the Unusual tier                      */
+  --m-unusual-soft: rgba(181, 124, 255, .16);
+  --m-team-red: #ff5c6c;
+  --m-team-blue: #4f9bff;
+
+  /* ---- gradients */
+  --m-grad-primary: linear-gradient(135deg, #5b8cff 0%, #8b6cff 100%);
+  --m-grad-safe: linear-gradient(135deg, #3fd0ff 0%, #5b8cff 100%);
+  --m-grad-gold: linear-gradient(135deg, #ffd66b 0%, #ff9f43 100%);
+  --m-grad-unusual: linear-gradient(135deg, #b57cff 0%, #ff6bd5 100%);
+  --m-grad-mint: linear-gradient(135deg, #2fd89b 0%, #3fd0ff 100%);
+  --m-grad-rose: linear-gradient(135deg, #ff5c7a 0%, #ff8a5c 100%);
+  --m-grad-text: linear-gradient(92deg, #a9c6ff 0%, #c7b5ff 45%, #ffd3ef 100%);
+  --m-grad-sheen: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, .16) 45%, transparent 70%);
+
+  /* ---- elevation */
+  --m-inner-hi: inset 0 1px 0 rgba(255, 255, 255, .06);
+  --m-shadow-1: 0 1px 2px rgba(0, 0, 0, .32), 0 1px 1px rgba(0, 0, 0, .2);
+  --m-shadow-2: 0 10px 28px -8px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .25);
+  --m-shadow-3: 0 28px 64px -14px rgba(0, 0, 0, .66), 0 8px 22px -8px rgba(0, 0, 0, .42);
+  --m-glow-primary: 0 10px 32px -8px rgba(91, 140, 255, .6);
+  --m-glow-gold: 0 10px 32px -8px rgba(255, 200, 69, .5);
+  --m-glow-unusual: 0 10px 32px -8px rgba(181, 124, 255, .55);
+  --m-glow-mint: 0 10px 32px -8px rgba(47, 216, 155, .45);
+  --m-focus-ring: 0 0 0 3px rgba(91, 140, 255, .5);
+
+  /* ---- shape */
+  --m-r-xs: 6px;
+  --m-r-sm: 10px;
+  --m-r: 14px;
+  --m-r-lg: 20px;
+  --m-r-xl: 28px;
+  --m-r-pill: 999px;
+
+  /* ---- space */
+  --m-s1: 4px;
+  --m-s2: 8px;
+  --m-s3: 12px;
+  --m-s4: 16px;
+  --m-s5: 24px;
+  --m-s6: 32px;
+  --m-s7: 48px;
+  --m-s8: 64px;
+
+  /* ---- type: the device's own UI face (no font files: the project ships
+     no assets it can generate), rounded where the system has one */
+  --m-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --m-font-display: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", system-ui,
+    -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --m-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --m-fs-xs: 12px;
+  --m-fs-sm: 13px;
+  --m-fs: 14px;
+  --m-fs-md: 16px;
+  --m-fs-lg: 18px;
+  --m-fs-xl: 22px;
+  --m-fs-2xl: 28px;
+  --m-fs-3xl: 36px;
+  --m-fs-4xl: clamp(40px, 6vw, 72px);
+  --m-lh: 1.55;
+  --m-lh-tight: 1.15;
+  --m-track-tight: -.02em;
+  --m-track-caps: .08em;
+
+  /* ---- motion */
+  --m-ease: cubic-bezier(.2, .8, .2, 1);
+  --m-ease-out: cubic-bezier(.16, 1, .3, 1);
+  --m-ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --m-ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --m-dur-1: 120ms;
+  --m-dur-2: 200ms;
+  --m-dur-3: 320ms;
+  --m-dur-4: 520ms;
+  --m-dur-5: 800ms;
+
+  /* ---- layers and layout */
+  --m-z-nav: 100;
+  --m-z-dock: 300;
+  --m-z-sheet: 600;
+  --m-z-overlay: 900;
+  --m-z-toast: 1000;
+  --m-wrap: 1200px;
+  --m-nav-h: 64px;
+  --m-bottomnav-h: 64px;
+
+  color-scheme: dark;
+}
+
+/* Daylight: the same rules, lit from a white sky.  Only when light is chosen
+   outright -- "auto" stays dark-ish in the modern interface. */
+:root[data-ui="modern"][data-theme="light"] {
+  --m-bg: #f4f6fc;
+  --m-bg-2: #eef1fa;
+  --m-aurora-1: rgba(91, 140, 255, .14);
+  --m-aurora-2: rgba(139, 108, 255, .10);
+  --m-aurora-3: rgba(63, 208, 255, .08);
+  --m-grain-opacity: .02;
+
+  --m-surface: #ffffff;
+  --m-surface-2: #f7f9ff;
+  --m-surface-3: #eef2ff;
+  --m-surface-glass: rgba(255, 255, 255, .74);
+  --m-surface-glass-2: rgba(255, 255, 255, .86);
+  --m-sunken: #f0f3fb;
+  --m-scrim: rgba(15, 22, 48, .42);
+
+  --m-line: rgba(30, 41, 80, .11);
+  --m-line-2: rgba(30, 41, 80, .18);
+  --m-line-soft: rgba(30, 41, 80, .06);
+
+  --m-ink: #0f1630;
+  --m-ink-2: #3e4a6b;
+  --m-ink-3: #6b7694;
+  --m-ink-inverse: #ffffff;
+
+  --m-primary: #3f6fff;
+  --m-primary-2: #2f5ff0;
+  --m-primary-soft: rgba(63, 111, 255, .11);
+  --m-violet: #7356f0;
+  --m-cyan: #0fa8e0;
+  --m-gold: #f0a800;
+  --m-gold-soft: rgba(240, 168, 0, .14);
+  --m-gold-ink: #3d2a00;
+  --m-mint: #0fb57a;
+  --m-mint-soft: rgba(15, 181, 122, .12);
+  --m-rose: #e8395a;
+  --m-rose-soft: rgba(232, 57, 90, .1);
+  --m-amber: #e08a00;
+  --m-amber-soft: rgba(224, 138, 0, .12);
+  --m-unusual: #8f4fe8;
+  --m-unusual-soft: rgba(143, 79, 232, .12);
+  --m-team-red: #e8394c;
+  --m-team-blue: #2f74e8;
+
+  --m-grad-primary: linear-gradient(135deg, #3f6fff 0%, #7356f0 100%);
+  --m-grad-safe: linear-gradient(135deg, #0fa8e0 0%, #3f6fff 100%);
+  --m-grad-text: linear-gradient(92deg, #2f5ff0 0%, #7356f0 50%, #d13f9b 100%);
+  --m-grad-sheen: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, .5) 45%, transparent 70%);
+
+  --m-inner-hi: inset 0 1px 0 rgba(255, 255, 255, .7);
+  --m-shadow-1: 0 1px 2px rgba(20, 30, 70, .08), 0 1px 1px rgba(20, 30, 70, .05);
+  --m-shadow-2: 0 10px 28px -10px rgba(20, 30, 70, .18), 0 2px 6px rgba(20, 30, 70, .06);
+  --m-shadow-3: 0 28px 64px -16px rgba(20, 30, 70, .26), 0 8px 22px -10px rgba(20, 30, 70, .12);
+  --m-glow-primary: 0 10px 28px -8px rgba(63, 111, 255, .45);
+  --m-glow-gold: 0 10px 28px -8px rgba(240, 168, 0, .38);
+  --m-glow-unusual: 0 10px 28px -8px rgba(143, 79, 232, .4);
+  --m-glow-mint: 0 10px 28px -8px rgba(15, 181, 122, .35);
+  --m-focus-ring: 0 0 0 3px rgba(63, 111, 255, .35);
+
+  color-scheme: light;
+}
+
+/* -------------------------------------------- the classic tokens, mapped
+   Anything the modern sheets have not restyled yet still reads as part of
+   the modern palette, because the classic chrome draws every colour from
+   these.  Panel-head gradients become flat, quiet surfaces. */
+:root[data-ui="modern"] {
+  --bg: var(--m-bg);
+  --bg-weave-a: var(--m-bg);
+  --bg-weave-b: var(--m-bg);
+  --bg-veil: transparent;
+  --ink: var(--m-ink-2);
+  --ink-strong: var(--m-ink);
+  --ink-soft: var(--m-ink-3);
+  --ink-label: var(--m-ink-2);
+  --link: var(--m-primary-2);
+  --link-hover: var(--m-primary);
+  --link-visited: var(--m-primary-2);
+  --panel: var(--m-surface);
+  --panel-alt: var(--m-surface-2);
+  --panel-foot: var(--m-surface);
+  --sunken: var(--m-sunken);
+  --line: var(--m-line-2);
+  --line-soft: var(--m-line);
+  --line-dot: var(--m-line);
+  --shadow: rgba(0, 0, 0, .3);
+  --shadow-lift: rgba(0, 0, 0, .45);
+  --topbar: var(--m-surface-glass);
+  --topbar-edge: var(--m-line);
+  --topbar-ink: var(--m-ink);
+  --topbar-tag: var(--m-ink-3);
+  --tabbar: transparent;
+  --tabbar-edge: var(--m-line);
+  --tabbar-ink: var(--m-ink-2);
+  --tabbar-hover: var(--m-surface-2);
+  --tab-on-bg: var(--m-primary-soft);
+  --brand-red: var(--m-rose);
+  --head-blue: var(--m-surface);
+  --head-blue-edge: var(--m-line);
+  --head-red: var(--m-surface);
+  --head-red-edge: var(--m-line);
+  --head-green: var(--m-surface);
+  --head-green-edge: var(--m-line);
+  --head-gold: var(--m-surface);
+  --head-gold-edge: var(--m-line);
+  --head-purple: var(--m-surface);
+  --head-purple-edge: var(--m-line);
+  --head-ink: var(--m-ink);
+  --btn: var(--m-surface-2);
+  --btn-hover: var(--m-surface-3);
+  --btn-edge: var(--m-line-2);
+  --btn-ink: var(--m-ink);
+  --btn-gloss: transparent;
+  --field: var(--m-sunken);
+  --field-edge: var(--m-line-2);
+  --field-ink: var(--m-ink);
+  --focus: var(--m-primary);
+  --ok-bg: var(--m-mint-soft); --ok-edge: rgba(47, 216, 155, .35); --ok-ink: var(--m-mint);
+  --bad-bg: var(--m-rose-soft); --bad-edge: rgba(255, 92, 122, .35); --bad-ink: var(--m-rose);
+  --info-bg: var(--m-primary-soft); --info-edge: rgba(91, 140, 255, .35); --info-ink: var(--m-primary-2);
+  --warn-bg: var(--m-amber-soft); --warn-edge: rgba(255, 181, 71, .35); --warn-ink: var(--m-amber);
+  --gold: var(--m-gold);
+  --badge-bg: var(--m-gold); --badge-ink: var(--m-gold-ink); --badge-edge: transparent;
+  --alert-bg: var(--m-rose); --alert-ink: #ffffff; --alert-edge: transparent;
+  --unusual: var(--m-unusual);
+  --unusual-soft: var(--m-unusual-soft);
+  --unusual-ink: var(--m-unusual);
+  --tile-normal: linear-gradient(160deg, var(--m-surface-2), var(--m-surface));
+  --tile-unusual: linear-gradient(160deg, rgba(181, 124, 255, .32), rgba(255, 107, 213, .14));
+  --tile-edge: var(--m-line-2);
+  --preview-bg: radial-gradient(120% 90% at 50% 0%, #2a3a66 0%, #172241 55%, #0f1730 100%);
+  --preview-edge: var(--m-line-2);
+  --hero: var(--m-surface);
+  --hero-edge: var(--m-line);
+  --ticker-bg: transparent;
+  --ticker-edge: var(--m-line);
+  --ticker-ink: var(--m-ink-2);
+  --ticker-tag: var(--m-gold);
+  --scrim: var(--m-scrim);
+  --dot-on: var(--m-mint);
+  --dot-off: var(--m-ink-3);
+  --radius: var(--m-r-sm);
+}
+
+/* -------------------------------------------------- the "M" button itself
+   Unscoped on purpose: it has to look at home in the classic top bar too.
+   (Shell, components and motion follow below, all scoped to modern.) */
+.uitoggle-pair { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.uitoggle {
+  position: relative; flex: 0 0 auto; width: 26px; height: 24px; padding: 0;
+  display: inline-grid; place-items: center; cursor: pointer;
+  border-radius: 7px; border: 1px solid rgba(255, 255, 255, .4);
+  background: linear-gradient(rgba(255, 255, 255, .22), rgba(255, 255, 255, .06));
+  color: #ffffff; font: 800 12px/1 Verdana, Geneva, Tahoma, sans-serif;
+}
+.uitoggle-glyph { display: block; }
+.uitoggle[aria-pressed="true"] { background: linear-gradient(135deg, #5b8cff, #8b6cff); border-color: rgba(255, 255, 255, .55); }
+.uitoggle:focus-visible { outline: 2px solid #ffd95e; outline-offset: 2px; }

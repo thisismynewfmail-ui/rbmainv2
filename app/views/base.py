@@ -153,6 +153,39 @@ def remember_theme(resp: Response, theme: str) -> Response:
     return resp
 
 
+# The interface -- "classic" or "modern" (the "M" button beside the dark-mode
+# toggle) -- is remembered the same three ways as the theme: on the account
+# (prefs.ui), in a cookie the server reads so the first byte of HTML already
+# carries data-ui, and in localStorage for a browser that refuses cookies.
+# It is independent of the theme: modern has a dark-ish palette (its "auto")
+# and a light one, chosen by the same dark-mode toggle.
+UI_COOKIE = "bh_ui"
+UI_COOKIE_AGE = 365 * 24 * 3600
+
+
+def ui_cookie(req: Request) -> str:
+    """This device's own interface choice, or "" if it never made one."""
+    cookie = (req.cookies.get(UI_COOKIE) or "").strip().lower()
+    return cookie if cookie in users.UI_MODES else ""
+
+
+def ui_for(req: Request) -> str:
+    """The interface this request renders in: the account's choice when it
+    made one, otherwise this browser's; "" when neither chose (the page then
+    renders classic and the head script checks localStorage)."""
+    choice = users.ui_of(req.user) if req.user else ""
+    return choice or ui_cookie(req)
+
+
+def remember_ui(resp: Response, ui: str) -> Response:
+    """Mirror an interface change onto the device cookie."""
+    if ui in users.UI_MODES:
+        resp.set_cookie(UI_COOKIE, ui, max_age=UI_COOKIE_AGE, http_only=False)
+    else:
+        resp.delete_cookie(UI_COOKIE)
+    return resp
+
+
 def _season(path: str) -> Optional[Dict[str, Any]]:
     """The holiday skin for this page, or None.  Decoration must never take
     a page down with it, so any failure renders the page undressed."""
@@ -196,6 +229,8 @@ def context(req: Request, **extra: Any) -> Dict[str, Any]:
         "is_admin": bool(user and user["is_admin"]),
         "prefs": users.prefs_of(user) if user else dict(users.PREF_DEFAULTS),
         "theme": theme_for(req),
+        # "classic", "modern", or "" (never chosen: renders classic)
+        "ui": ui_for(req),
         # A child account's own play-time strip (app/family): today's time
         # left and quiet hours.  None for every other account.
         "family_kid": _family_banner(user),
