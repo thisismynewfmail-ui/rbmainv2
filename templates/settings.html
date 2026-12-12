@@ -92,13 +92,15 @@
         </noscript>
         <hr>
         <div class="spread st-line">
-          <span class="st-label">Floating message bubble</span>
+          <span class="st-label"><span class="m-hide">Floating message bubble</span><span class="m-only">Quick messenger</span></span>
           <button class="switch" id="messenger-toggle" type="button" role="switch"
                   aria-checked="{{ 'true' if prefs.messenger else 'false' }}"
                   aria-label="Show the floating message bubble"><i></i></button>
         </div>
-        <p class="tiny muted" style="margin-top:8px">The bubble in the bottom corner that
-          opens your conversations without leaving the page. Turn it off and messages
+        <p class="tiny muted" style="margin-top:8px"><span class="m-hide">The bubble in the bottom corner that
+          opens your conversations without leaving the page.</span><span class="m-only">The chat button
+          in the top bar (a bubble on a phone) opens your conversations without leaving
+          the page.</span> Turn it off and messages
           live in the <a href="/messages">inbox</a> only.</p>
       </div>
     </div>
@@ -114,7 +116,7 @@
       <div class="panel-head" role="heading" aria-level="2">In-game settings</div>
       <div class="panel-body">
         <p class="muted">Sensitivity, field of view and key bindings live in the pause menu inside a world
-          (press <b>Esc</b> while playing). They are stored in this browser.</p>
+          (press <b>Esc</b> while playing). <span class="m-hide">They are stored in this browser.</span><span class="m-only">They're saved to your account, so any computer you sign in on has them.</span></p>
       </div>
     </div>
   </div>

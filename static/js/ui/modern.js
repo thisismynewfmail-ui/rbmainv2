@@ -706,10 +706,17 @@
           if (a.classList.contains('on') || a.getAttribute('aria-current') === 'page') continue;
           links.push(a);
         }
-        for (var j = links.length - 1; j >= 0 && over(); j--) {
-          links[j].classList.add('m-folded');
-          folded.unshift(links[j]);
+        // the kids' main places go last (Home, Worlds, Market), the
+        // wardrobe rooms first; among equals, the one further along
+        var queue = links.map(function (a, i) { return { a: a, i: i, r: tabRank(a) }; })
+          .sort(function (x, y) { return x.r - y.r || y.i - x.i; });
+        var gone = [];
+        for (var j = 0; j < queue.length && over(); j++) {
+          queue[j].a.classList.add('m-folded');
+          gone.push(queue[j]);
         }
+        // (the More menu lists them in the row's own order)
+        folded = gone.sort(function (x, y) { return x.i - y.i; }).map(function (q) { return q.a; });
       }
       if (!folded.length) { moreBtn.hidden = true; pop.close(false); }
       // the menu holds copies of the folded places (their counts follow:
@@ -728,6 +735,12 @@
       nav.classList.toggle('m-at-start', wrap.scrollLeft < 4);
       nav.classList.toggle('m-at-end', wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 4);
     }
+    var RANK = { '/': 9, '/worlds': 8, '/market': 7, '/friends': 5, '/messages': 5, '/inventory': 4, '/settings': 3 };
+    function tabRank(a) {
+      var href = a.getAttribute('href');
+      if (!href) return 0;                      // (a "soon" place, not a link yet)
+      return RANK.hasOwnProperty(href) ? RANK[href] : 1;   // Avatar, Pet Zone...
+    }
     var raf = 0;
     function refit() {
       if (raf) return;
@@ -739,6 +752,10 @@
       M.cleanups.push(function () { ro.disconnect(); });
     }
     listen(global, 'resize', refit, { passive: true });
+    // the labels widen once the web font arrives (the row's own box does
+    // not change, so the observer above never hears of it)
+    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(refit, function () {});
+    if (doc.readyState !== 'complete') listen(global, 'load', refit);
     listen(wrap, 'scroll', function () {
       nav.classList.toggle('m-at-start', wrap.scrollLeft < 4);
       nav.classList.toggle('m-at-end', wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 4);
@@ -829,6 +846,32 @@
         bo.observe(badge, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         M.cleanups.push(function () { bo.disconnect(); });
       }
+    }
+    /* A desktop's panel is one of the bar's popovers: a click elsewhere,
+       Escape from anywhere, or focus moving on out of it closes it, and it
+       and the account or More menu are never open together. */
+    if (barBtn) {
+      var asPop = function () { return isOpen() && !phone() && !!barBtn.offsetWidth; };
+      listen(doc, 'pointerdown', function (event) {
+        if (asPop() && !dock.contains(event.target) && !barBtn.contains(event.target)) setOpen(false);
+      });
+      listen(doc, 'keydown', function (event) {
+        // (inside the panel its own handler, below, has it already)
+        if (event.key === 'Escape' && asPop() && !dock.contains(doc.activeElement)) {
+          event.preventDefault();
+          closeAndReturn();
+        }
+      });
+      listen(dock, 'focusout', function (event) {
+        var to = event.relatedTarget;
+        if (asPop() && to && !dock.contains(to) && to !== barBtn) setOpen(false);
+      });
+      var dockPop = { open: false, close: function () { if (asPop()) setOpen(false); } };
+      POPS.push(dockPop);
+      M.cleanups.push(function () {
+        var at = POPS.indexOf(dockPop);
+        if (at >= 0) POPS.splice(at, 1);
+      });
     }
     // the bubble itself (phones and tablets): focus goes into the panel
     listen(toggle, 'click', function (event) {

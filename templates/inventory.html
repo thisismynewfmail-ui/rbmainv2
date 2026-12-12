@@ -3,7 +3,7 @@
   <div class="col">
     <div class="panel">
       <div class="panel-head green">
-        <span>My Inventory</span>
+        <span role="heading" aria-level="1">My Inventory</span>
         <span class="head-links"><span data-inv-total>{{ summary.total }}</span> items &bull; {{ summary.unusual }} Unusual</span>
       </div>
       <div class="panel-body">
@@ -105,7 +105,7 @@
   </div>
   <div class="col-narrow">
     <div class="panel inv-wallet">
-      <div class="panel-head gold">Wallet</div>
+      <div class="panel-head gold" role="heading" aria-level="2">Wallet</div>
       <div class="panel-body center">
         <div class="inv-big" style="font-size:26px;font-weight:bold;color:var(--ink-strong)">
           <span class="coin" style="width:18px;height:18px;vertical-align:-2px"></span>
@@ -115,7 +115,7 @@
       </div>
     </div>
     <div class="panel inv-ledger">
-      <div class="panel-head">Recent transactions</div>
+      <div class="panel-head" role="heading" aria-level="2">Recent transactions</div>
       <div class="panel-body flush">
         <div class="tablewrap">
           <table class="grid">

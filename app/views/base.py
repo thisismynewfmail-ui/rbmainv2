@@ -72,9 +72,11 @@ def site_ticker() -> str:
     # New sign-ups are the friendliest thing on the strip, so they lead.
     now = time.time()
     for row in users.recent(4):
+        if str(row.get("username") or "").lower().startswith("test_"):
+            continue    # the test tools' throwaway accounts are not news
         age = now - int(row.get("created_at") or 0)
         if age < 7 * 86400:
-            bits.append("WELCOME %s -- joined %s"
+            bits.append("WELCOME %s \u2014 joined %s"
                         % (row["username"], ago(row["created_at"])))
         else:
             bits.append("%s is one of the newest noogers here" % row["username"])
