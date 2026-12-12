@@ -1014,8 +1014,9 @@ def test_modern():
 
 def test_community():
     """The landing pages' live numbers (app/family/community.py): counted
-    from the site, real people only -- never a bot, never a test account --
-    a zero left out, and drawn on both tellings of the landing page."""
+    from the site, the bot population in or out by config.FAMILY_COMMUNITY_BOTS,
+    a test account never, a zero left out, and drawn on both tellings of the
+    landing page."""
     from app import webapp
     from app.http.router import Request
     from app.family import community
@@ -1027,21 +1028,39 @@ def test_community():
         path_only, _, query = path.partition("?")
         return webapp.dispatch(Request("GET", path_only, query, hdrs, b"", "127.0.0.1"))
 
-    db.invalidate_cache() if hasattr(db, "invalidate_cache") else None
-    before = community._snapshot()
+    from app import config
+    with_bots, people = community._snapshot(True), community._snapshot(False)
     real = player("Real")
     db.execute("UPDATE users SET last_seen=? WHERE id=?", (int(time.time()), real["id"]))
-    make_bot()                                   # a bot never counts
+    bot = make_bot()
+    db.execute("INSERT INTO game_stats(user_id,world_id,kills,deaths,wins,rounds,playtime,score,zkills)"
+               " VALUES(?,?,0,0,0,7,0,0,0)", (bot["id"], "last_light"))
     from app.models import users
-    users.create_user("test_zzqq%d" % _n[0], "pass1234")   # nor a test tool's throwaway
-    after = community._snapshot()
-    check(after["noogers"] == before["noogers"] + 1,
-          "community: a real player counts; a bot and a test account do not (%d -> %d)"
-          % (before["noogers"], after["noogers"]))
+    users.create_user("test_zzqq%d" % _n[0], "pass1234")   # a test tool's throwaway never counts
+    with_bots2, people2 = community._snapshot(True), community._snapshot(False)
+    check(with_bots2["noogers"] == with_bots["noogers"] + 2 and with_bots2["rounds"] == with_bots["rounds"] + 7,
+          "community: with bots counted, the player and the bot count and so do the bot's rounds"
+          " (%d -> %d)" % (with_bots["noogers"], with_bots2["noogers"]))
+    check(people2["noogers"] == people["noogers"] + 1 and people2["rounds"] == people["rounds"],
+          "community: with BLOCKHAVEN_COMMUNITY_BOTS off, only the player counts (%d -> %d)"
+          % (people["noogers"], people2["noogers"]))
+    check(with_bots2["bots_counted"] and not people2["bots_counted"],
+          "community: the snapshot says which way it was counted")
+    saved = config.FAMILY_COMMUNITY_BOTS
+    try:
+        config.FAMILY_COMMUNITY_BOTS = True
+        check(community.counts_bots() and community.snapshot()["bots_counted"],
+              "community: the setting picks the count (bots in)")
+        config.FAMILY_COMMUNITY_BOTS = False
+        check(not community.counts_bots() and not community.snapshot()["bots_counted"],
+              "community: the setting picks the count (people only)")
+    finally:
+        config.FAMILY_COMMUNITY_BOTS = saved
+    after = people2
     check(after["online"] >= 1, "community: a player seen just now is online")
     par = parent("Commun")
     kid(par)
-    after2 = community._snapshot()
+    after2 = community._snapshot(False)
     check(after2["families"] == after["families"] + 1 and after2["kids"] == after["kids"] + 1,
           "community: families and kids with a dashboard are counted")
     db.execute("DELETE FROM family_alerts WHERE kind IN ('blocked_in','blocked_out')")

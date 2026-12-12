@@ -2567,9 +2567,12 @@ fills as they go:
   unsafe messages Safe Chat stopped, friend requests a parent decided, rounds
   played and worlds -- each counting up as it arrives. A one-liner under the
   hero's call to action carries the first three once they are worth showing
-  (3 online, 10 noogers, 3 families). Every number counts real people only:
-  never a bot, never a test tool's `test_` account, nothing rounded up, and a
-  number that is zero is left out.
+  (3 online, 10 noogers, 3 families). The bot population counts towards the
+  noogers, who is online (bots online come from the running bot director) and
+  the rounds played while `BLOCKHAVEN_COMMUNITY_BOTS` is on, the default; set
+  it to `0` to count people only. Families, kids, Safe Chat and parents'
+  decisions are people either way, a test tool's `test_` account never
+  counts, nothing is rounded up, and a number that is zero is left out.
 
 Everything moves only while it is on screen. With `prefers-reduced-motion`
 the page stands still and reads the same, and without JavaScript every
