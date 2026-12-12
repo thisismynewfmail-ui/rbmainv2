@@ -2196,9 +2196,23 @@ stay in Midnight.
 
 * **The shell.** A glass top bar and a row of pill tabs with icons, the coin
   balance, the M as a gradient chip, and new cards, buttons, fields, dialogs,
-  toasts and messenger. On a phone a **bottom tab bar** — Home, Worlds,
-  Market, Inventory (Sign in when signed out) and More, which opens the rest
-  of the menu in a sheet that slides up.
+  toasts and messenger. On a phone a **bottom tab bar** — Home, Messages
+  (with the unread count), Market, Inventory and More, which opens the rest
+  of the menu (Worlds among it) in a sheet that slides up; signed out it is
+  Home, Worlds, Market, Sign in and More.
+* **Messages on a phone** are a chat app (`static/js/ui/chat.js`, section
+  12b of `pages.css`). The inbox opens with a row of your friends' faces —
+  tap one to open your conversation with them (`/messages/with/<name>`), or
+  a new message when there is none — a search over your chats, an
+  Inbox / Sent switch, full-width rows with the unread count, and a
+  **New chat** button in reach of the thumb. A conversation fills the screen:
+  a header with who it is with (and whether they are online), bubbles that
+  group when one person writes several in a row, and a reply bar pinned to
+  the bottom that rides above the on-screen keyboard and sends in place;
+  new messages from the other side arrive while it is open. The composer
+  has the same row of faces and its Send button at the bottom. On a phone
+  the floating bubble gives way to the Messages tab; a desktop keeps its
+  bubble in the bottom corner.
 * **The site pages.** Home as one grid under a welcome card, the weekly
   spotlight with a countdown whose digits flip, world cards that light up in
   their world's own colours (and carry their picture into the world page's

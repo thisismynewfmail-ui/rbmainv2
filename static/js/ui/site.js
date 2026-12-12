@@ -1135,6 +1135,11 @@
         badge.textContent = res.unread;
         badge.classList.toggle('hidden', !res.unread);
       }
+      // the modern phone's Messages tab (its first text node is the number)
+      document.querySelectorAll('[data-unread-count]').forEach(function (count) {
+        if (count.firstChild && count.firstChild.nodeType === 3) count.firstChild.nodeValue = res.unread;
+        count.hidden = !res.unread;
+      });
       var wallet = document.getElementById('wallet-amount');
       if (wallet && res.credits !== undefined) wallet.textContent = Site.number(res.credits);
       var big = document.getElementById('wallet-big');

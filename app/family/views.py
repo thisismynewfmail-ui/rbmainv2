@@ -58,6 +58,11 @@ def csrf_ok(req: Request) -> bool:
     the parent session's own token."""
     if req.method in ("GET", "HEAD"):
         return True
+    # (the sign-in, sign-up and forgotten-password forms are filled in by
+    # somebody who is not signed in: a stale one, sent from a browser that
+    # signed in since, must still work -- see webapp.SESSIONLESS_FORMS)
+    if req.path in ("/parent-signin", "/parent-signup") or req.path.startswith("/parent-reset"):
+        return True
     fam = current(req)
     if fam is None:
         return True
@@ -416,6 +421,8 @@ def signin(req: Request):
     except accounts.ParentError as exc:
         return render(req, "signin.html", None, 401, page_title="Family sign in",
                       page_class="fam-signin", extra_css=["/static/css/family/onboard.css"], login=login, next_url=nxt, error=str(exc))
+    if fam is not None:
+        accounts.end_session(fam["token"])    # (a stale sign-in tab: the old one goes)
     session = accounts.start_session(int(parent["id"]), req.headers.get("user-agent", ""),
                                      req.remote_addr)
     return _set_session_cookie(R.redirect(_safe_next(nxt, _home_of(parent))),
@@ -424,6 +431,9 @@ def signin(req: Request):
 
 def sign_parent_in(parent: Dict[str, Any], req: Request) -> Response:
     """Used by the players' /login page when the name is a parent's."""
+    old = current(req)
+    if old is not None:
+        accounts.end_session(old["token"])
     session = accounts.start_session(int(parent["id"]), req.headers.get("user-agent", ""),
                                      req.remote_addr)
     return _set_session_cookie(R.redirect(_home_of(parent)), session["token"])

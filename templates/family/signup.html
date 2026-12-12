@@ -51,7 +51,7 @@
 
         <div class="f-field{{ ' is-bad' if field == 'username' else '' }}" data-field="username">
           <label class="f-label" for="username">Choose a username <span class="f-opt">for signing in</span></label>
-          <input class="f-input" id="username" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. TheParkerFamily" value="{{ values.get('username', '') }}" required aria-describedby="username-help username-msg"{% if field == 'username' %} aria-invalid="true"{% endif %}>
+          <input class="f-input" id="username" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="e.g. TheParkerFamily" value="{{ values.get('username', '') }}" required aria-describedby="username-help username-msg"{% if field == 'username' %} aria-invalid="true"{% endif %}>
           <span class="f-help" id="username-help">Private to you &mdash; players never see it. Letters, numbers and underscores.</span>
           <span class="f-fieldmsg" id="username-msg" aria-live="polite"></span>
         </div>

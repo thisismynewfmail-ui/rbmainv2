@@ -93,14 +93,22 @@
     <div class="m-foot-tag" style="margin-top:6px">Noogblock, A place to play</div>
   </div>
 </div>
-{# The modern interface's phone tab bar: the four places a player goes most,
+{# The modern interface's phone tab bar: the four places a player goes most
+   (signed in: Home, Messages, Market, Inventory; signed out: Home, Worlds,
+   Market, Sign in),
    and "More", which opens the tab strip above (#main-nav) as a bottom sheet
    through the same #nav-toggle the classic burger uses -- so every link still
    lives in one place.  Never shown in the classic look. #}
-{% set m_more_on = path.startswith('/friends') or path.startswith('/messages') or path.startswith('/settings') or path.startswith('/avatar') or path.startswith('/profile') or path.startswith('/pet-zone') or path.startswith('/admin') %}
+{% set m_more_on = path.startswith('/friends') or (path.startswith('/worlds') and user) or path.startswith('/settings') or path.startswith('/avatar') or path.startswith('/profile') or path.startswith('/pet-zone') or path.startswith('/admin') %}
 <nav class="m-tabbar m-only" aria-label="Main">
   <a class="m-tab{{ ' on' if path == '/' else '' }}" href="/"{% if path == '/' %} aria-current="page"{% endif %}><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-home"/></svg><span class="m-tab-label">Home</span></a>
+  {% if user %}
+  {# signed in, the second place is Messages (Worlds is a tap away in More,
+     and on the home page); its count follows site.js's poll #}
+  <a class="m-tab m-tab-msgs{{ ' on' if path.startswith('/messages') else '' }}" href="/messages"{% if path.startswith('/messages') %} aria-current="page"{% endif %}><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-chat"/></svg><span class="m-tab-label">Messages</span><span class="m-tab-count" data-unread-count{% if not nav_unread %} hidden{% endif %}>{{ nav_unread }}<span class="m-sr"> unread</span></span></a>
+  {% else %}
   <a class="m-tab{{ ' on' if path.startswith('/worlds') else '' }}" href="/worlds"{% if path.startswith('/worlds') %} aria-current="page"{% endif %}><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-globe"/></svg><span class="m-tab-label">Worlds</span></a>
+  {% endif %}
   <a class="m-tab{{ ' on' if path.startswith('/market') else '' }}" href="/market"{% if path.startswith('/market') %} aria-current="page"{% endif %}><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-bag"/></svg><span class="m-tab-label">Market</span>{% if season %}<i class="m-tab-dot is-event" aria-hidden="true"></i>{% endif %}</a>
   {% if user %}
   <a class="m-tab{{ ' on' if path.startswith('/inventory') else '' }}" href="/inventory"{% if path.startswith('/inventory') %} aria-current="page"{% endif %}><i class="m-tab-pill" aria-hidden="true"></i><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-cube"/></svg><span class="m-tab-label">Inventory</span></a>
