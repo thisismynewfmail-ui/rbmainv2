@@ -1,7 +1,11 @@
 {% include "partials/head.html" %}
-<div class="row">
+<header class="m-only st-head">
+  <h1>Settings</h1>
+  <p>Your account, how {{ SITE_NAME }} looks for you, and who gets to see what.</p>
+</header>
+<div class="row st-row">
   <div class="col">
-    <div class="panel">
+    <div class="panel st-profile">
       <div class="panel-head">Profile details</div>
       <div class="panel-body">
         <form method="post" action="/settings">
@@ -20,14 +24,14 @@
       </div>
     </div>
     {% if family_kid %}
-    <div class="panel">
+    <div class="panel st-password">
       <div class="panel-head green">Your password</div>
       <div class="panel-body">
         <p style="margin:0">Your grown-up looks after your password. If you need a new one, ask them &mdash; they can change it in a few seconds.</p>
       </div>
     </div>
     {% else %}
-    <div class="panel">
+    <div class="panel st-password">
       <div class="panel-head red">Change password</div>
       <div class="panel-body">
         <form method="post" action="/settings">
@@ -43,9 +47,10 @@
     {% endif %}
   </div>
   <div class="col-narrow">
-    <div class="panel">
+    <div class="panel st-account">
       <div class="panel-head">Account</div>
       <div class="panel-body">
+        <a class="m-only st-me" href="/profile/{{ user.username }}"><span class="st-face"><canvas class="avatar-thumb" width="96" height="96" data-user="{{ user.username }}" aria-hidden="true"></canvas></span><span class="st-me-text"><b>{{ user.username }}</b><span>{{ 'Administrator' if user.is_admin else 'Builder' }} &middot; joined {{ fmt_date(user.created_at) }}</span></span></a>
         <dl class="kv">
           <dt>Username</dt><dd>{{ user.username }}</dd>
           <dt>Noogets</dt><dd>{{ fmt_num(user.credits) }}</dd>
@@ -54,11 +59,11 @@
         </dl>
       </div>
     </div>
-    <div class="panel">
+    <div class="panel st-appearance">
       <div class="panel-head">Appearance</div>
       <div class="panel-body">
-        <div class="spread">
-          <span>Dark mode</span>
+        <div class="spread st-line">
+          <span class="st-label">Dark mode</span>
           <span class="uitoggle-pair">
             <button class="themetoggle" type="button" aria-pressed="false"
                     aria-label="Toggle dark mode">
@@ -80,8 +85,8 @@
           </form>
         </noscript>
         <hr>
-        <div class="spread">
-          <span>Floating message bubble</span>
+        <div class="spread st-line">
+          <span class="st-label">Floating message bubble</span>
           <button class="switch" id="messenger-toggle" type="button" role="switch"
                   aria-checked="{{ 'true' if prefs.messenger else 'false' }}"
                   aria-label="Show the floating message bubble"><i></i></button>
@@ -91,7 +96,7 @@
           live in the <a href="/messages">inbox</a> only.</p>
       </div>
     </div>
-    <div class="panel">
+    <div class="panel st-privacy">
       <div class="panel-head">Profile &amp; privacy</div>
       <div class="panel-body">
         <p class="muted">Pinned items, who can see your stats, friends list and current
@@ -99,7 +104,7 @@
         <a class="btn primary block" href="/profile-editor">Open the profile editor</a>
       </div>
     </div>
-    <div class="panel">
+    <div class="panel st-ingame">
       <div class="panel-head">In-game settings</div>
       <div class="panel-body">
         <p class="muted">Sensitivity, field of view and key bindings live in the pause menu inside a world

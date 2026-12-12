@@ -1,5 +1,5 @@
 {% include "partials/head.html" %}
-<div class="panel">
+<div class="panel inv-public">
   <div class="panel-head">
     <span>{{ target.username }}'s inventory</span>
     <span class="head-links">{{ '' if private else str(summary.total) + ' items' }}
@@ -7,7 +7,7 @@
       <a href="/profile/{{ target.username }}">back to profile</a></span>
   </div>
   <div class="panel-body">
-    <div class="itemgrid">
+    <div class="itemgrid" data-m-stagger>
       {% for it in items %}
       <div class="item tier-{{ it.tier }}" style="cursor:pointer"
            data-item-peek="{{ it.item_id }}" data-name="{{ it.name }}"

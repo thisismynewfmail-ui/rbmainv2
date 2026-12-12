@@ -1574,6 +1574,7 @@
 
   // the black bars, and what they say
   function chrome(ctx, t, W, H, run) {
+    if (run.modern) { chromeModern(ctx, t, W, H, run); return; }
     var k = outCubic(seg(t, 0.05, 0.6)) * (1 - inOut(seg(t, CLOSE, CLOSE + 0.9)));
     var bar = Math.round(H * 0.105 * k);
     if (bar <= 0) return;
@@ -1627,6 +1628,130 @@
     ctx.restore();
   }
 
+  /* ---- hud: the modern look's frame for every arrival ------------------
+     Drawn instead of chrome() while <html data-ui="modern">: the bars are
+     the night of the modern look and feather into the scene, the kicker sits
+     in a glass pill with a lit dot, the round in a chip, the place's line in
+     the middle and the world's name at the right, in the modern face; and
+     while the scene can still be cut short, a key cap says how. */
+  function modernUI() { return document.documentElement.getAttribute('data-ui') === 'modern'; }
+  function reducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    catch (e) { return false; }
+  }
+  var modernFace = null;
+  function modernFont() {
+    if (modernFace) return modernFace;
+    var face = '';
+    try { face = getComputedStyle(document.documentElement).getPropertyValue('--m-font-display').trim(); } catch (e) {}
+    modernFace = face || 'ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    return modernFace;
+  }
+  // the glow sprites take #rrggbb; anything else glows in a safe colour
+  function hexOr(colour, fallback) { return /^#[0-9a-f]{6}$/i.test(String(colour)) ? colour : fallback; }
+  function pill(ctx, cx, cy, w, h, fill, stroke) {
+    roundRect(ctx, cx - w / 2, cy - h / 2, w, h, h / 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) { ctx.lineWidth = 1; ctx.strokeStyle = stroke; ctx.stroke(); }
+  }
+  function chromeModern(ctx, t, W, H, run) {
+    var k = outCubic(seg(t, 0.05, 0.6)) * (1 - inOut(seg(t, CLOSE, CLOSE + 0.9)));
+    var bar = Math.round(H * 0.092 * k);
+    if (bar <= 0) return;
+    var feather = Math.round(H * 0.06 * k);
+    ctx.fillStyle = '#04060d';
+    ctx.fillRect(0, 0, W, bar);
+    ctx.fillRect(0, H - bar, W, bar);
+    var g = ctx.createLinearGradient(0, bar, 0, bar + feather);
+    g.addColorStop(0, 'rgba(4,6,13,1)');
+    g.addColorStop(1, 'rgba(4,6,13,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, bar, W, feather);
+    g = ctx.createLinearGradient(0, H - bar, 0, H - bar - feather);
+    g.addColorStop(0, 'rgba(4,6,13,1)');
+    g.addColorStop(1, 'rgba(4,6,13,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, H - bar - feather, W, feather);
+    var a = seg(t, 0.6, 1.1) * (1 - seg(t, CLOSE - 0.3, CLOSE + 0.2));
+    if (a <= 0) return;
+    var s = Math.min(W / VW, H / VH);
+    var info = run.info, face = modernFont();
+    var accent = info.accent || '#ffd27a';
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    // the kicker, in a glass pill with a lit dot of its colour
+    var kicker = String(info.kicker || 'NEW LOCATION').toUpperCase();
+    var kickColour = info.kickerColour || '#ff9a7a';
+    ctx.font = '700 ' + Math.max(10, Math.round(13 * s)) + 'px ' + face;
+    var kl = layout(ctx, kicker, 5 * s);
+    var pw = kl.width + 62 * s, ph = Math.max(22, 34 * s), cy = bar / 2;
+    pill(ctx, W / 2, cy, pw, ph, 'rgba(255,255,255,0.07)', 'rgba(170,190,255,0.3)');
+    var dx = W / 2 - pw / 2 + 20 * s;
+    additive(ctx, function () { dot(ctx, hexOr(kickColour, '#ff9a7a'), dx, cy, 12 * s, 0.75 + 0.25 * Math.sin(t * 6)); });
+    ctx.fillStyle = kickColour;
+    ctx.beginPath(); ctx.arc(dx, cy, 3.4 * s, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#eef2ff';
+    spaced(ctx, kicker, W / 2 + 11 * s, cy, 5 * s);
+    // how to cut it short, while it still can be
+    if (t > 0.8 && t < CLOSE - 0.35) {
+      ctx.font = '700 ' + Math.max(9, Math.round(11.5 * s)) + 'px ' + face;
+      var label = 'SKIP', key = 'Space';
+      var ll = layout(ctx, label, 2.5 * s).width;
+      ctx.font = '700 ' + Math.max(9, Math.round(11 * s)) + 'px ui-monospace, Menlo, Consolas, monospace';
+      var kw = ctx.measureText(key).width + 16 * s, kh = Math.max(18, 24 * s);
+      var right = W - 36 * s;
+      var kx = right - ll - 10 * s - kw;
+      roundRect(ctx, kx, cy - kh / 2, kw, kh, 6 * s);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(170,190,255,0.35)';
+      ctx.stroke();
+      ctx.fillStyle = '#eef2ff';
+      ctx.fillText(key, kx + 8 * s, cy + 0.5);
+      ctx.font = '700 ' + Math.max(9, Math.round(11.5 * s)) + 'px ' + face;
+      ctx.fillStyle = 'rgba(214,224,255,0.82)';
+      spaced(ctx, label, right - ll / 2, cy, 2.5 * s);
+    }
+    // the foot: the round, what this is, whose world
+    var by = H - bar / 2;
+    ctx.font = '700 ' + Math.max(10, Math.round(12.5 * s)) + 'px ' + face;
+    var round = 'ROUND ' + (info.round || 1);
+    var rl = layout(ctx, round, 3 * s).width;
+    var rw = rl + 34 * s, rh = Math.max(20, 30 * s);
+    pill(ctx, 36 * s + rw / 2, by, rw, rh, 'rgba(255,255,255,0.07)', 'rgba(170,190,255,0.26)');
+    ctx.fillStyle = accent;
+    spaced(ctx, round, 36 * s + rw / 2, by, 3 * s);
+    var logo = String(info.line !== undefined ? (info.logo || '') : 'LAST LIGHT').toUpperCase();
+    ctx.font = '800 ' + Math.max(10, Math.round(13.5 * s)) + 'px ' + face;
+    var lg = layout(ctx, logo, 6 * s).width;
+    ctx.fillStyle = accent;
+    spaced(ctx, logo, W - 36 * s - lg / 2, by, 6 * s);
+    additive(ctx, function () { dot(ctx, hexOr(accent, '#ffd27a'), W - 50 * s - lg, by, 10 * s, 0.55 + 0.35 * Math.sin(t * 5)); });
+    ctx.font = '650 ' + Math.max(10, Math.round(13 * s)) + 'px ' + face;
+    if (info.line !== undefined) {
+      // an event world: what this round is
+      ctx.fillStyle = '#dfe6ff';
+      spaced(ctx, String(info.line).toUpperCase(), W / 2, by, 3 * s);
+      ctx.restore();
+      return;
+    }
+    var tries = info.tries || 3;
+    var left = Math.max(0, tries - ((info.attempt || 1) - 1));
+    var line = (left === tries ? tries + ' TRIES TO HOLD IT' : left + ' OF ' + tries +
+                ' TRIES LEFT') + '  \u00b7  GET READY';
+    var lw = layout(ctx, line, 3 * s).width;
+    var x0 = W / 2 - (tries * 22 * s + 14 * s + lw) / 2;
+    for (var i = 0; i < tries; i++) lampIcon(ctx, x0 + 6 * s + i * 22 * s, by, s, i >= tries - left);
+    ctx.fillStyle = '#dfe6ff';
+    spaced(ctx, line, x0 + tries * 22 * s + 14 * s + lw / 2, by, 3 * s);
+    ctx.restore();
+  }
+  /* ---- end hud: the modern frame ---- */
+
   function tagline(ctx, t, run) {
     var text = run.info.tagline || run.scene.tagline;
     if (!text) return;
@@ -1634,19 +1759,20 @@
     var n = Math.floor(text.length * seg(t, at, at + text.length * 0.028));
     if (n <= 0) return;
     ctx.save();
-    ctx.font = 'italic bold 21px ' + FONT;
+    ctx.font = run.modern ? '600 22px ' + modernFont() : 'italic bold 21px ' + FONT;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     var full = ctx.measureText(text).width;
     var x = VW / 2 - full / 2, y = run.scene.tagY || 560;
     ctx.shadowColor = 'rgba(0,0,0,0.95)';
     ctx.shadowBlur = 10;
-    ctx.fillStyle = '#f4e6c8';
+    ctx.fillStyle = run.modern ? '#eef2ff' : '#f4e6c8';
     var shown = text.slice(0, n);
     ctx.fillText(shown, x, y);
     if (n < text.length && Math.floor(t * 8) % 2 === 0) {
-      ctx.fillStyle = '#ffd27a';
-      ctx.fillRect(x + ctx.measureText(shown).width + 3, y - 11, 3, 22);
+      ctx.fillStyle = run.modern ? '#7aa2ff' : '#ffd27a';
+      if (run.modern) { roundRect(ctx, x + ctx.measureText(shown).width + 4, y - 12, 3, 24, 1.5); ctx.fill(); }
+      else ctx.fillRect(x + ctx.measureText(shown).width + 3, y - 11, 3, 22);
     }
     ctx.restore();
   }
@@ -1750,7 +1876,7 @@
     var scene = SCENES[areaId];
     if (!scene) return null;
     var run = { scene: scene, info: info || {}, canvas: canvas, ctx: canvas.getContext('2d'),
-                cues: (scene.cues || []).slice(), skip: 0, alpha: 1 };
+                cues: (scene.cues || []).slice(), skip: 0, alpha: 1, modern: modernUI() };
     run.data = scene.setup(rng(seed));
     return run;
   }
@@ -1760,6 +1886,9 @@
   function play(areaId, info, audio) {
     stop();
     if (!SCENES[areaId]) return false;
+    // the modern look honours reduced motion: no seven seconds of moving
+    // camera -- the caller puts the place's name up as a banner instead
+    if (modernUI() && reducedMotion()) return false;
     var host = document.querySelector('#game-root .hud') || document.body;
     var root = document.createElement('div');
     root.id = 'll-intro';

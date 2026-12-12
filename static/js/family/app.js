@@ -116,7 +116,15 @@
       doc.body.appendChild(wrap);
       var last = doc.activeElement;
       function done(value) {
-        wrap.remove();
+        if (modernMotion()) {
+          // the modern look: the dialog leaves (its exit is in
+          // modern/family.css) instead of vanishing; the answer is not kept
+          // waiting for it
+          wrap.classList.add('f-closing');
+          setTimeout(function () { wrap.remove(); }, 220);
+        } else {
+          wrap.remove();
+        }
         doc.removeEventListener('keydown', onKey);
         if (last && last.focus) last.focus();
         resolve(value);
@@ -142,6 +150,13 @@
   };
 
   /* -------------------------------------------------------------- motion */
+  /* the modern look ("M", static/js/ui/modern.js), with motion allowed */
+  function modernMotion() {
+    var ui = global.BHUI;
+    return !!(ui && ui.get() === 'modern' && (!ui.motion || ui.motion()));
+  }
+  FAM.modernMotion = modernMotion;
+
   FAM.reveal = function (root) {
     var nodes = $$('.f-reveal:not(.in)', root);
     if (!('IntersectionObserver' in global)) {
@@ -248,9 +263,26 @@
     }
   });
 
+  /* The modern look on a phone: the family tab row is one line that scrolls
+     sideways, so the current tab is brought into view (it may be the fourth
+     child's).  Nothing happens in the classic look. */
+  function revealTab() {
+    if (!global.BHUI || global.BHUI.get() !== 'modern') return;
+    var row = $('.fam-tabs .wrap');
+    var on = row && row.querySelector('a.on');
+    if (!on || row.scrollWidth <= row.clientWidth + 2) return;
+    var start = on.offsetLeft - 16;
+    var end = on.offsetLeft + on.offsetWidth + 36;
+    if (start < row.scrollLeft || end > row.scrollLeft + row.clientWidth) row.scrollLeft = Math.max(0, start);
+  }
+  doc.addEventListener('bh:uichange', function (e) {
+    if (e.detail && e.detail.ui === 'modern') setTimeout(revealTab, 60);
+  });
+
   function ready() {
     $$('[data-theme-toggle]').forEach(function (b) { b.setAttribute('aria-pressed', effectiveDark() ? 'true' : 'false'); });
     FAM.reveal();
+    revealTab();
   }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', ready);
   else ready();

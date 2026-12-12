@@ -35,7 +35,7 @@
        The live event's crate -- or the Blockhaven Hat Crate when nothing is
        on.  data-need picks which one of the arcade buttons shows (store.css),
        and store.js keeps it right as the stash changes. -->
-  <section class="mk-hero vt-console theme-{{ ss.theme }}" id="console" data-offer-host data-sid="{{ ss.id }}"
+  <section class="mk-hero vt-console theme-{{ ss.theme }}" id="console" data-m-reveal data-offer-host data-sid="{{ ss.id }}"
            data-holiday="{{ cn.holiday }}" data-need="{{ cn.need if user else 'signin' }}"
            {% if ev %}data-event-ends="{{ ev.ends }}"{% endif %}>
     <div class="vt-bulbs" aria-hidden="true"></div>
@@ -113,14 +113,14 @@
 
     <div class="mk-chase" aria-label="In the {{ ss.crate_name }}">
       <small class="vt-label">IN THIS CRATE · best first</small>
-      <div class="vt-chase-rail">{% for ch in cn.chase %}<button class="mk-chase-item" data-contents="{{ ss.id }}" style="--g:{{ ch.color }}" title="See the odds"><canvas class="item-thumb" width="96" height="96" data-item="{{ ch.id }}"></canvas></button>{% endfor %}</div>
+      <div class="vt-chase-rail" data-m-stagger>{% for ch in cn.chase %}<button class="mk-chase-item" data-contents="{{ ss.id }}" style="--g:{{ ch.color }}" title="See the odds"><canvas class="item-thumb" width="96" height="96" data-item="{{ ch.id }}"></canvas></button>{% endfor %}</div>
     </div>
   </section>
 
   <!-- ============================================================ pet teaser
        The way into the Pets shelf: a little window Fern keeps peeking out
        of (pets_shop.js runs her), with hearts drifting up behind. -->
-  <a class="pt-teaser" href="/market/pets" aria-label="New: Pets. Adopt a little companion who follows you everywhere.">
+  <a class="pt-teaser" data-m-reveal href="/market/pets" aria-label="New: Pets. Adopt a little companion who follows you everywhere.">
     <span class="pt-peek" aria-hidden="true"><canvas class="pt-live" width="176" height="206" data-dist="5.6" data-focus="1.85"
       data-pet='{"species":"fern","tags":["cheerful","loyal","curious"],"items":{}}'></canvas></span>
     <span><b><span class="pt-new">NEW</span>Pets have arrived</b>
@@ -130,7 +130,7 @@
   </a>
 
   <!-- ============================================================= drop log -->
-  <section class="mk-drops" id="drop-feed" aria-label="Live drops">
+  <section class="mk-drops" id="drop-feed" data-m-reveal aria-label="Live drops">
     <span class="mk-drops-tag"><span class="mk-live-dot"></span> LIVE DROPS</span>
     <div class="mk-drops-window">
       <div class="mk-drops-track" id="drop-track">
@@ -152,7 +152,7 @@
   <!-- ============================================================= key ring
        A row for every series (crates.js setStash finds its row by
        data-series); the empty ones stay hidden until something lands. -->
-  <section class="mk-stash vt-ring vt-win" id="stash-bar">
+  <section class="mk-stash vt-ring vt-win" id="stash-bar" data-m-reveal>
     <h2 class="vt-titlebar"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-ring"/></svg> Your Key Ring <small>Every crate and key you hold</small> <a href="/inventory?slot=stash">Backpack →</a></h2>
     <div class="vt-ring-rows">{% for rg in ring %}
       <div class="mk-stash-row vt-ringrow theme-{{ rg.theme }}{{ ' empty' if rg.empty else '' }}{{ ' pinned' if rg.pinned else '' }}{{ ' vt-need-key' if rg.need_key else '' }}{{ ' vt-need-crate' if rg.need_crate else '' }}" data-series="{{ rg.id }}" style="--accent:{{ rg.colors.accent }}">
@@ -213,7 +213,7 @@
             </select>
             <button class="btn">Search</button>
           </form>
-          <div class="mk-grid">{% for ca in items %}
+          <div class="mk-grid" data-m-stagger>{% for ca in items %}
 {% if ca.id == armory_from %}<div class="vt-aisle-sign" id="armory"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-armory"/></svg><span><b>Event Armory</b><small>{{ fmt_num(armory_n) }} weapons and held items from past events, newest first · {{ premium }}% over what they cost while their event ran</small></span></div>{% endif %}
 <article class="mk-card vt-slotcard r-{{ ca.rarity }}{{ ' stash' if ca.stackable else '' }}{{ ' armory' if ca.armory else '' }}" data-market-item="{{ ca.id }}" style="--rc:{{ ca.rarity_color }}" data-tilt="1"{% if ca.armory %} data-from="{{ ca.ed_name }} · {{ ca.ed_label }}"{% endif %}>{% if ca.state == 'live' %}<span class="vt-chip live">EVENT</span>{% elif ca.state == 'past' %}<a class="vt-chip arc" href="#ed-{{ ca.event }}" title="From {{ ca.ed_label }}">{{ ca.ed_short }}</a>{% elif ca.is_new and not ca.event %}<span class="vt-chip new">NEW</span>{% endif %}<div class="mk-card-art"><canvas class="item-thumb" width="160" height="160" data-item="{{ ca.id }}"></canvas>{% if owned.get(ca.id) %}<span class="mk-owned" data-owned="{{ ca.id }}">x{{ owned.get(ca.id) }}</span>{% endif %}</div><b class="vt-name">{{ ca.name }}</b>{% if ca.armory %}<small class="vt-from">{{ ca.ed_name }}</small>{% else %}<small>{{ ca.slot_label }} · {{ ca.rarity }}</small>{% endif %}{% if user %}<button class="mk-btn tiny" data-buy="{{ ca.id }}" data-price="{{ ca.price }}" data-name="{{ ca.name }}" data-slot="{{ ca.slot }}" data-stack="{{ 1 if ca.stackable else 0 }}"><span>{{ 'Free' if ca.free else 'Get' }}</span>{% if not ca.free %}<em><span class="coin"></span>{{ fmt_num(ca.price) }}</em>{% endif %}</button>{% else %}<a class="mk-btn tiny locked" href="/login?next=/market"><span>Sign in</span></a>{% endif %}</article>{% if ca.id == armory_after %}{% include "partials/store_armory_card.html" %}{% endif %}{% endfor %}
             {% if armory_card and not armory_after %}{% include "partials/store_armory_card.html" %}{% endif %}

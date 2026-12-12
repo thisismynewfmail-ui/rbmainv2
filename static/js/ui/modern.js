@@ -815,3 +815,432 @@
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', ready);
   else ready();
 })(window);
+
+/* ---- pages: the site pages' modern touches (static/css/modern/pages.css) ----
+   Additive and look-gated: every control below is a modern-only element
+   (.m-only) or a class that only the modern sheet styles, so the classic
+   look never sees any of it.
+     - the spotlight countdown's digits flip as they change (.m-tick)
+     - the home hero greets by the time of day ([data-m-greet])
+     - the world cards' favourite heart ([data-m-fav]) and like ([data-m-like]),
+       through the same /api/worlds/favourite and /api/worlds/vote as the
+       world page's own buttons
+     - the welcome page's look name and chips pop in with each new outfit
+     - the home activity feed folds to six (.h-act-more)
+     - the world browser's filter and sort chips (.wb-tools), FLIP-animated
+     - "Show all" galleries ([data-m-fold]) and a phone's "Read more"
+     - a profile's cover band takes the player's own colours (--pf-a/--pf-b)
+     - live player counts bump when they change */
+(function (global) {
+  'use strict';
+  var doc = global.document;
+  if (!doc || doc.getElementById('game-root')) return;
+  var root = doc.documentElement;
+
+  function modern() { return root.getAttribute('data-ui') === 'modern'; }
+  function motion() { return !global.BHUI || global.BHUI.motion(); }
+  function replay(el, cls) {
+    if (!el) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+  function toast(text, kind) {
+    if (global.BHUI && global.BHUI.toast) return global.BHUI.toast(text, kind);
+    if (global.Site && global.Site.toast) return global.Site.toast(text, kind);
+    return null;
+  }
+  function post(url, body) {
+    if (global.Site && global.Site.post) return global.Site.post(url, body);
+    return global.fetch(url, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': (global.BH && global.BH.csrf) || '',
+                 'X-Requested-With': 'fetch' },
+      body: JSON.stringify(body || {})
+    }).then(function (r) { return r.json(); });
+  }
+
+  // ------------------------------------------------ the countdown flips
+  function bindCountdown() {
+    var cells = doc.querySelectorAll('[data-countdown] [data-cd]');
+    if (!cells.length || !('MutationObserver' in global)) return;
+    Array.prototype.forEach.call(cells, function (cell) {
+      var last = cell.textContent;
+      new MutationObserver(function () {
+        var now = cell.textContent;
+        if (now === last) return;
+        last = now;
+        if (modern() && motion() && !doc.hidden) replay(cell, 'm-tick');
+      }).observe(cell, { childList: true, characterData: true, subtree: true });
+      cell.addEventListener('animationend', function () { cell.classList.remove('m-tick'); });
+    });
+  }
+
+  // ------------------------------------------------------ the greeting
+  function greet() {
+    var nodes = doc.querySelectorAll('[data-m-greet]');
+    if (!nodes.length) return;
+    var h = new Date().getHours();
+    var text = h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon'
+      : h >= 18 && h < 22 ? 'Good evening' : 'Welcome back';
+    Array.prototype.forEach.call(nodes, function (n) { n.textContent = text; });
+  }
+
+  // ------------------------------------ world cards: favourite and like
+  function card(el) { return el.closest ? el.closest('.worldcard') : null; }
+
+  function favourite(button) {
+    var id = button.getAttribute('data-m-fav');
+    if (!id || button.getAttribute('aria-busy') === 'true') return;
+    var was = button.getAttribute('aria-pressed') === 'true';
+    // say yes at once; the answer corrects it if it has to
+    button.setAttribute('aria-pressed', was ? 'false' : 'true');
+    if (!was && motion()) replay(button, 'm-burst');
+    button.setAttribute('aria-busy', 'true');
+    post('/api/worlds/favourite', { world_id: id }).then(function (res) {
+      button.removeAttribute('aria-busy');
+      if (!res || !res.ok) {
+        button.setAttribute('aria-pressed', was ? 'true' : 'false');
+        toast((res && res.error) || 'That did not work. Try again in a moment.', 'bad');
+        return;
+      }
+      var on = !!res.favourite;
+      button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      button.title = on ? 'In your favourites' : 'Add to your favourites';
+      var c = card(button);
+      if (c && c.hasAttribute('data-fav')) {
+        var at = parseInt(c.getAttribute('data-fav'), 10);
+        c.setAttribute('data-fav', on ? (at >= 0 ? at : 999) : -1);
+      }
+      var name = c && c.querySelector('.wtitle') ? c.querySelector('.wtitle').textContent : 'This world';
+      toast(on ? name + ' is in your favourites' : name + ' left your favourites', on ? 'ok' : 'info');
+      if (c) {
+        try { c.dispatchEvent(new CustomEvent('m:worldfav', { bubbles: true, detail: { favourite: on } })); } catch (e) { /* old browser */ }
+      }
+    }).catch(function () {
+      button.removeAttribute('aria-busy');
+      button.setAttribute('aria-pressed', was ? 'true' : 'false');
+      toast('That did not work. Try again in a moment.', 'bad');
+    });
+  }
+
+  function like(button) {
+    var id = button.getAttribute('data-m-like');
+    if (!id || button.getAttribute('aria-busy') === 'true') return;
+    button.setAttribute('aria-busy', 'true');
+    post('/api/worlds/vote', { world_id: id, vote: 'up' }).then(function (res) {
+      button.removeAttribute('aria-busy');
+      if (!res || !res.ok) { toast((res && res.error) || 'That did not work. Try again in a moment.', 'bad'); return; }
+      var on = res.vote === 1;
+      button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      button.title = on ? 'You like this world' : 'Like this world';
+      if (on && motion()) replay(button, 'm-burst');
+      var rating = res.stats && res.stats.rating != null ? res.stats.rating : null;
+      if (rating == null) return;
+      Array.prototype.forEach.call(doc.querySelectorAll('[data-m-rating="' + id + '"]'), function (n) { n.textContent = rating + '%'; });
+      Array.prototype.forEach.call(doc.querySelectorAll('[data-m-ratingbar="' + id + '"]'), function (n) { n.style.width = rating + '%'; });
+      var c = card(button);
+      if (c) {
+        var plain = c.querySelector('.wc-liked b');
+        if (plain) plain.textContent = rating + '%';
+        if (c.hasAttribute('data-rating')) c.setAttribute('data-rating', rating);
+        c.setAttribute('data-m-rated', rating);
+        if (res.stats.rating_votes != null) c.setAttribute('data-m-votes', res.stats.rating_votes);
+      }
+    }).catch(function () {
+      button.removeAttribute('aria-busy');
+      toast('That did not work. Try again in a moment.', 'bad');
+    });
+  }
+
+  doc.addEventListener('click', function (event) {
+    var t = event.target && event.target.closest ? event.target : null;
+    if (!t || !modern()) return;
+    var fav = t.closest('[data-m-fav]');
+    if (fav) { event.preventDefault(); favourite(fav); return; }
+    var up = t.closest('[data-m-like]');
+    if (up) { event.preventDefault(); like(up); }
+  });
+  doc.addEventListener('animationend', function (event) {
+    if (!/^m-pg-(heart|thumb)$/.test(event.animationName || '')) return;
+    var host = event.target && event.target.closest ? event.target.closest('[data-m-fav], [data-m-like]') : null;
+    if (host) global.setTimeout(function () { host.classList.remove('m-burst'); }, 80);
+  });
+
+  // ------------------------------------ the welcome page's new outfits
+  function bindHeroLook() {
+    var stage = doc.querySelector('.avatar-view[data-avatar-hero]');
+    if (!stage) return;
+    var first = true;
+    stage.addEventListener('look', function () {
+      // the very first look is part of the page's own entrance
+      if (first) { first = false; return; }
+      if (!modern() || !motion()) return;
+      replay(doc.getElementById('hero-look-name'), 'm-swap');
+      replay(doc.getElementById('hero-chips'), 'm-swap');
+    });
+  }
+
+  // ------------------------------------------- the home activity feed
+  /* A long feed shows its first six; one button opens the rest.  The class
+     only means anything to the modern sheet. */
+  function bindFeedFold() {
+    var panel = doc.querySelector('.h-activity');
+    var button = panel && panel.querySelector('.h-act-more');
+    if (!button) return;
+    var items = panel.querySelectorAll('.h-act');
+    if (items.length <= 6) return;
+    var more = 'Show all ' + items.length;
+    panel.classList.add('m-folded');
+    button.hidden = false;
+    button.textContent = more;
+    button.addEventListener('click', function () {
+      var open = panel.classList.contains('m-folded');
+      panel.classList.toggle('m-folded', !open);
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      button.textContent = open ? 'Show fewer' : more;
+    });
+  }
+
+  // ------------------------------------ the world browser's chips
+  /* Filter (what kind of game, who is playing, your favourites) and sort
+     the cards in place.  Cards that stay slide to their new place (FLIP);
+     cards that come back pop in.  The filter class only exists in the
+     modern sheet, and the original order comes back for the classic look. */
+  function bindWorldBrowser() {
+    var tools = doc.querySelector('.wb-tools');
+    var grid = doc.querySelector('.wb-grid');
+    if (!tools || !grid) return;
+    var original = Array.prototype.slice.call(grid.querySelectorAll('.worldcard'));
+    if (!original.length) return;
+    var empty = doc.querySelector('.wb-empty');
+    var state = { filter: 'all', sort: 'popular' };
+    try {
+      var saved = global.localStorage.getItem('blockhaven.worlds.sort');
+      if (saved && /^(popular|rated|newest|name)$/.test(saved)) state.sort = saved;
+    } catch (e) { /* private mode */ }
+    function num(c, key) { return parseFloat(c.getAttribute('data-m-' + key)) || 0; }
+    function players(c) {
+      var n = c.querySelector('[data-live-players]');
+      return n ? parseInt(n.textContent, 10) || 0 : 0;
+    }
+    function faved(c) {
+      var b = c.querySelector('[data-m-fav]');
+      return !!b && b.getAttribute('aria-pressed') === 'true';
+    }
+    var tests = {
+      all: function () { return true; },
+      live: function (c) { return players(c) > 0; },
+      fav: faved,
+      teams: function (c) { return num(c, 'teams') >= 2; },
+      coop: function (c) { return num(c, 'teams') === 1; },
+      solo: function (c) { return num(c, 'teams') === 0; }
+    };
+    var sorts = {
+      popular: function (a, b) { return (players(b) - players(a)) || (num(b, 'visits') - num(a, 'visits')); },
+      rated: function (a, b) { return (num(b, 'rated') - num(a, 'rated')) || (num(b, 'votes') - num(a, 'votes')); },
+      newest: function (a, b) { return (b.getAttribute('data-m-added') || '').localeCompare(a.getAttribute('data-m-added') || ''); },
+      name: function (a, b) { return (a.getAttribute('data-m-name') || '').localeCompare(b.getAttribute('data-m-name') || ''); }
+    };
+    function press(attr, value) {
+      Array.prototype.forEach.call(tools.querySelectorAll('[' + attr + ']'), function (chip) {
+        chip.setAttribute('aria-pressed', chip.getAttribute(attr) === value ? 'true' : 'false');
+      });
+    }
+    function counts() {
+      Array.prototype.forEach.call(tools.querySelectorAll('[data-wb-filter]'), function (chip) {
+        var test = tests[chip.getAttribute('data-wb-filter')];
+        var n = chip.querySelector('.wb-n');
+        if (test && n) n.textContent = String(original.filter(test).length);
+      });
+    }
+    function apply(animate) {
+      animate = animate && motion();
+      var before = new Map();
+      if (animate) original.forEach(function (c) { if (!c.classList.contains('m-wb-out')) before.set(c, c.getBoundingClientRect()); });
+      var cmp = sorts[state.sort] || sorts.popular;
+      var order = original.slice().sort(function (a, b) { return cmp(a, b) || (original.indexOf(a) - original.indexOf(b)); });
+      order.forEach(function (c) { grid.appendChild(c); });
+      var test = tests[state.filter] || tests.all;
+      var shown = 0, fresh = [];
+      order.forEach(function (c) {
+        var on = !!test(c);
+        var was = !c.classList.contains('m-wb-out');
+        c.classList.toggle('m-wb-out', !on);
+        if (on) { shown++; if (!was) fresh.push(c); }
+      });
+      if (empty) empty.hidden = shown > 0;
+      if (!animate) return;
+      fresh.forEach(function (c, i) { c.style.setProperty('--m-delay', Math.min(i, 8) * 45 + 'ms'); replay(c, 'm-wb-in'); });
+      var moved = [];
+      before.forEach(function (was, c) {
+        if (c.classList.contains('m-wb-out')) return;
+        var now = c.getBoundingClientRect();
+        var dx = was.left - now.left, dy = was.top - now.top;
+        if (!dx && !dy) return;
+        c.style.transition = 'none';
+        c.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+        moved.push(c);
+      });
+      if (!moved.length) return;
+      void grid.offsetWidth;
+      moved.forEach(function (c) {
+        c.style.transition = 'transform 520ms cubic-bezier(.16, 1, .3, 1)';
+        c.style.transform = '';
+      });
+      global.setTimeout(function () { moved.forEach(function (c) { c.style.transition = ''; }); }, 560);
+    }
+    tools.addEventListener('click', function (event) {
+      var chip = event.target.closest ? event.target.closest('[data-wb-filter], [data-wb-sort]') : null;
+      if (!chip) return;
+      if (chip.hasAttribute('data-wb-filter')) {
+        state.filter = chip.getAttribute('data-wb-filter');
+        press('data-wb-filter', state.filter);
+      } else {
+        state.sort = chip.getAttribute('data-wb-sort');
+        press('data-wb-sort', state.sort);
+        try { global.localStorage.setItem('blockhaven.worlds.sort', state.sort); } catch (e) { /* fine */ }
+      }
+      apply(true);
+    });
+    grid.addEventListener('animationend', function (event) {
+      if (event.target.classList && event.target.classList.contains('m-wb-in')) {
+        event.target.classList.remove('m-wb-in');
+        event.target.style.removeProperty('--m-delay');
+      }
+    });
+    // a heart toggled while the favourites are showing: that card leaves
+    grid.addEventListener('m:worldfav', function () {
+      counts();
+      if (state.filter === 'fav') apply(true);
+    });
+    // the live counts (worlds.js) keep "Playing now" honest
+    if ('MutationObserver' in global) {
+      var pending = 0;
+      var live = new MutationObserver(function () {
+        if (pending) return;
+        pending = global.setTimeout(function () {
+          pending = 0;
+          counts();
+          if (state.filter === 'live' && modern()) apply(true);
+        }, 250);
+      });
+      // (the count spans only: re-ordering the cards must not wake it)
+      Array.prototype.forEach.call(grid.querySelectorAll('[data-live-players]'), function (n) {
+        live.observe(n, { childList: true, characterData: true, subtree: true });
+      });
+    }
+    doc.addEventListener('bh:uichange', function (event) {
+      var ui = event.detail && event.detail.ui;
+      if (ui === 'modern') { apply(false); return; }
+      // the classic look keeps the server's order
+      original.forEach(function (c) { grid.appendChild(c); c.classList.remove('m-wb-out', 'm-wb-in'); });
+    });
+    press('data-wb-sort', state.sort);
+    counts();
+    if (modern()) apply(false);
+  }
+
+  // ------------------------------------------- "Show all" galleries
+  /* [data-m-fold="N"] folds the list just before it to its first N; one
+     press opens the rest (the newly shown ones rise in). */
+  function bindFolds() {
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-m-fold]'), function (button) {
+      var list = button.previousElementSibling;
+      var keep = parseInt(button.getAttribute('data-m-fold'), 10) || 6;
+      if (!list || list.children.length <= keep) return;
+      var label = button.textContent;
+      list.classList.add('m-folded');
+      button.hidden = false;
+      button.addEventListener('click', function () {
+        var open = list.classList.contains('m-folded');
+        list.classList.toggle('m-folded', !open);
+        button.setAttribute('aria-expanded', open ? 'true' : 'false');
+        button.textContent = open ? 'Show fewer' : label;
+        var extra = Array.prototype.slice.call(list.children, keep);
+        extra.forEach(function (el, i) {
+          el.classList.toggle('m-unfolded', open);
+          if (open) el.style.setProperty('--m-delay', Math.min(i, 8) * 40 + 'ms');
+        });
+        if (open && global.Thumbs && global.Thumbs.rescan) global.Thumbs.rescan();
+        if (!open) {
+          var r = list.getBoundingClientRect();
+          if (r.top < 0) global.scrollBy({ top: r.top - 120, behavior: motion() ? 'smooth' : 'auto' });
+        }
+      });
+    });
+  }
+
+  // ------------------------------- a long pitch reads "Read more" on a phone
+  function bindReadMore() {
+    var button = doc.querySelector('.wd-readmore');
+    var text = doc.querySelector('.wd-desc');
+    if (!button || !text) return;
+    var open = false;
+    function check() {
+      if (open) return;
+      text.classList.add('m-clamp');
+      button.hidden = !(text.scrollHeight > text.clientHeight + 4);
+      if (button.hidden) text.classList.remove('m-clamp');
+    }
+    button.addEventListener('click', function () {
+      open = !open;
+      text.classList.toggle('m-clamp', !open);
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      button.textContent = open ? 'Show less' : 'Read more';
+    });
+    check();
+    global.addEventListener('resize', check, { passive: true });
+  }
+
+  // ------------------------------------ a profile's band takes its colours
+  /* The cover band on a profile glows in the player's own colours: the
+     torso and a leg of their character (custom properties only the modern
+     sheet reads). */
+  function tintProfile() {
+    var row = doc.querySelector('.profile-row');
+    var view = row && row.querySelector('.p-character .avatar-view[data-avatar]');
+    if (!view) return;
+    var data;
+    try { data = JSON.parse(view.getAttribute('data-avatar')); } catch (e) { return; }
+    var colors = (data && data.colors) || {};
+    var hex = /^#[0-9a-f]{6}$/i;
+    if (hex.test(colors.torso || '')) row.style.setProperty('--pf-a', colors.torso);
+    var b = colors.left_leg || colors.hips || colors.head;
+    if (hex.test(b || '')) row.style.setProperty('--pf-b', b);
+  }
+
+  // ------------------------------------ live player counts that move
+  /* worlds.js rewrites the counts every few seconds; when one actually
+     changes the chip bumps, and its dot says whether anyone is in. */
+  function bindLiveCounts() {
+    if (!('MutationObserver' in global)) return;
+    Array.prototype.forEach.call(doc.querySelectorAll('.worldcard .live [data-live-players], .wd-livechip [data-live-players]'), function (n) {
+      var last = n.textContent;
+      new MutationObserver(function () {
+        var now = n.textContent;
+        if (now === last || !modern()) { last = now; return; }
+        last = now;
+        var chip = n.closest('.live, .wd-livechip');
+        var dot = chip && chip.querySelector('.dot');
+        var busy = (parseInt(now, 10) || 0) > 0;
+        if (dot) { dot.classList.toggle('game', busy); dot.classList.toggle('off', !busy); }
+        if (chip && motion()) replay(chip, 'm-bump');
+      }).observe(n, { childList: true, characterData: true, subtree: true });
+    });
+  }
+
+  function ready() {
+    greet();
+    bindCountdown();
+    bindHeroLook();
+    bindFeedFold();
+    bindWorldBrowser();
+    bindFolds();
+    bindReadMore();
+    tintProfile();
+    bindLiveCounts();
+  }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', ready);
+  else ready();
+})(window);

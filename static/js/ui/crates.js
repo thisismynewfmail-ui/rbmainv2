@@ -29,6 +29,9 @@
   function reduced() {
     return global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
+  /* The modern interface (the "M", static/js/ui/modern.js): a few additive
+     touches to the show and the wallet, never in the classic look. */
+  function modern() { return document.documentElement.getAttribute('data-ui') === 'modern'; }
 
   var GRADE_COLORS = { common: '#9fb0c2', uncommon: '#4fc46e', rare: '#3d8bfd',
                        legendary: '#f2a93b', mythic: '#ff4d6d', unusual: '#b26bff' };
@@ -228,6 +231,12 @@
   // ================================================================ buying
   function coinShower(from) {
     var wallet = document.getElementById('mk-wallet') || document.getElementById('wallet-amount');
+    if (modern()) {
+      var seen = [document.getElementById('mk-wallet'), document.getElementById('wallet-amount')].filter(function (el) {
+        return el && el.offsetParent && el.getBoundingClientRect().bottom > 0;
+      })[0];
+      if (seen) wallet = seen;
+    }
     if (!from || !wallet || reduced()) return;
     var a = from.getBoundingClientRect(), b = wallet.getBoundingClientRect();
     for (var i = 0; i < 9; i++) {
@@ -276,7 +285,9 @@
   Crates.sfx = function (name, opts) { Sfx.init(); Sfx.play(name, opts || {}); };
 
   Crates.setBalance = function (balance) {
-    countTo(document.getElementById('wallet-amount'), balance);
+    var siteWallet = document.getElementById('wallet-amount');
+    if (modern() && siteWallet) siteWallet.textContent = num(balance);
+    else countTo(siteWallet, balance);
     countTo(document.getElementById('mk-wallet'), balance);
     countTo(document.getElementById('wallet-big'), balance);
     if (global.BH && BH.user) BH.user.credits = balance;
@@ -409,6 +420,11 @@
         if (!res.ok) { Site.toast(res.error, 'bad'); return null; }
         Sfx.play('coin');
         coinShower(button);
+        // modern: the button you bought with says so -- a check that blooms
+        if (modern() && !reduced()) {
+          button.classList.remove('st-bought'); void button.offsetWidth; button.classList.add('st-bought');
+          setTimeout(function () { button.classList.remove('st-bought'); }, 1300);
+        }
         Crates.setBalance(res.balance);
         if (res.stash) Crates.setStash(res.stash);
         if (res.owned !== undefined) {
@@ -601,6 +617,10 @@
       this.T = THEMES[this.theme];
     }
     this.skipped = false;
+    // modern: the camera leans in while the lock turns (cinema), and with
+    // reduced motion the whole show simply arrives (fast)
+    this.cinema = modern() && !reduced();
+    this.fast = modern() && reduced();
     this.done = false;
     this.phase = 'intro';
     this.t = 0;
@@ -746,7 +766,12 @@
     }
     var eye = [2.6, 2.3, 5.6];
     var look = [0, 0.55, 0];
-    r.setCameraMatrix(eye, look, 40);
+    var fov = 40;
+    if (this.cinema) {
+      if (this.phase === 'intro') fov = lerp(42, 37.5, easeInOut(clamp(t / 3.9, 0, 1)));
+      else if (this.phase === 'opening') fov = lerp(37.5, 40, easeOutBack(clamp((t - this.openAt) / 0.6, 0, 1)));
+    }
+    r.setCameraMatrix(eye, look, fov);
     if (this.particles) {
       if (s.seep && Thumbs.effects && Thumbs.effects[this.T.seep]) {
         this.particles.setEmitter('seep', Thumbs.scaleEffect(Thumbs.effects[this.T.seep], 1.2),
@@ -885,7 +910,7 @@
         if (self.skipped && answer) { self.phase = 'opening'; self.openAt = t; }
       }
       if (self.phase === 'opening') {
-        var q = clamp((self.t - self.openAt) / 0.6, 0, 1);
+        var q = self.fast ? 1 : clamp((self.t - self.openAt) / 0.6, 0, 1);
         if (!self._boom) {
           self._boom = 1;
           self.scene.shake = 0; self.scene.seep = false; self.scene.key = null;
@@ -893,6 +918,7 @@
           self.scene.seam = 1;
           Sfx.play('open', { theme: self.theme });
           self.flash('#ffffff', 0.9);
+          if (modern()) self.root.classList.add('cs-opened');
           self.shakeScreen(true);
           self.burst([0, 1.1, 0], 70, 3.4);
           if (self.particles && Thumbs.effects && Thumbs.effects[self.T.after]) {
@@ -956,6 +982,7 @@
     this.reelDur = reduced() ? 1500 : 6600;
     this.lastTile = -1;
     this.track.style.transform = 'translateX(0px)';
+    if (this.fast) this.finishReel();
   };
 
   Stage.prototype.reelPos = function (u) {
@@ -1157,6 +1184,7 @@
         }
         Crates.stage = stage;      // the show in progress (tools/cratestage.js watches it)
         stage.run(crate || { name: 'Crate', data: { parts: [] } }, key || { data: { parts: [] } }, request);
+        if (stage.fast) stage.skip();
       });
     });
   };

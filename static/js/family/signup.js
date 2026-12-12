@@ -7,6 +7,23 @@
   var FAM = window.FAM;
   var form = document.getElementById('signup-form');
   if (!form) return;
+
+  /* The modern look: the island beside the form is seen at dusk, as on the
+     modern landing page the parent has just come from.  It reads data-light
+     when it mounts (haven.js, on DOMContentLoaded -- after this runs), so
+     it simply starts there; switching the look later crossfades the sky.
+     The classic page keeps its golden afternoon. */
+  (function () {
+    var host = document.querySelector('.su-haven');
+    if (!host || !window.BHUI) return;
+    var dusk = function () { return window.BHUI.get() === 'modern'; };
+    if (dusk()) host.setAttribute('data-light', 'dusk');
+    document.addEventListener('bh:uichange', function () {
+      if (dusk()) host.setAttribute('data-light', 'dusk');
+      else host.removeAttribute('data-light');
+      if (host.haven && host.haven.setLight) host.haven.setLight(dusk() ? 'dusk' : 'gold');
+    });
+  })();
   var $ = function (id) { return document.getElementById(id); };
 
   // the family's own clock, so "today" and "bedtime" mean their today

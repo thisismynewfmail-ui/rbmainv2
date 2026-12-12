@@ -119,7 +119,9 @@ def test_shield():
              "follow me to the cart", "add me", "i have 1000000 noogets",
              "call me when ur ready", "score is 12 - 8", "push the steam cart",
              "hold the signal cabin", "my number one fan", "2nd place again",
-             "we won 12 games in a row", "cockpit view", "nice shot!", "lol"]
+             "we won 12 games in a row", "cockpit view", "nice shot!", "lol",
+             "join the other team", "lets try the other map", "this app is fun",
+             "talk to me in the lobby", "come talk to me at spawn"]
     for text in allow:
         check(shield.scan(text).action == "allow", "allowed: %r" % text)
     check(shield.scan("are you alone? need help", channel="game").action == "allow",
@@ -131,7 +133,10 @@ def test_shield():
              "r u on discord", "discord.gg/abc", "check out www.example.com",
              "where do you live", "dont tell your parents", "send me a pic", "kys",
              "are you home alone", "are you alone right now", "whats your real name",
-             "asl?", "my xbox gamertag is Kid123", "text me"]
+             "asl?", "my xbox gamertag is Kid123", "text me",
+             "add me on my other app", "talk to me on a different app",
+             "find me on another platform", "lets chat on another app",
+             "talk to me on snap", "chat with me on discord"]
     for text in block:
         check(shield.scan(text).blocked, "blocked: %r" % text)
     check(shield.scan("i want to die lol").action == "flag", "wellbeing flagged")

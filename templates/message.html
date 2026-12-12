@@ -1,11 +1,11 @@
 {% include "partials/head.html" %}
-<div class="panel">
+<div class="panel mt-page">
   <div class="panel-head">
     <span>{{ message.subject }}</span>
-    <span class="head-links"><a href="/messages">&larr; Inbox</a></span>
+    <span class="head-links"><a href="/messages"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-back"/></svg><span class="m-hide" aria-hidden="true">&larr; </span>Inbox</a></span>
   </div>
   <div class="panel-body">
-    <div class="spread" style="border-bottom:1px dotted var(--line-dot);padding-bottom:8px;margin-bottom:10px">
+    <div class="spread mt-who" style="border-bottom:1px dotted var(--line-dot);padding-bottom:8px;margin-bottom:10px">
       <a class="usercard small" href="/profile/{{ other }}" style="display:flex;align-items:center;gap:8px;width:auto;text-align:left;border:0;background:none;padding:0">
         <canvas class="thumb avatar-thumb" width="120" height="120" data-user="{{ other }}"
                 style="width:38px;max-width:38px;margin:0"></canvas>
@@ -20,9 +20,9 @@
       {% endfor %}
     </div>
   </div>
-  <div class="panel-foot spread">
+  <div class="panel-foot spread mt-actions">
     <span>
-      <a class="btn small primary" href="/messages/compose?to={{ other }}&subject=RE: {{ message.subject }}">Reply</a>
+      <a class="btn small primary" href="/messages/compose?to={{ other }}&subject=RE: {{ message.subject }}"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-send"/></svg>Reply</a>
       <a class="btn small" href="/messages">Back to inbox</a>
     </span>
     <form method="post" action="/messages/{{ message.id }}/delete" style="display:inline"

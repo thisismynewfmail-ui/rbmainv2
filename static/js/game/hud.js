@@ -18,6 +18,7 @@
     this.bindMenus();
     this.buildKeybinds();
     this.syncSettings();
+    this.initModern();
   }
 
   HUD.prototype.escape = function (text) {
@@ -40,6 +41,10 @@
     }
     var text = el('health-text');
     if (text) text.textContent = titan ? hp.toLocaleString() : hp;
+    // the modern bar's damage trail follows this (a custom property:
+    // nothing in the classic sheet reads it)
+    var trail = el('health-bar');
+    if (trail) trail.style.setProperty('--m-hp', Math.min(100, hp));
     if (hurt) {
       // Re-trigger the CSS animation by taking the class off and forcing a
       // reflow before putting it back; without the reflow the browser sees
@@ -72,6 +77,7 @@
     wrap.querySelector('.res').textContent = (reserve === null || reserve === undefined)
       ? '' : '/ ' + reserve;
     wrap.querySelector('.wname').textContent = name || '';
+    this.markAmmo(wrap, mag, name);
   };
 
   /* The Hollow Harvester's souls: three pips by the ammo counter that fill
@@ -123,6 +129,8 @@
       }
       wrap.appendChild(slot);
     }
+    this._mSlot = undefined;
+    this.slotName(activeIndex);
   };
 
   /* The Admin Tools' badge over the hotbar: a reminder of the key while
@@ -148,6 +156,7 @@
     Array.prototype.forEach.call(wrap.children, function (slot, i) {
       slot.classList.toggle('on', i === index);
     });
+    this.slotName(index);
   };
 
   // ---------------------------------------------------------------- killfeed
@@ -167,6 +176,7 @@
       ' &rarr; ' + victim;
     feed.appendChild(line);
     while (feed.children.length > 6) feed.removeChild(feed.firstChild);
+    if (data.k && data.k === myName && data.v !== myName) this.confirmKill(data);
     setTimeout(function () {
       line.style.transition = 'opacity .6s';
       line.style.opacity = '0';
@@ -183,6 +193,8 @@
     line.className = 'chat-line ' + (kind === 'system' ? 'system' : (kind === 'team' ? 'team' : ''));
     if (kind === 'system') {
       line.innerHTML = this.escape(entry.m);
+      // modern: the server's double hyphens set as dashes
+      if (modernUI()) line.innerHTML = line.innerHTML.replace(/ -- /g, ' \u2014 ');
     } else {
       var teamClass = entry.team === 'red' ? 'red'
         : (entry.team === 'blue' ? 'blue' : 'plot');
@@ -194,6 +206,7 @@
     }
     log.appendChild(line);
     while (log.children.length > 12) log.removeChild(log.firstChild);
+    this.chatLive();
     var self = this;
     setTimeout(function () {
       if (self.chatOpen || log.classList.contains('expanded')) return;
@@ -213,6 +226,7 @@
     if (scope) {
       scope.textContent = team ? 'TEAM' : 'ALL';
       scope.style.color = team ? '#9ade8f' : '#ffe08a';
+      scope.setAttribute('data-scope', team ? 'team' : 'all');
     }
     if (wrap) wrap.classList.add('on');
     el('chat-log').classList.add('expanded');
@@ -244,9 +258,16 @@
 
   // -------------------------------------------------------------- scoreboard
   HUD.prototype.toggleScoreboard = function (open) {
+    var wasOpen = this.scoreboardOpen;
     this.scoreboardOpen = open === undefined ? !this.scoreboardOpen : open;
     var board = el('scoreboard');
     if (board) board.classList.toggle('on', this.scoreboardOpen);
+    // modern: the rows deal in when the board opens (not on Tab's repeats)
+    if (board && this.scoreboardOpen && !wasOpen && modernUI()) {
+      board.classList.add('m-enter');
+      clearTimeout(this._boardEnter);
+      this._boardEnter = setTimeout(function () { board.classList.remove('m-enter'); }, 700);
+    }
     if (this.scoreboardOpen) this.renderScoreboard();
   };
 
@@ -265,18 +286,19 @@
         head.innerHTML = '<th>Player</th><th>Status</th><th>Kills</th><th>Specials</th>' +
           '<th>Revives</th><th>Score</th>';
       }
-      board.innerHTML = rows.map(function (row) {
+      setRows(board, rows.map(function (row) {
         var status = row.where === 'lobby' ? 'in the bunker' : (!row.alive ? 'dead'
           : (row.downed ? 'DOWN' : 'alive'));
         return '<tr class="' + (row.id === myId ? 'me' : '') + '">' +
           '<td class="who" data-username="' + row.name + '">' + row.name + '</td>' +
           '<td>' + status + '</td><td>' + row.kills + '</td><td>' + (row.specials || 0) +
           '</td><td>' + (row.revives || 0) + '</td><td>' + row.score + '</td></tr>';
-      }).join('');
+      }).join(''));
       var heading = el('sb-title');
       if (heading) {
         heading.textContent = this.client.world.name + ' -- instance #' +
           (this.client.state.instance || '?') + ' (' + rows.length + ' players)';
+        if (modernUI()) heading.textContent = heading.textContent.replace(/ -- /g, ' \u00b7 ');
       }
       return;
     }
@@ -288,11 +310,12 @@
         '<td>' + row.kills + '</td><td>' + row.deaths + '</td>' +
         '<td>' + (tycoon ? row.coins : row.score) + '</td></tr>';
     }).join('');
-    board.innerHTML = html;
+    setRows(board, html);
     var title = el('sb-title');
     if (title) {
       title.textContent = this.client.world.name + ' -- instance #' +
         (this.client.state.instance || '?') + ' (' + rows.length + ' players)';
+      if (modernUI()) title.textContent = title.textContent.replace(/ -- /g, ' \u00b7 ');
     }
   };
 
@@ -346,6 +369,8 @@
           line += ' &bull; <b style="color:#9ade8f">they are pinned back</b>';
         }
         sub.innerHTML = line;
+        // modern: the flags as chips; the target is already in the label
+        if (modernUI()) sub.innerHTML = flagChips(flags, state, lockdown, this.client.myTeam);
       }
       if (bar) bar.style.display = 'none';
     } else if (mode === 'payload') {
@@ -403,7 +428,26 @@
       }
       if (bar) bar.style.display = 'none';
     }
+    this.markScores(red, blue);
   };
+
+  /* The modern objective's flag line: each team's flag and where it is,
+     then the round's own news (sudden death, the outposts lockdown). */
+  function flagChips(flags, state, lockdown, myTeam) {
+    function chip(team, flag) {
+      var where = !flag || flag.state === 'home' ? 'home' : (flag.state === 'carried' ? 'taken' : 'dropped');
+      return '<span class="m-flag is-' + team + ' is-' + where + '"><i></i>' +
+        (team === 'red' ? 'Red' : 'Blue') + ' flag <b>' + where + '</b></span>';
+    }
+    var html = '<span class="m-flags">' + chip('red', flags.red) + chip('blue', flags.blue);
+    if (state.sudden_death) html += '<span class="m-flag-alert">Next capture wins</span>';
+    if (lockdown && lockdown[myTeam]) {
+      html += '<span class="m-flag-alert">Fall back to the outposts</span>';
+    } else if (lockdown && lockdown[myTeam === 'red' ? 'blue' : 'red']) {
+      html += '<span class="m-flag-good">They are pinned back</span>';
+    }
+    return html + '</span>';
+  }
 
   function flagLabel(name, flag) {
     if (!flag) return name;
@@ -571,11 +615,19 @@
     if (!wrap) return;
     if (seconds === null) { wrap.classList.remove('on'); return; }
     wrap.classList.add('on');
-    el('respawn-count').textContent = Math.max(0, Math.ceil(seconds));
+    var count = Math.max(0, Math.ceil(seconds));
+    var countNode = el('respawn-count');
+    if (!modernUI()) countNode.textContent = count;
+    else if (countNode.textContent !== String(count)) {
+      // modern: the ring sweeps and the number ticks once a second
+      countNode.textContent = count;
+      retrigger(countNode, 'm-tick');
+    }
     var reason = el('respawn-by');
     if (reason) {
       var wave = this.client.state && this.client.state.wave;
-      reason.innerHTML = (by ? 'Killed by ' + this.escape(by) : '') +
+      var killer = modernUI() ? '<b>' + this.escape(by) + '</b>' : this.escape(by);
+      reason.innerHTML = (by ? 'Killed by ' + killer : '') +
         (wave ? '<br><span style="opacity:.7">next deploy wave</span>' : '');
     }
   };
@@ -585,6 +637,16 @@
     if (!node) return;
     if (!text) { node.classList.remove('on'); return; }
     node.classList.add('on');
+    node._mRaw = text;
+    if (modernUI()) {
+      // the same text every frame is left alone (its entrance plays once),
+      // and the key it names sits on a key cap
+      if (node._mShown === text) return;
+      node._mShown = text;
+      node.innerHTML = keyCaps(text);
+      return;
+    }
+    node._mShown = null;
     node.innerHTML = text;
   };
 
@@ -649,6 +711,7 @@
       Settings.save({ account: false });
       self.syncSettings();
       client.applySettings();
+      if (self.markLite) self.markLite();
     });
 
     /* The account only ever hears about a change once it has settled, so the
@@ -734,6 +797,8 @@
     check('set-particles', Settings.particles);
     check('set-names', Settings.showNames);
     check('set-pets', Settings.showPets);
+    check('set-modern', modernUI());
+    fillRanges();
 
     function setValue(id, value, labelId, label) {
       var input = el(id);
@@ -754,6 +819,13 @@
     this.bindButtons = {};
     wrap.innerHTML = '';
     Object.keys(Settings.BIND_LABELS).forEach(function (action) {
+      // modern: a quiet heading over each group of keys
+      if (modernUI() && BIND_GROUPS[action]) {
+        var heading = document.createElement('div');
+        heading.className = 'm-bindgroup m-only';
+        heading.textContent = BIND_GROUPS[action];
+        wrap.appendChild(heading);
+      }
       var row = document.createElement('div');
       row.className = 'keyrow';
       row.innerHTML = '<span>' + self.escape(Settings.BIND_LABELS[action]) + '</span>';
@@ -773,6 +845,7 @@
       row.appendChild(button);
       wrap.appendChild(row);
     });
+    this.paintKeyHints();
   };
 
   /* Repaint one row from whatever Settings now holds. */
@@ -782,6 +855,7 @@
     button.classList.remove('binding');
     button.textContent = Settings.keyLabel(Settings.binds[action]);
     button.classList.toggle('unbound', !Settings.binds[action]);
+    this.paintKeyHints();
   };
 
   /* Stop listening without changing anything -- used when the player leaves
@@ -850,6 +924,7 @@
           row.kills + ' / ' + row.deaths + '</td><td style="text-align:right">' +
           row.score + '</td></tr>';
       }).join('') + '</table></div>';
+    this.markEndCard(body, data);
     this.endCardHold = true;
     this.syncEndCard();
     var self = this;
@@ -885,6 +960,333 @@
       badge.classList.toggle('hidden', !on);
     }
   };
+
+  /* ---- hud: the modern HUD's hooks (static/css/modern/game.css) ----------
+     The modern sheet reads a handful of things the classic one never looks
+     at: data attributes, m- classes, custom properties and a few modern-only
+     elements (.m-only).  Writing those is harmless in the classic look; the
+     rest of this runs only while <html data-ui="modern">, and the look can be
+     switched in the middle of a round -- the Interface switch in Display &
+     audio calls BHUI.set, and bh:uichange settles the HUD into the new one. */
+  function modernUI() {
+    return document.documentElement.getAttribute('data-ui') === 'modern';
+  }
+
+  function motionOK() {
+    try {
+      return !(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) { return true; }
+  }
+
+  // play a CSS entrance again: off, a reflow, back on
+  function retrigger(node, cls) {
+    if (!node) return;
+    node.classList.remove(cls);
+    void node.offsetWidth;
+    node.classList.add(cls);
+  }
+
+  // the board's rows: rewritten on every state message in classic; modern
+  // leaves identical rows alone so their entrance is not cut short
+  function setRows(node, html) {
+    if (modernUI() && node._mHtml === html) return;
+    node._mHtml = html;
+    node.innerHTML = html;
+  }
+
+  var BIND_GROUPS = { forward: 'Moving', reload: 'Actions', chat: 'Talking and info', slot1: 'Hotbar' };
+
+  /* A key named in a prompt goes on a key cap.  E is the interact action, so
+     it shows whatever the player has bound interact to. */
+  function keyCaps(text) {
+    var interact = Settings.binds && Settings.binds.interact;
+    return String(text)
+      .replace(/<b>MASH ([A-Z])<\/b>/g, '<b>MASH</b> <b>$1</b>')
+      .replace(/<b>(E|F|R|G|Y|U|Q|Tab|Space|Enter|Esc)<\/b>/g, function (all, key) {
+        var label = key === 'E' && interact && interact !== 'KeyE' ? Settings.keyLabel(interact) : key;
+        return '<b class="m-key">' + label + '</b>';
+      });
+  }
+
+  // a slider's track filled to its value (the modern sheet's --m-fill)
+  function fillRanges() {
+    var ranges = document.querySelectorAll('.menu input[type=range]');
+    for (var i = 0; i < ranges.length; i++) fillRange(ranges[i]);
+  }
+  function fillRange(input) {
+    var min = parseFloat(input.min), max = parseFloat(input.max), value = parseFloat(input.value);
+    if (isNaN(min)) min = 0;
+    if (isNaN(max) || max === min) max = min + 1;
+    if (isNaN(value)) value = min;
+    var pct = Math.max(0, Math.min(1, (value - min) / (max - min))) * 100;
+    input.style.setProperty('--m-fill', pct.toFixed(1) + '%');
+  }
+
+  /* The ammo card: whether there is a count at all, and how low it is
+     against the fullest this weapon's magazine has been seen. */
+  HUD.prototype.markAmmo = function (wrap, mag, name) {
+    var none = (mag === null || mag === undefined);
+    wrap.setAttribute('data-mag', none ? 'none' : (mag === '∞' ? 'inf' : 'n'));
+    var low = '';
+    if (typeof mag === 'number') {
+      var key = name || '';
+      this._magMax = this._magMax || {};
+      if (!this._magMax[key] || mag > this._magMax[key]) this._magMax[key] = mag;
+      var max = this._magMax[key];
+      if (mag === 0) low = 'out';
+      else if (max >= 4 && mag <= Math.ceil(max * 0.25)) low = 'low';
+      // a round left the magazine: the number kicks (modern, motion allowed)
+      if (this._lastMag !== undefined && this._lastMagName === key && mag < this._lastMag &&
+          modernUI() && motionOK()) {
+        var number = wrap.querySelector('.mag');
+        if (number && number.animate) {
+          number.animate([{ transform: 'translateY(-3px) scale(1.06)' }, { transform: 'none' }],
+                         { duration: 160, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+        }
+      }
+      this._lastMag = mag;
+      this._lastMagName = key;
+    } else {
+      this._lastMag = undefined;
+    }
+    if (low) wrap.setAttribute('data-low', low);
+    else wrap.removeAttribute('data-low');
+    var nameNode = wrap.querySelector('.wname');
+    if (nameNode && Settings.binds && Settings.binds.reload) {
+      nameNode.setAttribute('data-reload', Settings.keyLabel(Settings.binds.reload));
+    }
+  };
+
+  /* The item just drawn, named in full over the dock for a moment (modern;
+     only when the slot actually changes -- every shot repeats setSlot). */
+  HUD.prototype.slotName = function (index) {
+    if (index === this._mSlot) return;
+    this._mSlot = index;
+    var old = el('m-slot-name');
+    if (old) old.remove();
+    clearTimeout(this._slotNameTimer);
+    if (!modernUI() || index === undefined || index < 0) return;
+    var wrap = el('hotbar-hud');
+    var slot = wrap && wrap.children[index];
+    var label = slot && slot.querySelector('.n');
+    var name = label && label.textContent;
+    if (!name || !wrap.parentNode) return;
+    var host = wrap.parentNode;
+    var hostBox = host.getBoundingClientRect(), dock = wrap.getBoundingClientRect(), box = slot.getBoundingClientRect();
+    var tag = document.createElement('div');
+    tag.id = 'm-slot-name';
+    tag.className = 'm-only';
+    tag.textContent = name;
+    tag.style.left = Math.round(box.left - hostBox.left + box.width / 2) + 'px';
+    tag.style.bottom = Math.round(hostBox.bottom - dock.top + 16) + 'px';
+    host.appendChild(tag);
+    this._slotNameTimer = setTimeout(function () { if (tag.parentNode) tag.remove(); }, 2700);
+  };
+
+  // the chat's glass panel shows while the room is talking
+  HUD.prototype.chatLive = function () {
+    var wrap = el('chat-wrap');
+    if (!wrap) return;
+    wrap.classList.add('m-live');
+    clearTimeout(this._chatLive);
+    // the panel goes when the lines go (each fades eighteen seconds on)
+    this._chatLive = setTimeout(function () { wrap.classList.remove('m-live'); }, 17200);
+  };
+
+  // a team's score changed: its tile bumps and flares (modern)
+  HUD.prototype.markScores = function (red, blue) {
+    var self = this;
+    [red, blue].forEach(function (node) {
+      if (!node) return;
+      var text = node.textContent;
+      var key = node.id;
+      self._scores = self._scores || {};
+      var was = self._scores[key];
+      self._scores[key] = text;
+      if (was !== undefined && was !== '' && text !== '' && was !== text && modernUI()) {
+        retrigger(node, 'm-bump');
+      }
+    });
+  };
+
+  // the round's result card: who won, which row is yours, each row's team
+  HUD.prototype.markEndCard = function (body, data) {
+    var card = el('endcard');
+    if (card) card.setAttribute('data-winner', data.winner || '');
+    var heading = body.querySelector('h2');
+    if (heading) heading.classList.add('m-win');
+    var me = (global.BH && BH.user && BH.user.name) || '';
+    var rows = body.querySelectorAll('tr');
+    var scores = (data.scores || []).slice(0, 12);
+    for (var i = 0; i < rows.length; i++) {
+      var row = scores[i];
+      if (!row) continue;
+      if (row.team) rows[i].setAttribute('data-team', row.team);
+      if (row.name === me) rows[i].classList.add('me');
+    }
+  };
+
+  /* Every [data-m-bind] key hint (the pause menu's camera key, the loading
+     screen's tips) shows the player's own binding. */
+  HUD.prototype.paintKeyHints = function () {
+    var hints = document.querySelectorAll('[data-m-bind]');
+    for (var i = 0; i < hints.length; i++) {
+      var code = Settings.binds && Settings.binds[hints[i].getAttribute('data-m-bind')];
+      hints[i].textContent = code ? Settings.keyLabel(code) : '–';
+    }
+  };
+
+  /* The modern settings sheet's two tabs: Display & audio, Controls. */
+  HUD.prototype.settingsTab = function (id) {
+    var target = el(id);
+    if (!target || target.classList.contains('on')) return;
+    var other = id === 'helpbox' ? 'settings' : 'helpbox';
+    if (id === 'helpbox') {
+      this.bindNote('');
+      this.buildKeybinds();
+      this.syncSettings();
+    } else {
+      this.cancelBind();
+    }
+    target.classList.add('m-tabswap');
+    this.show(other, false);
+    this.show(id, true);
+    clearTimeout(this._tabSwap);
+    this._tabSwap = setTimeout(function () { target.classList.remove('m-tabswap'); }, 420);
+    var tab = target.querySelector('.m-settab[aria-selected="true"]');
+    if (tab) { try { tab.focus({ preventScroll: true }); } catch (e) { tab.focus(); } }
+  };
+
+  /* Where the objective panel ends: its height changes with the world (an
+     event world's progress bars, Last Light's two-line wave), so the pieces
+     that hang under it (the role chip, the Tank's bar, the banners, the Tab
+     board) are placed from --m-obj-bottom rather than a guess. */
+  var baseUpdateObjective = HUD.prototype.updateObjective;
+  HUD.prototype.updateObjective = function (state) {
+    var out = baseUpdateObjective.apply(this, arguments);
+    this.measureObjective();
+    this.markClock(state);
+    return out;
+  };
+  /* The round's last half minute: the clock turns amber, its last ten
+     seconds rose (modern).  Only a clock that is really running down: not
+     setup, not a survival wave, not overtime. */
+  HUD.prototype.markClock = function (state) {
+    var panel = el('objective');
+    if (!panel) return;
+    var left = state && state.time_left;
+    var running = typeof left === 'number' && left > 0 && !state.overtime && !state.setup_left &&
+      (!state.aphase || state.aphase === 'active') && this.client.world.mode !== 'survival';
+    var clock = !running || !modernUI() ? '' : (left <= 10.5 ? 'final' : (left <= 30.5 ? 'low' : ''));
+    if (clock) panel.setAttribute('data-clock', clock);
+    else panel.removeAttribute('data-clock');
+  };
+  /* You got them: the name pops under the crosshair for a moment (modern). */
+  HUD.prototype.confirmKill = function (data) {
+    if (!modernUI()) return;
+    var host = document.querySelector('#game-root .hud');
+    if (!host) return;
+    var old = el('m-confirm');
+    if (old) old.remove();
+    var chip = document.createElement('div');
+    chip.id = 'm-confirm';
+    chip.className = 'm-only' + (data.hs ? ' is-star' : '');
+    chip.setAttribute('aria-hidden', 'true');
+    chip.innerHTML = '<i></i><span class="n-' + this.escape(data.vteam || 'blue') + '">' + this.escape(data.v) + '</span>';
+    host.appendChild(chip);
+    clearTimeout(this._confirmTimer);
+    this._confirmTimer = setTimeout(function () { if (chip.parentNode) chip.remove(); }, 1500);
+  };
+  HUD.prototype.measureObjective = function (force) {
+    if (!modernUI()) return;
+    var panel = el('objective'), root = el('game-root');
+    if (!panel || !root) return;
+    // a state message can arrive many times a second: a look every 400ms
+    // is plenty for a panel that changes height a few times a round
+    var now = Date.now();
+    if (!force && now - (this._objMeasured || 0) < 400) return;
+    this._objMeasured = now;
+    var bottom = Math.round(panel.offsetTop + panel.offsetHeight);
+    if (!bottom || bottom === this._objBottom) return;
+    this._objBottom = bottom;
+    root.style.setProperty('--m-obj-bottom', bottom + 'px');
+  };
+
+  /* A player who turns the render scale down is telling us the machine is
+     working hard: the modern HUD then drops its live backdrop blur (every
+     glass panel re-blurs the moving 3D view each frame) for plainer glass. */
+  HUD.prototype.markLite = function () {
+    var root = el('game-root');
+    if (!root) return;
+    if (Settings.renderScale < 0.75) root.setAttribute('data-m-lite', '');
+    else root.removeAttribute('data-m-lite');
+  };
+
+  HUD.prototype.initModern = function () {
+    var self = this;
+    this.paintKeyHints();
+    fillRanges();
+    var ranges = document.querySelectorAll('.menu input[type=range]');
+    for (var i = 0; i < ranges.length; i++) {
+      ranges[i].addEventListener('input', function () { fillRange(this); self.markLite(); });
+    }
+    this.markLite();
+
+    // Interface: the Modern HUD switch -- the M button's job, in the round
+    var uiSwitch = el('set-modern');
+    if (uiSwitch) {
+      uiSwitch.checked = modernUI();
+      uiSwitch.addEventListener('change', function () {
+        var ui = uiSwitch.checked ? 'modern' : 'classic';
+        if (global.BHUI) global.BHUI.set(ui, { from: uiSwitch });
+        else document.documentElement.setAttribute('data-ui', ui);
+      });
+    }
+
+    // the settings tabs (modern-only markup), with the arrow keys too
+    var tabs = document.querySelectorAll('[data-m-tab]');
+    Array.prototype.forEach.call(tabs, function (tab) {
+      tab.addEventListener('click', function () { self.settingsTab(tab.getAttribute('data-m-tab')); });
+      tab.addEventListener('keydown', function (event) {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        self.settingsTab(tab.getAttribute('data-m-tab') === 'helpbox' ? 'settings' : 'helpbox');
+      });
+    });
+
+    // the ping's quality, for the signal bars beside it
+    var ping = el('ping-badge');
+    if (ping && global.MutationObserver) {
+      var grade = function () {
+        var ms = parseInt(ping.textContent, 10);
+        if (isNaN(ms)) { ping.removeAttribute('data-q'); return; }
+        ping.setAttribute('data-q', ms < 100 ? 'good' : (ms < 200 ? 'ok' : 'bad'));
+      };
+      new MutationObserver(grade).observe(ping, { childList: true, characterData: true, subtree: true });
+      grade();
+    }
+
+    // the look switched mid-round: settle into it
+    document.addEventListener('bh:uichange', function () {
+      var modern = modernUI();
+      if (uiSwitch) uiSwitch.checked = modern;
+      var helpbox = el('helpbox');
+      if (helpbox && helpbox.classList.contains('on')) { self.cancelBind(); self.buildKeybinds(); }
+      var prompt = el('prompt');
+      if (prompt && prompt.classList.contains('on') && prompt._mRaw) {
+        prompt._mShown = null;
+        self.setPrompt(prompt._mRaw);
+      }
+      if (modern) { self._objBottom = 0; self.measureObjective(true); }
+      var root = el('game-root');
+      if (root && modern && motionOK()) {
+        retrigger(root, 'm-reskin');
+        clearTimeout(self._reskin);
+        self._reskin = setTimeout(function () { root.classList.remove('m-reskin'); }, 600);
+      }
+    });
+  };
+  /* ---- end hud: modern hooks ---- */
 
   global.HUD = HUD;
 })(window);

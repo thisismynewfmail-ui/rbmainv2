@@ -9,7 +9,7 @@
 <main id="main" class="wrap ob-main">
   <div class="ob-crumbs"><a href="{{ home }}">My family</a> &raquo; {% if kids %}Add another child{% else %}Set up your child&rsquo;s account{% endif %}</div>
   <div class="wz-layout">
-    <aside class="panel wz-side" aria-hidden="true">
+    <aside class="panel wz-side" aria-hidden="true" data-m-reveal="fade">
       <div class="panel-head green"><svg class="f-ic sm"><use href="#i-sparkle"/></svg> Their world <span class="head-links">it builds as you go</span></div>
       <div class="wz-build haven-bubble">
         <div class="wz-haven haven-host" id="build" data-haven="build"></div>
@@ -17,7 +17,7 @@
       <div class="panel-foot wz-build-caption" id="wz-build-caption"><svg class="f-ic sm"><use href="#i-sparkle"/></svg> <span>Their world starts here</span></div>
     </aside>
     <div class="wz" id="wz">
-      <div class="wz-shell panel">
+      <div class="wz-shell panel" data-m-reveal>
         <div class="panel-head wz-title">Set up your child&rsquo;s account <span class="head-links">Child {{ slot_number }} of up to {{ max_children }}</span></div>
         <div class="wz-head">
           <div class="wz-meta"><span id="wz-meta-step">Before we start</span></div>

@@ -7,7 +7,7 @@
 <main id="main" class="wrap ob-main su-main">
   <div class="ob-crumbs"><a href="/parent_signup_l">Parents</a> &raquo; Create your family account</div>
   <div class="su-grid">
-    <section class="panel su-card" aria-labelledby="ob-title">
+    <section class="panel su-card" aria-labelledby="ob-title" data-m-reveal>
       <div class="panel-head">Create your family account <span class="head-links">{% if paid %}{% if trial %}{{ trial }} days free &middot; {% endif %}about a minute{% else %}Free &middot; about a minute{% endif %}</span></div>
       <div class="panel-body su-body">
       <ol class="ob-progress" aria-label="Step 1 of 3">
@@ -91,7 +91,7 @@
       {% if paid %}<div class="panel-foot su-foot"><svg class="f-ic sm"><use href="#i-lock"/></svg> One membership and nothing else to pay: nothing on {{ brand }} can be bought with real money.</div>{% else %}<div class="panel-foot su-foot"><svg class="f-ic sm"><use href="#i-lock"/></svg> Free &mdash; no credit card, and nothing on {{ brand }} costs real money.</div>{% endif %}
     </section>
 
-    <aside class="su-side">
+    <aside class="su-side" data-m-reveal="fade">
       <div class="su-world">
         <div class="su-world-title"><svg class="f-ic sm"><use href="#i-shield-check"/></svg> Your child&rsquo;s safe little world</div>
         <div class="haven-bubble su-bubble">

@@ -1,5 +1,5 @@
 {% include "partials/head.html" %}
-<div class="row">
+<div class="row inv-page">
   <div class="col">
     <div class="panel">
       <div class="panel-head green">
@@ -20,7 +20,7 @@
             <span class="muted tiny">Click a <b>key</b>, then click a <b>crate</b> it opens &mdash; or hit <b>Open</b> on a crate.</span>
             <a class="tiny" href="/market?slot=stash">More at the Crate Hall &rarr;</a>
           </div>
-          <div class="itemgrid inv-stash-grid">
+          <div class="itemgrid inv-stash-grid" data-m-stagger>
             {% for st in stash_cards %}
             {% set info = series_by_id.get(st.series_key) or {} %}
             {% set held = stash.get(st.series_key) or {'crates': 0, 'keys': 0} %}
@@ -57,7 +57,7 @@
         </section>
         {% if items %}<div class="inv-sub-head"><b>Your items</b></div>{% endif %}
         {% endif %}
-        <div class="itemgrid" id="inv-grid">
+        <div class="itemgrid" id="inv-grid" data-m-stagger>
           {% for it in items %}
           <div class="item tier-{{ it.tier }}" data-inv="{{ it.inv_id }}">
             <div class="thumb-wrap">
@@ -97,17 +97,17 @@
     </div>
   </div>
   <div class="col-narrow">
-    <div class="panel">
+    <div class="panel inv-wallet">
       <div class="panel-head gold">Wallet</div>
       <div class="panel-body center">
-        <div style="font-size:26px;font-weight:bold;color:var(--ink-strong)">
+        <div class="inv-big" style="font-size:26px;font-weight:bold;color:var(--ink-strong)">
           <span class="coin" style="width:18px;height:18px;vertical-align:-2px"></span>
           <span id="wallet-big">{{ fmt_num(user.credits) }}</span>
         </div>
         <a class="btn primary block" style="margin-top:8px" href="/market">Spend it</a>
       </div>
     </div>
-    <div class="panel">
+    <div class="panel inv-ledger">
       <div class="panel-head">Recent transactions</div>
       <div class="panel-body flush">
         <div class="tablewrap">

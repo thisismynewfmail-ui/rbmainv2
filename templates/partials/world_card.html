@@ -1,4 +1,7 @@
-<div class="worldcard"{% if row.get('order') is not None %} data-order="{{ row.order }}" data-recent="{{ row.last_played }}" data-playtime="{{ row.playtime }}" data-added="{{ row.added }}" data-visits="{{ row.stats.visits }}" data-rating="{{ row.stats.rating }}" data-votes="{{ row.stats.rating_votes }}" data-fav="{{ row.fav }}" data-name="{{ row.world.name }}" data-world-id="{{ row.world.id }}"{% endif %}>
+{# The world's own three colours ride along as custom properties (unused by
+   the classic look; the modern card glows in them on hover). #}
+{% set wc = list(row.world.get('colors') or []) + ['#5b8cff', '#8b6cff', '#ffc845'] %}
+<div class="worldcard"{% if row.get('order') is not None %} data-order="{{ row.order }}" data-recent="{{ row.last_played }}" data-playtime="{{ row.playtime }}" data-added="{{ row.added }}" data-visits="{{ row.stats.visits }}" data-rating="{{ row.stats.rating }}" data-votes="{{ row.stats.rating_votes }}" data-fav="{{ row.fav }}" data-name="{{ row.world.name }}" data-world-id="{{ row.world.id }}"{% endif %} data-m-world="{{ row.world.id }}" data-m-teams="{{ row.world.get('team_count', 2) }}" data-m-visits="{{ row.stats.visits }}" data-m-rated="{{ row.stats.rating }}" data-m-votes="{{ row.stats.rating_votes }}" data-m-added="{{ row.world.get('added') or '' }}" data-m-name="{{ row.world.name }}" style="--wc-a:{{ wc[0] }};--wc-b:{{ wc[1] }};--wc-c:{{ wc[2] }};--wc-vt:wc-{{ row.world.id }}">
   <a class="shot" href="/worlds/{{ row.world.id }}">
     <canvas class="world-shot" width="640" height="360"
             data-world="{{ row.world.thumb }}"
@@ -10,6 +13,13 @@
     <span class="genre">{{ row.world.genre }}</span>
     {% if row.get('order') is not None %}<span class="sortnote"{{ '' if row.sortnote else ' hidden' }}>{{ row.sortnote }}</span>{% endif %}
   </a>
+  {# Modern only: a favourite heart on the thumbnail (wherever the page knows
+     the player's favourites) -- static/js/ui/modern.js, the pages section. #}
+  {% if user and (row.get('favourite') is not None or row.get('fav') is not None) %}
+  {% set wfav = row.get('favourite') if row.get('favourite') is not None else row.get('fav') >= 0 %}
+  <button class="m-only wc-fav" type="button" data-m-fav="{{ row.world.id }}" aria-pressed="{{ 'true' if wfav else 'false' }}"
+          aria-label="Favourite {{ row.world.name }}" title="{{ 'In your favourites' if wfav else 'Add to your favourites' }}"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-heart"/></svg></button>
+  {% endif %}
   <div class="wbody">
     <div class="spread">
       <a class="wtitle" href="/worlds/{{ row.world.id }}">{{ row.world.name }}</a>
@@ -19,13 +29,17 @@
     <div class="wstats">
       <span><b data-live-instances="{{ row.world.id }}">{{ row.status.instances }}</b> instance{{ '' if row.status.instances == 1 else 's' }}</span>
       <span><b>{{ fmt_num(row.stats.visits) }}</b> visits</span>
-      <span><b>{{ row.stats.rating }}%</b> liked</span>
+      <span class="wc-liked"><b>{{ row.stats.rating }}%</b> liked</span>
+      {% if user and row.get('vote') is not None %}
+      <button class="m-only wc-like" type="button" data-m-like="{{ row.world.id }}" aria-pressed="{{ 'true' if row.vote == 1 else 'false' }}" aria-label="Like {{ row.world.name }}"
+              title="{{ 'You like this world' if row.vote == 1 else 'Like this world' }}"><svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.2 10.4v9.2H4.6a1 1 0 0 1-1-1v-7.2a1 1 0 0 1 1-1z"/><path d="m7.2 10.4 3.9-6.7a1.9 1.9 0 0 1 3.5 1.4l-.8 3.9h5a2 2 0 0 1 2 2.4l-1.3 6.6a2 2 0 0 1-2 1.6H7.2"/></svg><span><b data-m-rating="{{ row.world.id }}">{{ row.stats.rating }}%</b> liked</span></button>
+      {% endif %}
     </div>
     <div class="ratingbar" title="{{ row.stats.likes }} likes / {{ row.stats.dislikes }} dislikes">
-      <i style="width:{{ row.stats.rating }}%"></i>
+      <i style="width:{{ row.stats.rating }}%" data-m-ratingbar="{{ row.world.id }}"></i>
     </div>
     <div style="margin-top:8px" class="spread">
-      <a class="btn go no-mobile" href="/{{ row.world.id }}">&#9658; Load</a>
+      <a class="btn go no-mobile" href="/{{ row.world.id }}"><span class="wc-play" aria-hidden="true">&#9658;</span> Load</a>
       <span class="pill only-mobile" title="The Game View needs a desktop browser">Desktop only</span>
       <a class="btn small" href="/worlds/{{ row.world.id }}">Details</a>
     </div>

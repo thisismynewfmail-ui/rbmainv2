@@ -1,7 +1,8 @@
 {% include "partials/head.html" %}
-<div class="row">
-  <div class="col">
-    <div class="panel">
+<div class="row au-row au-join">
+  <div class="col au-col">
+    <div class="panel au-card">
+      <div class="m-only au-mark" aria-hidden="true"><img src="{{ asset('/static/img/logo.png') }}" width="720" height="195" alt="" decoding="async"></div>
       <div class="panel-head green">Create your account</div>
       <div class="panel-body">
         {% if error %}<div class="notice bad">{{ error }}</div>{% endif %}
@@ -13,14 +14,14 @@
             <input id="p" type="password" name="password" autocomplete="new-password"></div>
           <div class="field"><label for="c">Confirm password</label>
             <input id="c" type="password" name="confirm" autocomplete="new-password"></div>
-          <button class="btn go big" type="submit">Join {{ SITE_NAME }}</button>
-          <a class="btn big" href="/login">I already have an account</a>
+          <button class="btn go big au-go" type="submit">Join {{ SITE_NAME }}</button>
+          <a class="btn big au-alt" href="/login">I already have an account</a>
         </form>
       </div>
     </div>
   </div>
-  <div class="col-side">
-    <div class="panel">
+  <div class="col-side au-side">
+    <div class="panel au-perks">
       <div class="panel-head">What you get</div>
       <div class="panel-body">
         <ul style="padding-left:16px;line-height:1.8;margin:0">
@@ -32,7 +33,7 @@
         </ul>
       </div>
     </div>
-    <div class="panel">
+    <div class="panel au-family">
       <div class="panel-head gold">Setting this up for your child?</div>
       <div class="panel-body">
         <p style="margin:0 0 8px">Use a <b>family account</b> instead: you create their account, approve their friends, set play-time limits and see everything from your own parent dashboard.</p>

@@ -19,6 +19,14 @@
     if (!card) return;
     var t = kid.today || {};
     var status = card.querySelector('[data-live="status"]');
+    /* the modern look: a card whose child has just come online (or gone)
+       catches the light for a moment (.fm-flash, modern/family.css) */
+    if (status && FAM.modernMotion && FAM.modernMotion() && !status.classList.contains(kid.state)) {
+      card.classList.remove('fm-flash');
+      void card.offsetWidth;
+      card.classList.add('fm-flash');
+      setTimeout(function () { card.classList.remove('fm-flash'); }, 1300);
+    }
     if (status) {
       status.className = 'db-status ' + kid.state;
       var dot = status.querySelector('.f-dot');
@@ -44,7 +52,10 @@
       if (!res.ok) return;
       res.kids.forEach(paint);
       var online = $('[data-hub="online"]');
-      if (online) online.textContent = res.kids.filter(function (k) { return k.state !== 'offline'; }).length;
+      var count = res.kids.filter(function (k) { return k.state !== 'offline'; }).length;
+      // (the modern look counts the change instead of jumping to it)
+      if (online && window.BHUI && BHUI.get() === 'modern' && String(count) !== online.textContent) BHUI.count(online, count);
+      else if (online) online.textContent = count;
       if (todayEl) todayEl.textContent = totalToday(res.kids);
     });
   }

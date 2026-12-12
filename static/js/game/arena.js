@@ -42,6 +42,8 @@
   var MODES = {};
 
   function el(id) { return document.getElementById(id); }
+  // the modern look (static/css/modern/game.css) is on
+  function modernUI() { return document.documentElement.getAttribute('data-ui') === 'modern'; }
   function esc(text) {
     return String(text == null ? '' : text).replace(/[&<>"]/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
@@ -124,6 +126,8 @@
   Arena.prototype.banner = function (title, sub, kind, ms) {
     var node = this.bannerNode;
     if (!node) return;
+    // modern: each banner (the countdown's 3, 2, 1 too) plays its entrance
+    if (modernUI()) { node.className = ''; void node.offsetWidth; }
     node.className = 'on ' + (kind || '');
     node.innerHTML = '<b>' + title + '</b>' + (sub ? '<span>' + sub + '</span>' : '');
     clearTimeout(this._bannerTimer);
@@ -623,8 +627,14 @@
       if (!node) return;
       if (!spec) { node.innerHTML = ''; node.style.display = 'none'; return; }
       node.style.display = '';
+      // modern: a side's number that changes bumps its tile
+      var was = node._mValue;
+      node._mValue = String(spec.value);
       node.innerHTML = '<b style="color:' + (spec.colour || '#fff') + '">' + esc(spec.value) +
         '</b>' + (spec.label ? '<i>' + esc(spec.label) + '</i>' : '');
+      if (was !== undefined && was !== node._mValue && modernUI()) {
+        node.classList.remove('m-bump'); void node.offsetWidth; node.classList.add('m-bump');
+      }
     }
     side(left, info.left);
     side(right, info.right);
@@ -663,7 +673,7 @@
     }
     var myId = this.client.myId;
     var self = this;
-    board.innerHTML = (rows || []).map(function (row) {
+    var html = (rows || []).map(function (row) {
       var team = row.team === 'red' || row.team === 'blue' ? row.team : '';
       var inner = self.call('scoreRow', row);
       if (inner === undefined) {
@@ -673,10 +683,16 @@
       return '<tr class="' + team + (row.id === myId ? ' me' : '') + '">' +
         '<td class="who" data-username="' + esc(row.name) + '">' + esc(row.name) + '</td>' + inner + '</tr>';
     }).join('');
+    // modern: identical rows are left alone, so their entrance plays out
+    if (!(modernUI() && board._mHtml === html)) {
+      board._mHtml = html;
+      board.innerHTML = html;
+    }
     var title = el('sb-title');
     if (title) {
       title.textContent = this.world.name + ' -- ' + (this.state.area_name || '') + ' -- instance #' +
         (this.state.instance || '?') + ' (' + (rows || []).length + ' players)';
+      if (modernUI()) title.textContent = title.textContent.replace(/ -- /g, ' \u00b7 ');
     }
     return true;
   };

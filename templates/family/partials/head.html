@@ -65,6 +65,34 @@
     } catch (e) {}
   }
 })();
+/* The modern interface's motion, set up before the first paint, as on the
+   kids' site (partials/head.html there):
+   m-js     JavaScript is running (static/js/ui/modern.js takes it from here)
+   m-boot   the page is entering: its cards wait (opacity only) for the
+            short script at the top of partials/foot.html to deal them in.
+            Never with reduced motion, never on a page made only for the
+            modern look (``bare``: it choreographs its own entrance), and a
+            failsafe lifts it after 2.4s whatever happens.
+   And page-to-page cross-fades (cross-document View Transitions): the bar
+   holds still while the page under it changes.  A classic page never opts
+   in; modern.js keeps this in step with the "M". */
+(function () {
+  var root = document.documentElement;
+  if (root.getAttribute('data-ui') !== 'modern') return;
+  var still = false;
+  try { still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+  root.classList.add('m-js');
+  {% if not bare %}
+  if (!still) {
+    root.classList.add('m-boot');
+    setTimeout(function () { root.classList.remove('m-boot'); }, 2400);
+  }
+  {% endif %}
+  var vt = document.createElement('style');
+  vt.id = 'm-vt-nav';
+  vt.textContent = '@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}';
+  document.head.appendChild(vt);
+})();
 </script>
 {% if pixel %}{% include "family/partials/pixel.html" %}{% endif %}
 </head>

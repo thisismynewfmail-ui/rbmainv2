@@ -1,8 +1,8 @@
 {% include "partials/head.html" %}
-<div class="panel compose-panel">
+<div class="panel compose-panel cp-page">
   <div class="panel-head">
     <span>Compose message</span>
-    <span class="head-links"><a href="{{ back }}">&larr; Back</a></span>
+    <span class="head-links"><a href="{{ back }}"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-back"/></svg><span class="m-hide" aria-hidden="true">&larr; </span>Back</a></span>
   </div>
   <div class="panel-body">
     {% if error %}<div class="notice bad">{{ error }}</div>{% endif %}
@@ -24,7 +24,7 @@
       <div class="field"><label for="compose-body">Message</label>
         <textarea id="compose-body" name="body" rows="8" maxlength="2000">{{ body }}</textarea></div>
       <div class="compose-actions">
-        <button class="btn primary">Send</button>
+        <button class="btn primary"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-send"/></svg>Send</button>
         <a class="btn" href="{{ back }}">Cancel</a>
       </div>
     </form>

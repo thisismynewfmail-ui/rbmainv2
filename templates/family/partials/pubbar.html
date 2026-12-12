@@ -1,6 +1,7 @@
 {# The public family pages' header: the site's own top bar and tab strip.
    ``tabs`` picks the strip: the landing page's anchors, or plain links back
-   to it. #}
+   to it.  (In the modern look the sign-up and sign-in pages keep only the
+   bar: static/css/modern/family.css.) #}
 <div class="topbar" id="lp-nav">
   <div class="wrap">
     <a class="brand" href="/parent_signup_l" aria-label="{{ brand }} for families">
@@ -12,15 +13,15 @@
       <a href="{{ home }}">My family</a>
       {% else %}
       <a class="hide-sm" href="/">The kids&rsquo; site</a>
-      <a href="/parent-signin"><span class="hide-sm">Parent sign in</span><span class="only-sm">Sign in</span></a>
+      <a class="fm-signin-link" href="/parent-signin"><span class="hide-sm">Parent sign in</span><span class="only-sm">Sign in</span></a>
       {% endif %}
     </div>
     {# these pages have no dark-mode toggle, so the "M" stands on its own #}
     {% include "partials/ui_toggle.html" %}
-    {% if not parent %}<a class="f-btn f-btn-sun f-btn-sm" href="{{ signup_href or '/parent-signup' }}" data-cta="nav">{{ ('Start free trial' if pricing.trial_days else 'Join now') if pricing and pricing.on else 'Create free account' }}</a>{% endif %}
+    {% if not parent %}<a class="f-btn f-btn-sun f-btn-sm fm-bar-cta" href="{{ signup_href or '/parent-signup' }}" data-cta="nav">{{ ('Start free trial' if pricing.trial_days else 'Join now') if pricing and pricing.on else 'Create free account' }}</a>{% endif %}
   </div>
 </div>
-<div class="tabbar">
+<div class="tabbar fam-pubtabs">
   <div class="wrap">
     {% if tabs == 'landing' %}
     {# the landing page's chapters; landing.js lights the one being read #}

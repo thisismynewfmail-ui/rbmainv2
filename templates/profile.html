@@ -26,7 +26,7 @@
           </div>
         </div>
         {% endif %}
-        <div class="center" style="margin-top:6px">
+        <div class="center pc-presence" style="margin-top:6px">
           {% if playing %}
             <span class="pill green"><span class="dot game"></span> Playing {{ playing }}</span>
           {% elif online %}
@@ -37,7 +37,7 @@
             <span class="pill">Activity hidden</span>
           {% endif %}
         </div>
-        <div style="margin-top:8px" class="stack">
+        <div style="margin-top:8px" class="stack pc-actions">
           {% if is_self %}
             <a class="btn block primary" href="/profile-editor">&#9998; Edit profile</a>
             <a class="btn block" href="/avatar">Edit my avatar</a>
@@ -75,12 +75,12 @@
       <div class="panel-body">
         {% if show_stats %}
         <dl class="stats">
-          <div><dt>Kills</dt><dd>{{ fmt_num(stats.total.kills) }}</dd></div>
-          <div><dt>Deaths</dt><dd>{{ fmt_num(stats.total.deaths) }}</dd></div>
+          <div><dt>Kills</dt><dd data-m-count>{{ fmt_num(stats.total.kills) }}</dd></div>
+          <div><dt>Deaths</dt><dd data-m-count>{{ fmt_num(stats.total.deaths) }}</dd></div>
           <div><dt>K/D</dt><dd>{{ stats.total.kdr }}</dd></div>
-          <div><dt>Wins</dt><dd>{{ fmt_num(stats.total.wins) }}</dd></div>
-          <div><dt>Rounds</dt><dd>{{ fmt_num(stats.total.rounds) }}</dd></div>
-          <div><dt>Score</dt><dd>{{ fmt_num(stats.total.score) }}</dd></div>
+          <div><dt>Wins</dt><dd data-m-count>{{ fmt_num(stats.total.wins) }}</dd></div>
+          <div><dt>Rounds</dt><dd data-m-count>{{ fmt_num(stats.total.rounds) }}</dd></div>
+          <div><dt>Score</dt><dd data-m-count>{{ fmt_num(stats.total.score) }}</dd></div>
         </dl>
         {% else %}
         <p class="muted tiny">{{ profile.username }} keeps their combat record private.</p>
@@ -137,8 +137,8 @@
   <div class="col">
     <div class="panel p-bio">
       <div class="panel-head">
-        <span>{{ profile.username }}{{ ' [ADMIN]' if profile.is_admin else '' }}</span>
-        <span class="head-links">member since {{ fmt_date(profile.created_at) }}</span>
+        <span class="pb-name">{{ profile.username }}{% if profile.is_admin %}<span class="pb-admin"><span class="m-hide"> [</span>ADMIN<span class="m-hide">]</span></span>{% endif %}</span>
+        <span class="head-links">member since {{ fmt_date(profile.created_at) }}<span class="m-only pb-counts"> <span><b>{{ friend_count }}</b> friend{{ '' if friend_count == 1 else 's' }}</span> <span><b>{{ follow_counts.followers }}</b> follower{{ '' if follow_counts.followers == 1 else 's' }}</span> <span><b>{{ follow_counts.following }}</b> following</span></span></span>
       </div>
       <div class="panel-body">
         <p style="font-size:12px">{{ profile.blurb if profile.blurb else 'This nooger has not written anything yet.' }}</p>

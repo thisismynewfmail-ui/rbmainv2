@@ -35,6 +35,53 @@
     sections.forEach(function (s) { io.observe(s); });
   }
 
+  /* ------------------------------------------------------ the modern look
+     A pill slides along the section tabs to the one being read (the
+     scroll-spy above moves .on; this only follows it).  Modern only: it is
+     made when the page is (or turns) modern and taken away on the way back
+     to classic. */
+  (function () {
+    var row = $('#kid-tabs .kid-tabs-in');
+    if (!row || !window.BHUI) return;
+    var ind = null;
+    function place(instant) {
+      if (!ind) return;
+      var on = row.querySelector('a.on');
+      if (!on) { ind.style.opacity = '0'; return; }
+      if (instant) ind.style.transition = 'none';
+      ind.style.opacity = '';
+      ind.style.width = on.offsetWidth + 'px';
+      ind.style.transform = 'translateX(' + on.offsetLeft + 'px)';
+      if (instant) { void ind.offsetWidth; ind.style.transition = ''; }
+    }
+    function start() {
+      if (ind || BHUI.get() !== 'modern') return;
+      ind = document.createElement('span');
+      ind.className = 'kid-tabs-ind';
+      ind.setAttribute('aria-hidden', 'true');
+      row.insertBefore(ind, row.firstChild);
+      row.classList.add('fm-ind');
+      place(true);
+    }
+    function stop() {
+      if (!ind) return;
+      if (ind.parentNode) ind.parentNode.removeChild(ind);
+      ind = null;
+      row.classList.remove('fm-ind');
+    }
+    if ('MutationObserver' in window) {
+      var mo = new MutationObserver(function () { place(false); });
+      tabs.forEach(function (a) { mo.observe(a, { attributes: true, attributeFilter: ['class'] }); });
+    }
+    window.addEventListener('resize', function () { place(true); }, { passive: true });
+    document.addEventListener('bh:uichange', function (e) {
+      if (e.detail && e.detail.ui === 'modern') start(); else stop();
+    });
+    start();
+    // the tabs' text settles once the page's fonts are in
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { place(true); });
+  })();
+
   /* --------------------------------------------------------- live state */
   var statusEl = $('#kid-status');
   function paintLive(st) {
@@ -55,6 +102,15 @@
     if (meter && t.pct !== null && t.pct !== undefined) {
       meter.style.width = t.pct + '%';
       meter.parentNode.classList.toggle('low', t.pct >= 85);
+    }
+    /* the modern look's ring (child.html, .kid-ring: hidden in the classic
+       look, kept in step all the same so a switch at any time is right) */
+    var ring = $('.kid-today .kid-ring:not(.is-open)');
+    if (ring && t.pct !== null && t.pct !== undefined) {
+      ring.style.setProperty('--fm-pct', t.pct);
+      ring.classList.toggle('low', t.pct >= 85);
+      var pct = ring.querySelector('[data-live="pct"]');
+      if (pct) pct.textContent = t.pct + '%';
     }
     var note = $('.kid-today [data-live="note"]');
     if (note) note.textContent = t.quiet_now ? 'Quiet hours until ' + t.quiet_end

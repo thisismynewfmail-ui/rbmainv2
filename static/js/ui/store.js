@@ -53,6 +53,18 @@
     if (topbar && getComputedStyle(topbar).position === 'sticky') {
       document.documentElement.style.setProperty('--vt-stick', topbar.offsetHeight + 'px');
     }
+    // the "M" switch (modern.js) changes whether the site's bar sticks: the
+    // classic toolbar's offset follows it, so a page that came in modern and
+    // went back to classic does not keep the modern bar's gap
+    document.addEventListener('bh:uichange', function () {
+      setTimeout(function () {
+        if (topbar && getComputedStyle(topbar).position === 'sticky') {
+          document.documentElement.style.setProperty('--vt-stick', topbar.offsetHeight + 'px');
+        } else {
+          document.documentElement.style.removeProperty('--vt-stick');
+        }
+      }, 0);
+    });
     if (!('IntersectionObserver' in window)) return;
     var seen = {};
     var io = new IntersectionObserver(function (entries) {

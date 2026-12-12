@@ -653,6 +653,8 @@
 
   // -------------------------------------------------------------- hud
   function el(id) { return document.getElementById(id); }
+  // the modern look (static/css/modern/game.css) is on
+  function modernUI() { return document.documentElement.getAttribute('data-ui') === 'modern'; }
 
   Survival.prototype.buildHud = function () {
     if (el('ll-hud')) return;
@@ -677,7 +679,11 @@
     if (!node) return;
     node.querySelector('.t').textContent = title;
     node.querySelector('.s').textContent = sub || '';
+    // modern: the double hyphens set as separators
+    if (modernUI() && sub) node.querySelector('.s').textContent = String(sub).replace(/ -- /g, ' \u00b7 ');
     node.querySelector('.x').innerHTML = extra || '';
+    // modern: a banner over a banner plays its entrance again
+    if (modernUI()) { node.className = ''; void node.offsetWidth; }
     node.className = 'on ' + (kind || '');
     clearTimeout(this.bannerTimer);
     this.bannerTimer = setTimeout(function () { node.className = ''; }, 4200);
@@ -699,7 +705,7 @@
     if (timer) {
       if (phase === 'active') {
         timer.textContent = (state.zleft || 0) + ' infected left' +
-          (state.tank && state.tank.length ? '  --  TANK' : '');
+          (state.tank && state.tank.length ? (modernUI() ? ' \u00b7 TANK' : '  --  TANK') : '');
       } else if (phase === 'wiped') {
         timer.textContent = 'Everybody is down';
       } else {
@@ -746,7 +752,12 @@
                 '<span class="h"><i style="width:' + (p.alive && status !== 'lobby' ? hp : 0) +
                 '%"></i></span><span class="v">' + label + '</span></div>');
     });
-    node.innerHTML = rows.slice(0, 12).join('');
+    var html = rows.slice(0, 12).join('');
+    // modern: the list is redrawn five times a second; unchanged rows are
+    // left alone so a downed mate's pulse keeps its rhythm
+    if (modernUI() && node._mHtml === html) return;
+    node._mHtml = html;
+    node.innerHTML = html;
   };
 
   Survival.prototype.renderBoss = function () {

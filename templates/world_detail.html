@@ -1,31 +1,33 @@
 {% include "partials/head.html" %}
-<div class="row">
+<div class="row wd-row">
   <div class="col">
-    <div class="panel">
+    <div class="panel wd-hero">
       <div class="panel-head">{{ world.name }}</div>
       <div class="panel-body">
-        <div style="aspect-ratio:16/9;border:1px solid var(--preview-edge);border-radius:4px;overflow:hidden;margin-bottom:10px">
+        <div class="wd-shot" style="aspect-ratio:16/9;border:1px solid var(--preview-edge);border-radius:4px;overflow:hidden;margin-bottom:10px;--wc-vt:wc-{{ world.id }}">
           <canvas class="world-shot" width="960" height="540" style="width:100%;height:100%;display:block"
                   data-world="{{ world.thumb }}" data-colors="{{ to_json(world.colors) }}"
                   data-world-script="{{ world.get('thumb_script') or '' }}"
                   data-name="{{ world.name }}" data-big="1"></canvas>
+          <span class="m-only wd-livechip"><span class="dot {{ 'game' if status.players else 'off' }}"></span><span data-live-players="{{ world.id }}">{{ status.players }}</span> playing</span>
         </div>
-        <div class="spread">
+        <div class="spread wd-title">
           <div>
             <h1 style="margin:0">{{ world.name }}</h1>
             <div class="muted">by <b>{{ world.creator }}</b> &bull; {{ world.genre }}</div>
           </div>
           <div class="right">
-            <a class="btn go big no-mobile" href="/{{ world.id }}">&#9658; Load</a>
+            <a class="btn go big no-mobile m-shine" href="/{{ world.id }}"><span class="wc-play" aria-hidden="true">&#9658;</span> Load</a>
             <span class="pill only-mobile">Desktop only for now</span>
           </div>
         </div>
-        <p style="margin-top:10px;font-size:12px">{{ world.description }}</p>
-        <div class="row tight" style="margin-top:10px">
+        <p class="wd-desc" style="margin-top:10px;font-size:12px">{{ world.description }}</p>
+        <button class="m-only wd-readmore" type="button" aria-expanded="false" hidden>Read more</button>
+        <div class="row tight wd-features" style="margin-top:10px">
           {% for f in world.features %}<span class="pill">{{ f }}</span>{% endfor %}
         </div>
       </div>
-      <div class="panel-foot spread">
+      <div class="panel-foot spread wd-actions">
         <span>
           {% if user %}
           <button class="btn small {{ 'go' if vote == 1 else '' }}" data-vote="up" data-world="{{ world.id }}">&#9650; Like</button>
@@ -40,7 +42,7 @@
     </div>
 
     {% if world.get('areas') %}
-    <div class="panel">
+    <div class="panel wd-places">
       <div class="panel-head">Locations <span class="muted tiny">&mdash; a new one every round</span></div>
       <div class="panel-body">
         <div class="ll-places">
@@ -55,6 +57,7 @@
           </div>
           {% endfor %}
         </div>
+        <button class="m-only m-morebtn" type="button" data-m-fold="6" aria-expanded="false" hidden>Show all {{ len(world.areas) }} locations</button>
       </div>
       <div class="panel-foot tiny">{% if world.get('areas_note') %}{{ world.areas_note }}{% else %}Every area has its own safe room, ammunition crates, first-aid
         cabinets, fuel barrels and one noise-maker that draws the whole horde to it.{% endif %}</div>
@@ -62,7 +65,7 @@
     {% endif %}
 
     {% if world.get('howto') %}
-    <div class="panel">
+    <div class="panel wd-howto">
       <div class="panel-head blue">How to play</div>
       <div class="panel-body">
         <div class="ev-howto">
@@ -76,7 +79,7 @@
     {% endif %}
 
     {% if world.get('bestiary') %}
-    <div class="panel">
+    <div class="panel wd-beasts">
       <div class="panel-head red">Know your enemy</div>
       <div class="panel-body">
         <div class="ll-beasts">
@@ -90,11 +93,12 @@
           </div>
           {% endfor %}
         </div>
+        <button class="m-only m-morebtn" type="button" data-m-fold="8" aria-expanded="false" hidden>Meet all {{ len(world.bestiary) }}</button>
       </div>
     </div>
     {% endif %}
 
-    <div class="panel">
+    <div class="panel wd-live">
       <div class="panel-head green">Live instances</div>
       <div class="panel-body flush">
         <div class="tablewrap">
@@ -122,21 +126,21 @@
   </div>
 
   <div class="col-narrow">
-    <div class="panel">
+    <div class="panel wd-stats">
       <div class="panel-head gold">Statistics</div>
       <div class="panel-body">
         <dl class="stats">
           <div><dt>Playing</dt><dd data-live-players="{{ world.id }}" title="{{ status.players }}">{{ status.players }}</dd></div>
           <div><dt>Instances</dt><dd data-live-instances="{{ world.id }}" title="{{ status.instances }}">{{ status.instances }}</dd></div>
-          <div><dt>Visits</dt><dd title="{{ fmt_num(stats.visits) }}">{{ fmt_num(stats.visits) }}</dd></div>
-          <div><dt>Favourites</dt><dd title="{{ fmt_num(stats.favourites) }}">{{ fmt_num(stats.favourites) }}</dd></div>
-          <div><dt>Peak</dt><dd title="{{ fmt_num(stats.peak_players) }}">{{ fmt_num(stats.peak_players) }}</dd></div>
+          <div><dt>Visits</dt><dd title="{{ fmt_num(stats.visits) }}" data-m-count>{{ fmt_num(stats.visits) }}</dd></div>
+          <div><dt>Favourites</dt><dd title="{{ fmt_num(stats.favourites) }}" data-m-count>{{ fmt_num(stats.favourites) }}</dd></div>
+          <div><dt>Peak</dt><dd title="{{ fmt_num(stats.peak_players) }}" data-m-count>{{ fmt_num(stats.peak_players) }}</dd></div>
           <div><dt>Max/round</dt><dd title="{{ world.max_players }}">{{ world.max_players }}</dd></div>
         </dl>
       </div>
     </div>
 
-    <div class="panel">
+    <div class="panel wd-ingame">
       <div class="panel-head">In game now</div>
       <div class="panel-body">
         {% for p in players %}
@@ -150,7 +154,7 @@
       </div>
     </div>
 
-    <div class="panel">
+    <div class="panel wd-top">
       <div class="panel-head">Top scores</div>
       <div class="panel-body">
         <div class="tablewrap"><table class="grid">
@@ -164,7 +168,7 @@
       </div>
     </div>
 
-    <div class="panel">
+    <div class="panel wd-visits">
       <div class="panel-head">Recent visits</div>
       <div class="panel-body">
         {% for v in recent_visits %}
