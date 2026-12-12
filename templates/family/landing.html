@@ -415,7 +415,7 @@
       <h2 id="comm-title" class="f-reveal">A living community, right now.</h2>
       <p class="lp-head-sub f-reveal">Counted straight from {{ brand }} itself &mdash; never rounded up.</p>
     </header>
-    <ul class="lp-comm" role="list">
+    <ul class="lp-comm" role="list" style="--n:{{ len(community.tiles) }}">
       {% for t in community.tiles %}
       <li class="lp-comm-tile f-reveal{{ ' is-live' if t.live else '' }}" style="--d:{{ round(loop.index0 * 0.08, 2) }}s">
         <span class="lp-comm-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ t.icon }}"/></svg></span>

@@ -2199,7 +2199,9 @@ stay in Midnight.
   toasts and messenger. On a phone a **bottom tab bar** — Home, Messages
   (with the unread count), Market, Inventory and More, which opens the rest
   of the menu (Worlds among it) in a sheet that slides up; signed out it is
-  Home, Worlds, Market, Sign in and More.
+  Home, Worlds, Market, Sign in and More. The top bar's menu button (where a
+  classic phone has its burger) opens the same sheet, and the sheet's *Dark
+  mode* row holds the day/night switch and the M, as the classic drawer does.
 * **Messages on a phone** are a chat app (`static/js/ui/chat.js`, section
   12b of `pages.css`). The inbox opens with a row of your friends' faces —
   tap one to open your conversation with them (`/messages/with/<name>`), or
@@ -2561,18 +2563,18 @@ fills as they go:
   scrolls; then the questions, and the way in, where the last dome waits at
   dusk and sets off fireworks once the email address is right.
 * **The community, live** (`#community`, between the steps and the price, in
-  both tellings): up to six numbers counted from the site itself, a minute old
-  at most (`app/family/community.py`) -- noogers (and how many joined this
-  week), who is online right now, families, kids with a parent's dashboard,
-  unsafe messages Safe Chat stopped, friend requests a parent decided, rounds
-  played and worlds -- each counting up as it arrives. A one-liner under the
-  hero's call to action carries the first three once they are worth showing
-  (3 online, 10 noogers, 3 families). The bot population counts towards the
-  noogers, who is online (bots online come from the running bot director) and
-  the rounds played while `BLOCKHAVEN_COMMUNITY_BOTS` is on, the default; set
-  it to `0` to count people only. Families, kids, Safe Chat and parents'
-  decisions are people either way, a test tool's `test_` account never
-  counts, nothing is rounded up, and a number that is zero is left out.
+  both tellings): three numbers counted from the site itself, a minute old at
+  most (`app/family/community.py`) -- noogers (and how many joined this week),
+  who is online right now and rounds played -- each counting up as it arrives.
+  On a computer they stand in one row of equal tiles (as many columns as there
+  are numbers); on a phone each is a full-width card. Every number is sized to
+  its own tile, so a seven- or ten-digit count shrinks to fit rather than
+  breaking. A one-liner under the hero's call to action carries who is online
+  and the noogers once they are worth showing (3 online, 10 noogers). The bot
+  population counts towards all three while `BLOCKHAVEN_COMMUNITY_BOTS` is on,
+  the default (bots online come from the running bot director); set it to `0`
+  to count people only. A test tool's `test_` account never counts, nothing is
+  rounded up, and a number that is zero is left out.
 
 Everything moves only while it is on screen. With `prefers-reduced-motion`
 the page stands still and reads the same, and without JavaScript every

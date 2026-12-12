@@ -1999,12 +1999,12 @@ html[data-ui="modern"] .ml-liveline b { color: var(--m-ink); font-weight: 800; f
 html[data-ui="modern"] .ml-liveline span + span::before { content: "\00b7"; margin-right: 12px; color: var(--m-ink-3); }
 html[data-ui="modern"] .ml-comm { position: relative; }
 html[data-ui="modern"] .ml-comm .ml-eyebrow .ml-livedot { margin-right: 9px; }
-/* (a wrap, not a grid: five or four tiles keep the last row centred) */
+/* one row of equal tiles, as many columns as there are numbers (--n, set
+   on the list); a phone stacks them as full-width cards, below */
 html[data-ui="modern"] .ml-comm-grid {
-  list-style: none; margin: 0 auto; padding: 0; max-width: 980px;
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 16px;
+  list-style: none; margin: 0 auto; padding: 0; max-width: calc(var(--n, 3) * 320px);
+  display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 16px;
 }
-html[data-ui="modern"] .ml-comm-grid > .ml-comm-tile { flex: 0 1 calc((100% - 32px) / 3); min-width: 0; }
 html[data-ui="modern"] .ml-comm-tile {
   position: relative; display: grid; justify-items: start; gap: 4px; padding: 22px 22px 20px; overflow: hidden;
   border-radius: var(--m-r-xl); border: 1px solid var(--m-line);
@@ -2033,9 +2033,13 @@ html[data-ui="modern"] .ml-comm-ic {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc, var(--m-primary)) 32%, transparent);
 }
 html[data-ui="modern"] .ml-comm-ic .f-ic { width: 20px; height: 20px; stroke: currentColor; }
+/* the number is sized to its own tile (container units), so a seven- or
+   ten-digit count shrinks to fit rather than breaking onto two lines */
+html[data-ui="modern"] .ml-comm-tile { container-type: inline-size; }
 html[data-ui="modern"] .ml-comm-n {
-  color: var(--m-ink); font: 800 clamp(34px, 3.6vw, 46px)/1 var(--m-font-display); letter-spacing: -.03em;
-  font-variant-numeric: tabular-nums;
+  color: var(--m-ink); font: 800 clamp(32px, 3.8vw, 50px)/1 var(--m-font-display); letter-spacing: -.03em;
+  font-size: clamp(24px, 15cqi, 50px);
+  font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 100%;
 }
 html[data-ui="modern"] .ml-comm-l { color: var(--m-ink); font: 700 15px/1.25 var(--m-font); }
 html[data-ui="modern"] .ml-comm-s { color: var(--m-ink-3); font: 500 13px/1.4 var(--m-font); max-width: 260px; }
@@ -2050,18 +2054,24 @@ html[data-ui="modern"] .ml-comm-note {
   color: var(--m-ink-3); font: 550 13px/1.4 var(--m-font);
 }
 @media (max-width: 900px) {
-  html[data-ui="modern"] .ml-comm-grid { max-width: 620px; }
-  html[data-ui="modern"] .ml-comm-grid > .ml-comm-tile { flex-basis: calc((100% - 16px) / 2); }
+  html[data-ui="modern"] .ml-comm-grid { gap: 12px; }
+  html[data-ui="modern"] .ml-comm-tile { padding: 18px 16px 17px; }
+  html[data-ui="modern"] .ml-comm-s { font-size: 12.5px; }
 }
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   html[data-ui="modern"] .ml-liveline { font-size: 13px; }
-  html[data-ui="modern"] .ml-comm-grid { gap: 10px; }
-  html[data-ui="modern"] .ml-comm-grid > .ml-comm-tile { flex-basis: calc((100% - 10px) / 2); }
-  html[data-ui="modern"] .ml-comm-tile { padding: 16px 14px 15px; border-radius: var(--m-r-lg); }
-  html[data-ui="modern"] .ml-comm-ic { width: 34px; height: 34px; border-radius: 11px; margin-bottom: 4px; }
-  html[data-ui="modern"] .ml-comm-n { font-size: 30px; }
-  html[data-ui="modern"] .ml-comm-l { font-size: 13.5px; }
-  html[data-ui="modern"] .ml-comm-s { font-size: 12px; }
+  /* a phone: each number a full-width card -- the icon on the left, the
+     number and its words beside it -- so no column is ever squeezed */
+  html[data-ui="modern"] .ml-comm-grid { grid-template-columns: minmax(0, 1fr); max-width: 460px; gap: 10px; }
+  html[data-ui="modern"] .ml-comm-tile {
+    grid-template-columns: 48px minmax(0, 1fr); grid-template-areas: "ic n" "ic l" "ic s";
+    align-items: center; column-gap: 16px; row-gap: 3px; padding: 16px 18px; border-radius: var(--m-r-lg);
+  }
+  html[data-ui="modern"] .ml-comm-ic { grid-area: ic; width: 48px; height: 48px; margin: 0; border-radius: 15px; }
+  html[data-ui="modern"] .ml-comm-n { grid-area: n; font-size: 32px; font-size: clamp(24px, 10cqi, 34px); }
+  html[data-ui="modern"] .ml-comm-l { grid-area: l; font-size: 14.5px; }
+  html[data-ui="modern"] .ml-comm-s { grid-area: s; font-size: 12.5px; max-width: none; }
+  html[data-ui="modern"] .ml-comm-tile.is-live::after { top: 50%; margin-top: -4.5px; right: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-ui="modern"] .ml-livedot::after,

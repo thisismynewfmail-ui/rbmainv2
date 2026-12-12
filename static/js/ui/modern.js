@@ -1139,8 +1139,19 @@
     if (!nav || !navToggle) return;
     var sheet = nav.querySelector('.wrap');
     var locked = false, savedOverflow = '', modal = false;
+    var opener = null;      // what opened it: "More", or the bar's menu button
     function isOpen() { return nav.classList.contains('open'); }
     function setOpen(open) { if (isOpen() !== open) navToggle.click(); }
+    // focus goes back to whatever opened the sheet (after the page behind
+    // it has stopped being inert, which happens as the class changes)
+    function giveBack() {
+      var to = (opener && opener.offsetWidth) ? opener : more;
+      global.setTimeout(function () { if (to) { try { to.focus({ preventScroll: true }); } catch (e) { to.focus(); } } }, 0);
+    }
+    listen(navToggle, 'pointerdown', function () { opener = navToggle; });
+    listen(navToggle, 'keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') opener = navToggle;
+    });
     function lock(on) {
       if (on === locked) return;
       locked = on;
@@ -1158,7 +1169,7 @@
       listen(closer, 'click', function (event) {
         event.preventDefault();
         setOpen(false);
-        if (more) more.focus();
+        giveBack();
       });
     }
     /* While the sheet is open it is a dialog: named, modal, and the page
@@ -1211,7 +1222,7 @@
         // a sheet that fits takes the drag itself; a long one keeps its scroll
         if (sheet) sheet.style.touchAction = sheet.scrollHeight > sheet.clientHeight + 2 ? 'pan-y' : 'none';
         if (sheet && !sheet.hasAttribute('tabindex')) sheet.setAttribute('tabindex', '-1');
-        if (sheet && doc.activeElement === more) {
+        if (sheet && (doc.activeElement === more || doc.activeElement === navToggle)) {
           try { sheet.focus({ preventScroll: true }); } catch (e) { sheet.focus(); }
         }
       }
@@ -1234,6 +1245,7 @@
       listen(more, 'click', function (event) {
         event.preventDefault();
         event.stopPropagation();       // site.js would read it as a click outside
+        opener = more;
         setOpen(!isOpen());
       });
     }
@@ -1244,7 +1256,7 @@
     listen(doc, 'keydown', function (event) {
       if (event.key === 'Escape' && isOpen() && phone()) {
         setOpen(false);
-        if (more) more.focus();
+        giveBack();
       }
     });
     // a link in the sheet: let the sheet go as the page goes

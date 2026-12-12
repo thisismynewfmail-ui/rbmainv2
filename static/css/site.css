@@ -1417,8 +1417,8 @@ dl.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   display: block; font-size: 17px; color: #ffe08a; font-variant-numeric: tabular-nums;
 }
 .hero-facts span {
-  display: block; font-size: 8.5px; text-transform: uppercase; letter-spacing: .6px;
-  color: #bfe0ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: block; font-size: 8.5px; line-height: 1.3; text-transform: uppercase; letter-spacing: .6px;
+  color: #bfe0ff; overflow-wrap: break-word;   /* a long label takes a second line */
 }
 
 /* ------------------------------------------------------------- the stage */

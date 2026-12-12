@@ -68,6 +68,8 @@ def _stats_snapshot() -> Dict[str, int]:
         "users": int(db.scalar("SELECT COUNT(*) FROM users")),
         "new_users_today": int(db.scalar(
             "SELECT COUNT(*) FROM users WHERE created_at > ?", (day,))),
+        "new_users_week": int(db.scalar(
+            "SELECT COUNT(*) FROM users WHERE created_at > ?", (now - 7 * 86400,))),
         "posts": int(db.scalar("SELECT COUNT(*) FROM posts")),
         "messages": int(db.scalar("SELECT COUNT(*) FROM messages")),
         "friendships": int(db.scalar(

@@ -1370,18 +1370,38 @@ html[data-ui="modern"] .m-tabbar { display: none; }
   :root[data-ui="modern"] .topbar .searchbox,
   :root[data-ui="modern"] .topbar .topnav.push,
   :root[data-ui="modern"] .topbar #theme-toggle,
-  :root[data-ui="modern"] .topbar .navtoggle { display: none; }
+  :root[data-ui="modern"] .topbar #theme-toggle + .uitoggle { display: none; }
+  /* The menu button, where the M was: a glass square with three bars that
+     fold into an X; it opens the same sheet as "More" (the M and the
+     day/night switch wait in its "Dark mode" row, as on a classic phone). */
+  :root[data-ui="modern"] .topbar .navtoggle {
+    position: relative; display: inline-grid; place-content: center; gap: 4px; flex: 0 0 auto;
+    width: 36px; height: 36px; padding: 0; margin: 0; border-radius: 11px; cursor: pointer;
+    border: 1px solid var(--m-line-2); background: var(--m-surface-2); box-shadow: var(--m-inner-hi);
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color var(--m-dur-2) var(--m-ease), border-color var(--m-dur-2) var(--m-ease), transform var(--m-dur-2) var(--m-ease-spring);
+  }
+  :root[data-ui="modern"] .topbar .navtoggle::before { content: ""; position: absolute; inset: -4px; }
+  :root[data-ui="modern"] .topbar .navtoggle i {
+    display: block; width: 16px; height: 2px; margin: 0; border-radius: 2px; background: var(--m-ink);
+    transition: transform 300ms var(--m-ease-spring), opacity var(--m-dur-2) var(--m-ease), width 300ms var(--m-ease-spring);
+  }
+  :root[data-ui="modern"] .topbar .navtoggle i + i { margin-top: 0; }
+  :root[data-ui="modern"] .topbar .navtoggle i:nth-child(2) { width: 11px; justify-self: end; }
+  :root[data-ui="modern"] .topbar .navtoggle:active { transform: scale(.92); }
+  :root[data-ui="modern"] .topbar .navtoggle:focus-visible { outline: 2px solid var(--m-primary-2); outline-offset: 2px; }
+  :root[data-ui="modern"] .topbar .navtoggle.on { border-color: color-mix(in srgb, var(--m-primary) 55%, var(--m-line-2));
+    background: linear-gradient(var(--m-primary-soft), var(--m-primary-soft)), var(--m-surface-2); }
+  :root[data-ui="modern"] .topbar .navtoggle.on i:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+  :root[data-ui="modern"] .topbar .navtoggle.on i:nth-child(2) { opacity: 0; width: 0; }
+  :root[data-ui="modern"] .topbar .navtoggle.on i:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
   :root[data-ui="modern"] .topbar .wallet,
   :root[data-ui="modern"] .topbar .wallet:visited,
   :root[data-ui="modern"] .topbar .wallet:hover { margin-left: 0; height: 36px; padding: 0 12px 0 7px; font-size: 14px; }
-  :root[data-ui="modern"] .topbar .uitoggle { width: 36px; height: 36px; }
   /* Thumbs, not cursors: the bar keeps its 36px look but every control in
      it answers a 44px touch (an invisible ring around it); the logo link
-     grows the same way.  (The M's hover sheen has no use on a touch screen,
-     so it gives up its clipping for the ring.) */
-  :root[data-ui="modern"] .topbar .uitoggle { overflow: visible; }
-  :root[data-ui="modern"] .topbar .uitoggle::after { display: none; }
-  :root[data-ui="modern"] .topbar :is(.uitoggle, .wallet, .topnav.no-mobile a)::before {
+     grows the same way. */
+  :root[data-ui="modern"] .topbar :is(.wallet, .topnav.no-mobile a)::before {
     content: ""; position: absolute; inset: -4px;
   }
   :root[data-ui="modern"] .topbar .topnav.no-mobile a { position: relative; }
@@ -1536,9 +1556,9 @@ html[data-ui="modern"] .m-tabbar { display: none; }
     color: var(--m-ink); font: 650 14.5px/1.2 var(--m-font);
   }
   :root[data-ui="modern"] #main-nav .drawer-extra .uitoggle-pair { gap: 10px; }
-  /* the M is already in the bar above the sheet: one is enough in view
-     (classic's drawer M, its only one on a phone, is untouched) */
-  :root[data-ui="modern"] #main-nav .drawer-extra .uitoggle { display: none; }
+  /* the M beside the day/night switch, as on a classic phone (the bar
+     carries the menu button instead) */
+  :root[data-ui="modern"] #main-nav .drawer-extra .uitoggle { width: 38px; height: 38px; }
   :root[data-ui="modern"] #main-nav .drawer-extra.sn-drawer-row { margin-top: 0; }
 
   /* ---- the tab bar ------------------------------------------------------ */
