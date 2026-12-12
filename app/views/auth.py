@@ -6,7 +6,7 @@ from ..http import router as R
 from ..http.router import Request
 from ..models import users
 from .base import (api_error, api_ok, flash_redirect, login_required,
-                   remember_theme, remember_ui, render, router)
+                   remember_theme, remember_ui, render, router, ui_cookie)
 
 SAFE_NEXT_PREFIXES = ("/",)
 
@@ -84,6 +84,10 @@ def register(req: Request):
         user = users.create_user(username, password)
     except users.AuthError as exc:
         return render(req, "register.html", username=username, error=str(exc))
+    # the interface a new account starts with: what this device already
+    # chose, otherwise the site's default (config.DEFAULT_UI) -- so the
+    # account's "Modern look" switch is set from its first page
+    users.set_ui(int(user["id"]), ui_cookie(req) or config.DEFAULT_UI)
     session = users.start_session(int(user["id"]),
                                   req.headers.get("user-agent", ""),
                                   req.remote_addr)
