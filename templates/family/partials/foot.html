@@ -1,3 +1,31 @@
+<script>
+/* The modern look: deal the first screen's cards in right here, as soon as
+   they are parsed -- not after the 3D engine below has downloaded -- and
+   mark the rest to wait for the scroll (static/js/ui/modern.js takes them
+   over).  Nothing happens without html.m-boot (classic, reduced motion,
+   no JavaScript): every card is simply there. */
+(function () {
+  var root = document.documentElement;
+  if (!root.classList.contains('m-boot')) return;
+  var sel = '.m-main .panel, [data-m-reveal], [data-m-stagger] > *';
+  var list = document.querySelectorAll(sel), vh = window.innerHeight || 800, n = 0;
+  var auto = !!(navigator && navigator.webdriver);
+  for (var i = 0; i < list.length; i++) {
+    var el = list[i], host = el.parentElement;
+    if (el.closest('.f-modal, .drawer')) continue;
+    if (host && !host.hasAttribute('data-m-stagger') && host.closest(sel)) continue;
+    el.__mSeen = true;
+    var r = el.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < vh) {
+      el.style.setProperty('--m-delay', Math.min(n++, 7) * 55 + 'ms');
+      el.classList.add('m-rv', 'm-in');
+    } else if (!auto) {
+      el.classList.add('m-rv');
+    }
+  }
+  root.classList.remove('m-boot');
+})();
+</script>
 {% if not no_footer %}
 <div class="fam-foot">
   <div class="f-wrap">
@@ -12,6 +40,7 @@
 {% if boot %}<script type="application/json" id="fam-boot">{{& to_json(boot) }}</script>{% endif %}
 <script>window.FAM = { csrf: "{{ csrf }}", home: "{{ home }}", pixel: {{ 'true' if pixel else 'false' }} };</script>
 <script src="{{ asset('/static/js/family/app.js') }}"></script>
+<script src="{{ asset('/static/js/ui/modern.js') }}"></script>
 {% if haven %}<script type="application/json" id="haven-wardrobe">{{& to_json(haven_wardrobe) }}</script>{% endif %}
 {% if engine %}
 {# the site's own 3D engine: the live avatars, and the dome (haven.js) #}

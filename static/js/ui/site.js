@@ -23,15 +23,30 @@
       .then(function (r) { return r.json(); });
   };
 
-  Site.toast = function (message, kind) {
+  /* The toast stack is a live region, and it exists from the moment the page
+     is ready (see DOMContentLoaded below): a screen reader only reads what
+     arrives in a region it already knows, so a region made together with
+     the first toast would swallow that toast. */
+  function toastRegion() {
     var wrap = document.getElementById('site-toasts');
-    if (!wrap) {
+    if (!wrap && document.body) {
       wrap = document.createElement('div');
       wrap.id = 'site-toasts';
+      // read out as it arrives, without taking focus
+      wrap.setAttribute('aria-live', 'polite');
+      wrap.setAttribute('role', 'status');
       document.body.appendChild(wrap);
     }
+    return wrap;
+  }
+
+  Site.toast = function (message, kind) {
+    var wrap = toastRegion();
     var el = document.createElement('div');
-    el.className = 'notice ' + (kind === 'bad' ? 'bad' : (kind === 'info' ? 'info' : ''));
+    // something went wrong: said at once rather than politely
+    if (kind === 'bad') el.setAttribute('role', 'alert');
+    el.className = 'notice ' + (kind === 'bad' ? 'bad' : (kind === 'info' ? 'info' :
+      (kind === 'warn' ? 'warn' : '')));
     el.style.cssText = 'margin:0;box-shadow:0 4px 14px rgba(0,0,0,.3);max-width:320px';
     el.textContent = message;
     wrap.appendChild(el);
@@ -41,7 +56,16 @@
       el.style.transform = 'translateY(8px)';
       setTimeout(function () { el.remove(); }, 420);
     }, 3200);
+    return el;
   };
+
+  // the modern interface ("M") is on, and motion is welcome
+  function modernMotion() {
+    if (document.documentElement.getAttribute('data-ui') !== 'modern') return false;
+    try {
+      return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) { return true; }
+  }
 
   Site.escape = function (text) {
     var div = document.createElement('div');
@@ -66,6 +90,7 @@
   /* Every confirmation in the site goes through here rather than
      window.confirm, so a purchase prompt is part of the page chrome instead
      of a browser alert bolted on top of it. */
+  var dialogSeq = 0;
   Site.dialog = function (options) {
     options = options || {};
     return new Promise(function (resolve) {
@@ -75,11 +100,15 @@
       scrim.className = 'modal-scrim' + (options.centered ? ' centered' : '');
       var confirmLabel = options.confirm || 'Confirm';
       var cancelLabel = options.cancel === null ? null : (options.cancel || 'Cancel');
+      // the title names the dialog for a screen reader (and a plain body
+      // describes it); attributes only, so nothing on screen changes
+      var uid = 'site-dialog-' + (++dialogSeq);
       scrim.innerHTML =
-        '<div class="panel" role="dialog" aria-modal="true">' +
+        '<div class="panel" role="dialog" aria-modal="true" aria-labelledby="' + uid + '-title"' +
+        (options.bodyHtml ? '' : ' aria-describedby="' + uid + '-body"') + '>' +
         '<div class="panel-head ' + (options.tone || '') + '">' +
-        '<span>' + Site.escape(options.title || 'Are you sure?') + '</span></div>' +
-        '<div class="panel-body">' + (options.bodyHtml || '<p>' +
+        '<span id="' + uid + '-title">' + Site.escape(options.title || 'Are you sure?') + '</span></div>' +
+        '<div class="panel-body">' + (options.bodyHtml || '<p id="' + uid + '-body">' +
           Site.escape(options.body || '') + '</p>') +
         '<div class="modal-actions">' +
         (cancelLabel ? '<button class="btn" data-modal="cancel">' +
@@ -87,15 +116,61 @@
         '<button class="btn ' + (options.danger ? 'danger' : 'primary') +
         '" data-modal="ok">' + Site.escape(confirmLabel) + '</button>' +
         '</div></div></div>';
+      var closed = false;
+      // where the keyboard was, so it goes back there when the dialog does
+      var opener = document.activeElement;
+      // The modern look ("M") treats a destructive yes with care: the focus
+      // starts on Cancel and only the red button itself says yes to Enter.
+      var guarded = !!options.danger &&
+        document.documentElement.getAttribute('data-ui') === 'modern';
+      var muted = [];
       function close(result) {
-        scrim.remove();
+        if (closed) return;
+        closed = true;
+        // the modern look lets the dialog leave the way it came in
+        if (modernMotion()) {
+          scrim.classList.add('m-closing');
+          setTimeout(function () { scrim.remove(); }, 230);
+        } else {
+          scrim.remove();
+        }
         document.removeEventListener('keydown', onKey);
+        muted.forEach(function (el) { el.removeAttribute('inert'); });
+        muted = [];
+        if (opener && opener !== document.body && opener.focus && document.contains(opener)) {
+          try { opener.focus({ preventScroll: true }); } catch (e) {}
+        }
         if (options.onClose) { try { options.onClose(); } catch (e) {} }
         resolve(result);
       }
+      function focusables() {
+        return Array.prototype.filter.call(scrim.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
+          'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'), function (el) {
+          return el.offsetWidth > 0 || el.offsetHeight > 0;
+        });
+      }
       function onKey(event) {
-        if (event.key === 'Escape') close(false);
-        if (event.key === 'Enter') close(true);
+        if (event.key === 'Escape') { close(false); return; }
+        if (event.key === 'Tab') {
+          // the keyboard stays inside the dialog while it is up
+          var list = focusables();
+          if (!list.length) return;
+          var first = list[0], last = list[list.length - 1], at = document.activeElement;
+          if (!scrim.contains(at)) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
+          else if (event.shiftKey && at === first) { event.preventDefault(); last.focus(); }
+          else if (!event.shiftKey && at === last) { event.preventDefault(); first.focus(); }
+          return;
+        }
+        if (event.key === 'Enter') {
+          // A focused button (Back, a counter, OK itself) or field answers
+          // Enter on its own: Enter on "Back" must never mean "buy".
+          var t = event.target;
+          if (t && t.closest && t.closest('button, a[href], input, select, textarea, summary, ' +
+              '[role="button"], [contenteditable="true"]')) return;
+          if (guarded) return;
+          close(true);
+        }
       }
       scrim.addEventListener('click', function (event) {
         if (event.target === scrim) return close(false);
@@ -104,8 +179,18 @@
       });
       document.addEventListener('keydown', onKey);
       document.body.appendChild(scrim);
+      // the page behind is out of reach (and out of a screen reader's way)
+      // while the dialog is up; toasts stay live
+      Array.prototype.forEach.call(document.body.children, function (el) {
+        if (el === scrim || el.hasAttribute('inert') || el.tagName === 'SCRIPT' ||
+            el.id === 'site-toasts' || el.id === 'm-toasts') return;
+        el.setAttribute('inert', '');
+        muted.push(el);
+      });
       var ok = scrim.querySelector('[data-modal="ok"]');
-      if (ok) ok.focus();
+      var cancel = scrim.querySelector('[data-modal="cancel"]');
+      var start = guarded && cancel ? cancel : ok;
+      if (start) start.focus();
       if (window.Thumbs) Thumbs.rescan();
     });
   };
@@ -204,7 +289,9 @@
 
   Site.isDark = function () {
     var theme = Site.theme();
-    return theme === 'dark' || (theme === 'auto' && Site.prefersDark());
+    // the modern interface ("M") is dark-ish unless light is chosen outright
+    var modern = document.documentElement.getAttribute('data-ui') === 'modern';
+    return theme === 'dark' || (theme === 'auto' && (modern || Site.prefersDark()));
   };
 
   Site.setTheme = function (theme, persist) {
@@ -215,7 +302,12 @@
     if (window.BH) BH.theme = theme;
     syncThemeButtons();
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', Site.isDark() ? '#0a2b48' : '#14548e');
+    if (meta) {
+      // the tag carries a colour per interface and theme (season-aware)
+      var key = (root.getAttribute('data-ui') === 'modern' ? 'data-modern-' : 'data-') +
+        (Site.isDark() ? 'dark' : 'light');
+      meta.setAttribute('content', meta.getAttribute(key) || (Site.isDark() ? '#0a2b48' : '#14548e'));
+    }
     setTimeout(function () { root.classList.remove('theme-swap'); }, 350);
     // the 3D previews paint their own sky, so they need telling too
     if (window.Thumbs && Thumbs.retheme) Thumbs.retheme();
@@ -301,7 +393,17 @@
       var button = event.target.closest('.themetoggle');
       if (!button) return;
       event.preventDefault();
-      Site.setTheme(Site.isDark() ? 'light' : 'dark');
+      var next = Site.isDark() ? 'light' : 'dark';
+      // modern: the new palette grows out of the switch (modern.js); the
+      // page-wide colour transition would only smear it, so it is skipped
+      if (modernMotion() && window.BHUI && BHUI.transition) {
+        BHUI.transition(function () {
+          Site.setTheme(next);
+          document.documentElement.classList.remove('theme-swap');
+        }, button);
+        return;
+      }
+      Site.setTheme(next);
     });
     if (window.matchMedia) {
       var query = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1038,6 +1140,11 @@
       var big = document.getElementById('wallet-big');
       if (big && res.credits !== undefined) big.textContent = Site.number(res.credits);
       if (res.theme && res.theme !== Site.theme()) Site.setTheme(res.theme, false);
+      // the "M" interface, when the account chose one on another device
+      // (not while a switch made on this page is still being saved: the
+      // answer may predate it, and would flip the page straight back)
+      if (res.ui && window.BHUI && res.ui !== BHUI.get() &&
+          !(BHUI.saving && BHUI.saving())) BHUI.set(res.ui, { persist: false });
       if (res.notes && res.notes.length) showNotes(res.notes);
     }).catch(function () {});
   }
@@ -1131,6 +1238,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    toastRegion();
     bindTheme();
     bindNav();
     bindDock();

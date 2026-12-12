@@ -42,6 +42,8 @@
   var MODES = {};
 
   function el(id) { return document.getElementById(id); }
+  // the modern look (static/css/modern/game.css) is on
+  function modernUI() { return document.documentElement.getAttribute('data-ui') === 'modern'; }
   function esc(text) {
     return String(text == null ? '' : text).replace(/[&<>"]/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
@@ -124,6 +126,12 @@
   Arena.prototype.banner = function (title, sub, kind, ms) {
     var node = this.bannerNode;
     if (!node) return;
+    // modern: each banner (the countdown's 3, 2, 1 too) plays its entrance,
+    // and its line's double hyphens are set as separators
+    if (modernUI()) {
+      node.className = ''; void node.offsetWidth;
+      if (sub) sub = String(sub).replace(/\s+--\s+/g, ' · ');
+    }
     node.className = 'on ' + (kind || '');
     node.innerHTML = '<b>' + title + '</b>' + (sub ? '<span>' + sub + '</span>' : '');
     clearTimeout(this._bannerTimer);
@@ -619,12 +627,21 @@
     var left = panel.querySelector('.ar-l'), right = panel.querySelector('.ar-r');
     var title = panel.querySelector('.ar-title'), timer = panel.querySelector('.ar-timer');
     var sub = panel.querySelector('.ar-sub'), bars = panel.querySelector('.ar-bars');
+    var self = this;
     function side(node, spec) {
       if (!node) return;
       if (!spec) { node.innerHTML = ''; node.style.display = 'none'; return; }
       node.style.display = '';
+      if (modernUI()) spec = self.sideCount(spec, state);
+      // modern: a side's number that changes bumps its tile
+      var was = node._mValue;
+      node._mValue = String(spec.value);
       node.innerHTML = '<b style="color:' + (spec.colour || '#fff') + '">' + esc(spec.value) +
         '</b>' + (spec.label ? '<i>' + esc(spec.label) + '</i>' : '');
+      node.classList.toggle('m-word', !!spec.word);
+      if (was !== undefined && was !== node._mValue && modernUI()) {
+        node.classList.remove('m-bump'); void node.offsetWidth; node.classList.add('m-bump');
+      }
     }
     side(left, info.left);
     side(right, info.right);
@@ -653,6 +670,24 @@
     panel.classList.toggle('urgent', !!info.urgent);
   };
 
+  /* modern: a side of the objective whose value is a team's name (Prop
+     Panic's seekers: "Dust Bunnies / seeking") is shown like the side across
+     from it -- a number, how many of that team are playing, over a caption
+     that carries the name -- so both tiles share one scale and the clock
+     stays the biggest thing in the panel.  With no scoreboard to count, the
+     name itself is set small (.m-word). */
+  Arena.prototype.sideCount = function (spec, state) {
+    var value = spec.value;
+    if (typeof value === 'number' || /\d/.test(String(value))) return spec;
+    var names = this.world.team_names || {};
+    var team = '';
+    Object.keys(names).forEach(function (key) { if (names[key] === value) team = key; });
+    var rows = (state && state.scoreboard) || (this.client.state && this.client.state.scoreboard);
+    if (!team || !Array.isArray(rows)) return { value: value, label: spec.label, colour: spec.colour, word: true };
+    var count = rows.filter(function (row) { return row.team === team; }).length;
+    return { value: count, label: value + (spec.label ? ' ' + spec.label : ''), colour: spec.colour };
+  };
+
   Arena.prototype.renderScoreboard = function (rows) {
     var board = el('sb-body');
     if (!board) return true;
@@ -663,7 +698,7 @@
     }
     var myId = this.client.myId;
     var self = this;
-    board.innerHTML = (rows || []).map(function (row) {
+    var html = (rows || []).map(function (row) {
       var team = row.team === 'red' || row.team === 'blue' ? row.team : '';
       var inner = self.call('scoreRow', row);
       if (inner === undefined) {
@@ -673,10 +708,16 @@
       return '<tr class="' + team + (row.id === myId ? ' me' : '') + '">' +
         '<td class="who" data-username="' + esc(row.name) + '">' + esc(row.name) + '</td>' + inner + '</tr>';
     }).join('');
+    // modern: identical rows are left alone, so their entrance plays out
+    if (!(modernUI() && board._mHtml === html)) {
+      board._mHtml = html;
+      board.innerHTML = html;
+    }
     var title = el('sb-title');
     if (title) {
       title.textContent = this.world.name + ' -- ' + (this.state.area_name || '') + ' -- instance #' +
         (this.state.instance || '?') + ' (' + (rows || []).length + ' players)';
+      if (modernUI()) title.textContent = title.textContent.replace(/ -- /g, ' \u00b7 ');
     }
     return true;
   };

@@ -197,15 +197,18 @@
     this.me = msg;
     var client = this.client;
     if (msg.biled > 0) this.biledUntil = this.time + msg.biled;
+    // (modern: the down card and the struggle prompt already say these, in
+    // the middle of the screen, with the bar and the count -- a headline
+    // over them would be the same words a third time)
     if (msg.downed && !was.downed) {
       client.audio.play('down');
-      client.hud.toast('You are down! A teammate has to hold <b>E</b> on you.', 'bad', true);
+      if (!modernUI()) client.hud.toast('You are down! A teammate has to hold <b>E</b> on you.', 'bad', true);
     }
     if (!msg.downed && was.downed && client.local.alive) {
       client.audio.play('revive');
     }
     if (msg.pinned && !was.pinned) {
-      client.hud.toast('Pinned! Mash <b>E</b> to fight it off!', 'bad', true);
+      if (!modernUI()) client.hud.toast('Pinned! Mash <b>E</b> to fight it off!', 'bad', true);
     }
     if (msg.where === 'lobby' && was.where !== 'lobby') {
       this.lobbyWatch = false;
@@ -252,10 +255,10 @@
     var shuffle = !!msg.shuffle;
     var more = tries - losses;
     // the lamps: one goes out for every wipe here; the last one shuffles
-    var count = shuffle
+    var count = dash(shuffle
       ? 'That is <b>' + losses + ' wipes</b> at ' + esc(msg.area) + ' -- the server shuffles'
       : 'Attempt ' + losses + ' of ' + tries + ' down -- <b>' + more + '</b> more ' +
-        (more === 1 ? 'try' : 'tries') + ' here before the server shuffles';
+        (more === 1 ? 'try' : 'tries') + ' here before the server shuffles');
     var next = shuffle
       ? '<div id="ll-reel"></div><div class="ll-wipe-next ll-after" id="ll-wipe-after">' +
         'Next stand: <b>' + esc(msg.next) + '</b> in <span id="ll-wipe-count">' +
@@ -653,6 +656,12 @@
 
   // -------------------------------------------------------------- hud
   function el(id) { return document.getElementById(id); }
+  // the modern look (static/css/modern/game.css) is on
+  function modernUI() { return document.documentElement.getAttribute('data-ui') === 'modern'; }
+  // modern copy: a double hyphen in a sentence set as a dash
+  function dash(text) {
+    return modernUI() ? String(text).replace(/\s+--\s+/g, ' — ') : text;
+  }
 
   Survival.prototype.buildHud = function () {
     if (el('ll-hud')) return;
@@ -677,7 +686,11 @@
     if (!node) return;
     node.querySelector('.t').textContent = title;
     node.querySelector('.s').textContent = sub || '';
+    // modern: the double hyphens set as separators
+    if (modernUI() && sub) node.querySelector('.s').textContent = String(sub).replace(/ -- /g, ' \u00b7 ');
     node.querySelector('.x').innerHTML = extra || '';
+    // modern: a banner over a banner plays its entrance again
+    if (modernUI()) { node.className = ''; void node.offsetWidth; }
     node.className = 'on ' + (kind || '');
     clearTimeout(this.bannerTimer);
     this.bannerTimer = setTimeout(function () { node.className = ''; }, 4200);
@@ -697,7 +710,12 @@
         '<span class="ll-area">' + this.client.hud.escape(state.area_name || '') + '</span>';
     }
     if (timer) {
-      if (phase === 'active') {
+      if (phase === 'active' && modernUI()) {
+        // modern: the Tank's mark is its own span, so it can wait while the
+        // wave's banner is saying the same thing (game.css)
+        timer.innerHTML = (state.zleft || 0) + ' infected left' +
+          (state.tank && state.tank.length ? '<span class="m-tank"> \u00b7 TANK</span>' : '');
+      } else if (phase === 'active') {
         timer.textContent = (state.zleft || 0) + ' infected left' +
           (state.tank && state.tank.length ? '  --  TANK' : '');
       } else if (phase === 'wiped') {
@@ -746,7 +764,12 @@
                 '<span class="h"><i style="width:' + (p.alive && status !== 'lobby' ? hp : 0) +
                 '%"></i></span><span class="v">' + label + '</span></div>');
     });
-    node.innerHTML = rows.slice(0, 12).join('');
+    var html = rows.slice(0, 12).join('');
+    // modern: the list is redrawn five times a second; unchanged rows are
+    // left alone so a downed mate's pulse keeps its rhythm
+    if (modernUI() && node._mHtml === html) return;
+    node._mHtml = html;
+    node.innerHTML = html;
   };
 
   Survival.prototype.renderBoss = function () {
@@ -769,7 +792,7 @@
       var sub = down.querySelector('.s');
       if (sub) {
         sub.textContent = me.revive ? 'Being revived by ' + me.revive[2] + '...'
-          : (me.downs >= 2 ? 'Last chance -- the next fall is the last'
+          : (me.downs >= 2 ? dash('Last chance -- the next fall is the last')
             : 'Hold on. A teammate can pick you up with E.');
       }
     }
@@ -805,10 +828,10 @@
         var state = this.lastState || {};
         var next = (state.wphase === 'active' ? 'You come back when wave ' + ((state.wave || 0) + 1) +
                     ' begins' : 'You come back when the next wave begins');
-        if (this.inLobby() && client.local.alive) next = 'Waiting in the holdout -- you deploy with the next wave';
+        if (this.inLobby() && client.local.alive) next = dash('Waiting in the holdout -- you deploy with the next wave');
         watch.querySelector('.t').textContent = target ? 'Watching ' + target.name
           : 'Nobody left standing';
-        watch.querySelector('.s').textContent = next + '  --  click to switch';
+        watch.querySelector('.s').textContent = next + (modernUI() ? ' · click to switch' : '  --  click to switch');
       }
     }
     if (this.time - this.promptAt > 0.2) {

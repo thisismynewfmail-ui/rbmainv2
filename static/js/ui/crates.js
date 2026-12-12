@@ -29,6 +29,9 @@
   function reduced() {
     return global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
+  /* The modern interface (the "M", static/js/ui/modern.js): a few additive
+     touches to the show and the wallet, never in the classic look. */
+  function modern() { return document.documentElement.getAttribute('data-ui') === 'modern'; }
 
   var GRADE_COLORS = { common: '#9fb0c2', uncommon: '#4fc46e', rare: '#3d8bfd',
                        legendary: '#f2a93b', mythic: '#ff4d6d', unusual: '#b26bff' };
@@ -174,7 +177,39 @@
   // ============================================================== contents
   var contentsCache = {};
 
+  /* modern: what the "Inside the crate" dialog's button buys when you can't
+     open one yet -- the missing key or crate (then it opens), or the
+     series' own pair from the page (then it opens), or else a crate.  A
+     button made here stands in for one on the page; ``from`` is where its
+     coins fly from. */
+  function standIn(attrs, from) {
+    var b = document.createElement('button');
+    Object.keys(attrs).forEach(function (k) { b.dataset[k] = attrs[k]; });
+    b._from = from || null;
+    return b;
+  }
+  function buyPlan(series, held, from) {
+    var info = (global.CRATE_SERIES || {})[series];
+    if (!info) return null;
+    if (held.crates > 0 && !held.keys) {
+      return { label: 'Get a key & unbox · ' + num(info.key_price), thenOpen: true,
+               button: standIn({ buy: info.key, name: info.key_name, price: info.key_price, slot: 'key', stack: '0' }, from) };
+    }
+    if (held.keys > 0 && !held.crates) {
+      return { label: 'Get a crate & unbox · ' + num(info.crate_price), thenOpen: true,
+               button: standIn({ buy: info.crate, name: info.crate_name, price: info.crate_price, slot: 'crate', stack: '0' }, from) };
+    }
+    var pair = document.querySelector('#console[data-sid="' + series + '"] .vt-arcade.buy[data-offer]') ||
+      document.querySelector('#ed-' + series + ' [data-offer][data-kit-crates="1"][data-kit-keys="1"]');
+    if (pair) {
+      return { label: 'Unbox now · ' + num(pair.dataset.price), thenOpen: true, button: pair };
+    }
+    return { label: 'Get a crate · ' + num(info.crate_price), thenOpen: false,
+             button: standIn({ buy: info.crate, name: info.crate_name, price: info.crate_price, slot: 'crate', stack: '1' }, from) };
+  }
+
   Crates.showContents = function (series) {
+    var trigger = document.activeElement;
     var got = contentsCache[series]
       ? Promise.resolve(contentsCache[series])
       : Site.get('/api/crates/contents?series=' + encodeURIComponent(series)).then(function (res) {
@@ -204,6 +239,8 @@
         return '<span class="pill purple">' + esc(e.name) + '</span>';
       }).join(' ');
       var held = (Crates.stash || {})[series] || { crates: 0, keys: 0 };
+      // modern: the live event's "when the clock runs out" note lives here
+      var honest = modern() && document.querySelector('#console[data-sid="' + series + '"] .vt-honest');
       var body =
         '<div class="cc theme-' + esc(s.theme) + '" style="--accent:' + s.colors.accent + '">' +
         '<div class="cc-head"><canvas class="item-thumb" width="180" height="180" data-item="' +
@@ -214,20 +251,42 @@
         '<div class="cc-grid">' + tiles + '</div>' +
         '<div class="cc-unusual"><b>&#9733; ' + res.unusual_chance + '% Unusual</b> &mdash; any hat out of ' +
         'this crate can come with a permanent effect. One of these:<div>' + fx + '</div></div>' +
+        (honest ? '<p class="cc-note">' + esc(honest.textContent.trim()) + '</p>' : '') +
         '</div>';
       var canOpen = held.crates > 0 && held.keys > 0;
+      // modern: wanting one is the moment, so the dialog offers a way to get
+      // one (and open it) when you can't open one yet
+      var plan = modern() && !canOpen && global.BH && BH.user ? buyPlan(series, held, trigger) : null;
+      var narrow = modern() && global.matchMedia && global.matchMedia('(max-width: 600px)').matches;
       return Site.dialog({
-        title: 'Inside the ' + s.name, tone: 'purple', bodyHtml: body, centered: true,
-        confirm: canOpen ? 'Open one now' : 'Close', cancel: canOpen ? 'Later' : null
+        title: 'Inside the ' + s.name, tone: 'purple', bodyHtml: body, centered: !narrow,
+        confirm: canOpen ? 'Open one now' : (plan ? plan.label : 'Close'),
+        cancel: canOpen ? 'Later' : (plan ? 'Not now' : null)
       }).then(function (yes) {
         if (yes && canOpen) Crates.open({ series: series });
+        else if (yes && plan) {
+          var bought = Crates.buy(plan.button);
+          if (plan.thenOpen && bought && bought.then) {
+            bought.then(function (r) {
+              if (r && r.ok) setTimeout(function () { Crates.open({ series: series }); }, reduced() ? 0 : 650);
+            });
+          }
+        }
       });
     });
   };
 
   // ================================================================ buying
   function coinShower(from) {
+    // (a stand-in button from the "Inside" dialog throws from its opener)
+    if (from && !from.isConnected && from._from) from = from._from;
     var wallet = document.getElementById('mk-wallet') || document.getElementById('wallet-amount');
+    if (modern()) {
+      var seen = [document.getElementById('mk-wallet'), document.getElementById('wallet-amount')].filter(function (el) {
+        return el && el.offsetParent && el.getBoundingClientRect().bottom > 0;
+      })[0];
+      if (seen) wallet = seen;
+    }
     if (!from || !wallet || reduced()) return;
     var a = from.getBoundingClientRect(), b = wallet.getBoundingClientRect();
     for (var i = 0; i < 9; i++) {
@@ -276,7 +335,9 @@
   Crates.sfx = function (name, opts) { Sfx.init(); Sfx.play(name, opts || {}); };
 
   Crates.setBalance = function (balance) {
-    countTo(document.getElementById('wallet-amount'), balance);
+    var siteWallet = document.getElementById('wallet-amount');
+    if (modern() && siteWallet) siteWallet.textContent = num(balance);
+    else countTo(siteWallet, balance);
     countTo(document.getElementById('mk-wallet'), balance);
     countTo(document.getElementById('wallet-big'), balance);
     if (global.BH && BH.user) BH.user.credits = balance;
@@ -323,6 +384,21 @@
     var host = button.closest('.mk-offer, [data-offer-host]');
     var art = host && host.querySelector('canvas[data-item]');
     var preview = itemId || button.dataset.preview || (art && art.dataset.item) || '';
+    /* modern: a bundle says what is in it and what happens next (and an
+       "Unbox now" stays "Unbox" all the way to its button); short of
+       Noogets, the sheet's button says so and offers what you can get;
+       on a phone the sheet rises from the bottom like every other one */
+    var M = modern();
+    var kitLine = '', opensNow = !!button.dataset.thenOpen;
+    var info = (global.CRATE_SERIES || {})[button.dataset.series] || {};
+    if (M && offer) {
+      var nc = parseInt(button.dataset.kitCrates, 10) || 0, nk = parseInt(button.dataset.kitKeys, 10) || 0;
+      if (nc && nk && info.crate_name) {
+        kitLine = (nc > 1 ? nc + ' &times; ' : '1 ') + esc(info.crate_name) + ' + ' +
+          (nk > 1 ? nk + ' &times; ' : '1 ') + esc(info.key_name) + ' &middot; ' +
+          (opensNow ? 'opens right away' : (nc > 1 ? 'they wait' : 'it waits') + ' on your Key Ring');
+      }
+    }
     function math(q) {
       var total = price * q;
       return '<span>Price</span><span><span class="coin"></span> ' + num(total) + '</span>' +
@@ -343,27 +419,67 @@
     var body =
       '<div class="buy-sheet">' +
       '<div class="buy-art"><canvas id="buy-spin" width="300" height="300"></canvas></div>' +
-      '<div class="buy-info"><b>' + esc(name) + '</b>' + counter +
+      '<div class="buy-info"><b>' + esc(name) + '</b>' +
+      (kitLine ? '<p class="buy-kit">' + kitLine + '</p>' : '') + counter +
       '<div class="buy-math">' + math(qty) + '</div>' +
       '<p class="tiny buy-short" style="color:var(--bad-ink)"' + (short(qty) ? '' : ' hidden') +
         '>You are <span>' + num(short(qty)) + '</span> Noogets short.</p>' +
+      (M ? '<div class="buy-alt" hidden><button type="button" class="btn small" data-q-fit></button>' +
+        '<a class="buy-earn" href="/inventory">Sell something back for 40%</a></div>' : '') +
       (button.dataset.slot === 'crate' ? '<p class="tiny muted">Crates need a matching key to open.</p>' : '') +
       (button.dataset.slot === 'key' ? '<p class="tiny muted">One key opens one crate, then it is used up.</p>' : '') +
       '</div></div>';
     var spin = null, stopKeys = null;
-    function confirmLabel(q) { return balance < price * q ? 'Try anyway' : 'Buy · ' + num(price * q); }
+    function confirmLabel(q) {
+      if (M) return balance < price * q ? 'Not enough Noogets' : (opensNow ? 'Unbox' : 'Buy') + ' · ' + num(price * q);
+      return balance < price * q ? 'Try anyway' : 'Buy · ' + num(price * q);
+    }
+    var narrow = global.matchMedia && global.matchMedia('(max-width: 600px)').matches;
     var dialog = Site.dialog({
-      title: (offer ? 'Take the ' : 'Get the ') + name + '?',
+      title: M && offer && opensNow && info.crate_name ? 'Unbox the ' + info.crate_name + '?'
+        : (M && offer ? 'Get ' + name + '?' : (offer ? 'Take the ' : 'Get the ') + name + '?'),
       tone: 'gold', bodyHtml: body, confirm: confirmLabel(qty),
-      cancel: 'Back', centered: true,
+      cancel: 'Back', centered: !(M && narrow),
       onClose: function () {
         if (spin && global.Thumbs) Thumbs.stopLive(spin);
         if (stopKeys) stopKeys();
       }
     });
+    /* modern: the sheet's button can't be pressed while you are short; the
+       most you can afford is offered instead (stackables), with the one
+       honest way to more Noogets (selling something back) */
+    function sheetDlg() {
+      var all = document.querySelectorAll('.modal-scrim:not(.m-closing) .buy-sheet');
+      var last = all[all.length - 1];
+      return last ? last.closest('[role="dialog"]') : null;
+    }
+    function dlgPart(sel) { var d = sheetDlg(); return d ? d.querySelector(sel) : null; }
+    function fit(q) {
+      var ok = dlgPart('[data-modal="ok"]');
+      var alt = dlgPart('.buy-alt');
+      if (!M || !ok) return;
+      var lack = short(q) > 0;
+      ok.disabled = lack;
+      ok.classList.toggle('buy-off', lack);
+      if (!alt) return;
+      var most = price > 0 ? Math.min(10, Math.floor(balance / price)) : 0;
+      var fitBtn = alt.querySelector('[data-q-fit]');
+      alt.hidden = !lack;
+      fitBtn.hidden = !(lack && ask && most >= 1);
+      fitBtn.textContent = most === 1 ? 'Get 1 instead' : 'Get ' + most + ' instead';
+      fitBtn.dataset.qFit = String(most);
+    }
     setTimeout(function () {
       spin = document.getElementById('buy-spin');
       if (spin && preview && global.Thumbs) Thumbs.animateItem(spin, preview, '', { spin: 0.9 });
+      fit(qty);
+      var alt = M && dlgPart('.buy-alt');
+      var ok0 = dlgPart('[data-modal="ok"]');
+      if (alt && ok0 && ok0.disabled) {
+        // the keyboard starts somewhere useful when the buy button can't be pressed
+        var first = alt.querySelector('[data-q-fit]:not([hidden])') || dlgPart('[data-modal="cancel"]');
+        if (first) focusSoft(first);
+      }
       var box = ask && document.querySelector('.buy-count');
       if (!box) return;
       var sheet = box.closest('.buy-info');
@@ -377,8 +493,18 @@
         var dlg = box.closest('[role="dialog"]');
         var ok = dlg && dlg.querySelector('[data-modal="ok"]');
         if (ok) ok.textContent = confirmLabel(qty);
+        fit(qty);
         box.querySelectorAll('[data-q-set]').forEach(function (b) {
           b.setAttribute('aria-pressed', String(parseInt(b.dataset.qSet, 10) === qty));
+        });
+      }
+      if (alt) {
+        alt.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-q-fit]');
+          if (!b) return;
+          set(parseInt(b.dataset.qFit, 10) || 1);
+          var okNow = dlgPart('[data-modal="ok"]');
+          if (okNow && !okNow.disabled) focusSoft(okNow);
         });
       }
       box.addEventListener('click', function (e) {
@@ -409,6 +535,11 @@
         if (!res.ok) { Site.toast(res.error, 'bad'); return null; }
         Sfx.play('coin');
         coinShower(button);
+        // modern: the button you bought with says so -- a check that blooms
+        if (modern() && !reduced()) {
+          button.classList.remove('st-bought'); void button.offsetWidth; button.classList.add('st-bought');
+          setTimeout(function () { button.classList.remove('st-bought'); }, 1300);
+        }
         Crates.setBalance(res.balance);
         if (res.stash) Crates.setStash(res.stash);
         if (res.owned !== undefined) {
@@ -588,6 +719,24 @@
     return T;
   }
 
+  /* modern: inline icons for the stage's own controls (no emoji, which every
+     system draws differently), in currentColor */
+  var ICONS = {
+    sound: '<svg class="cs-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.6v12.8l-4.5-3.9H4z"/>' +
+      '<path d="M15.6 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>',
+    muted: '<svg class="cs-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.6v12.8l-4.5-3.9H4z"/>' +
+      '<path d="m16 9.6 4.8 4.8m0-4.8L16 14.4"/></svg>',
+    skip: '<svg class="cs-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.8v10.4L11.6 12zM12.6 6.8v10.4l6.6-5.2zM20 6.5v11"/></svg>',
+    unlock: '<svg class="cs-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2.4"/>' +
+      '<path d="M8.4 11V8.2a3.8 3.8 0 0 1 7.2-1.7M12 14.6v2.4"/></svg>'
+  };
+  // modern: a show already seen in this tab comes in at the key, not the drop
+  var SEEN = 'blockhaven.crates.seen';
+  function seenShow() { try { return sessionStorage.getItem(SEEN) === '1'; } catch (e) { return false; } }
+  function markShow() { try { sessionStorage.setItem(SEEN, '1'); } catch (e) { /* private mode */ } }
+  // modern: below this width/height the camera stands back (portrait screens)
+  var PORTRAIT = 0.8;
+
   function Stage(options) {
     this.options = options;
     this.series = options.series;
@@ -601,6 +750,13 @@
       this.T = THEMES[this.theme];
     }
     this.skipped = false;
+    // modern: the camera leans in while the lock turns (cinema), and with
+    // reduced motion the whole show simply arrives (fast); a second show in
+    // the same tab starts at the key and rolls a shorter reel (quick)
+    this.modern = modern();
+    this.cinema = this.modern && !reduced();
+    this.fast = this.modern && reduced();
+    this.quick = this.cinema && seenShow();
     this.done = false;
     this.phase = 'intro';
     this.t = 0;
@@ -638,17 +794,29 @@
     this.flashBox = root.querySelector('.cs-flash');
     this.titleBox = root.querySelector('.cs-title');
     var mute = root.querySelector('.cs-mute');
-    function paintMute() { mute.innerHTML = Sfx.muted() ? '&#128263;' : '&#128266;'; }
+    function paintMute() {
+      if (self.modern) {
+        mute.innerHTML = Sfx.muted() ? ICONS.muted : ICONS.sound;
+        mute.setAttribute('aria-label', 'Mute');
+        mute.setAttribute('aria-pressed', String(Sfx.muted()));
+        return;
+      }
+      mute.innerHTML = Sfx.muted() ? '&#128263;' : '&#128266;';
+    }
     paintMute();
     mute.addEventListener('click', function () { Sfx.setMuted(!Sfx.muted()); paintMute(); });
     root.querySelector('.cs-skip').addEventListener('click', function () { self.skip(); });
     this.onKey = function (e) {
       if (e.key === 'Escape' || e.key === ' ') {
+        // modern: Space on one of the stage's own buttons presses that button
+        if (e.key === ' ' && self.modern && e.target && e.target.closest &&
+            e.target.closest('.cs-stage button, .cs-stage a[href]')) return;
         e.preventDefault();
         if (self.phase === 'reveal') self.close(); else self.skip();
       }
     };
     document.addEventListener('keydown', this.onKey);
+    if (this.modern) this.dress();
     requestAnimationFrame(function () { root.classList.add('in'); });
 
     // the 3D scene
@@ -658,6 +826,73 @@
     this.renderer.setSky(this.T.sky);
     this.renderer.setAmbient(this.T.ambient);
     this.particles = new Particles(this.renderer.gl);
+  };
+
+  /* modern: the show is a dialog.  It is named, the page behind it is out
+     of reach (and out of a screen reader's way) until it closes, the
+     keyboard starts on Skip and goes back where it was afterwards, and a
+     live line says what came out (reveal).  Skip wears an icon. */
+  Stage.prototype.dress = function () {
+    var self = this, root = this.root;
+    var info = (global.CRATE_SERIES || {})[this.series] || {};
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', 'Opening the ' + (info.crate_name || info.name || 'crate'));
+    var skip = root.querySelector('.cs-skip');
+    skip.innerHTML = '<span>Skip</span>' + ICONS.skip;
+    skip.setAttribute('aria-keyshortcuts', 'Escape');
+    skip.title = 'Skip (Esc)';
+    this.live = document.createElement('p');
+    this.live.className = 'm-sr cs-live';
+    this.live.setAttribute('aria-live', 'polite');
+    root.appendChild(this.live);
+    this.opener = document.activeElement;
+    this.inerted = [];
+    Array.prototype.forEach.call(document.body.children, function (el) {
+      if (el === root || el.hasAttribute('inert') || el.tagName === 'SCRIPT' ||
+          el.id === 'site-toasts' || el.id === 'm-toasts') return;
+      el.setAttribute('inert', '');
+      self.inerted.push(el);
+    });
+    focusSoft(skip);
+  };
+  function focusSoft(el) {
+    if (!el || !el.focus) return;
+    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+  }
+  function shown(el) { return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); }
+  /* Back to the button that started the show -- or, when the opening has
+     swapped it for another (the console's "Unbox now" becomes "Unbox"), to
+     the nearest button that took its place. */
+  function focusBack(el) {
+    if (!el || el === document.body || !document.contains(el)) return;
+    if (shown(el)) { focusSoft(el); return; }
+    var node = el.parentElement;
+    for (var up = 0; node && node !== document.body && up < 3; up++, node = node.parentElement) {
+      var near = Array.prototype.filter.call(node.querySelectorAll('button:not([disabled]), a[href]'), shown)[0];
+      if (near) { focusSoft(near); return; }
+    }
+  }
+
+  /* modern: the show was framed for a landscape screen.  On a portrait one
+     the camera stands back as the screen narrows -- the crate, its opened
+     lid and the key's whole path fit across it -- and while the key goes in
+     and turns it looks towards the lock, so the moment stays in the middle
+     of a phone.  ``eye`` and ``look`` are changed in place. */
+  Stage.prototype.frame = function (eye, look, t) {
+    var c = this.canvas;
+    var aspect = (c.clientWidth || 1) / (c.clientHeight || 1);
+    if (aspect >= PORTRAIT) return;
+    var k = Math.min(2.1, PORTRAIT / aspect);
+    for (var i = 0; i < 3; i++) eye[i] = look[i] + (eye[i] - look[i]) * k;
+    var lean = 0;
+    if (this.phase === 'intro') lean = easeInOut(clamp((t - 0.9) / 1.3, 0, 1));
+    else if (this.phase === 'opening') lean = 1 - easeInOut(clamp((t - this.openAt) / 0.6, 0, 1));
+    if (lean <= 0 || !this.keyhole || !this.crateR) return;
+    var h = this.keyhole, at = this.crateAt || [0, 0, 0];
+    var f = apply(this.crateR, [h[0] * 1.25, h[1] * 1.25, h[2] * 1.25]);
+    var amt = 0.5 * lean;
+    for (var j = 0; j < 3; j++) look[j] = lerp(look[j], at[j] + f[j], amt);
   };
 
   Stage.prototype.setTitle = function (small, big) {
@@ -746,7 +981,13 @@
     }
     var eye = [2.6, 2.3, 5.6];
     var look = [0, 0.55, 0];
-    r.setCameraMatrix(eye, look, 40);
+    var fov = 40;
+    if (this.cinema) {
+      if (this.phase === 'intro') fov = lerp(42, 37.5, easeInOut(clamp(t / 3.9, 0, 1)));
+      else if (this.phase === 'opening') fov = lerp(37.5, 40, easeOutBack(clamp((t - this.openAt) / 0.6, 0, 1)));
+    }
+    if (this.modern) this.frame(eye, look, t);
+    r.setCameraMatrix(eye, look, fov);
     if (this.particles) {
       if (s.seep && Thumbs.effects && Thumbs.effects[this.T.seep]) {
         this.particles.setEmitter('seep', Thumbs.scaleEffect(Thumbs.effects[this.T.seep], 1.2),
@@ -790,6 +1031,9 @@
     this.shoulder = shoulderOf(keyItem, this.keyParts);
     this.bounds = bodyBounds(this.crateParts);
     this.scene = { yaw: -0.38, dropT: 0, lid: 0, shake: 0, seam: undefined };
+    // modern: a second show in this tab starts with the crate already down
+    // and the key on its way (the drop is the first show's moment)
+    if (this.quick) { this.t = 1.0; this._landed = 1; this.scene.dropT = 1; }
     this.setTitle(this.T.title_wait || (this.theme === 'halloween' ? 'Something stirs inside...' : 'Unlocking'),
                   crateItem.name);
     Sfx.init();
@@ -885,7 +1129,7 @@
         if (self.skipped && answer) { self.phase = 'opening'; self.openAt = t; }
       }
       if (self.phase === 'opening') {
-        var q = clamp((self.t - self.openAt) / 0.6, 0, 1);
+        var q = self.fast ? 1 : clamp((self.t - self.openAt) / 0.6, 0, 1);
         if (!self._boom) {
           self._boom = 1;
           self.scene.shake = 0; self.scene.seep = false; self.scene.key = null;
@@ -893,6 +1137,7 @@
           self.scene.seam = 1;
           Sfx.play('open', { theme: self.theme });
           self.flash('#ffffff', 0.9);
+          if (modern()) self.root.classList.add('cs-opened');
           self.shakeScreen(true);
           self.burst([0, 1.1, 0], 70, 3.4);
           if (self.particles && Thumbs.effects && Thumbs.effects[self.T.after]) {
@@ -944,18 +1189,32 @@
     this.track.querySelectorAll('canvas[data-reel]').forEach(function (c) {
       if (global.Thumbs) Thumbs.renderItem(c, c.dataset.reel, '');
     });
+    // modern: a phone's tiles are smaller (store.css), so the reel reads its
+    // own pitch; classic keeps its fixed one
+    var tile = TILE;
+    if (this.modern && this.track.children.length > 1) {
+      var pitch = this.track.children[1].offsetLeft - this.track.children[0].offsetLeft;
+      if (pitch > 40) tile = pitch;
+    }
+    this.tile = tile;
     this.reelBox.classList.add('in');
     var windowW = this.reelBox.querySelector('.cs-reel-window').clientWidth || 800;
     var centre = windowW / 2;
     // stop somewhere inside the winning tile, not dead centre: a reel that
     // always lands perfectly reads as rigged
-    var jitter = (Math.random() - 0.5) * (TILE - 40);
-    this.reelTarget = answer.win_index * TILE + TILE / 2 - centre + jitter;
-    this.reelOver = TILE * (0.28 + Math.random() * 0.22);   // the hook past it
+    var jitter = (Math.random() - 0.5) * (tile - 40);
+    this.reelTarget = answer.win_index * tile + tile / 2 - centre + jitter;
+    this.reelOver = tile * (0.28 + Math.random() * 0.22);   // the hook past it
     this.reelStart = performance.now();
     this.reelDur = reduced() ? 1500 : 6600;
+    // modern: a big pull (Unusual, Mythic) always gets the long roll and a
+    // longer pause on the lit tile; a repeat show rolls a shorter reel
+    var item = answer.item || {};
+    this.big = this.modern && (item.tier === 'unusual' || item.grade === 'mythic');
+    if (this.quick && !this.big) this.reelDur = 4500;
     this.lastTile = -1;
     this.track.style.transform = 'translateX(0px)';
+    if (this.fast) this.finishReel();
   };
 
   Stage.prototype.reelPos = function (u) {
@@ -977,7 +1236,7 @@
     this.track.style.transform = 'translateX(' + (-x).toFixed(1) + 'px)';
     this.track.style.filter = speed > 26 ? 'blur(' + Math.min(3, (speed - 26) / 12).toFixed(1) + 'px)' : '';
     var windowW = this.reelBox.querySelector('.cs-reel-window').clientWidth || 800;
-    var under = Math.floor((x + windowW / 2) / TILE);
+    var under = Math.floor((x + windowW / 2) / (this.tile || TILE));
     if (under !== this.lastTile) {
       this.lastTile = under;
       Sfx.play('tick', { pitch: 900 + Math.min(1400, speed * 30) });
@@ -995,7 +1254,7 @@
     if (win) win.classList.add('lit');
     var self = this;
     this.phase = 'settle';
-    setTimeout(function () { self.reveal(); }, this.skipped ? 80 : 650);
+    setTimeout(function () { self.reveal(); }, this.skipped ? 80 : (this.big ? 950 : 650));
   };
 
   // ------------------------------------------------------------- reveal
@@ -1032,11 +1291,22 @@
       '<div class="cs-card-actions">' +
       (wearable ? '<button class="mk-btn hot" data-cs="wear"><span>Wear it now</span></button>' :
         (it.slot === 'usable' ? '<a class="mk-btn hot" href="/avatar#hotbar"><span>Put it on the hotbar</span></a>' : '')) +
-      (again ? '<button class="mk-btn" data-cs="again"><span>&#128275; Open another (' + left.crates + ' left)</span></button>' : '') +
+      (again ? '<button class="mk-btn" data-cs="again">' + (this.modern ? ICONS.unlock + '<span>' : '<span>&#128275; ') +
+        'Open another (' + left.crates + ' left)</span></button>' : '') +
       '<button class="mk-btn ghost" data-cs="close"><span>Close</span></button>' +
       '</div></div>';
     if (unusual || grade === 'mythic' || grade === 'legendary') this.confetti(colour, unusual ? 90 : 50);
     requestAnimationFrame(function () { self.revealBox.classList.add('in'); });
+    // modern: say what came out, put the keyboard on Close (Skip is gone),
+    // and remember that this tab has seen a whole show
+    if (this.modern) {
+      if (this.live) {
+        this.live.textContent = 'You unboxed ' + it.name + ', ' + (GRADE_LABELS[it.grade] || it.grade || '') +
+          (unusual ? ', Unusual, with ' + (it.effect_name || 'an effect') : '') + '.';
+      }
+      focusSoft(this.revealBox.querySelector('[data-cs="close"]'));
+      markShow();
+    }
     setTimeout(function () {
       var won = document.getElementById('cs-won');
       if (won && global.Thumbs) Thumbs.animateItem(won, it.item_id, it.effect || '', { spin: 0.7 });
@@ -1094,6 +1364,10 @@
     this.revealBox.addEventListener('click', function (e) {
       if (e.target.closest('[data-cs="close"]')) self.close();
     });
+    if (this.modern) {
+      if (this.live) this.live.textContent = 'The lock would not turn. ' + message;
+      focusSoft(this.revealBox.querySelector('[data-cs="close"]'));
+    }
   };
 
   Stage.prototype.close = function () {
@@ -1103,6 +1377,13 @@
     if (won && global.Thumbs) Thumbs.stopLive(won);
     document.removeEventListener('keydown', this.onKey);
     document.body.classList.remove('cs-open');
+    // modern: the page comes back into reach and the keyboard goes back to
+    // where it was when the show began
+    if (this.inerted) {
+      this.inerted.forEach(function (el) { el.removeAttribute('inert'); });
+      this.inerted = null;
+      focusBack(this.opener);
+    }
     // browsers only keep a handful of WebGL contexts alive; give this one back
     if (this.renderer && this.renderer.gl) {
       var lose = this.renderer.gl.getExtension('WEBGL_lose_context');
@@ -1157,6 +1438,7 @@
         }
         Crates.stage = stage;      // the show in progress (tools/cratestage.js watches it)
         stage.run(crate || { name: 'Crate', data: { parts: [] } }, key || { data: { parts: [] } }, request);
+        if (stage.fast) stage.skip();
       });
     });
   };

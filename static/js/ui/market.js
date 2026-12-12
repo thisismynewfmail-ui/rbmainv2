@@ -44,10 +44,27 @@
   function bindHero() {
     var canvas = $('#hero-crate');
     if (!canvas || !window.Thumbs) return;
-    Thumbs.loadCatalog().then(function () {
+    function spin() {
       Thumbs.animateItem(canvas, canvas.dataset.item, canvas.dataset.effect || '',
                          { spin: 0.45, scale: 1.1, padding: 1.3 });
+    }
+    /* modern: under reduced motion the crate stands still, and its
+       turntable only runs while the Event Console is on screen */
+    var isModern = document.documentElement.getAttribute('data-ui') === 'modern';
+    Thumbs.loadCatalog().then(function () {
+      if (isModern && reduced()) Thumbs.renderItem(canvas, canvas.dataset.item, canvas.dataset.effect || '');
+      else spin();
     });
+    var hero = $('#console');
+    if (isModern && hero && !reduced() && 'IntersectionObserver' in window) {
+      var shown = true;
+      new IntersectionObserver(function (entries) {
+        var now = entries[0].isIntersecting;
+        if (now === shown) return;
+        shown = now;
+        if (now) spin(); else Thumbs.stopLive(canvas);
+      }).observe(hero);
+    }
     canvas.addEventListener('click', function () { Crates.showContents(canvas.dataset.series); });
   }
 

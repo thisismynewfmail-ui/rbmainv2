@@ -1,20 +1,26 @@
 {% include "partials/head.html" %}
-<div class="panel">
-  <div class="panel-head">{% if term %}Search results for "{{ term }}"{% else %}Find players, items and worlds{% endif %}</div>
+<div class="panel sr-page">
+  <div class="panel-head" role="heading" aria-level="1">{% if term %}<span>Search results for <span class="m-hide">"{{ term }}"</span><span class="m-only">&ldquo;{{ term }}&rdquo;</span></span>{% else %}Find players, items and worlds{% endif %}</div>
   <div class="panel-body">
     {% if not term %}
-    <form class="inline-form" method="get" action="/search" style="margin-bottom:10px">
+    <form class="inline-form sr-form" method="get" action="/search" style="margin-bottom:10px">
       <input type="search" name="q" value="" placeholder="Find a player, an item or a world" style="flex:1 1 200px;min-width:0">
+      <button class="btn">Search</button>
+    </form>
+    {% else %}
+    {# modern only: the field stays on the results page, ready to refine #}
+    <form class="m-only inline-form sr-form" method="get" action="/search" role="search">
+      <input type="search" name="q" value="{{ term }}" placeholder="Find a player, an item or a world" aria-label="Search players, items and worlds">
       <button class="btn">Search</button>
     </form>
     {% endif %}
     {% if worlds %}
-    <h2>Worlds</h2>
-    <ul>{% for w in worlds %}<li><a href="/worlds/{{ w.id }}">{{ w.name }}</a> &mdash; <span class="muted">{{ w.tagline }}</span></li>{% endfor %}</ul>
+    <h2>Worlds<span class="m-only sr-count">{{ len(worlds) }}</span></h2>
+    <ul class="sr-worlds">{% for w in worlds %}<li><a href="/worlds/{{ w.id }}">{{ w.name }}</a> &mdash; <span class="muted">{{ w.tagline }}</span></li>{% endfor %}</ul>
     {% endif %}
     {% if people %}
-    <h2>Players</h2>
-    <div class="userlist">
+    <h2>Players<span class="m-only sr-count">{{ len(people) }}</span></h2>
+    <div class="userlist" data-m-stagger>
       {% for u in people %}
       <a class="usercard" href="/profile/{{ u.username }}">
         <canvas class="thumb avatar-thumb" width="156" height="156" data-user="{{ u.username }}"></canvas>
@@ -26,7 +32,7 @@
     {% if newest %}
     <h2>Newest players</h2>
     <p class="tiny muted" style="margin:-4px 0 8px">Just arrived &mdash; say hello.</p>
-    <div class="userlist">
+    <div class="userlist" data-m-stagger>
       {% for u in newest %}
       <a class="usercard" href="/profile/{{ u.username }}">
         <canvas class="thumb avatar-thumb" width="156" height="156" data-user="{{ u.username }}"></canvas>
@@ -36,7 +42,7 @@
     </div>
     {% endif %}
     {% if items %}
-    <h2 style="margin-top:12px">Items</h2>
+    <h2 style="margin-top:12px">Items<span class="m-only sr-count">{{ len(items) }}</span></h2>
     <div class="itemgrid">
       {% for it in items %}
       <a class="item" href="/market?q={{ it.name }}">
@@ -48,7 +54,13 @@
       {% endfor %}
     </div>
     {% endif %}
-    {% if term and not items and not people and not worlds %}<p class="muted">No results.</p>{% endif %}
+    {% if term and not items and not people and not worlds %}<p class="muted m-hide">No results.</p>
+    <div class="m-only sr-empty" role="status">
+      <span class="sr-empty-icon" aria-hidden="true"><svg class="m-ico"><use href="#m-i-search"/></svg></span>
+      <p class="sr-empty-title">Nothing matches &ldquo;{{ term }}&rdquo;</p>
+      <p class="sr-empty-text">Check the spelling, or try part of a name: a player, an item or a world.</p>
+      <p class="sr-empty-links"><a class="btn" href="/worlds"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-globe"/></svg>Browse the worlds</a><a class="btn" href="/search"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-friends"/></svg>Newest players</a></p>
+    </div>{% endif %}
   </div>
 </div>
 {% include "partials/foot.html" %}

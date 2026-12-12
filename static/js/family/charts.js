@@ -16,6 +16,10 @@
   'use strict';
   var NS = 'http://www.w3.org/2000/svg';
   var tip = null;
+  /* the modern look ("M", static/js/ui/modern.js): its extras here -- one
+     tab stop per bar chart, dated day labels, the phone heat map -- are
+     gated on this, and every chart is drawn again when the look changes */
+  function isModern() { return !!(global.BHUI && global.BHUI.get() === 'modern'); }
 
   function el(name, attrs, parent) {
     var node = document.createElementNS(NS, name);
@@ -74,10 +78,12 @@
     t.classList.add('show');
   }
   function hideTip() { if (tip) tip.classList.remove('show'); }
-  function hover(node, lead, rest, mark, focusable) {
+  /* ``spoken`` is what a screen reader hears for the mark ("Sun 29: 68 min,
+     no limit"); the tooltip keeps its own bold-first layout */
+  function hover(node, lead, rest, mark, focusable, spoken) {
     if (focusable !== false) node.setAttribute('tabindex', '0');
     node.setAttribute('role', 'img');
-    node.setAttribute('aria-label', lead + (rest ? ', ' + rest : ''));
+    node.setAttribute('aria-label', spoken || (lead + (rest ? ', ' + rest : '')));
     var on = function () { showTip(node, lead, rest); if (mark) mark.classList.add('hover'); };
     var off = function () { hideTip(); if (mark) mark.classList.remove('hover'); };
     node.addEventListener('pointerenter', on);
@@ -115,6 +121,39 @@
   } else {
     window.addEventListener('resize', redraw);
   }
+  // a change of look draws every chart again, in its new manners
+  document.addEventListener('bh:uichange', function () {
+    drawn.forEach(function (d) {
+      if (d.host.offsetParent === null) return;
+      d.w = widthOf(d.host);
+      d.draw(d.w);
+    });
+  });
+
+  /* (the modern look) a bar chart is one tab stop -- today's bar -- and the
+     arrow keys move along the bars, as on the heat map */
+  function roving(svg, hits) {
+    var at = hits.length - 1;
+    hits.forEach(function (h, i) { h.setAttribute('tabindex', i === at ? '0' : '-1'); });
+    svg.addEventListener('keydown', function (e) {
+      var step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (step === undefined && e.key !== 'Home' && e.key !== 'End') return;
+      e.preventDefault();
+      var i = hits.indexOf(document.activeElement);
+      if (i < 0) i = at;
+      var n = e.key === 'Home' ? 0 : (e.key === 'End' ? hits.length - 1 : Math.max(0, Math.min(hits.length - 1, i + step)));
+      hits[i].setAttribute('tabindex', '-1');
+      hits[n].setAttribute('tabindex', '0');
+      hits[n].focus();
+      at = n;
+    });
+  }
+  /* (the modern look) a day's label with its date: "S 29", not just "S" --
+     fourteen letters in a row repeat themselves */
+  function dayTick(d) {
+    var num = String(d.label || '').split(' ')[1];
+    return isModern() && num ? d.short + ' ' + num : d.short;
+  }
 
   /* ----------------------------------------------- minutes per day, 14d */
   function days(host, chart) {
@@ -138,6 +177,7 @@
       }
       var band = plotW / chart.length;
       var bw = Math.max(4, Math.min(24, band - Math.max(2, band * 0.32)));
+      var hits = [];
       chart.forEach(function (d, idx) {
         var x = padL + band * idx + (band - bw) / 2;
         var h = plotH * d.minutes / top;
@@ -151,12 +191,15 @@
           el('line', { x1: x - 3, x2: x + bw + 3, y1: ly, y2: ly, 'class': 'limit' }, g);
         }
         if (!narrow || idx % 2 === (chart.length - 1) % 2) {
-          text(svg, x + bw / 2, H - 9, d.short, 'tick' + (d.today ? ' label' : ''));
+          text(svg, x + bw / 2, H - 9, dayTick(d), 'tick' + (d.today ? ' label' : ''));
         }
         if (d.today && d.minutes > 0) text(svg, x + bw / 2, Math.max(12, y - 7), Math.round(d.minutes) + 'm', 'label');
         var limitText = d.limit === null || d.limit === undefined ? 'no limit' : (d.limit === 0 ? 'no games' : 'limit ' + minutesTick(d.limit));
-        hover(hit, Math.round(d.minutes) + ' min', ' — ' + d.label + (d.today ? ' (today)' : '') + ' · ' + limitText, bar);
+        hover(hit, Math.round(d.minutes) + ' min', ' — ' + d.label + (d.today ? ' (today)' : '') + ' · ' + limitText, bar, true,
+              d.label + (d.today ? ' (today)' : '') + ': ' + Math.round(d.minutes) + ' min, ' + limitText);
+        hits.push(hit);
       });
+      if (isModern()) roving(svg, hits);
       host.innerHTML = '';
       host.appendChild(svg);
     });
@@ -182,6 +225,7 @@
       }
       var band = plotW / daysData.length;
       var bw = Math.max(3, Math.min(12, (band - Math.max(6, band * 0.3) - 2) / 2));
+      var hits = [];
       daysData.forEach(function (d, idx) {
         var x0 = padL + band * idx + (band - (bw * 2 + 2)) / 2;
         var g = el('g', {}, svg);
@@ -192,10 +236,13 @@
           el('path', { d: column(x0 + s[2] * (bw + 2), padT + plotH - h, bw, h, 3), 'class': s[1] }, g);
         });
         if (!narrow || idx % 2 === (daysData.length - 1) % 2) {
-          text(svg, padL + band * idx + band / 2, H - 9, d.short, 'tick');
+          text(svg, padL + band * idx + band / 2, H - 9, dayTick(d), 'tick');
         }
-        hover(hit, d.sent + ' sent · ' + d.received + ' received', ' — ' + d.label);
+        hover(hit, d.sent + ' sent · ' + d.received + ' received', ' — ' + d.label, null, true,
+              d.label + ': ' + d.sent + ' sent, ' + d.received + ' received');
+        hits.push(hit);
       });
+      if (isModern()) roving(svg, hits);
       host.innerHTML = '';
       host.appendChild(svg);
     });
@@ -214,7 +261,66 @@
     for (var bd = 0; bd < 7; bd++) for (var bh = 0; bh < 24; bh++) {
       if ((matrix[bd][bh] || 0) > best) { best = matrix[bd][bh] || 0; focus = { d: bd, h: bh }; }
     }
+    /* (the modern look on a phone) six four-hour blocks a day instead of 24
+       hours: cells big enough to see and to tap */
+    var BLOCKS = [[0, 'Midnight–4am', '12a'], [4, '4am–8am', '4a'], [8, '8am–noon', '8a'], [12, 'Noon–4pm', '12p'],
+                  [16, '4pm–8pm', '4p'], [20, '8pm–midnight', '8p']];
+    var bfocus = null;
+    function blocks(W) {
+      var padL = 38, padR = 2, padT = 4, padB = 22;
+      var sums = [], bmax = 0;
+      for (var d = 0; d < 7; d++) {
+        sums.push([]);
+        for (var b = 0; b < 6; b++) {
+          var s = 0;
+          for (var h = BLOCKS[b][0]; h < BLOCKS[b][0] + 4; h++) s += matrix[d][h] || 0;
+          sums[d].push(s);
+          if (s > bmax) bmax = s;
+        }
+      }
+      if (!bfocus) {
+        var best = -1;
+        for (var fd = 0; fd < 7; fd++) for (var fb = 0; fb < 6; fb++) if (sums[fd][fb] > best) { best = sums[fd][fb]; bfocus = { d: fd, b: fb }; }
+      }
+      var cellW = (W - padL - padR) / 6;
+      var cellH = Math.max(26, Math.min(40, cellW * 0.66));
+      var H = Math.round(padT + cellH * 7 + padB);
+      var svg = el('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, focusable: 'false' });
+      var cells = [];
+      for (var dd = 0; dd < 7; dd++) {
+        text(svg, padL - 8, padT + cellH * dd + cellH / 2 + 4, DAYS[dd], 'tick', 'end');
+        cells.push([]);
+        for (var bb = 0; bb < 6; bb++) {
+          var v = sums[dd][bb];
+          var rect = el('rect', { x: (padL + cellW * bb + 1.5).toFixed(1), y: (padT + cellH * dd + 1.5).toFixed(1),
+                                  width: (cellW - 3).toFixed(1), height: (cellH - 3).toFixed(1), rx: 6, 'class': 'cell',
+                                  fill: 'var(--heat-' + heatBin(v, bmax) + ')' }, svg);
+          var words = DAY_NAMES[dd] + ', ' + BLOCKS[bb][1].replace('–', ' to ');
+          hover(rect, Math.round(v / 60) + ' min', ' — ' + DAY_NAMES[dd] + ', ' + BLOCKS[bb][1] + ' (last 4 weeks)', null, false,
+                words + ': ' + Math.round(v / 60) + ' min, last 4 weeks');
+          rect.setAttribute('tabindex', dd === bfocus.d && bb === bfocus.b ? '0' : '-1');
+          cells[dd].push(rect);
+        }
+      }
+      svg.addEventListener('keydown', function (e) {
+        var moves = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0], Home: [0, -6], End: [0, 6] };
+        var m = moves[e.key];
+        if (!m) return;
+        e.preventDefault();
+        cells[bfocus.d][bfocus.b].setAttribute('tabindex', '-1');
+        bfocus = { d: Math.max(0, Math.min(6, bfocus.d + m[0])), b: Math.max(0, Math.min(5, bfocus.b + m[1])) };
+        var next = cells[bfocus.d][bfocus.b];
+        next.setAttribute('tabindex', '0');
+        next.focus();
+      });
+      for (var lb = 0; lb < 6; lb++) text(svg, padL + cellW * lb + cellW / 2, H - 6, BLOCKS[lb][2], 'tick');
+      host.classList.add('fm-blocks');
+      host.innerHTML = '';
+      host.appendChild(svg);
+    }
     keep(host, function (W) {
+      if (isModern() && W < 480) { blocks(W); return; }
+      host.classList.remove('fm-blocks');
       var padL = 38, padR = 2, padT = 4, padB = 22;
       var cellW = (W - padL - padR) / 24;
       var cellH = Math.max(14, Math.min(30, cellW * 0.78));
@@ -233,7 +339,8 @@
                                   fill: 'var(--heat-' + heatBin(v, max) + ')' }, svg);
           rect.setAttribute('data-d', d);
           rect.setAttribute('data-h', h);
-          hover(rect, Math.round(v / 60) + ' min', ' — ' + DAY_NAMES[d] + ' around ' + hourLabel(h) + ' (last 4 weeks)', null, false);
+          hover(rect, Math.round(v / 60) + ' min', ' — ' + DAY_NAMES[d] + ' around ' + hourLabel(h) + ' (last 4 weeks)', null, false,
+                DAY_NAMES[d] + ' around ' + hourLabel(h) + ': ' + Math.round(v / 60) + ' min, last 4 weeks');
           rect.setAttribute('tabindex', d === focus.d && h === focus.h ? '0' : '-1');
           cells[d].push(rect);
         }
@@ -300,6 +407,20 @@
     if (key) key.hidden = showTable;
     btn.setAttribute('aria-pressed', showTable ? 'true' : 'false');
     btn.textContent = showTable ? 'Chart' : 'Table';
+    /* (the modern look) a wide table opens where the playing is -- not on
+       midnight to 9am -- and its edge fades while there is more that way */
+    var wrap = showTable && isModern() && table.querySelector('.db-table-wrap');
+    if (wrap && wrap.scrollWidth > wrap.clientWidth + 2) {
+      var heads = wrap.querySelectorAll('thead th');
+      var rows = wrap.querySelectorAll('tbody tr');
+      for (var c = 1; c < heads.length - 1; c++) {
+        var played = Array.prototype.some.call(rows, function (r) { return r.cells[c] && r.cells[c].textContent.trim(); });
+        if (played) { wrap.scrollLeft = Math.max(0, heads[c].offsetLeft - heads[0].offsetWidth - 6); break; }
+      }
+      var edge = function () { wrap.classList.toggle('fm-fade', wrap.scrollLeft + wrap.clientWidth < wrap.scrollWidth - 2); };
+      if (!wrap.__fmEdge) { wrap.__fmEdge = true; wrap.addEventListener('scroll', edge, { passive: true }); }
+      edge();
+    }
   });
 
   global.FamCharts = { days: days, messages: messages, heat: heat, redraw: redraw };

@@ -56,15 +56,27 @@
     {% endif %}
 
     <h3 class="ed-group">Appearance</h3>
-    <div class="ed-toggle">
+    <div class="ed-toggle ed-theme">
       <div>
         <b>Dark mode</b>
-        <span class="ed-hint">Saved to your account, so your phone and your desktop stay in step.</span>
+        <span class="ed-hint">Saved to your account, so your phone and your desktop stay in step.<span class="m-hide">
+          The <b>M</b> beside it switches to the modern look.</span></span>
       </div>
-      <button class="themetoggle" type="button" aria-pressed="false" aria-label="Toggle dark mode">
-        <span class="sky"><i></i><i></i><i></i><i></i></span>
-        <span class="knob"><i class="limb"></i><i class="term"></i></span>
-      </button>
+      <span class="uitoggle-pair">
+        <button class="themetoggle" type="button" aria-pressed="false" aria-label="Toggle dark mode">
+          <span class="sky"><i></i><i></i><i></i><i></i></span>
+          <span class="knob"><i class="limb"></i><i class="term"></i></span>
+        </button>
+        {% include "partials/ui_toggle.html" %}
+      </span>
+    </div>
+    {# modern only: the M on a row of its own, with its name #}
+    <div class="m-only ed-toggle ed-look">
+      <div>
+        <b>Modern look</b>
+        <span class="ed-hint">The new design, across the site and the game&rsquo;s HUD. Off brings back the classic look.</span>
+      </div>
+      {% include "partials/ui_toggle.html" %}
     </div>
   </section>
 

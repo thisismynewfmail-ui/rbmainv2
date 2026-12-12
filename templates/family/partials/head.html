@@ -2,13 +2,18 @@
    sign-in) are always light -- they are a first impression -- and the
    signed-in pages follow the visitor's theme like the rest of the site. #}
 {% set light_only = page_class.split(' ')[0] in ('fam-landing', 'fam-signup', 'fam-signin') %}
+{# The modern interface (the "M" button, the bh_ui cookie): the same pages in
+   the modern skin.  Its conversion pages are its dark-ish palette rather
+   than pinned light, and a page made only for it (the modern landing,
+   ``bare``) leaves the classic stylesheets off. #}
+{% set modern = ui == 'modern' %}
 <!DOCTYPE html>
-<html lang="en" class="no-js" data-theme="{{ 'light' if light_only else theme }}">
+<html lang="en" class="no-js" data-ui="{{ 'modern' if modern else 'classic' }}" data-theme="{{ ('dark' if modern else 'light') if light_only else theme }}"{% if light_only %} data-theme-pinned="1"{% endif %}{% if classic_href %} data-ui-href-classic="{{ classic_href }}" data-ui-href-modern="{{ modern_href }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ page_title }} | {{ brand }} for families</title>
-<meta name="theme-color" content="#14548e">
+<meta name="theme-color" content="{{ '#0b1020' if modern else '#14548e' }}" data-light="#14548e" data-dark="#0a2b48" data-modern-light="#f4f6fc" data-modern-dark="#0b1020">
 {% if page_class.startswith('fam-landing') %}
 {% if pricing and pricing.on %}<meta name="description" content="{{ brand }} is a blocky game world for kids with a parent dashboard: you create their account, approve every new friend, set daily time limits and see who they talk to. No ads, nothing for kids to buy{{ ', and a %d-day free trial' % pricing.trial_days if pricing.trial_days else '' }}.">
 {% else %}<meta name="description" content="{{ brand }} is a free blocky game world for kids, with a parent dashboard: you create their account, approve every new friend, set daily time limits and see who they talk to.">{% endif %}
@@ -21,24 +26,81 @@
 <meta name="robots" content="noindex, nofollow">
 {% endif %}
 <link rel="icon" href="{{ asset('/static/img/favicon.svg') }}" type="image/svg+xml">
+{% if not bare %}
 <link rel="stylesheet" href="{{ asset('/static/css/site.css') }}">
 <link rel="stylesheet" href="{{ asset('/static/css/family/family.css') }}">
+{% endif %}
 {% for sheet in extra_css %}<link rel="stylesheet" href="{{ asset(sheet) }}">
 {% endfor %}
+{% if not bare %}
+{# the modern skin, last and scoped to html[data-ui="modern"] #}
+<link rel="stylesheet" href="{{ asset('/static/css/modern/core.css') }}">
+<link rel="stylesheet" href="{{ asset('/static/css/modern/family.css') }}">
+{% endif %}
 <script>
 /* Theme before first paint, the same three places the main site keeps it:
-   the cookie (already on <html>), then localStorage, then the OS. */
+   the cookie (already on <html>), then localStorage, then the OS.  The
+   interface likewise: the bh_ui cookie is already on <html>; a browser that
+   never wrote one may still have the choice in localStorage. */
 (function () {
   var root = document.documentElement;
   root.className = root.className.replace('no-js', 'js');
-  if (root.getAttribute('data-theme') === 'auto') {
+  var pinned = root.getAttribute('data-theme-pinned') === '1';
+  {% if not ui %}
+  /* (the landing pages are two different pages, so they only follow the
+     cookie; everything else re-skins in place) */
+  if (!root.hasAttribute('data-ui-href-modern')) {
+    try {
+      if (localStorage.getItem('blockhaven.ui') === 'modern') {
+        root.setAttribute('data-ui', 'modern');
+        if (pinned) root.setAttribute('data-theme', 'dark');
+      }
+    } catch (e) {}
+  }
+  {% endif %}
+  if (!pinned && root.getAttribute('data-theme') === 'auto') {
     try {
       var t = localStorage.getItem('blockhaven.theme');
       if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t);
     } catch (e) {}
   }
 })();
+/* The modern interface's motion, set up before the first paint, as on the
+   kids' site (partials/head.html there):
+   m-js     JavaScript is running (static/js/ui/modern.js takes it from here)
+   m-boot   the page is entering: its cards wait (opacity only) for the
+            short script at the top of partials/foot.html to deal them in.
+            Never with reduced motion, never on a page made only for the
+            modern look (``bare``: it choreographs its own entrance), and a
+            failsafe lifts it after 2.4s whatever happens.
+   And page-to-page cross-fades (cross-document View Transitions): the bar
+   holds still while the page under it changes.  A classic page never opts
+   in; modern.js keeps this in step with the "M". */
+(function () {
+  var root = document.documentElement;
+  if (root.getAttribute('data-ui') !== 'modern') return;
+  var still = false;
+  try { still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+  root.classList.add('m-js');
+  {% if not bare %}
+  if (!still) {
+    root.classList.add('m-boot');
+    setTimeout(function () { root.classList.remove('m-boot'); }, 2400);
+  }
+  {% endif %}
+  var vt = document.createElement('style');
+  vt.id = 'm-vt-nav';
+  vt.textContent = '@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}';
+  document.head.appendChild(vt);
+})();
 </script>
+{% if page_class.startswith('fam-signup') %}
+{# A sign-up link from the landing carries the parent's email (?email=...)
+   to prefill the field.  The field already has it from the server, so the
+   address leaves the URL before anything else can read it: the ad pixel's
+   page view and the browser history never see it. #}
+<script>(function(){try{var u=new URL(location.href);if(u.searchParams.has('email')){u.searchParams.delete('email');history.replaceState(history.state,'',u.pathname+u.search+u.hash);}}catch(e){}})();</script>
+{% endif %}
 {% if pixel %}{% include "family/partials/pixel.html" %}{% endif %}
 </head>
 <body class="fam {{ page_class }}">

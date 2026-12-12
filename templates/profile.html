@@ -2,7 +2,7 @@
 <div class="row profile-row">
   <div class="col-side">
     <div class="panel p-character">
-      <div class="panel-head">{{ profile.username }}'s character</div>
+      <div class="panel-head" role="heading" aria-level="2">{{ profile.username }}'s character</div>
       <div class="panel-body">
         <div class="avatar-view" style="height:300px" data-avatar="{{ to_json(avatar) }}">
           <span class="hint">drag to rotate</span>
@@ -26,7 +26,7 @@
           </div>
         </div>
         {% endif %}
-        <div class="center" style="margin-top:6px">
+        <div class="center pc-presence" style="margin-top:6px">
           {% if playing %}
             <span class="pill green"><span class="dot game"></span> Playing {{ playing }}</span>
           {% elif online %}
@@ -37,9 +37,9 @@
             <span class="pill">Activity hidden</span>
           {% endif %}
         </div>
-        <div style="margin-top:8px" class="stack">
+        <div style="margin-top:8px" class="stack pc-actions">
           {% if is_self %}
-            <a class="btn block primary" href="/profile-editor">&#9998; Edit profile</a>
+            <a class="btn block primary" href="/profile-editor"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-pencil"/></svg><span class="m-hide" aria-hidden="true">&#9998; </span>Edit profile</a>
             <a class="btn block" href="/avatar">Edit my avatar</a>
             {% if owns_pet %}<a class="btn block pet-btn" href="/pet"><span class="pet-paw" aria-hidden="true"></span> Edit Pet</a>{% endif %}
             {% if show_inventory %}<a class="btn block" href="/inventory">My inventory ({{ inventory_summary.total }})</a>{% endif %}
@@ -71,22 +71,22 @@
     </div>
 
     <div class="panel p-stats">
-      <div class="panel-head gold">Statistics</div>
+      <div class="panel-head gold" role="heading" aria-level="2">Statistics</div>
       <div class="panel-body">
         {% if show_stats %}
         <dl class="stats">
-          <div><dt>Kills</dt><dd>{{ fmt_num(stats.total.kills) }}</dd></div>
-          <div><dt>Deaths</dt><dd>{{ fmt_num(stats.total.deaths) }}</dd></div>
+          <div><dt>Kills</dt><dd data-m-count>{{ fmt_num(stats.total.kills) }}</dd></div>
+          <div><dt>Deaths</dt><dd data-m-count>{{ fmt_num(stats.total.deaths) }}</dd></div>
           <div><dt>K/D</dt><dd>{{ stats.total.kdr }}</dd></div>
-          <div><dt>Wins</dt><dd>{{ fmt_num(stats.total.wins) }}</dd></div>
-          <div><dt>Rounds</dt><dd>{{ fmt_num(stats.total.rounds) }}</dd></div>
-          <div><dt>Score</dt><dd>{{ fmt_num(stats.total.score) }}</dd></div>
+          <div><dt>Wins</dt><dd data-m-count>{{ fmt_num(stats.total.wins) }}</dd></div>
+          <div><dt>Rounds</dt><dd data-m-count>{{ fmt_num(stats.total.rounds) }}</dd></div>
+          <div><dt>Score</dt><dd data-m-count>{{ fmt_num(stats.total.score) }}</dd></div>
         </dl>
         {% else %}
         <p class="muted tiny">{{ profile.username }} keeps their combat record private.</p>
         {% endif %}
         <hr>
-        <dl class="kv">
+        <dl class="kv p-kv">
           <dt>Joined</dt><dd>{{ fmt_date(profile.created_at) }}</dd>
           <dt>Place visits</dt><dd>{{ fmt_num(profile.place_visits) }}</dd>
           <dt>Friends</dt><dd>{{ friend_count }}</dd>
@@ -101,7 +101,7 @@
     {% if show_inventory %}
     <div class="panel p-items">
       <div class="panel-head green">
-        <span>Items</span>
+        <span role="heading" aria-level="2">Items</span>
         <span class="head-links">{{ inventory_summary.total }} owned</span>
       </div>
       <div class="panel-body">
@@ -137,8 +137,8 @@
   <div class="col">
     <div class="panel p-bio">
       <div class="panel-head">
-        <span>{{ profile.username }}{{ ' [ADMIN]' if profile.is_admin else '' }}</span>
-        <span class="head-links">member since {{ fmt_date(profile.created_at) }}</span>
+        <span class="pb-name" role="heading" aria-level="1">{{ profile.username }}{% if profile.is_admin %}<span class="pb-admin"><span class="m-hide"> [</span>ADMIN<span class="m-hide">]</span></span>{% endif %}</span>
+        <span class="head-links">member since {{ fmt_date(profile.created_at) }}<span class="m-only pb-counts"> <span><b>{{ friend_count }}</b> friend{{ '' if friend_count == 1 else 's' }}</span> <span><b>{{ follow_counts.followers }}</b> follower{{ '' if follow_counts.followers == 1 else 's' }}</span> <span><b>{{ follow_counts.following }}</b> following</span></span></span>
       </div>
       <div class="panel-body">
         <p style="font-size:12px">{{ profile.blurb if profile.blurb else 'This nooger has not written anything yet.' }}</p>
@@ -149,7 +149,7 @@
     {% if pinned or is_self %}
     <div class="panel p-pinned">
       <div class="panel-head purple">
-        <span>&#9733; Pinned items</span>
+        <span role="heading" aria-level="2"><svg class="m-ico m-only" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg><span class="m-hide" aria-hidden="true">&#9733; </span>Pinned items</span>
         {% if is_self %}<span class="head-links"><a href="/profile-editor#pins">Change</a></span>
         {% elif not show_inventory and pinned %}<span class="head-links">shown by {{ profile.username }}</span>{% endif %}
       </div>
@@ -179,7 +179,7 @@
           </div>
           {% endfor %}
           {% for i in range(pinned_slots - len(pinned)) %}
-          <div class="pinslot">{% if is_self %}<a href="/profile-editor#pins">Pin an item</a>{% else %}empty{% endif %}</div>
+          <div class="pinslot{{ ' m-first' if loop.first else '' }}"{% if loop.first %} style="--m-span:{{ pinned_slots - len(pinned) }}"{% endif %}>{% if is_self %}<a href="/profile-editor#pins">Pin an item</a>{% else %}empty{% endif %}</div>
           {% endfor %}
         </div>
       </div>
@@ -191,7 +191,7 @@
          medal; hover one for it turning on a stand and what it is for. -->
     <div class="panel p-badges">
       <div class="panel-head navy">
-        <span>&#127894; Badges</span>
+        <span role="heading" aria-level="2"><svg class="m-ico m-only" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.2 3.5h7.6l-2.3 5.6"/><path d="m8.2 3.5 2.3 5.6"/><circle cx="12" cy="14.6" r="5.6"/><path d="m12 11.9.9 1.8 2 .3-1.4 1.4.3 2-1.8-.9-1.8.9.3-2-1.4-1.4 2-.3z"/></svg><span class="m-hide" aria-hidden="true">&#127894; </span>Badges</span>
         <span class="head-links">{{ badge_count }} earned
           {% if is_self %} &bull; <a href="/profile-editor#badges">Change</a>{% endif %}</span>
       </div>
@@ -207,9 +207,10 @@
           </div>
           {% endfor %}
           {% for i in range(badge_slots - len(badge_cards)) %}
-          <div class="badge-tile empty">
+          <div class="badge-tile empty{{ ' m-first' if loop.first else '' }}"{% if loop.first %} style="--m-span:{{ badge_slots - len(badge_cards) }}"{% endif %}>
             <div class="bt-stage"><span class="bt-hole"></span></div>
             <span class="bt-rank">{{ 'Earn badges in Blackout Relay and Last Light' if is_self else 'empty' }}</span>
+            {% if loop.first and is_self %}<a class="m-only btn small bt-cta" href="/worlds/blackout_relay">Play Blackout Relay</a>{% endif %}
           </div>
           {% endfor %}
         </div>
@@ -219,7 +220,7 @@
     {% endif %}
 
     <div class="panel p-wall">
-      <div class="panel-head">Profile comments ({{ wall_count }})</div>
+      <div class="panel-head" role="heading" aria-level="2">Profile comments ({{ wall_count }})</div>
       <div class="panel-body">
         {% if user and can_comment %}
         <form class="commentbox" id="wall-form" data-username="{{ profile.username }}" onsubmit="return false">
@@ -253,7 +254,7 @@
 
   <div class="col-narrow">
     <div class="panel p-friends">
-      <div class="panel-head">Friends ({{ friend_count }})</div>
+      <div class="panel-head" role="heading" aria-level="2">Friends ({{ friend_count }})</div>
       <div class="panel-body">
         {% if show_friends %}
         <!-- The first eight are always on the page; anything past them is
@@ -286,7 +287,7 @@
 
     {% if favourites %}
     <div class="panel p-fav">
-      <div class="panel-head gold">Favourite worlds</div>
+      <div class="panel-head gold" role="heading" aria-level="2">Favourite worlds</div>
       <div class="panel-body">
         {% for w in favourites %}
         <div style="padding:4px 0"><a href="/worlds/{{ w.id }}">{{ w.name }}</a>

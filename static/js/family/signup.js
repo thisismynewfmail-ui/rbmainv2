@@ -7,6 +7,23 @@
   var FAM = window.FAM;
   var form = document.getElementById('signup-form');
   if (!form) return;
+
+  /* The modern look: the island beside the form is seen at dusk, as on the
+     modern landing page the parent has just come from.  It reads data-light
+     when it mounts (haven.js, on DOMContentLoaded -- after this runs), so
+     it simply starts there; switching the look later crossfades the sky.
+     The classic page keeps its golden afternoon. */
+  (function () {
+    var host = document.querySelector('.su-haven');
+    if (!host || !window.BHUI) return;
+    var dusk = function () { return window.BHUI.get() === 'modern'; };
+    if (dusk()) host.setAttribute('data-light', 'dusk');
+    document.addEventListener('bh:uichange', function () {
+      if (dusk()) host.setAttribute('data-light', 'dusk');
+      else host.removeAttribute('data-light');
+      if (host.haven && host.haven.setLight) host.haven.setLight(dusk() ? 'dusk' : 'gold');
+    });
+  })();
   var $ = function (id) { return document.getElementById(id); };
 
   // the family's own clock, so "today" and "bedtime" mean their today
@@ -21,7 +38,26 @@
     if (state) box.classList.add(state === 'bad' ? 'is-bad' : 'is-good');
     var msg = box.querySelector('.f-fieldmsg');
     if (msg) msg.textContent = text || '';
+    // (for screen readers: the field says it has a problem; its message is
+    // already its description, signup.html)
+    var input = box.querySelector('input:not([type=radio])');
+    if (input) {
+      if (state === 'bad' && text) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
   }
+
+  /* The modern look, on a computer: arriving from the landing page with the
+     email already filled in, the keyboard starts on the first empty field
+     (not on a phone, where that would throw the keyboard up unasked). */
+  (function () {
+    if (!window.BHUI || window.BHUI.get() !== 'modern') return;
+    if (!window.matchMedia || !matchMedia('(pointer: fine)').matches) return;
+    var email = $('email');
+    if (!email || !email.value) return;
+    var empty = ['display_name', 'email', 'username', 'password'].map($).filter(function (el) { return el && !el.value; })[0];
+    if (empty && document.activeElement === document.body) empty.focus();
+  })();
 
   /* -------------------------------------------------- username, live */
   var nameInput = $('username');

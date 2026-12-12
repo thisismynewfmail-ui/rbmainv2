@@ -16,7 +16,7 @@
      style="--ev-accent:#ff8fb8;--ev-deep:#3a1f3a;--ev-glow:#ffd6ea;--ev-ink:#2a0f20;--pc:{{ current.colors.hair }};--po:{{ current.colors.outfit }};--pa:{{ current.colors.accent }}">
 
   <!-- ============================================================ the room -->
-  <section class="vt-win pz-room" aria-labelledby="pz-h">
+  <section class="vt-win pz-room" data-m-reveal="fade" aria-labelledby="pz-h">
     <h1 class="vt-titlebar pz-titlebar" id="pz-h">
       <span class="pt-paw" aria-hidden="true"></span><span class="pz-title-text">Pet Zone</span>
       <span class="pz-switch" role="tablist" aria-label="Your pets">
@@ -103,7 +103,7 @@
   </div>
 
   <!-- ============================================================ the side -->
-  <div class="pz-side">
+  <div class="pz-side" data-m-stagger>
     <section class="vt-win pz-needs" aria-labelledby="pz-needs-h">
       <h2 class="vt-titlebar" id="pz-needs-h">How she&rsquo;s doing <small id="pz-mood-line">{{ care.mood.line }}</small></h2>
       <div class="vt-win-body">

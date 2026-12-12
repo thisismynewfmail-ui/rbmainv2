@@ -1,0 +1,705 @@
+{% include "family/partials/head.html" %}
+{#
+  /parent_signup_l_m (and /parent_signup_l for a browser that chose the
+  modern interface) -- the parent landing page, told in the modern look.
+
+  "A safe light in the night."  One scroll, one story, one idea per screen:
+
+    the promise (hero: the island glowing under its shield in a night sky)
+    -> out there (#why: a storm -- the other platform, in its own officials'
+       words) -> the turn (the storm clears into dawn as you scroll)
+    -> in here (#safety: the island through one day, dawn to bedtime)
+    -> try Safe Chat -> the dashboard -> their side -> how it works
+    -> (pricing) -> questions -> the way in (dusk, the island celebrating)
+
+  The same promise, the same evidence and the same way in as the classic
+  page (templates/family/landing.html), with the same rules of evidence:
+  every quote, headline and struck-out safety tool comes from
+  app/family/evidence.py, word for word, each with its date, source and
+  link, under the fairness note; the other platform is named in #why only
+  (tools/familytests.py checks that).  No testimonials, no invented
+  numbers: everything promised here is something app/family/ does.
+
+  Every call to action is a plain link to the sign-up page (signup_href, with
+  the ad's campaign tags) tracked as a Lead.  The islands are the modern
+  island (haven.js, data-haven-style="modern"): the hero's wakes right after
+  the headline paints, the other two as they come near.  Without JavaScript
+  every section reads top to bottom, and with reduced motion the page
+  stands still and reads the same.  static/css/modern/landing.css dresses
+  it; static/js/family/landing_m.js moves it.
+#}
+{% set engine_scripts = [asset('/static/js/engine/gl.js'), asset('/static/js/engine/geometry.js'), asset('/static/js/engine/shapes.js'), asset('/static/js/engine/textures.js'), asset('/static/js/engine/world_emblems.js'), asset('/static/js/engine/renderer.js'), asset('/static/js/engine/avatar.js'), asset('/static/js/engine/pet.js'), asset('/static/js/engine/zombies.js'), asset('/static/js/engine/particles.js'), asset('/static/js/ui/thumbs.js')] %}
+{% set ext = 'target="_blank" rel="noopener noreferrer nofollow"' %}
+{# Memberships on (billing.pricing): the page names the price plainly and
+   leads with the free trial.  Off: it reads as it always has. #}
+{% set paid = pricing and pricing.on %}
+{% set trial = pricing.trial_days if paid else 0 %}
+{% set go_label = (('Start my %d-day free trial' % trial) if trial else 'Join %s Family' % brand) if paid else 'Create my free family account' %}
+{% set nav_label = ('Start free trial' if trial else 'Join now') if paid else 'Create free account' %}
+{# A parent who is already signed in is past all of this: every call to action
+   opens their family dashboard instead (and is not counted as a lead). #}
+{% set cta_href = home if parent else signup_href %}
+{% set home_label = 'Open my family dashboard' %}
+{% set q1 = evidence.quotes.ceo %}
+{% set q2 = evidence.quotes.county %}
+{% set v = evidence.verdict %}
+{% set ck = evidence.checked.split('-') %}
+{% set months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] %}
+
+<header class="ml-nav" id="ml-nav">
+  <div class="ml-nav-bar">
+    <a class="ml-brand" href="#main" aria-label="{{ brand }} for families">
+      <img class="ml-brand-logo" src="{{ asset('/static/img/logo.png') }}" width="720" height="195" alt="{{ brand }}" decoding="async">
+      <span class="ml-brand-tag" aria-hidden="true">for families</span>
+    </a>
+    {# one name per chapter, everywhere: these links, each chapter's eyebrow,
+       the narrow bar's label (data-chapter-name) and the chapter sheet #}
+    <nav class="ml-chapters" aria-label="Chapters">
+      <i class="ml-chapters-pill" aria-hidden="true"></i>
+      <a href="#why" data-spy="why"><span>The risks</span><i class="ml-seg" aria-hidden="true"><b></b></i></a>
+      <a href="#safety" data-spy="safety"><span>Safety</span><i class="ml-seg" aria-hidden="true"><b></b></i></a>
+      <a href="#try" data-spy="try"><span>Try Safe Chat</span><i class="ml-seg" aria-hidden="true"><b></b></i></a>
+      <a href="#dashboard" data-spy="dashboard"><span>Dashboard</span><i class="ml-seg" aria-hidden="true"><b></b></i></a>
+      <a href="#fun" data-spy="fun"><span>For kids</span><i class="ml-seg" aria-hidden="true"><b></b></i></a>
+      <a href="#how" data-spy="how"><span>How it works</span><i class="ml-seg" aria-hidden="true"><b></b></i></a>
+      {% if paid %}<a href="#pricing" data-spy="pricing"><span>Pricing</span><i class="ml-seg" aria-hidden="true"><b></b></i></a>{% endif %}
+      <a href="#faq" data-spy="faq"><span>FAQ</span><i class="ml-seg" aria-hidden="true"><b></b></i></a>
+    </nav>
+    {# narrower bars: the chapter being read, which opens the chapter sheet
+       (landing_m.js shows it; without JavaScript it stays hidden) #}
+    <button type="button" class="ml-now" id="ml-now-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ml-sheet" hidden><span class="ml-now-n" id="ml-now-n" aria-hidden="true"></span><span class="ml-now-t" id="ml-now">Chapters</span><i class="ml-now-chev" aria-hidden="true"></i></button>
+    <div class="ml-nav-end">
+      {% if parent %}<a class="ml-signin" href="{{ home }}">My family</a>{% else %}<a class="ml-signin" href="/parent-signin">Sign in</a>{% endif %}
+      {% include "partials/ui_toggle.html" %}
+      {% if not parent %}<a class="ml-btn ml-btn-primary ml-nav-cta" href="{{ signup_href }}" data-cta="nav" tabindex="-1" aria-hidden="true"><span>{{ nav_label }}</span><svg class="f-ic sm" aria-hidden="true"><use href="#i-arrow"/></svg></a>{% endif %}
+    </div>
+    <div class="ml-progress" aria-hidden="true"><i></i></div>
+  </div>
+</header>
+
+<main id="main" class="ml" tabindex="-1">
+
+<!-- ================================================================ HERO -->
+<section class="ml-hero" id="hero" data-chapter="main" data-chapter-name="" aria-labelledby="hero-title">
+  <div class="ml-hero-sky" aria-hidden="true">
+    <i class="ml-aurora"></i>
+    <i class="ml-stars s1"></i><i class="ml-stars s2"></i><i class="ml-stars s3"></i>
+    <i class="ml-shoot"></i>
+    <i class="ml-hero-glow"></i>
+    <i class="ml-hero-mist"></i>
+  </div>
+  <div class="ml-wrap ml-hero-grid">
+    <div class="ml-hero-copy">
+      <p class="ml-kicker"><span class="ml-kicker-ic"><svg class="f-ic sm" aria-hidden="true"><use href="#i-shield-check"/></svg></span>The block world with parents in&nbsp;charge</p>
+      <h1 id="hero-title" class="ml-h1">
+        <span class="ml-line"><span class="ml-w" style="--i:0">Let</span> <span class="ml-w" style="--i:1">them</span> <span class="ml-w" style="--i:2">play.</span></span>
+        <span class="ml-line"><span class="ml-w" style="--i:3">Know</span> <span class="ml-w" style="--i:4">they&rsquo;re</span> <span class="ml-w ml-safe" style="--i:5">safe.</span></span>
+      </h1>
+      <p class="ml-lede">All the building, worlds and friends kids love &mdash; inside a&nbsp;shield <b>you</b>&nbsp;control.</p>
+      <div class="ml-cta-row" id="hero-cta">
+        <a class="ml-btn ml-btn-primary ml-btn-xl ml-shine" href="{{ cta_href }}"{% if not parent %} data-cta="hero"{% endif %} data-magnet><span>{{ home_label if parent else go_label }}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="ml-textlink" href="#safety">How it keeps them safe<svg class="f-ic sm" aria-hidden="true"><use href="#i-down"/></svg></a>
+      </div>
+      {% if paid %}
+      <ul class="ml-assure">
+        <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>{% if trial %}{{ trial }} days free &middot; cancel anytime{% else %}Cancel anytime, online{% endif %}</li>
+        <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>Nothing for kids to buy</li>
+        <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>Up to {{ max_children }} kids, one price</li>
+      </ul>
+      <p class="ml-price-hint">{{ 'Then ' if trial else '' }}{{ pricing.monthly.price }}/month or {{ pricing.annual.price }}/year &middot; <a href="#pricing">See the plans</a></p>
+      {% else %}
+      <ul class="ml-assure">
+        <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>Free &mdash; no credit card</li>
+        <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>No real-money purchases</li>
+        <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>Up to {{ max_children }} kids</li>
+      </ul>
+      {% endif %}
+    </div>
+    <div class="ml-hero-art">
+      <div class="ml-orb">
+        <div class="ml-bubble haven-bubble" role="img" aria-label="A live little {{ brand }} world: kids playing on a floating island under a glass shield that turns away messages from strangers">
+          <div class="haven-host ml-host" id="ml-hero-host" data-haven-lazy="hero" data-haven-style="modern" data-light="dusk"></div>
+        </div>
+        <div class="ml-notes is-hero" id="ml-hero-notes" aria-hidden="true"></div>
+      </div>
+      <p class="ml-stagecap">A little world under its shield &mdash; messages from strangers bounce&nbsp;off.</p>
+    </div>
+  </div>
+  <a class="ml-cue" href="#why" aria-label="Read on"><i></i></a>
+</section>
+
+<!-- =========================================================== OUT THERE -->
+<section class="ml-why" id="why" data-chapter="why" data-chapter-name="The risks" aria-labelledby="why-title">
+  <div class="ml-storm" aria-hidden="true">
+    <i class="ml-clouds"></i>
+    <div class="ml-storm-pin"><i class="ml-rain r1"></i><i class="ml-rain r2"></i></div>
+  </div>
+  <div class="ml-wrap">
+    <header class="ml-head" data-ml-reveal>
+      <p class="ml-eyebrow is-storm"><span class="ml-num">01</span>The risks</p>
+      <h2 id="why-title">On Roblox, it&rsquo;s storming.</h2>
+      <p class="ml-sub">Don&rsquo;t take our word for it. Take theirs.</p>
+      {# the fairness note's gist up front, where the evidence starts (the
+         note itself, in full, closes the chapter with the sources) #}
+      <p class="ml-fair-lead">Every quote is word for word and linked to its source. Lawsuits are allegations, and Roblox disputes them; anyone charged is presumed innocent.</p>
+    </header>
+
+    <div class="ml-quotes">
+      {% for q in [q1, q2] %}
+      <figure class="ml-quote is-{{ q.id }}" data-quote data-ml-reveal data-m-spotlight>
+        <p class="ml-quote-cue">{{ q.cue }}</p>
+        <blockquote cite="{{ q.url }}">
+          <p class="ml-quote-text" data-words>&ldquo;{{ q.before }}{% if q.marked %}<mark>{{ q.marked }}</mark>{% endif %}{{ q.after }}&rdquo;</p>
+        </blockquote>
+        {% if q.aside %}<p class="ml-quote-aside">He added: &ldquo;{{ q.aside }}&rdquo;</p>{% endif %}
+        <figcaption class="ml-quote-who">
+          <span class="ml-quote-ava" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ 'gavel' if q.id == 'county' else 'dice' }}"/></svg></span>
+          <span class="ml-quote-by"><b>{{ q.who }}</b>, {{ q.role }}<small>{{ q.context[0].upper() + q.context[1:] }}.</small>
+            <a href="{{ q.url }}" {{& ext }}>{{ q.outlet }}, {{ q.when.long }}<svg class="f-ic sm" aria-hidden="true"><use href="#i-external"/></svg></a></span>
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+
+    <div class="ml-tally" data-ml-reveal>
+      <h3 class="ml-tally-title">{% if year == evidence.year %}This year alone.{% else %}In {{ evidence.year }} alone.{% endif %}</h3>
+      <div class="ml-tally-row">
+        <p class="ml-stat"><b class="ml-stat-n" data-count-to="{{ evidence.lawsuits }}">{{ evidence.lawsuits }}</b><span>government lawsuits against Roblox</span></p>
+        <p class="ml-stat"><b class="ml-stat-n" data-count-to="{{ evidence.cases }}">{{ evidence.cases }}</b><span>criminal cases that began on Roblox</span></p>
+      </div>
+      <p class="ml-tally-note">&hellip;and those are just the headlines below.</p>
+    </div>
+  </div>
+
+  <div class="ml-belt" data-belt>
+    <ul class="ml-belt-track" aria-label="Headlines from {{ evidence.year }}, newest first">
+      {% for s in reversed(evidence.stories) %}
+      <li class="ml-clip is-{{ 'legal' if s.legal else 'crime' }}">
+        <a href="{{ s.url }}" {{& ext }}>
+          <span class="ml-clip-top"><span class="ml-stamp">{{ s.label }}</span><time datetime="{{ s.date }}">{{ s.when.long }}</time></span>
+          <b class="ml-clip-head">{{ s.headline }}</b>
+          <span class="ml-clip-src">{{ s.outlet }} &middot; {{ s.where }}<svg class="f-ic sm" aria-hidden="true"><use href="#i-external"/></svg></span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="ml-wrap">
+    {# why it keeps happening: a government's verdict over the safety tools that
+       were never there -- inventory slots, each glitching out and stamped #}
+    <figure class="ml-verdict" data-quote data-ml-reveal>
+      <p class="ml-eyebrow is-storm"><svg class="f-ic sm" aria-hidden="true"><use href="#i-gavel"/></svg>Why it keeps happening</p>
+      <blockquote cite="{{ v.url }}">
+        {# (the break before the marked words sits outside the <mark>, so the
+           big words' line box never stretches the line above them) #}
+        <p class="ml-verdict-text" data-words>&ldquo;{{ v.before }}{% if v.marked %}<br class="ml-vbr"><mark>{{ v.marked }}{% if not v.after %}&rdquo;{% endif %}</mark>{% endif %}{% if v.after or not v.marked %}{{ v.after }}&rdquo;{% endif %}</p>
+      </blockquote>
+      <figcaption class="ml-verdict-who"><b>{{ v.who }}</b>, {{ v.role }}, {{ v.context }} &middot;
+        <a href="{{ v.url }}" {{& ext }}>{{ v.when.long }}<svg class="f-ic sm" aria-hidden="true"><use href="#i-external"/></svg></a></figcaption>
+    </figure>
+
+    <p class="ml-slots-intro" data-ml-reveal>The safety tools, as the governments suing Roblox describe them:</p>
+    <ul class="ml-slots" data-ml-stagger aria-label="Safety tools, as the governments suing Roblox describe them">
+      {% for t in evidence.tools %}
+      <li class="ml-slot" style="--i:{{ loop.index0 }}">
+        <div class="ml-slot-body" data-m-spotlight>
+          <h3 class="ml-slot-name">{{ t.tool }}</h3>
+          <div class="ml-slot-box">
+            <svg class="f-ic ml-slot-ic" aria-hidden="true"><use href="#i-{{ t.icon }}"/></svg>
+            <i class="ml-slot-x" aria-hidden="true"></i>
+            <span class="ml-slot-stamp">{{ t.stamp }}</span>
+          </div>
+          <p class="ml-slot-quote">&ldquo;{{ t.quote }}{% if t.cut %}&hellip;{% endif %}&rdquo;</p>
+          <a class="ml-slot-src" href="{{ t.url }}" {{& ext }}>Alleged by {{ t.by }} in its lawsuit &middot; {{ t.when.long }}<svg class="f-ic sm" aria-hidden="true"><use href="#i-external"/></svg></a>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+
+    <div class="ml-sources" data-ml-reveal>
+      <p class="ml-fair"><svg class="f-ic sm" aria-hidden="true"><use href="#i-info"/></svg><span>{{ evidence.fairness }}</span></p>
+      <details class="ml-details">
+        <summary><span class="ml-details-t">Where this comes from</span><span class="ml-details-n">{{ 3 + len(evidence.tools) + len(evidence.stories) }} sources</span><i class="ml-chev" aria-hidden="true"></i></summary>
+        <div class="ml-details-body">
+          <ul class="ml-srclist">
+            {% for q in [q1, q2, v] %}<li><a href="{{ q.url }}" {{& ext }}>{{ q.outlet }}</a>, {{ q.when.long }} &mdash; {{ q.who }}, {{ q.role }}, {{ q.context }}.</li>
+            {% endfor %}
+            {% for t in evidence.tools %}<li><a href="{{ t.url }}" {{& ext }}>{{ t.outlet }}</a>, {{ t.when.long }} &mdash; {{ t.tool }}: &ldquo;{{ t.quote }}{% if t.cut %}&hellip;{% endif %}&rdquo;</li>
+            {% endfor %}
+            {% for s in evidence.stories %}<li><a href="{{ s.url }}" {{& ext }}>{{ s.outlet }}</a>, {{ s.when.long }} &mdash; &ldquo;{{ s.headline }}&rdquo;</li>
+            {% endfor %}
+          </ul>
+          <p class="ml-checked">Every link checked <time datetime="{{ evidence.checked }}">{{ months[int(ck[1]) - 1] }} {{ int(ck[2]) }}, {{ ck[0] }}</time>.</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================= IN HERE
+     One sky, pinned to the window, carries the whole chapter: first the turn
+     (the storm from "out there" clears into dawn as the reader scrolls
+     through it), then one day under the shield, dawn to bedtime. -->
+<section class="ml-in" id="safety" data-chapter="safety" data-chapter-name="Safety" aria-labelledby="safety-title" data-beat="0">
+  <div class="ml-in-sky" aria-hidden="true">
+    <div class="ml-in-skies">
+      <i class="sk dawn"></i><i class="sk day"></i><i class="sk gold"></i><i class="sk dusk"></i><i class="sk night"></i>
+      <i class="ml-in-stars"></i>
+      <i class="ml-sun"><i class="ml-sun-glow"></i></i>
+      <i class="ml-turn-storm"></i><i class="ml-turn-rain"></i>
+      <i class="ml-turn-cloud l"></i><i class="ml-turn-cloud r"></i>
+    </div>
+  </div>
+  <div class="ml-turn" data-turn>
+    <div class="ml-turn-pin">
+      <p class="ml-turn-a">Kids shouldn&rsquo;t have to play out&nbsp;there.</p>
+      <p class="ml-turn-b">So we built <span>in&nbsp;here</span>.</p>
+    </div>
+  </div>
+  <div class="ml-wrap">
+    <header class="ml-head" data-ml-reveal>
+      <p class="ml-eyebrow is-sun"><span class="ml-num">02</span>Safety</p>
+      <h2 id="safety-title">The storm stays outside.</h2>
+      <p class="ml-sub">Follow one day under the shield.</p>
+    </header>
+    <div class="ml-story">
+      <div class="ml-stage">
+        <div class="ml-stage-in">
+          <div class="ml-orbit" aria-hidden="true">
+            <svg class="ml-arc" viewBox="0 0 200 200" focusable="false"><circle cx="100" cy="100" r="98"/></svg>
+            <span class="ml-orbit-arm sun"><i></i></span>
+            <span class="ml-orbit-arm moon"><i></i></span>
+          </div>
+          <div class="ml-bubble haven-bubble" role="img" aria-label="The same little world under its shield, from morning to bedtime">
+            <div class="haven-host ml-host" id="ml-story-host" data-haven-lazy="panel" data-haven-style="modern" data-haven-calm data-light="dawn"></div>
+          </div>
+          <div class="ml-notes is-story" id="ml-story-notes" aria-hidden="true"></div>
+          <div class="ml-clock" aria-hidden="true">
+            <span class="ml-clock-ic"><svg class="f-ic sun"><use href="#i-sun"/></svg><svg class="f-ic moon"><use href="#i-moon"/></svg></span>
+            <span class="ml-clock-time"><b id="ml-clock-time">7:45</b><small id="ml-clock-ampm">am</small></span>
+            <span class="ml-clock-label" id="ml-clock-label">Before school</span>
+          </div>
+        </div>
+      </div>
+      <ol class="ml-beats">
+        <li class="ml-beat is-dawn" data-beat="1" data-light="dawn" data-time="7:45" data-ampm="am" data-label="Before school">
+          <div class="ml-beat-card" data-m-spotlight>
+            <p class="ml-beat-time"><svg class="f-ic sm" aria-hidden="true"><use href="#i-sun"/></svg>7:45 am &middot; Before school</p>
+            <h3><span class="ml-beat-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-user-check"/></svg></span>Friends you approve.</h3>
+            <p>Switch on friend approval and nobody joins their list without your OK. Messages are friends-only from day one, and kids never show up in public player lists.</p>
+          </div>
+        </li>
+        <li class="ml-beat is-day" data-beat="2" data-light="day" data-time="3:30" data-ampm="pm" data-label="After school">
+          <div class="ml-beat-card" data-m-spotlight>
+            <p class="ml-beat-time"><svg class="f-ic sm" aria-hidden="true"><use href="#i-sun"/></svg>3:30 pm &middot; After school</p>
+            <h3><span class="ml-beat-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-chat-shield"/></svg></span>Safe Chat, both ways.</h3>
+            <p>Phone numbers, addresses, links, &ldquo;add me on&hellip;&rdquo; invites and requests for photos are stopped before anyone sees them. And you&rsquo;re told.</p>
+          </div>
+        </li>
+        <li class="ml-beat is-gold" data-beat="3" data-light="gold" data-time="5:15" data-ampm="pm" data-label="Before dinner">
+          <div class="ml-beat-card" data-m-spotlight>
+            <p class="ml-beat-time"><svg class="f-ic sm" aria-hidden="true"><use href="#i-sun"/></svg>5:15 pm &middot; Before dinner</p>
+            <h3><span class="ml-beat-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-coin"/></svg></span>No betting. No real money.</h3>
+            {% if paid %}<p>Nothing in the game can be bought with real money, so there&rsquo;s nothing for your child to ask your card for. Surprise crates? Your call &mdash; they start switched off for under-13s.</p>{% else %}<p>Nothing here costs real money, so there are no card details to hand over. Surprise crates? Your call &mdash; they start switched off for under-13s.</p>{% endif %}
+          </div>
+        </li>
+        <li class="ml-beat is-dusk" data-beat="4" data-light="dusk" data-time="8:00" data-ampm="pm" data-label="Bedtime">
+          <div class="ml-beat-card" data-m-spotlight>
+            <p class="ml-beat-time"><svg class="f-ic sm" aria-hidden="true"><use href="#i-moon"/></svg>8:00 pm &middot; Bedtime</p>
+            <h3><span class="ml-beat-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-moon"/></svg></span>Bedtime means bedtime.</h3>
+            <p>Set limits for school days and weekends. They get a five-minute heads-up, then a friendly goodbye &mdash; and quiet hours keep the night for sleep.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+    <div class="ml-story-end" data-ml-reveal>
+      <p>No filter is perfect &mdash; so your dashboard shows you their conversations,&nbsp;too.</p>
+      <a class="ml-btn ml-btn-primary ml-btn-lg" href="{{ cta_href }}"{% if not parent %} data-cta="story"{% endif %}><span>{% if parent %}{{ home_label }}{% elif paid %}Put the shield up{{ ' — try it free' if trial else '' }}{% else %}Put the shield up &mdash; it&rsquo;s free{% endif %}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= TRY SAFE CHAT -->
+<section class="ml-sec ml-try" id="try" data-chapter="try" data-chapter-name="Try Safe Chat" data-chapter-short="Safe Chat" aria-labelledby="try-title">
+  <div class="ml-wrap ml-try-grid">
+    <div class="ml-try-copy">
+      <header class="ml-head is-left" data-ml-reveal>
+        <p class="ml-eyebrow is-mint"><span class="ml-num">03</span>Try Safe Chat</p>
+        <h2 id="try-title">Be the stranger. See what gets&nbsp;through.</h2>
+        <p class="ml-sub">This is the real Safe Chat filter, the one on every child&rsquo;s account. Nothing you type is saved.</p>
+      </header>
+      <div class="ml-try-play" data-ml-reveal>
+        <p class="ml-try-label" id="try-chips-label">Send one of these&hellip;</p>
+        <div class="ml-chips" id="try-chips" data-ml-stagger role="group" aria-labelledby="try-chips-label">
+          <button type="button" class="ml-chip is-good" data-try="nice build! wanna team up?">nice build! wanna team up?</button>
+          <button type="button" class="ml-chip" data-try="add me on snap">add me on snap</button>
+          <button type="button" class="ml-chip" data-try="my number is 555 012 3344">my number is 555 012 3344</button>
+          <button type="button" class="ml-chip" data-try="what school do u go to?">what school do u go to?</button>
+          <button type="button" class="ml-chip" data-try="how old r u?">how old r u?</button>
+          <button type="button" class="ml-chip" data-try="send me a pic">send me a pic</button>
+          <button type="button" class="ml-chip" data-try="five five five, one two three four">five five five, one two three four</button>
+        </div>
+        <form class="ml-composer" id="try-form" autocomplete="off">
+          <label class="f-sr" for="try-text">Type a message as a stranger</label>
+          <span class="ml-composer-who" aria-hidden="true"><svg class="f-ic sm"><use href="#i-ghost"/></svg></span>
+          <input id="try-text" type="text" maxlength="160" placeholder="&hellip;or type your own" enterkeyhint="send">
+          <button class="ml-send" type="submit" aria-label="Send it to Mia"><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </form>
+      </div>
+      <ul class="ml-legend" data-ml-stagger>
+        <li class="is-block"><span class="ml-legend-ic"><svg class="f-ic sm" aria-hidden="true"><use href="#i-shield-check"/></svg></span><span><b>Stopped</b> before your child sees it</span></li>
+        <li class="is-flag"><span class="ml-legend-ic"><svg class="f-ic sm" aria-hidden="true"><use href="#i-bell"/></svg></span><span><b>Delivered</b>, and you&rsquo;re told</span></li>
+        <li class="is-mask"><span class="ml-legend-ic"><svg class="f-ic sm" aria-hidden="true"><use href="#i-eye-off"/></svg></span><span><b>Blanked</b>: strong language</span></li>
+      </ul>
+    </div>
+    <div class="ml-try-device" data-ml-reveal="scale">
+      <div class="ml-phone" id="try-phone" data-m-tilt="4">
+        <div class="ml-phone-screen">
+          <div class="ml-phone-status" aria-hidden="true"><span>3:30</span><i class="ml-phone-isl"></i><span class="ml-phone-sig"><i></i><i></i><i></i><b></b></span></div>
+          <div class="ml-phone-head">
+            <span class="ml-ava" aria-hidden="true">M</span>
+            <span class="ml-phone-who"><b>Mia&rsquo;s messages</b><small><svg class="f-ic sm" aria-hidden="true"><use href="#i-shield-check"/></svg>Protected by Safe Chat</small></span>
+          </div>
+          <div class="ml-thread" id="try-thread" aria-live="polite">
+            <div class="ml-day">Today</div>
+            <div class="ml-msg them"><b>Leo</b>race u in sky sprint?</div>
+            <div class="ml-msg me">ok!! 3 laps</div>
+            <div class="ml-msg them"><b>Leo</b>gg that was so fun</div>
+            <div class="ml-msg me">same!! rematch tomorrow?</div>
+          </div>
+          <div class="ml-shield" id="try-shield" aria-hidden="true"><i class="ml-shield-scan"></i><svg class="f-ic sm"><use href="#i-shield-check"/></svg><span id="try-shield-text">Safe Chat is on</span></div>
+        </div>
+      </div>
+      <div class="ml-alert" id="try-alert" aria-hidden="true">
+        <span class="ml-alert-ic"><svg class="f-ic sm"><use href="#i-bell"/></svg></span>
+        <span class="ml-alert-t"><b>Parent alert</b><small id="try-alert-text">Safe Chat blocked something sent to Mia.</small></span>
+        <span class="ml-alert-when">now</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================== DASHBOARD -->
+<section class="ml-sec ml-dash" id="dashboard" data-chapter="dashboard" data-chapter-name="Dashboard" aria-labelledby="dash-title">
+  <div class="ml-wrap ml-dash-grid">
+    <div class="ml-dash-copy">
+      <header class="ml-head is-left" data-ml-reveal>
+        <p class="ml-eyebrow is-blue"><span class="ml-num">04</span>Dashboard</p>
+        <h2 id="dash-title">Their whole day, at&nbsp;a&nbsp;glance.</h2>
+      </header>
+      <ul class="ml-ticks" data-ml-stagger>
+        <li><span class="ml-tick-ic"><svg class="f-ic" aria-hidden="true"><use href="#i-pulse"/></svg></span>Where they are, live</li>
+        <li><span class="ml-tick-ic"><svg class="f-ic" aria-hidden="true"><use href="#i-message"/></svg></span>Every friend and every message</li>
+        <li><span class="ml-tick-ic"><svg class="f-ic" aria-hidden="true"><use href="#i-bell"/></svg></span>An alert when Safe Chat steps in</li>
+        <li><span class="ml-tick-ic"><svg class="f-ic" aria-hidden="true"><use href="#i-pause"/></svg></span>Pause it all in one tap</li>
+      </ul>
+      <a class="ml-btn ml-btn-primary ml-btn-lg ml-dash-cta" href="{{ cta_href }}"{% if not parent %} data-cta="dashboard"{% endif %} data-ml-reveal><span>{% if parent %}Open my dashboard{% elif paid %}{{ 'Try the dashboard free' if trial else 'Get my dashboard' }}{% else %}Get my free dashboard{% endif %}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </div>
+    <div class="ml-db-wrap" data-ml-reveal="scale">
+      <div class="ml-db" id="demo" role="region" aria-label="An example of the parent dashboard">
+        <div class="ml-db-head">
+          <span class="ml-db-brand"><svg class="f-ic sm" aria-hidden="true"><use href="#i-shield-check"/></svg>{{ brand }} &middot; Family dashboard</span>
+          <span class="ml-db-tag">Example</span>
+        </div>
+        <div class="ml-kids" role="tablist" aria-label="Children in this example">
+          <i class="ml-kids-pill" aria-hidden="true"></i>
+          <button type="button" class="ml-kid is-on" role="tab" id="demo-kid-0" aria-selected="true" aria-controls="demo-panel" data-kid="0"><span class="ml-face" style="--c:#2b67f6" aria-hidden="true"></span>Mia, 9</button>
+          <button type="button" class="ml-kid" role="tab" id="demo-kid-1" aria-selected="false" aria-controls="demo-panel" tabindex="-1" data-kid="1"><span class="ml-face" style="--c:#c4281c" aria-hidden="true"></span>Leo, 12</button>
+          <button type="button" class="ml-kid" role="tab" id="demo-kid-2" aria-selected="false" aria-controls="demo-panel" tabindex="-1" data-kid="2"><span class="ml-face" style="--c:#3f9d47" aria-hidden="true"></span>Ava, 7</button>
+          <span class="ml-kid is-add" title="Up to {{ max_children }} kids per family" aria-hidden="true"><svg class="f-ic sm"><use href="#i-plus"/></svg>Add</span>
+        </div>
+        <div class="ml-db-body" id="demo-panel" role="tabpanel" aria-labelledby="demo-kid-0">
+          <div class="ml-db-kid">
+            <span class="ml-face is-big" data-demo="face" style="--c:#2b67f6" aria-hidden="true"><i></i></span>
+            <span class="ml-db-who"><b data-demo="name">Mia</b><small data-demo="status" class="is-live"><i class="ml-dot"></i>Playing Sky Sprint</small></span>
+            <button type="button" class="ml-db-pause" data-demo="pause" aria-pressed="false"><svg class="f-ic sm" aria-hidden="true"><use href="#i-pause"/></svg><span>Pause</span></button>
+          </div>
+          <div class="ml-db-stats">
+            <div class="ml-ring-card">
+              <svg class="ml-ring" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="trk" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50" pathLength="100"/></svg>
+              <span class="ml-ring-txt"><b data-demo-count="42">42</b><small>of <span data-demo="limit">60</span> min</small></span>
+              <span class="ml-db-label">Played today</span>
+              <small class="ml-ring-left" data-demo="left">18 min left</small>
+            </div>
+            <div class="ml-week">
+              <span class="ml-db-label">This week</span>
+              <div class="ml-bars" aria-hidden="true">
+                <i style="--h:.46"><b></b><span>M</span></i><i style="--h:.72"><b></b><span>T</span></i><i style="--h:.38"><b></b><span>W</span></i><i style="--h:.64"><b></b><span>T</span></i><i style="--h:.58"><b></b><span>F</span></i><i style="--h:.92"><b></b><span>S</span></i><i class="is-today" style="--h:.70"><b></b><span>S</span></i>
+              </div>
+            </div>
+          </div>
+          <div class="ml-feed" data-demo="feed">
+            <div class="ml-feed-item is-ask">
+              <span class="ml-feed-ic" aria-hidden="true"><svg class="f-ic sm"><use href="#i-user-plus"/></svg></span>
+              <span class="ml-feed-t"><b>Leo wants to be friends</b><small>Waiting for your OK</small></span>
+              <span class="ml-feed-act"><button type="button" class="ml-mini is-yes">Approve</button><button type="button" class="ml-mini is-no">Decline</button><span class="ml-feed-done is-yes" tabindex="-1"><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>Approved</span><span class="ml-feed-done is-no" tabindex="-1">Declined</span></span>
+            </div>
+            <div class="ml-feed-item is-shield">
+              <span class="ml-feed-ic" aria-hidden="true"><svg class="f-ic sm"><use href="#i-shield-check"/></svg></span>
+              <span class="ml-feed-t"><b>Safe Chat blocked a phone number</b><small>In a message to Mia &middot; she never saw it</small></span>
+            </div>
+            <div class="ml-feed-item is-night">
+              <span class="ml-feed-ic" aria-hidden="true"><svg class="f-ic sm"><use href="#i-moon"/></svg></span>
+              <span class="ml-feed-t"><b>Quiet hours 8:00 pm &ndash; 7:00 am</b><small>Games rest overnight</small></span>
+            </div>
+          </div>
+        </div>
+        <p class="ml-db-foot">An example. Yours fills in as your child plays &mdash; one page per child, up to {{ max_children }}.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ FOR THEM -->
+<section class="ml-sec ml-fun" id="fun" data-chapter="fun" data-chapter-name="For kids" aria-labelledby="fun-title">
+  <div class="ml-wrap">
+    <header class="ml-head" data-ml-reveal>
+      <p class="ml-eyebrow is-violet"><span class="ml-num">05</span>For kids</p>
+      <h2 id="fun-title">The part they&rsquo;ll love.</h2>
+      <p class="ml-sub">A character that&rsquo;s all theirs, {{ len(worlds) }} worlds to explore, badges to earn and pets to adopt.</p>
+    </header>
+    <div class="ml-fun-grid">
+      <figure class="ml-stagecard" data-ml-reveal="scale">
+        <div class="ml-stage3d" id="lp-stage" data-engine="{{ to_json(engine_scripts) }}">
+          <div class="ml-stage-gl" id="ml-stage-gl"></div>
+          <div class="ml-stage-poster" aria-hidden="true"><span class="ml-poster-kid"><i class="h"></i><i class="t"></i><i class="l"></i></span></div>
+          <span class="ml-stage-hint" aria-hidden="true"><svg class="f-ic sm"><use href="#i-refresh"/></svg>Drag to spin</span>
+        </div>
+        <figcaption class="ml-stage-cap" id="lp-look">Hats, faces, outfits and pets to mix and match &mdash; this one changes every few seconds.</figcaption>
+      </figure>
+      <div class="ml-worlds-wrap">
+        <ul class="ml-worlds" aria-label="The worlds" data-ml-stagger>
+          {% for w in worlds %}
+          <li class="ml-world" style="--i:{{ loop.index0 }}" data-m-spotlight>
+            <span class="ml-world-shot"><canvas class="world-shot" width="384" height="256" data-world="{{ w.thumb }}" data-world-script="{{ w.thumb_script }}" data-colors="{{ to_json(w.colors) }}" data-name="{{ w.name }}" aria-hidden="true"></canvas></span>
+            <span class="ml-world-t"><b>{{ w.name }}</b><small>{{ w.kind }}</small></span>
+            <span class="ml-tag is-{{ w.intensity }}">{{ w.intensity_label }}</span>
+          </li>
+          {% endfor %}
+          <li class="ml-world is-note"><span class="ml-world-note-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-sliders"/></svg></span><span>Every world has a parent&rsquo;s guide. Switch off any that aren&rsquo;t right yet.</span></li>
+        </ul>
+        {# phones: the worlds become a row to swipe through, and the parent's
+           line moves out of it to sit under the row, where it is read (the
+           card above is hidden there; only one of the two ever shows) #}
+        <p class="ml-worlds-note"><span class="ml-world-note-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-sliders"/></svg></span><span>Every world has a parent&rsquo;s guide. Switch off any that aren&rsquo;t right yet.</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================== HOW IT WORKS -->
+<section class="ml-sec ml-how" id="how" data-chapter="how" data-chapter-name="How it works" data-chapter-short="The steps" aria-labelledby="how-title">
+  <div class="ml-wrap">
+    <header class="ml-head" data-ml-reveal>
+      <p class="ml-eyebrow is-gold"><span class="ml-num">06</span>How it works</p>
+      <h2 id="how-title">Ready in a few minutes.</h2>
+    </header>
+    <ol class="ml-steps" data-steps data-ml-stagger>
+      <li class="ml-step">
+        <span class="ml-step-n" aria-hidden="true"><i>1</i></span>
+        {% if paid %}<h3>Create your account, choose a plan</h3>
+        <p>Your name, email and a password, then monthly or yearly{{ (' — free for %d days' % trial) if trial else '' }}. Nothing about your child yet.</p>{% else %}<h3>Create your family account</h3>
+        <p>Your name, email and a password. Nothing about your child yet.</p>{% endif %}
+      </li>
+      <li class="ml-step">
+        <span class="ml-step-n" aria-hidden="true"><i>2</i></span>
+        <h3>Set up their account, together</h3>
+        <p>Pick a username and password side by side, let them design their character, then choose the rules.</p>
+      </li>
+      <li class="ml-step">
+        <span class="ml-step-n" aria-hidden="true"><i>3</i></span>
+        <h3>They play. You stay in the loop.</h3>
+        <p>Your dashboard shows what they play, who they talk to and for how long.</p>
+      </li>
+    </ol>
+    <div class="ml-center" data-ml-reveal><a class="ml-btn ml-btn-primary ml-btn-lg" href="{{ cta_href }}"{% if not parent %} data-cta="how"{% endif %}><span>{% if parent %}{{ home_label }}{% elif paid %}Start step 1{{ (' — %d days free' % trial) if trial else '' }}{% else %}Start step 1 &mdash; it&rsquo;s free{% endif %}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
+  </div>
+</section>
+
+{% if paid %}
+<!-- ============================================================= PRICING
+     Only while memberships are on: the two plans, priced from what Stripe
+     really charges (billing.plans), the yearly one first. -->
+<section class="ml-sec ml-price" id="pricing" data-chapter="pricing" data-chapter-name="Pricing" aria-labelledby="pricing-title">
+  <div class="ml-wrap">
+    <header class="ml-head" data-ml-reveal>
+      <p class="ml-eyebrow is-mint"><span class="ml-num">07</span>Pricing</p>
+      <h2 id="pricing-title">One price. Nothing to sell your kids.</h2>
+      <p class="ml-sub">&ldquo;Free&rdquo; games are paid for by children: ads, loot boxes and coins made to be spent. {{ brand }} is paid for by one flat membership, from you &mdash; so there&rsquo;s nothing to sell your child. Ever.</p>
+    </header>
+    <div class="ml-plans">
+      <article class="ml-plan is-best" data-ml-reveal data-m-spotlight>
+        <p class="ml-plan-flag">Best value{{ (' · save %s' % pricing.annual.save) if pricing.annual.save_cents >= 100 else '' }}</p>
+        <h3>Yearly</h3>
+        <p class="ml-plan-price"><b>{{ pricing.annual.price }}</b><span>/year</span></p>
+        <p class="ml-plan-equiv">That&rsquo;s {{ pricing.annual.per_month }} a month &mdash; less than {{ pricing.annual.weekly }} a week.</p>
+        <a class="ml-btn ml-btn-primary ml-btn-lg ml-btn-block" href="{{ cta_href }}"{% if not parent %} data-cta="price-annual"{% endif %}><span>{{ home_label if parent else go_label }}</span></a>
+      </article>
+      <article class="ml-plan" data-ml-reveal data-m-spotlight style="--d:80ms">
+        <p class="ml-plan-flag is-quiet">Most flexible</p>
+        <h3>Monthly</h3>
+        <p class="ml-plan-price"><b>{{ pricing.monthly.price }}</b><span>/month</span></p>
+        <p class="ml-plan-equiv">Less than {{ pricing.monthly.weekly }} a week. Stop whenever you like.</p>
+        <a class="ml-btn ml-btn-ghost ml-btn-lg ml-btn-block" href="{{ cta_href }}"{% if not parent %} data-cta="price-monthly"{% endif %}><span>{{ home_label if parent else go_label }}</span></a>
+      </article>
+    </div>
+    <ul class="ml-plan-incl" data-ml-stagger>
+      <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>Up to {{ max_children }} kids on one membership</li>
+      <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>Every world and every safety tool</li>
+      <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>Safe Chat, friend approval, bedtimes</li>
+      <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>Your live dashboard and alerts</li>
+      <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>No ads, nothing for kids to buy</li>
+    </ul>
+    <p class="ml-plan-fine" data-ml-reveal>{% if trial %}Free for {{ trial }} days, then {{ pricing.annual.price }} a year or {{ pricing.monthly.price }} a month until you cancel. Cancel online before the trial ends and you won&rsquo;t pay a thing{{ '' if pricing.trial_card else '; no card needed to start' }}.{% else %}{{ pricing.annual.price }} a year or {{ pricing.monthly.price }} a month until you cancel; cancel online anytime.{% endif %} Payments are handled by Stripe: we never see your card.{% if pricing.test %} <b>Test mode: no real card is charged.</b>{% endif %}</p>
+  </div>
+</section>
+{% endif %}
+
+<!-- ================================================================ FAQ -->
+<section class="ml-sec ml-faq" id="faq" data-chapter="faq" data-chapter-name="FAQ" aria-labelledby="faq-title">
+  <div class="ml-wrap ml-faq-grid">
+    <header class="ml-head is-left ml-faq-head" data-ml-reveal>
+      <p class="ml-eyebrow"><svg class="f-ic sm" aria-hidden="true"><use href="#i-info"/></svg>FAQ</p>
+      <h2 id="faq-title">Questions parents&nbsp;ask</h2>
+      {% if not parent %}<a class="ml-btn ml-btn-primary ml-btn-lg ml-faq-cta" href="{{ signup_href }}" data-cta="faq"><span>{{ go_label }}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></a>{% endif %}
+    </header>
+    <div class="ml-faq-list" data-ml-reveal>
+      <details class="ml-q">
+        <summary>My child already plays another block game. Will they like {{ brand }}?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>It&rsquo;s the blocky style they already know: design a character, collect hats, faces and pets, earn badges and jump into races, mysteries and team games. What&rsquo;s different is the part you see.</p></div>
+      </details>
+      {% if paid %}
+      <details class="ml-q">
+        <summary>What does it cost?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>{{ pricing.monthly.price }} a month, or {{ pricing.annual.price }} a year (that&rsquo;s {{ pricing.annual.per_month }} a month), for the whole family: up to {{ max_children }} kids on one membership{{ (', after a %d-day free trial' % trial) if trial else '' }}. Nothing on {{ brand }} can be bought with real money &mdash; Noogets are play money &mdash; so the membership is the only thing you&rsquo;ll ever pay for.</p></div>
+      </details>
+      <details class="ml-q">
+        <summary>Why isn&rsquo;t it free, like other games?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>Because &ldquo;free&rdquo; games are paid for by children: ads, loot boxes and coins designed to be spent. We charge one fair price to you instead, so there&rsquo;s nothing to sell your child &mdash; and no reason to keep them playing longer than you want.</p></div>
+      </details>
+      <details class="ml-q">
+        <summary>Can I cancel?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>Yes &mdash; online, any time, from your family page: no phone calls, no forms. {% if trial %}Cancel during the free trial and you won&rsquo;t be charged at all. {% endif %}Otherwise everything stays on until the end of the time you&rsquo;ve paid for.</p></div>
+      </details>
+      {% else %}
+      <details class="ml-q">
+        <summary>Is it really free?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>Yes. Your account and your children&rsquo;s accounts cost nothing, and nothing on {{ brand }} can be bought with real money &mdash; Noogets are play money. There&rsquo;s no credit card to enter.</p></div>
+      </details>
+      {% endif %}
+      <details class="ml-q">
+        <summary>Can strangers talk to my child?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>Only in the ways you allow. Private messages are friends-only by default, Safe Chat stops personal details and &ldquo;add me on&hellip;&rdquo; invites in both directions, and you can have every new friend wait for your OK. In a game round, other players see what your child types in that round&rsquo;s chat &mdash; filtered by Safe Chat &mdash; and you can switch in-game chat off completely.</p></div>
+      </details>
+      <details class="ml-q">
+        <summary>Can anyone see that my child&rsquo;s account is linked to mine?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>No. Nothing on the site shows that an account belongs to a family, or whose child it is. Your name and email are never shown to anyone, and your child&rsquo;s first name and birth year are for your dashboard only.</p></div>
+      </details>
+      <details class="ml-q">
+        <summary>Can they still play with their real friends?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>Yes. Their friends sign up (it&rsquo;s free) and send a friend request; your child accepts it &mdash; or, with friend approval on, it waits on your dashboard for your OK.</p></div>
+      </details>
+      <details class="ml-q">
+        <summary>Do I need my child there to set it up?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>For the second step it&rsquo;s best: you choose their username and password together, and they design their character. Not around? Create your account now and finish later &mdash; it&rsquo;ll wait on your dashboard.</p></div>
+      </details>
+      <details class="ml-q">
+        <summary>How old should my child be?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>{{ brand }} is made for school-age kids, and you decide when yours is ready. Their birth year sets age-appropriate starting rules &mdash; gentler worlds under 10, no crates under 13 &mdash; and you can change anything, any time.</p></div>
+      </details>
+      <details class="ml-q">
+        <summary>What devices does it work on?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>The site and your dashboard work on phones, tablets and computers. The games run in the browser on a computer with a keyboard and mouse &mdash; nothing to download or install.</p></div>
+      </details>
+      <details class="ml-q">
+        <summary>Can I change the rules, or delete the account later?<i class="ml-plus" aria-hidden="true"></i></summary>
+        <div class="ml-a"><p>Any time. Every rule changes in a tap, pausing signs your child out everywhere at once, and you can delete a child&rsquo;s account &mdash; or your whole family account &mdash; for good.</p></div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================== THE WAY IN -->
+<section class="ml-final" id="start" data-chapter="start" data-chapter-name="{{ '' if parent else 'Sign up' }}" aria-labelledby="start-title">
+  <div class="ml-final-sky" aria-hidden="true">
+    <i class="ml-stars s1"></i><i class="ml-stars s2"></i>
+    <i class="ml-final-glow"></i>
+    <span class="ml-lanterns"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  </div>
+  <div class="ml-wrap ml-final-grid">
+    <div class="ml-final-copy">
+      <h2 id="start-title" data-ml-reveal>Give them a place to play. <span class="ml-final-grad">Give yourself peace of&nbsp;mind.</span></h2>
+      {# (about a minute is what the sign-up page itself promises; setting up a
+         child's account comes after, together) #}
+      {% if parent %}<p class="ml-final-line" data-ml-reveal style="--d:80ms">Your family dashboard is a tap away. Add a child, check today&rsquo;s play or change a rule.</p>
+      <div class="ml-form is-home" data-ml-reveal style="--d:140ms"><a class="ml-btn ml-btn-primary ml-btn-lg ml-form-go" href="{{ home }}"><span>{{ home_label }}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
+      {% else %}
+      {% if paid %}<p class="ml-final-line" data-ml-reveal style="--d:80ms">{% if trial %}{{ trial }} days free, then {{ pricing.monthly.price }} a month or {{ pricing.annual.price }} a year. {% endif %}About a minute to sign up. Their adventure starts with you.</p>{% else %}<p class="ml-final-line" data-ml-reveal style="--d:80ms">Free, and about a minute to sign up. Their adventure starts with you.</p>{% endif %}
+      <form class="ml-form" action="/parent-signup" method="get" data-cta-form="final" data-ml-reveal style="--d:140ms">
+        {% for key in utm %}<input type="hidden" name="{{ key }}" value="{{ utm[key] }}">{% endfor %}
+        <label class="f-sr" for="final-email">Your email</label>
+        <span class="ml-field">
+          <svg class="f-ic ml-field-ic" aria-hidden="true"><use href="#i-mail"/></svg>
+          <input id="final-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="Your email address" aria-describedby="final-hint">
+          <svg class="f-ic ml-field-ok" aria-hidden="true"><use href="#i-check"/></svg>
+        </span>
+        <button class="ml-btn ml-btn-primary ml-btn-lg ml-form-go" type="submit"><span>{% if paid %}{{ 'Start my free trial' if trial else 'Get started' }}{% else %}Get started free{% endif %}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        <p class="ml-form-hint" id="final-hint" aria-live="polite"></p>
+      </form>
+      <ul class="ml-assure" data-ml-reveal style="--d:200ms">
+        <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>{% if paid %}Cancel anytime, online{% else %}No credit card{% endif %}</li>
+        <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>No real-money purchases</li>
+        <li><svg class="f-ic sm" aria-hidden="true"><use href="#i-check"/></svg>Up to {{ max_children }} kids</li>
+      </ul>
+      {% endif %}
+    </div>
+    <div class="ml-final-art" data-ml-reveal="scale">
+      <div class="ml-bubble haven-bubble" role="img" aria-label="The little world at dusk, lanterns rising, safe under its shield">
+        <div class="haven-host ml-host" id="ml-final-host" data-haven-lazy="panel" data-haven-style="modern" data-light="dusk"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="ml-foot">
+  <div class="ml-wrap ml-foot-in">
+    <a class="ml-brand" href="#main" aria-label="{{ brand }} for families: back to the top">
+      <img class="ml-brand-logo" src="{{ asset('/static/img/logo.png') }}" width="720" height="195" alt="{{ brand }}" loading="lazy" decoding="async">
+      <span class="ml-brand-tag" aria-hidden="true">for families</span>
+    </a>
+    <nav class="ml-foot-links" aria-label="More">
+      {% if parent %}<a href="{{ home }}">My family</a><a href="/parent-signout">Sign out</a>{% else %}<a href="/parent-signin">Parent sign in</a><a href="{{ signup_href }}" data-cta="footer">Create a family account</a>{% endif %}
+      <a href="/">The kids&rsquo; site</a>
+      <a href="/help">Help</a>
+    </nav>
+    <p class="ml-foot-tag">&copy; {{ year }} {{ brand }} &middot; A safe place to play, with parents in charge</p>
+  </div>
+</footer>
+
+{# the chapter sheet, for bars too narrow for the chapters: every chapter
+   (landing_m.js fills the list from the bar's own links, so the names are
+   the same), the one being read lit, and the way in.  It needs the script,
+   so without it it never shows. #}
+<div class="ml-sheet" id="ml-sheet" hidden>
+  <div class="ml-sheet-scrim" data-sheet-close></div>
+  <div class="ml-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="ml-sheet-title">
+    <i class="ml-sheet-grab" aria-hidden="true"></i>
+    <div class="ml-sheet-head">
+      <p class="ml-sheet-title" id="ml-sheet-title">Chapters</p>
+      <button type="button" class="ml-sheet-x" data-sheet-close aria-label="Close"><svg class="f-ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <nav aria-label="Chapters"><ol class="ml-sheet-list" id="ml-sheet-list"></ol></nav>
+    {% if parent %}<a class="ml-btn ml-btn-primary ml-btn-lg ml-btn-block ml-sheet-cta" href="{{ home }}"><span>{{ home_label }}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></a>{% else %}<a class="ml-btn ml-btn-primary ml-btn-lg ml-btn-block ml-sheet-cta" href="{{ signup_href }}" data-cta="sheet"><span>{{ go_label }}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></a>{% endif %}
+  </div>
+</div>
+
+{% if not parent %}
+<div class="ml-dock" id="ml-dock" aria-hidden="true">
+  <a class="ml-btn ml-btn-primary ml-btn-lg ml-btn-block" href="{{ signup_href }}" data-cta="sticky" tabindex="-1"><span>{{ go_label }}</span><svg class="f-ic" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+</div>
+{% endif %}
+{% set no_footer = True %}
+{% include "family/partials/foot.html" %}

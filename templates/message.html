@@ -1,11 +1,11 @@
 {% include "partials/head.html" %}
-<div class="panel">
+<div class="panel mt-page">
   <div class="panel-head">
-    <span>{{ message.subject }}</span>
-    <span class="head-links"><a href="/messages">&larr; Inbox</a></span>
+    <span role="heading" aria-level="1">{{ message.subject }}</span>
+    <span class="head-links"><a href="/messages"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-back"/></svg><span class="m-hide" aria-hidden="true">&larr; </span>Inbox</a></span>
   </div>
   <div class="panel-body">
-    <div class="spread" style="border-bottom:1px dotted var(--line-dot);padding-bottom:8px;margin-bottom:10px">
+    <div class="spread mt-who" style="border-bottom:1px dotted var(--line-dot);padding-bottom:8px;margin-bottom:10px">
       <a class="usercard small" href="/profile/{{ other }}" style="display:flex;align-items:center;gap:8px;width:auto;text-align:left;border:0;background:none;padding:0">
         <canvas class="thumb avatar-thumb" width="120" height="120" data-user="{{ other }}"
                 style="width:38px;max-width:38px;margin:0"></canvas>
@@ -20,15 +20,15 @@
       {% endfor %}
     </div>
   </div>
-  <div class="panel-foot spread">
+  <div class="panel-foot spread mt-actions">
     <span>
-      <a class="btn small primary" href="/messages/compose?to={{ other }}&subject=RE: {{ message.subject }}">Reply</a>
+      <a class="btn small primary" href="/messages/compose?to={{ other }}&subject=RE: {{ message.subject }}"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-send"/></svg>Reply</a>
       <a class="btn small" href="/messages">Back to inbox</a>
     </span>
     <form method="post" action="/messages/{{ message.id }}/delete" style="display:inline"
           data-confirm="Delete this message?">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="btn small danger">Delete</button>
+      <button class="btn small danger mt-delete"><svg class="m-ico m-only" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 7h15"/><path d="M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7"/><path d="m6.5 7 .9 11.6a1.6 1.6 0 0 0 1.6 1.4h6a1.6 1.6 0 0 0 1.6-1.4L17.5 7"/><path d="M10.2 11v5"/><path d="M13.8 11v5"/></svg>Delete</button>
     </form>
   </div>
 </div>

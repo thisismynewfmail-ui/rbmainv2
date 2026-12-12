@@ -1,8 +1,9 @@
 {% include "partials/head.html" %}
-<div class="row">
-  <div class="col" style="max-width:560px;margin:0 auto">
-    <div class="panel">
-      <div class="panel-head">Sign in to {{ SITE_NAME }}</div>
+<div class="row au-row">
+  <div class="col au-col" style="max-width:560px;margin:0 auto">
+    <div class="panel au-card">
+      <div class="m-only au-mark" aria-hidden="true"><img src="{{ asset('/static/img/logo.png') }}" width="720" height="195" alt="" decoding="async"></div>
+      <div class="panel-head" role="heading" aria-level="1"><span><span class="m-hide">Sign in to {{ SITE_NAME }}</span><span class="m-only">Welcome back</span></span></div>
       <div class="panel-body">
         {% if error %}<div class="notice bad">{{ error }}</div>{% endif %}
         <form method="post" action="/login">
@@ -11,8 +12,8 @@
             <input id="u" type="text" name="username" autocomplete="username" autofocus maxlength="20"></div>
           <div class="field"><label for="p">Password</label>
             <input id="p" type="password" name="password" autocomplete="current-password"></div>
-          <button class="btn primary big" type="submit">Sign in</button>
-          <a class="btn big" href="/register">Create an account</a>
+          <button class="btn primary big au-go" type="submit">Sign in</button>
+          <a class="btn big au-alt" href="/register">Create an account</a>
         </form>
       </div>
       <div class="panel-foot">New accounts start with <b>2,000 Noogets</b> and the standard kit: pistol, shotgun and a very good stick.

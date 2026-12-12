@@ -51,6 +51,9 @@
     showNames: true,
     // everybody's pets following them about (static/js/game/pets.js)
     showPets: true,
+    // the frame counter in the modern HUD (classic always shows it): off
+    // for players, on for the site's admins, who are the ones who read it
+    showFps: !!(global.BH && global.BH.user && global.BH.user.admin),
     volume: 0.55,
     binds: DEFAULT_BINDS
   };
@@ -200,8 +203,21 @@
     return null;
   };
 
+  /* The modern HUD names keys the way the key caps print them ("L Shift",
+     not "Shift L"); classic keeps its own wording. */
+  var MODERN_KEYS = {
+    ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl', ControlRight: 'R Ctrl',
+    AltLeft: 'L Alt', AltRight: 'R Alt', CapsLock: 'Caps', Escape: 'Esc', Backspace: 'Bksp',
+    Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';',
+    Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\',
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→'
+  };
   Settings.keyLabel = function (code) {
     if (!code) return 'unbound';
+    if (document.documentElement.getAttribute('data-ui') === 'modern') {
+      if (MODERN_KEYS[code]) return MODERN_KEYS[code];
+      if (/^Numpad\d$/.test(code)) return 'Num ' + code.slice(6);
+    }
     return String(code)
       .replace('Key', '').replace('Digit', '')
       .replace('Left', ' L').replace('Right', ' R')

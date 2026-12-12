@@ -1,41 +1,45 @@
 {% include "partials/head.html" %}
-<div class="row">
+<header class="m-only st-head">
+  <h1>Settings</h1>
+  <p>Your account, how {{ SITE_NAME }} looks for you, and who gets to see what.</p>
+</header>
+<div class="row st-row">
   <div class="col">
-    <div class="panel">
-      <div class="panel-head">Profile details</div>
+    <div class="panel st-profile">
+      <div class="panel-head" role="heading" aria-level="2">Profile details</div>
       <div class="panel-body">
         <form method="post" action="/settings">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <input type="hidden" name="action" value="profile">
-          <div class="field"><label>About me</label>
-            <textarea name="blurb" rows="4" maxlength="400">{{ user.blurb }}</textarea></div>
+          <div class="field"><label for="st-blurb">About me</label>
+            <textarea id="st-blurb" name="blurb" rows="4" maxlength="400">{{ user.blurb }}</textarea></div>
           {% if not family_kid %}
-          <div class="field"><label>Location</label>
-            <input type="text" name="location" value="{{ user.location }}" maxlength="60"></div>
+          <div class="field"><label for="st-location">Location</label>
+            <input type="text" id="st-location" name="location" value="{{ user.location }}" maxlength="60"></div>
           {% else %}
-          <small class="muted">Keep it fun: Safe Chat keeps phone numbers, emails and addresses out of your About Me.</small>
+          <small class="muted st-kid-hint">Keep it fun: Safe Chat keeps phone numbers, emails and addresses out of your About Me.</small>
           {% endif %}
           <button class="btn primary">Save profile</button>
         </form>
       </div>
     </div>
     {% if family_kid %}
-    <div class="panel">
-      <div class="panel-head green">Your password</div>
+    <div class="panel st-password">
+      <div class="panel-head green" role="heading" aria-level="2">Your password</div>
       <div class="panel-body">
         <p style="margin:0">Your grown-up looks after your password. If you need a new one, ask them &mdash; they can change it in a few seconds.</p>
       </div>
     </div>
     {% else %}
-    <div class="panel">
-      <div class="panel-head red">Change password</div>
+    <div class="panel st-password">
+      <div class="panel-head red" role="heading" aria-level="2">Change password</div>
       <div class="panel-body">
         <form method="post" action="/settings">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <input type="hidden" name="action" value="password">
-          <div class="field"><label>Current password</label><input type="password" name="current"></div>
-          <div class="field"><label>New password</label><input type="password" name="new"></div>
-          <button class="btn danger">Change password</button>
+          <div class="field"><label for="st-current">Current password</label><input type="password" id="st-current" name="current" autocomplete="current-password"></div>
+          <div class="field"><label for="st-new">New password</label><input type="password" id="st-new" name="new" autocomplete="new-password"></div>
+          <button class="btn danger st-pass-go">Change password</button>
           <small class="muted">You will be signed out everywhere.</small>
         </form>
       </div>
@@ -43,9 +47,10 @@
     {% endif %}
   </div>
   <div class="col-narrow">
-    <div class="panel">
-      <div class="panel-head">Account</div>
+    <div class="panel st-account">
+      <div class="panel-head" role="heading" aria-level="2">Account</div>
       <div class="panel-body">
+        <a class="m-only st-me" href="/profile/{{ user.username }}"><span class="st-face"><canvas class="avatar-thumb" width="96" height="96" data-user="{{ user.username }}" aria-hidden="true"></canvas></span><span class="st-me-text"><b>{{ user.username }}</b><span>{{ 'Administrator' if user.is_admin else 'Builder' }} &middot; joined {{ fmt_date(user.created_at) }}</span></span></a>
         <dl class="kv">
           <dt>Username</dt><dd>{{ user.username }}</dd>
           <dt>Noogets</dt><dd>{{ fmt_num(user.credits) }}</dd>
@@ -54,44 +59,64 @@
         </dl>
       </div>
     </div>
-    <div class="panel">
-      <div class="panel-head">Appearance</div>
+    <div class="panel st-appearance">
+      <div class="panel-head" role="heading" aria-level="2">Appearance</div>
       <div class="panel-body">
-        <div class="spread">
-          <span>Dark mode</span>
-          <button class="themetoggle" type="button" aria-pressed="false"
-                  aria-label="Toggle dark mode">
-            <span class="sky"><i></i><i></i><i></i><i></i></span>
-            <span class="knob"><i class="limb"></i><i class="term"></i></span>
-          </button>
+        <div class="spread st-line st-theme">
+          <span class="st-label">Dark mode<span class="m-only st-desc">Midnight or Daylight. Saved to your account, so your phone and desktop match.</span></span>
+          <span class="uitoggle-pair">
+            <button class="themetoggle" type="button" aria-pressed="false"
+                    aria-label="Toggle dark mode">
+              <span class="sky"><i></i><i></i><i></i><i></i></span>
+              <span class="knob"><i class="limb"></i><i class="term"></i></span>
+            </button>
+            {% include "partials/ui_toggle.html" %}
+          </span>
         </div>
-        <p class="tiny muted" style="margin-top:8px">Stored on your account, so it follows
-          you between your phone and your desktop.</p>
+        {# modern only: the M gets a row and a name of its own (the classic
+           look keeps the one shared row and the sentence under it) #}
+        <div class="m-only spread st-line st-look">
+          <span class="st-label">Modern look<span class="st-desc">The new design, across the site and the game&rsquo;s HUD. Off brings back the classic look.</span></span>
+          {% include "partials/ui_toggle.html" %}
+        </div>
+        <p class="tiny muted m-hide" style="margin-top:8px">Stored on your account, so it follows
+          you between your phone and your desktop. The <b>M</b> beside it switches the whole
+          site &mdash; and the game&rsquo;s HUD &mdash; to the modern look.</p>
+        <noscript>
+          <form method="post" action="/settings" class="ui-nojs">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="action" value="ui">
+            <input type="hidden" name="ui" value="{{ 'classic' if ui == 'modern' else 'modern' }}">
+            <button class="btn small" type="submit">{{ 'Back to the classic look' if ui == 'modern' else 'Switch to the modern look' }}</button>
+          </form>
+        </noscript>
         <hr>
-        <div class="spread">
-          <span>Floating message bubble</span>
+        <div class="spread st-line">
+          <span class="st-label"><span class="m-hide">Floating message bubble</span><span class="m-only">Quick messenger</span></span>
           <button class="switch" id="messenger-toggle" type="button" role="switch"
                   aria-checked="{{ 'true' if prefs.messenger else 'false' }}"
                   aria-label="Show the floating message bubble"><i></i></button>
         </div>
-        <p class="tiny muted" style="margin-top:8px">The bubble in the bottom corner that
-          opens your conversations without leaving the page. Turn it off and messages
+        <p class="tiny muted" style="margin-top:8px"><span class="m-hide">The bubble in the bottom corner that
+          opens your conversations without leaving the page.</span><span class="m-only">The chat button
+          in the top bar (a bubble on a phone) opens your conversations without leaving
+          the page.</span> Turn it off and messages
           live in the <a href="/messages">inbox</a> only.</p>
       </div>
     </div>
-    <div class="panel">
-      <div class="panel-head">Profile &amp; privacy</div>
+    <div class="panel st-privacy">
+      <div class="panel-head" role="heading" aria-level="2">Profile &amp; privacy</div>
       <div class="panel-body">
         <p class="muted">Pinned items, who can see your stats, friends list and current
           server all live in the profile editor.</p>
-        <a class="btn primary block" href="/profile-editor">Open the profile editor</a>
+        <a class="btn primary block st-editor-go" href="/profile-editor">Open the profile editor<svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-arrow"/></svg></a>
       </div>
     </div>
-    <div class="panel">
-      <div class="panel-head">In-game settings</div>
+    <div class="panel st-ingame">
+      <div class="panel-head" role="heading" aria-level="2">In-game settings</div>
       <div class="panel-body">
         <p class="muted">Sensitivity, field of view and key bindings live in the pause menu inside a world
-          (press <b>Esc</b> while playing). They are stored in this browser.</p>
+          (press <b>Esc</b> while playing). <span class="m-hide">They are stored in this browser.</span><span class="m-only">They're saved to your account, so any computer you sign in on has them.</span></p>
       </div>
     </div>
   </div>

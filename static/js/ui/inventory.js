@@ -104,11 +104,19 @@
 
     var banner = document.createElement('div');
     banner.className = 'key-banner theme-' + (((window.CRATE_SERIES || {})[opens[0]] || {}).theme || 'classic');
+    // modern: a drawn key instead of the emoji, and "Tap" on a touch screen
+    var isModern = document.documentElement.getAttribute('data-ui') === 'modern';
+    var icon = isModern
+      ? '<span class="kb-icon" aria-hidden="true"><svg class="inv-ico" viewBox="0 0 24 24"><circle cx="7.5" cy="12" r="3.6"/>' +
+        '<path d="M11.1 12H21M17.6 12v3.2M20.4 12v2.4"/></svg></span>'
+      : '<span class="kb-icon">&#128273;</span>';
+    var verb = isModern && window.matchMedia && window.matchMedia('(hover: none)').matches ? 'Tap' : 'Click';
+    if (isModern) { banner.setAttribute('role', 'status'); }
     banner.innerHTML = targets.length
-      ? '<span class="kb-icon">&#128273;</span><div><b>' + esc(keyCard.dataset.name) + ' in hand</b>' +
-        '<span>Click a glowing <b>' + esc(name) + '</b> to unlock it.</span></div>' +
+      ? icon + '<div><b>' + esc(keyCard.dataset.name) + ' in hand</b>' +
+        '<span>' + verb + ' a glowing <b>' + esc(name) + '</b> to unlock it.</span></div>' +
         '<button type="button" class="btn small">Cancel <kbd>Esc</kbd></button>'
-      : '<span class="kb-icon">&#128273;</span><div><b>No crate for this key</b>' +
+      : icon + '<div><b>No crate for this key</b>' +
         '<span>This key opens the ' + esc(name) + ' &mdash; you have none right now.</span></div>' +
         '<a class="btn small primary" href="/market?slot=stash">Get a crate</a>' +
         '<button type="button" class="btn small">Put it back</button>';
@@ -216,8 +224,10 @@
       (String(it.slot).indexOf('pet') === 0
         ? '<a class="btn small primary" href="/pet">Edit Pet</a>'
         : (wearable
-          ? '<button class="btn small primary" data-equip-inv="' + it.inv_id + '" data-slot="' + esc(it.slot) + '">Wear</button>'
-          : '<a class="btn small" href="/avatar#hotbar">Hotbar</a>')) +
+          ? '<button class="btn small primary" data-equip-inv="' + it.inv_id + '" data-slot="' + esc(it.slot) + '">Wear</button>' +
+            '<span class="m-only inv-wearing" tabindex="-1">Wearing</span>'
+          : '<a class="btn small" href="/avatar#hotbar"><span class="m-hide">Hotbar</span>' +
+            '<span class="m-only">Add to hotbar</span></a>')) +
       '<button class="btn small" data-sell="' + it.inv_id + '" data-name="' + esc(it.name) +
       '" data-item="' + esc(it.item_id) + '" data-refund="' + Math.floor((it.price || 0) * 0.4) +
       '" title="Sell back for 40%">Sell</button>' +
@@ -256,6 +266,8 @@
         var card = other.closest('.item');
         var flag = card && card.querySelector('.owned-flag');
         if (flag && flag.textContent === 'Worn') flag.remove();
+        // (the modern look shows "Wearing" in place of Wear from data-worn)
+        if (card) card.removeAttribute('data-worn');
       });
       var card = button.closest('.item');
       if (card && !card.querySelector('.owned-flag')) {
@@ -263,6 +275,14 @@
         flag.className = 'owned-flag';
         flag.textContent = 'Worn';
         card.querySelector('.thumb-wrap').appendChild(flag);
+      }
+      if (card) {
+        card.setAttribute('data-worn', '1');
+        // modern: Wear gives way to "Wearing"; the keyboard follows it
+        if (document.documentElement.getAttribute('data-ui') === 'modern' && document.activeElement === button) {
+          var state = card.querySelector('.inv-wearing');
+          if (state) state.focus({ preventScroll: true });
+        }
       }
     });
   }

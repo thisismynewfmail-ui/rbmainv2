@@ -13,7 +13,7 @@
 
   <nav class="vt-bar" aria-label="Market sections">
     <div class="vt-bar-scroll">
-      <a class="vt-tool" href="/market"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-hall"/></svg>Crate Vault</a>
+      <a class="vt-tool" href="/market"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-hall"/></svg><span class="vt-tool-long">Crate Vault</span><span class="m-only vt-tool-short">Vault</span></a>
       <a class="vt-tool ev" href="#adopt"><span class="pt-paw" aria-hidden="true"></span>Adopt</a>
       <a class="vt-tool" href="#wardrobe"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-bag"/></svg>Wardrobe</a>
       {% if shelf.owns_pet %}<a class="vt-tool" href="/pet"><span class="pt-paw" aria-hidden="true"></span>Edit Pet</a>{% endif %}
@@ -23,7 +23,7 @@
   </nav>
 
   <!-- ============================================================== the pets -->
-  <section class="vt-win pt-adopt" id="adopt" aria-labelledby="adopt-h">
+  <section class="vt-win pt-adopt" id="adopt" data-m-reveal aria-labelledby="adopt-h">
     <h2 class="vt-titlebar" id="adopt-h"><span class="pt-paw" aria-hidden="true"></span>
       {{ 'Your pets & friends' if shelf.owns_pet else 'Adopt a pet' }}
       <small>half your height &bull; follows you everywhere &bull; one of each</small></h2>
@@ -31,7 +31,7 @@
       <p class="pt-intro">A pet is a little companion who follows you into every world, copies your moves,
         cheers your wins and has a mind of her own &mdash; her <b>persona tags</b> decide how she behaves.
         Colour her, name her and dress her up in <a href="/pet">Edit Pet</a>.</p>
-      <div class="pt-pets">
+      <div class="pt-pets" data-m-stagger>
         {% for pp in shelf.pets %}
         <article class="pt-card g-{{ pp.rarity }}{{ ' owned' if pp.owned else '' }}" data-species="{{ pp.species }}"
                  data-offer-host style="--pc:{{ pp.colors.hair }};--pa:{{ pp.colors.accent }};--po:{{ pp.colors.outfit }}">
@@ -71,7 +71,7 @@
   </section>
 
   <!-- ========================================================= the wardrobe -->
-  <section class="vt-win pt-wardrobe" id="wardrobe" aria-labelledby="wardrobe-h">
+  <section class="vt-win pt-wardrobe" id="wardrobe" data-m-reveal aria-labelledby="wardrobe-h">
     <h2 class="vt-titlebar" id="wardrobe-h"><svg class="vt-i" aria-hidden="true"><use href="#vt-i-bag"/></svg>
       Pet wardrobe <small>buy once &bull; every pet you own can wear it</small></h2>
     <div class="vt-win-body pt-ward-grid">

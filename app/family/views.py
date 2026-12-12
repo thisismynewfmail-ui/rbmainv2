@@ -1,9 +1,12 @@
 """The family pages and their JSON API.
 
     /parent_signup_l                 the landing page (for ads)
+    /parent_signup_l_m               the same, opening in the modern
+                                     interface (the "M" button's skin)
     /parent-signup                   the onboarding page: the ONLY place a
                                      parent account can be made
     /parent-signin, /parent-signout  the parents' own sign-in
+    /parent-reset[/<token>]          a forgotten password: a link by email
     /parent_<name>                   the parent's page: their family at a glance
     /parent_<name>/setup             the guided set-up of a child's account
     /parent_<name>/child/<kid>       one child's dashboard
@@ -30,7 +33,7 @@ from ..http import router as R
 from ..http.router import Request, Response
 from ..views import base
 from ..views.base import api_error, api_ok, router, to_json
-from . import accounts, activity, billing, children, controls as rules, guard, insights, shield
+from . import accounts, activity, billing, children, controls as rules, guard, insights, mailer, shield
 from .stripe_api import StripeError
 
 FAMILY_PREFIXES = ("/parent", "/api/family/")
@@ -94,6 +97,13 @@ def _theme(req: Request) -> str:
     return cookie if cookie in ("light", "dark") else "auto"
 
 
+def _ui(req: Request) -> str:
+    """The interface ("classic", "modern" or "" for never chosen).  A parent
+    account has no player prefs, so this is the device's cookie -- the same
+    one the kids' site writes, so one browser reads one way everywhere."""
+    return base.ui_cookie(req)
+
+
 def _pricing() -> Optional[Dict[str, Any]]:
     """What a membership costs, for any page that mentions it (the sign-up
     button in the header included); None if the settings can't be read, so
@@ -112,6 +122,16 @@ def context(req: Request, fam: Optional[Dict[str, Any]] = None, **extra: Any) ->
         "parent": parent,
         "csrf": fam["csrf"] if fam else "",
         "theme": _theme(req),
+        # "classic", "modern" or "" (never chosen: classic); the modern
+        # landing page passes ui="modern" itself
+        "ui": _ui(req),
+        # a page made only for the modern interface (the modern landing)
+        # leaves the classic stylesheets off
+        "bare": False,
+        # the landing page in each interface: set there, the "M" button
+        # moves between the two tellings instead of re-skinning in place
+        "classic_href": "",
+        "modern_href": "",
         "path": req.path,
         "now": int(time.time()),
         "year": time.gmtime().tm_year,
@@ -246,13 +266,50 @@ def _landing_worlds():
     return out
 
 
+def _variant_hrefs(req: Request) -> Dict[str, str]:
+    """The same landing page in the other interface, keeping the whole query
+    (the ad's campaign tags, a ?haven-seed preview) so switching with the
+    "M" button never loses where the visitor came from."""
+    q = ("?" + req.raw_query) if req.raw_query else ""
+    return {"classic_href": "/parent_signup_l" + q, "modern_href": "/parent_signup_l_m" + q}
+
+
+def _landing_modern(req: Request) -> Response:
+    """The modern landing page (templates/family/landing_m.html): the same
+    promise, the same evidence and the same way in as the classic one, told
+    in the modern interface, around the modern island (haven.js with
+    data-haven-style="modern")."""
+    from . import evidence
+    fam = current(req)
+    return render(req, "landing_m.html", fam,
+                  page_title="Let them play. Know they’re safe.",
+                  page_class="fam-landing fam-landing-m",
+                  ui="modern", bare=True,
+                  worlds=_landing_worlds(),
+                  evidence=evidence.for_landing(),
+                  signup_href="/parent-signup" + _passthrough(req),
+                  utm=_utm(req),
+                  year=time.gmtime().tm_year,
+                  pixel=config.FAMILY_FB_PIXEL,
+                  extra_css=["/static/css/modern/core.css", "/static/css/family/haven.css",
+                             "/static/css/modern/landing.css"],
+                  haven=True,
+                  scripts=["/static/js/family/haven.js", "/static/js/family/landing_m.js"],
+                  **_variant_hrefs(req))
+
+
 @router.get("/parent_signup_l")
 def landing(req: Request):
     """The landing page: a story told in one scroll -- the promise, the
     storm out there (``evidence.py``: every claim dated and linked), the
     shield in here (the live dome, lit through a day), Safe Chat for real,
     the dashboard, and the way in.  Every call to action is a plain link to
-    the sign-up page, carrying the ad's campaign tags."""
+    the sign-up page, carrying the ad's campaign tags.
+
+    A browser that chose the modern interface (the "M" button, the bh_ui
+    cookie) gets the modern telling of the same page at the same address."""
+    if _ui(req) == "modern":
+        return _landing_modern(req)
     from . import evidence
     fam = current(req)
     return render(req, "landing.html", fam,
@@ -266,7 +323,20 @@ def landing(req: Request):
                   pixel=config.FAMILY_FB_PIXEL,
                   extra_css=["/static/css/family/haven.css", "/static/css/family/landing.css"],
                   haven=True,
-                  scripts=["/static/js/family/haven.js", "/static/js/family/landing.js"])
+                  scripts=["/static/js/family/haven.js", "/static/js/family/landing.js"],
+                  **_variant_hrefs(req))
+
+
+@router.get("/parent_signup_l_m")
+def landing_modern(req: Request):
+    """The landing page's modern variant, for an ad that should land in the
+    modern interface: it always opens modern, and it remembers that on the
+    device (bh_ui) so sign-up, setup and the family pages that follow carry
+    on in the same interface.  The "M" button on it goes back to classic
+    (at /parent_signup_l, which then stays classic for this browser).
+
+    Registered before /parent_<name>, which would otherwise take it."""
+    return base.remember_ui(_landing_modern(req), "modern")
 
 
 @router.route("/parent-signup", ("GET", "POST"))
@@ -367,6 +437,109 @@ def signout(req: Request):
     resp = R.redirect("/parent-signin?msg=%s" % quote("You're signed out. See you soon!"))
     resp.delete_cookie(config.FAMILY_COOKIE)
     return resp
+
+
+# ===================================================== a forgotten password
+#   /parent-reset            which account?  -> a link emailed to its address
+#   /parent-reset/<token>    the emailed link: choose a new password
+# One template (reset.html), in four stages: ask, sent, choose, expired.  It
+# wears the sign-in page's layout, so both interfaces dress it the same way.
+
+def _reset_page(req: Request, stage: str, status: int = 200, **extra: Any) -> Response:
+    return render(req, "reset.html", current(req), status,
+                  page_title="Reset your password",
+                  page_class="fam-signin fam-reset",
+                  extra_css=["/static/css/family/onboard.css"],
+                  stage=stage, emailed=mailer.ready(),
+                  password_min=config.FAMILY_PASSWORD_MIN,
+                  **dict({"login": "", "error": "", "field": ""}, **extra))
+
+
+def _reset_link(req: Request, token: str) -> str:
+    """The emailed link.  A real email links to the site's configured
+    address only (mailer.public_url); a message that stays in this server's
+    outbox, which nobody is sent, may use the address it was asked from."""
+    base = mailer.public_url()
+    if not base:
+        host = (req.host or "").strip()
+        if re.match(r"^[A-Za-z0-9.\-]+(:\d{1,5})?$", host):
+            base = "%s://%s" % ("https" if config.TLS_ACTIVE else "http", host)
+    return "%s/parent-reset/%s" % (base, token)
+
+
+def _send_reset(req: Request, parent: Dict[str, Any], token: str) -> None:
+    hello = parent["display_name"] or parent["username"]
+    text = (
+        "Hi %(hello)s,\n\n"
+        "Someone -- hopefully you -- asked to reset the password of the %(brand)s\n"
+        "family account \"%(user)s\".  Choose a new one here:\n\n"
+        "%(link)s\n\n"
+        "The link works once, within the next hour.  Saving a new password signs\n"
+        "your account out everywhere else.\n\n"
+        "Didn't ask?  Then ignore this email: your password stays as it is, and\n"
+        "the rules you set for your children keep working either way.\n\n"
+        "-- %(brand)s for families\n"
+    ) % {"hello": hello, "brand": config.FAMILY_BRAND, "user": parent["username"],
+         "link": _reset_link(req, token)}
+    mailer.send(parent["email"], "Reset your %s family password" % config.FAMILY_BRAND,
+                text, about="password reset for %s" % parent["username"])
+
+
+@router.route("/parent-reset", ("GET", "POST"))
+def reset_ask(req: Request):
+    if req.method == "GET":
+        return _reset_page(req, "ask", login=str(req.query.get("login", "")).strip()[:254])
+    login = str(req.data().get("login", "")).strip()[:254]
+    if not login:
+        return _reset_page(req, "ask", 400, field="login",
+                           error="Type your username or the email address on your account.")
+    if not db.rate_limit("family.reset.ip:%s" % req.remote_addr, 10, 3600):
+        return _reset_page(req, "ask", 429, login=login,
+                           error="That's a lot of tries from here. Wait a little, then try again.")
+    # Whether or not an account answers to the name, the answer is the same
+    # "check your email".  An account gets at most a few links an hour, so
+    # nobody can bury a parent's inbox in them (past that, the last link
+    # sent simply stays the good one).
+    parent = accounts.reset_target(login)
+    if parent is not None and db.rate_limit("family.reset:%d" % int(parent["id"]), 3, 3600):
+        _send_reset(req, parent, accounts.start_reset(parent, req.remote_addr))
+    return _reset_page(req, "sent", login=login)
+
+
+@router.route("/parent-reset/<token>", ("GET", "POST"))
+def reset_choose(req: Request, token: str = ""):
+    resp = _reset_choose(req, token)
+    # the address is the key: it goes nowhere, not even to this site's pages
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+
+def _reset_choose(req: Request, token: str) -> Response:
+    parent = accounts.reset_for(token)
+    if parent is None:
+        return _reset_page(req, "expired")
+    if req.method == "GET":
+        return _reset_page(req, "choose", token=token, who=parent["username"])
+    if not db.rate_limit("family.reset.set:%s" % req.remote_addr, 20, 300):
+        return _reset_page(req, "choose", 429, token=token, who=parent["username"],
+                           error="Too many tries. Wait a minute, then try again.")
+    form = req.data()
+    password = str(form.get("password", ""))
+    if form.get("confirm") is not None and str(form.get("confirm")) != password:
+        return _reset_page(req, "choose", 400, token=token, who=parent["username"],
+                           field="confirm", error="Those passwords don't match.")
+    try:
+        parent = accounts.finish_reset(token, password)
+    except accounts.ParentError as exc:
+        if exc.field == "token":
+            return _reset_page(req, "expired")
+        return _reset_page(req, "choose", 400, token=token, who=parent["username"],
+                           field=exc.field, error=str(exc))
+    session = accounts.start_session(int(parent["id"]), req.headers.get("user-agent", ""),
+                                     req.remote_addr)
+    resp = R.redirect("%s?msg=%s" % (_home_of(parent), quote(
+        "Your new password is saved, and you're signed in.")))
+    return _set_session_cookie(resp, session["token"])
 
 
 # ============================================================= parent pages

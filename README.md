@@ -10,7 +10,10 @@ library only)** and **vanilla JavaScript**. It has two halves:
   friends/followers/posts/comments/messages, a world browser and an
   administrator dashboard. It has a hand-built dark theme and a phone layout,
   because the site half is meant to work from a pocket even though the game
-  half is not.
+  half is not. A second interface, **Modern** (the **M** beside the day/night
+  switch), restyles all of it — the site, the store, the family pages, the
+  parents' landing page and the game's HUD — while the classic look stays
+  exactly as it was. See [The modern interface](#the-modern-interface).
 * **The Game View** — press **Load** on a world and you drop into a first- or
   third-person block shooter running in your browser, served from the same
   port on its own sub-page (`/blackout_relay`, `/last_light`).
@@ -1330,7 +1333,10 @@ render scale, view distance, particles, names, volume — stays per-device,
 because a phone and a gaming desktop have no business sharing a render scale.
 The account copy is on the page before the first frame, `localStorage` shadows
 it so a dropped connection never loses a binding, and the Controls header says
-plainly whether the last change reached the account.
+plainly whether the last change reached the account. That other screen also
+holds **Interface → Modern HUD**, the same switch as the site's M button
+([The modern interface](#the-modern-interface)), which is kept with the
+account like the M.
 
 Only what the player actually changed is stored, so a later change to a
 default still reaches everybody who has never touched that particular row.
@@ -1427,8 +1433,11 @@ static/
                            particles, synthesised audio
   js/game/                 client, netcode, physics, HUD, settings
   js/ui/                   site behaviour, 3D thumbnails, per-page scripts
+                           (modern.js: the modern interface)
   css/                     site.css (Web 1.0 chrome, light + dark palettes and
                            the phone layout) and game.css (HUD)
+  css/modern/              the modern interface, one sheet per area (core,
+                           pages, store, game, family, landing)
   img/                     the topbar logo and the favicon
 templates/                 server-rendered pages
 tools/                     dev server helper, bot client, test suites
@@ -2168,6 +2177,79 @@ tiles still open the item preview when clicked.
 
 ---
 
+## The modern interface
+
+A second interface for the whole platform, switched on with the small **M**
+beside the day/night switch (in the top bar, and beside the switch in
+Settings and Edit Profile). Classic stays the default, and switching back puts
+every page exactly as it was: every modern rule lives in its own stylesheets,
+scoped to `html[data-ui="modern"]` and loaded after the classic ones, so the
+classic look never sees them.
+
+Modern is deep navy glass, soft gradients in the brand's blue and violet with
+warm accents, rounded type, and motion wherever it helps: cards dealt in as
+they scroll into view, numbers that count up, a header that tucks itself away
+while you read. It is dark by default. With the day/night switch on auto or
+dark it uses the **Midnight** palette, and set to light, **Daylight**. The
+pages parents arrive at from an ad (the landing page, sign-up and sign-in)
+stay in Midnight.
+
+* **The shell.** A glass top bar and a row of pill tabs with icons, the coin
+  balance, the M as a gradient chip, and new cards, buttons, fields, dialogs,
+  toasts and messenger. On a phone a **bottom tab bar** — Home, Worlds,
+  Market, Inventory (Sign in when signed out) and More, which opens the rest
+  of the menu in a sheet that slides up.
+* **The site pages.** Home as one grid under a welcome card, the weekly
+  spotlight with a countdown whose digits flip, world cards that light up in
+  their world's own colours (and carry their picture into the world page's
+  banner as you open it), the kids' welcome page as a night stage, the world
+  browser's filters and sorts rearranging the cards in place, profiles under
+  a cover band tinted from the player's own character, and the editors as a
+  workbench with the character beside every section.
+* **The store.** The market as a night showroom lit in the current event's
+  colours; a cinematic crate opening (the letterbox closes in, light rays
+  flare as the lid opens, the reel stops under a lens and the reveal lands on
+  a ring in the grade's colour, with a full celebration for an Unusual); item
+  tiles with rarity rims; the inventory's key mode; the Pet Shop, and the Pet
+  Zone's actions as a bar of rounded keys.
+* **The Game View.** A glass HUD: a status pill, the objective as lit score
+  tiles either side of the clock, a kill feed, chat that hugs its lines,
+  health with a pale trail showing what the last hit took, ammo that kicks
+  with each shot, a dock for the hotbar, and the pause menu, settings,
+  round-end card and loading screen to match. **Pause → Display & audio →
+  Interface → Modern HUD** is the same switch as the M, so a player can flip
+  it mid-round. A render scale under 75% swaps the live blur for plainer
+  glass.
+* **The family pages and the dome** have a modern telling too, with a
+  landing page of their own: see [The landing page, sign-up and
+  setup](#the-landing-page-sign-up-and-setup).
+
+**The choice is remembered** the way the theme is: on the account
+(`prefs.ui`), in a `bh_ui` cookie (so the server stamps the right look onto
+the first byte of HTML, with no flash of the other one, and a signed-out
+visitor keeps it) and in `localStorage`. The account wins over a cookie
+another device left behind, and the twenty-second check every signed-in page
+makes for new messages carries it too, so a desktop and a phone signed in
+together agree. `POST /api/settings/ui` sets it, signed in or not; without
+JavaScript the Settings page posts it as a plain form.
+
+**Switching** grows the new look out of the M button in a circle (the View
+Transitions API, where the browser has it), and moving between pages
+cross-fades. With `prefers-reduced-motion` nothing moves — everything is
+simply there — and without JavaScript every page still reads top to bottom.
+
+The stylesheets are one per area under `static/css/modern/`: `core.css` (the
+tokens for both palettes, the shell and every shared component), `pages.css`,
+`store.css`, `game.css`, `family.css` and `landing.css`. The behaviour is
+`static/js/ui/modern.js` and the button is `templates/partials/ui_toggle.html`.
+A script that needs to know reads `BHUI.get()` (`"modern"` or `"classic"`)
+and listens for the `bh:uichange` event; `BHUI.set(ui)` and `BHUI.toggle()`
+switch. The `ui:` checks in `tools/sitetests.py` and `tools/familytests.py
+modern` hold the switch, the cookie, the account and the modern landing page
+to all of this.
+
+---
+
 ## The rest of the site
 
 * **The friends panel on a profile** shows the first eight and folds the rest
@@ -2242,9 +2324,11 @@ they create and watch over. The brand parents see is one setting
 
 | Page | What it is |
 | --- | --- |
-| `/parent_signup_l` | The landing page for advertising (a Facebook ad, say). |
+| `/parent_signup_l` | The landing page for advertising (a Facebook ad, say). It opens in whichever interface the browser chose — classic for a first visit. |
+| `/parent_signup_l_m` | The same landing page told in the [modern interface](#the-modern-interface), for an ad that should open in it; the browser keeps that choice. The M on either page switches between the two, carrying the ad's campaign tags. |
 | `/parent-signup` | Creating a parent account. This is the only way one is made. |
 | `/parent-signin`, `/parent-signout` | A parent's own sign-in. The ordinary `/login` also accepts a parent's details and sends them to the right place. |
+| `/parent-reset`, `/parent-reset/<token>` | A forgotten password ("Forgot your password?" on the sign-in page): the parent gives their username or email and gets a link by email that works once, within the hour, to choose a new password. See *Password reset email* below. |
 | `/parent_<name>` | The family page: every child at a glance, things waiting for an OK, the account. |
 | `/parent_<name>/setup` | Setting up a child's account, best done with the child sitting alongside. |
 | `/parent_<name>/child/<username>` | One child's dashboard. |
@@ -2254,6 +2338,25 @@ they create and watch over. The brand parents see is one setting
 Every `/parent_<name>` page belongs to that parent alone. Anybody else, signed
 in or not, is sent away from it, and none of the pages behind sign-in can be
 indexed by search engines.
+
+### Password reset email
+
+The reset link is the one email the family side sends. It goes out through
+any SMTP server, set up from the environment:
+
+| Variable | What it is |
+| --- | --- |
+| `BLOCKHAVEN_SMTP_HOST` | The mail server. Unset: no email leaves the machine. |
+| `BLOCKHAVEN_SMTP_PORT` | `587` by default (`465` for TLS from the start). |
+| `BLOCKHAVEN_SMTP_SECURITY` | `starttls` (the default), `ssl` or `none`. |
+| `BLOCKHAVEN_SMTP_USER`, `BLOCKHAVEN_SMTP_PASSWORD` | The mail server's sign-in, when it wants one. |
+| `BLOCKHAVEN_MAIL_FROM` | The From line; by default the brand, from `no-reply@` the site's own domain. |
+| `BLOCKHAVEN_PUBLIC_URL` | The site's address for the link, like `https://example.com`. By default the one saved in the admin's Payments tab, or `https://` + `BLOCKHAVEN_DOMAIN`. A link is never built from the request's Host header. |
+
+Until both a mail server and the site's address are known (a development
+machine), each message is written to `data/outbox/` as an `.eml` file and
+noted on the server console, and the pages say plainly that the link went to
+the server rather than to an inbox.
 
 ### Two kinds of account, one connection nobody can see
 
@@ -2340,7 +2443,7 @@ chat (where the host's own process runs it).
 
 | It does | With |
 | --- | --- |
-| **Blocks**, and tells the parent | phone numbers (also written in words), email addresses (also "name at gmail dot com"), home addresses, links, invites to other apps ("add me on snap", spelled out or in leetspeak), asking to meet up, asking to keep secrets, asking for photos, bullying |
+| **Blocks**, and tells the parent | phone numbers (also written in words), email addresses (also "name at gmail dot com"), home addresses, links, invites to other apps ("add me on snap", spelled out or in leetspeak, or naming no app at all: "add me on my other app"), asking to meet up, asking to keep secrets, asking for photos, bullying |
 | **Flags**, delivers and tells the parent | words that can be a sign of distress; questions about age |
 | **Masks** | strong language |
 
@@ -2396,7 +2499,13 @@ loads first, then `family.css`): the glossy blue top bar, the red tab strip,
 gradient-headed panels on the light weave, bevelled buttons, the big glossy
 green call to action, and Verdana. The public pages share one header
 (`partials/pubbar.html`); the parent's own pages share another
-(`partials/appbar.html`) with a tab for each child.
+(`partials/appbar.html`) with a tab for each child. In the [modern
+interface](#the-modern-interface) they wear its look instead
+(`static/css/modern/family.css`): a glass bar whose tabs show each child's
+3D face, sign-up and sign-in carrying on from the landing page beside the
+dome at dusk, the family page's children as live cards in their own colours,
+each dashboard with a ring for today's play time and section tabs that stay
+in view, and a set-up wizard that asks one big question at a time.
 
 The landing page speaks to one parent above all: the one whose child loves
 block games and who wants a safer place for them to play. It tells one story
@@ -2438,6 +2547,31 @@ fills as they go:
 Everything moves only while it is on screen. With `prefers-reduced-motion`
 the page stands still and reads the same, and without JavaScript every
 section still reads, top to bottom.
+
+**The modern telling** (`/parent_signup_l_m`, `templates/family/landing_m.html`)
+keeps the same promise, the same evidence under the same rules and the same
+way in, told as one sky the reader scrolls through. It opens at night: the
+dome glows in its bubble under three layers of stars and an aurora, the
+headline rises word by word beside it, and every message the shield turns
+away becomes a glass notification. *Out there* is a storm, with the quotes as
+large cards lit word by word and the headlines as a moving belt that stops
+under a finger; then, as the reader scrolls, the clouds part and the dawn
+comes up. *In here* pins the dome while the day goes by: each hour fades the
+sky into the next, moves a sun and then a moon across it, rolls the clock and
+has the town act it out. On a phone the dome stays at the top and each hour's
+card locks into a reading slot below it, so none slips past unread. In *Try
+Safe Chat* each message flies into the phone and bounces off, lands with a
+warning, lands blanked or lands with a tick, as the real filter decides; the
+dashboard plays the three children's days with a play-time ring that fills;
+and the page ends at dusk with lanterns and the email form. A floating glass
+bar lights the chapter being read, with a line that fills as it goes, and
+its sign-up button appears once the hero's has scrolled away — on a phone a
+dock at the foot of the screen does that job — and both step aside whenever
+another sign-up button is already on screen. `static/css/modern/landing.css`
+dresses it and `static/js/family/landing_m.js` moves it; `tools/familytests.py
+modern` holds it to the same rules of evidence as the classic page. Under
+browser automation it shows everything at once, so a full-page capture reads
+whole; add `?ml-watch` to play it as a reader sees it.
 
 The page names one other platform, in that one chapter, and only with facts
 a parent can check for themselves. Every quote is word for word from the
@@ -2525,6 +2659,13 @@ on a smaller island.
 * **In the wizard** it builds itself step by step: a home, the child's
   username on a sign, the child in their chosen colours, a padlock, the
   shield rising, lights at night, and friends arriving to say hello.
+* **In the modern interface** it is the same town retold as a night-lit
+  hologram: a glass dome with a band of light sweeping over it and a
+  luminous ring turning round its bubble, windows and lamps that glow, light
+  trails behind the cars and crystals under the island, in five cinematic
+  lights, with every message it stops landing on the glass as a card stamped
+  *Blocked*. It follows the page's interface; `data-haven-style="modern"`
+  (or `"classic"`) on a dome pins it.
 
 The island and every prop that stays still are built once and reused. The
 loop stops off screen and in a hidden tab, a slow device drops its
@@ -3283,6 +3424,7 @@ tools/tlstests.py                       # certificate discovery and chain tests
 tools/install_cert.py                   # with no arguments: check what is installed
 tools/pettests.py                       # pets: shop rules, Edit Pet, the descriptor, Pet Zone care (no server)
 tools/familytests.py                    # family accounts: rules, Safe Chat, privacy, metering, evidence, pages (no server)
+tools/familytests.py modern             # ...just the modern landing page and the interface cookie
 tools/billingtests.py                   # memberships end to end against a fake Stripe (no server, no keys)
 tools/fakestripe.py --port 12111        # the fake Stripe on its own; start the site with BLOCKHAVEN_STRIPE_API_BASE pointing at it
 tools/admintests.py                     # the Admin Tools: who gets them, each tool, never in the store (no server)

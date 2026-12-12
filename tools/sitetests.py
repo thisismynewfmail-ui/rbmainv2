@@ -625,11 +625,90 @@ def run(host: str, port: int, tls: bool = False) -> int:
     check("hidden: the world browser does not list them",
           not any(w in worlds_html for w in hidden), status)
 
+    run_interface(host, port, tls, name)
+
     print("\n==================== %d passed, %d failed ===================="
           % (len(PASSED), len(FAILED)))
     for item in FAILED:
         print("  FAILED:", item)
     return 1 if FAILED else 0
+
+
+def run_interface(host: str, port: int, tls: bool, player: str) -> None:
+    """The "M" button: the classic or the modern interface, remembered on the
+    account, in the bh_ui cookie and (client side) in localStorage."""
+    print("\n== the interface (classic / modern) ==")
+
+    def html_tag(page: str) -> str:
+        match = re.search(r"<html[^>]*>", page)
+        return match.group(0) if match else ""
+
+    def fetch(client: Client, method: str, path: str, body: Optional[str] = None,
+              cookie: Optional[str] = None, json_body: bool = False):
+        # request() keeps only the last Set-Cookie, which would drop the
+        # session the moment the server re-stamps bh_ui: hold it here.
+        saved = client.cookie
+        if cookie is not None:
+            client.cookie = cookie
+        try:
+            status, data, headers = client.request(method, path, body, json_body)
+        finally:
+            client.cookie = saved
+        return status, data.decode("utf-8", "replace"), headers
+
+    anon = Client(host, port, tls)
+    status, page, _ = fetch(anon, "GET", "/")
+    check("ui: a first visit is classic", 'data-ui="classic"' in html_tag(page), html_tag(page))
+    check("ui: every page carries the M button and the modern sheets",
+          "data-ui-toggle" in page and "/static/css/modern/core.css" in page)
+    status, page, _ = fetch(anon, "GET", "/", cookie="bh_ui=modern")
+    check("ui: the device's bh_ui cookie renders modern", 'data-ui="modern"' in html_tag(page),
+          html_tag(page))
+    status, data, headers = fetch(anon, "POST", "/api/settings/ui", json.dumps({"ui": "modern"}),
+                                  json_body=True)
+    check("ui: signed out, the API answers and stamps the cookie",
+          status == 200 and '"ui":"modern"' in data and "bh_ui=modern" in headers.get("set-cookie", ""),
+          (status, data))
+    status, data, headers = fetch(anon, "POST", "/api/settings/ui", json.dumps({"ui": "sideways"}),
+                                  json_body=True)
+    check("ui: anything but the two modes clears the choice",
+          status == 200 and '"ui":""' in data and "Max-Age=0" in headers.get("set-cookie", ""),
+          (status, data))
+
+    client = Client(host, port, tls)
+    client.login(player, "hunter22")
+    session = client.cookie
+    result = client.api("/api/settings/ui", {"ui": "modern"})
+    client.cookie = session
+    check("ui: signed in, the choice is stored on the account", result.get("ui") == "modern", result)
+    counts = client.get_api("/api/social/counts")
+    check("ui: the counts poll carries it to the account's other devices",
+          counts.get("ui") == "modern", counts.get("ui"))
+    status, page, headers = fetch(client, "GET", "/settings", cookie=session + "; bh_ui=classic")
+    check("ui: the account's choice wins over another device's cookie",
+          'data-ui="modern"' in html_tag(page), html_tag(page))
+    check("ui: ...and re-stamps that device's cookie, so its family pages agree",
+          "bh_ui=modern" in headers.get("set-cookie", ""), headers.get("set-cookie", ""))
+    check("ui: Settings shows the M button beside the dark-mode toggle",
+          'class="uitoggle-pair"' in page and "data-ui-toggle" in page)
+    status, page, _ = fetch(client, "GET", "/last_light", cookie=session)
+    check("ui: the Game View carries the interface and the modern HUD sheet",
+          'data-ui="modern"' in html_tag(page) and "/static/css/modern/game.css" in page, status)
+    status, _, _ = fetch(client, "POST", "/settings",
+                         urlencode({"action": "ui", "ui": "classic", "csrf": client.csrf}),
+                         cookie=session)
+    client.cookie = session
+    counts = client.get_api("/api/social/counts")
+    check("ui: the Settings form (no JavaScript) switches back to classic",
+          status in (302, 303) and counts.get("ui") == "classic", (status, counts.get("ui")))
+
+    status, page, headers = fetch(anon, "GET", "/parent_signup_l_m?utm_source=ad", cookie="")
+    check("ui: /parent_signup_l_m lands in modern and remembers it",
+          status == 200 and 'data-ui="modern"' in html_tag(page)
+          and "bh_ui=modern" in headers.get("set-cookie", ""), (status, html_tag(page)))
+    status, page, _ = fetch(anon, "GET", "/parent_signup_l", cookie="")
+    check("ui: /parent_signup_l stays classic for a device that never chose",
+          'data-ui="classic"' in html_tag(page), html_tag(page))
 
 
 def main() -> int:

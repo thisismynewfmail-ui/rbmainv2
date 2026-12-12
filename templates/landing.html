@@ -1,5 +1,7 @@
 {% include "partials/head.html" %}
-<div class="eventbar" data-countdown="{{ spotlight_left }}">
+{# The modern look folds this banner into the hero's eyebrow (.hero-event
+   below), so a newcomer's first screen has one call to action: joining. #}
+<div class="eventbar m-hide" data-countdown="{{ spotlight_left }}" data-m-reveal>
   <span class="glow"></span>
   <div class="inner">
     <div class="tagline">
@@ -34,17 +36,26 @@
 
   <div class="hero-inner">
     <div class="hero-copy">
+      {% set ev_d = spotlight_left // 86400 %}{% set ev_h = (spotlight_left // 3600) % 24 %}{% set ev_m = (spotlight_left // 60) % 60 %}
+      {% set ev_left = ('%dd %dh' % (ev_d, ev_h)) if ev_d else (('%dh %dm' % (ev_h, ev_m)) if ev_h else ('%dm' % max(ev_m, 1))) %}
+      <a class="m-only hero-event" href="{{ spotlight.href }}" data-m-left="{{ spotlight_left }}" title="{{ spotlight.cta }}">
+        <span class="hero-event-dot" aria-hidden="true"></span>
+        <span class="hero-event-name">{{ spotlight.title }}</span>
+        <span class="hero-event-left"><span data-m-left-text>{{ ev_left }}</span> left</span>
+        <svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-arrow"/></svg>
+      </a>
       <h1>Build it. <em>Play it.</em> Live it.</h1>
       <p class="hero-lede">{{ SITE_NAME }} is a block world platform. Make a character out of
         coloured bricks, buy hats with a tiny chance of coming out
         <b class="unu">Unusual</b>, then drop into a first or third person shooter
         world with your friends.</p>
-      <span class="hero-kicker">Free &bull; no download &bull; runs in your browser</span>
+      <span class="hero-kicker"><span>Free &bull; no download<span class="kick-where"> &bull; runs in your browser</span></span></span>
       <div class="hero-cta">
-        <a class="btn go big" href="/register">Create a free account</a>
+        <a class="btn go big m-shine" href="/register">Create a free account</a>
         <a class="btn big hollow" href="/worlds">Browse the worlds</a>
       </div>
-      <a class="hero-parents" href="/parent_signup_l">Parent? Set up your child&rsquo;s account with a family dashboard &rarr;</a>
+      <p class="m-only hero-signin">Already a nooger? <a href="/login">Sign in</a></p>
+      <a class="hero-parents" href="/parent_signup_l"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-shield"/></svg>Parent? Set up your child&rsquo;s account with a family dashboard &rarr;</a>
       <ul class="hero-facts">
         <li><b data-count="{{ site_stats.users }}">0</b><span>noogers</span></li>
         <li><b data-count="{{ site_stats.items_owned }}">0</b><span>items owned</span></li>
@@ -68,18 +79,18 @@
 <div class="row landing-row" style="margin-top:12px">
   <div class="col">
     <div class="panel l-worlds">
-      <div class="panel-head">Worlds you can play right now</div>
+      <div class="panel-head" role="heading" aria-level="2">Worlds you can play right now</div>
       <div class="panel-body">
-        <div class="worldgrid">
+        <div class="worldgrid" data-m-stagger>
           {% for row in worlds %}{% include "partials/world_card.html" %}{% endfor %}
         </div>
       </div>
     </div>
 
     <div class="panel l-how">
-      <div class="panel-head green">How it works</div>
+      <div class="panel-head green" role="heading" aria-level="2">How it works</div>
       <div class="panel-body">
-        <div class="steps">
+        <div class="steps" data-m-stagger>
           <div class="step"><span class="n">1</span><h3>Make an account</h3>
             <p class="muted">You start with 2,000 Noogets and the standard kit.</p></div>
           <div class="step"><span class="n">2</span><h3>Build your avatar</h3>
@@ -95,24 +106,25 @@
   </div>
 
   <div class="col-side">
-    <div class="panel l-stats">
-      <div class="panel-head gold">Site statistics</div>
+    {# the modern hero already carries these numbers (.hero-facts) #}
+    <div class="panel l-stats m-hide">
+      <div class="panel-head gold" role="heading" aria-level="2">Site statistics</div>
       <div class="panel-body">
         <dl class="stats">
-          <div><dt>Builders</dt><dd>{{ fmt_num(site_stats.users) }}</dd></div>
-          <div><dt>Visits</dt><dd>{{ fmt_num(site_stats.visits) }}</dd></div>
-          <div><dt>Items owned</dt><dd>{{ fmt_num(site_stats.items_owned) }}</dd></div>
-          <div><dt>Messages</dt><dd>{{ fmt_num(site_stats.messages) }}</dd></div>
-          <div><dt>Friendships</dt><dd>{{ fmt_num(site_stats.friendships) }}</dd></div>
-          <div><dt>Unusuals</dt><dd>{{ fmt_num(site_stats.unusuals) }}</dd></div>
+          <div><dt>Builders</dt><dd data-m-count>{{ fmt_num(site_stats.users) }}</dd></div>
+          <div><dt>Visits</dt><dd data-m-count>{{ fmt_num(site_stats.visits) }}</dd></div>
+          <div><dt>Items owned</dt><dd data-m-count>{{ fmt_num(site_stats.items_owned) }}</dd></div>
+          <div><dt>Messages</dt><dd data-m-count>{{ fmt_num(site_stats.messages) }}</dd></div>
+          <div><dt>Friendships</dt><dd data-m-count>{{ fmt_num(site_stats.friendships) }}</dd></div>
+          <div><dt>Unusuals</dt><dd data-m-count>{{ fmt_num(site_stats.unusuals) }}</dd></div>
         </dl>
       </div>
     </div>
 
     <div class="panel l-newest">
-      <div class="panel-head">Newest noogers</div>
+      <div class="panel-head" role="heading" aria-level="2">Newest noogers</div>
       <div class="panel-body">
-        <div class="userlist">
+        <div class="userlist" data-m-stagger>
           {% for u in recent_users %}
           <a class="usercard" href="/profile/{{ u.username }}">
             <canvas class="thumb avatar-thumb" width="156" height="156" data-user="{{ u.username }}"></canvas>

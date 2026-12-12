@@ -39,7 +39,18 @@
    {storm: true, title}).  Build mode takes setStage(n), setName(s),
    setLook({shirt, pants}), setLight(name) and celebrate().
    ?haven-season=spring|summer|autumn|winter, ?haven-seed=N and
-   ?haven-light=day|dawn|gold|dusk|night preview a particular world. */
+   ?haven-light=day|dawn|gold|dusk|night preview a particular world.
+
+   Two looks of the same world.  The classic one above; and the modern
+   interface's ("Midnight Haven", see "the modern look" below): its own
+   sky, a holographic shield, rim lights, light trails, glowing windows and
+   the overlay in the interface's own type.  Same seed, same town, same kids
+   doing the same things.  A host takes data-haven-style="modern|classic";
+   without it the world follows the page (html[data-ui]) and changes with it
+   live ("bh:uichange").  world.style says which, world.setStyle(s) changes
+   it, the host carries data-haven-look; "haven:ready" fires on the host once
+   the first frame is drawn, and in the modern look every block also gives
+   the host .haven-hit for a moment (world.pulse() does it by hand). */
 (function (global) {
   'use strict';
 
@@ -147,6 +158,97 @@
     { icon: 'link', what: 'a link to another site', title: 'Safe Chat blocked a link', text: 'click this link!!' }
   ];
   var CHAT = ['gg!', 'yay!', 'wanna build?', 'nice!', 'lol', 'so fun', 'race you!', 'tag!', 'woo!', 'hi!', 'look!', 'best day', ':D', 'again!'];
+
+  /* ------------------------------------------------- the modern telling
+     The same island in the modern interface's "Midnight Haven" look: the
+     same seed, town, kids and routes, re-paletted and re-lit.  Colours are
+     swapped classic -> modern after the parts are built (a list the classic
+     picks from maps index for index, so the same seed picks the same
+     house), and the light table has the same names and the same darkness
+     (night) as the classic one, so everything that depends on the hour --
+     the campfire, the kites, the lanterns -- behaves the same. */
+  var MLIGHTS = {
+    // top/mid/low: the sky down the bubble; glow: the haze behind the island;
+    // sky/ground/sunColor: the light on the town (the engine's terms)
+    day:   { top: '#2d43d6', mid: '#6f86ff', low: '#a7b2ff', glow: '#fdf6ff', glowK: 0.34, cloud: '#ffffff', clouds: 0.75, stars: 0, aurora: 0,
+             sun: [0.42, 0.82, 0.38], sunColor: [1.1, 1.02, 0.94], sky: [0.35, 0.39, 0.64], ground: [0.2, 0.19, 0.31], night: 0, rim: 0.3 },
+    dawn:  { top: '#33288f', mid: '#8a5fcc', low: '#ffb4ae', glow: '#ffd9c8', glowK: 0.62, cloud: '#ffe3ea', clouds: 0.55, stars: 0.16, aurora: 0,
+             sun: [0.8, 0.36, 0.42], sunColor: [1.22, 0.86, 0.78], sky: [0.36, 0.32, 0.56], ground: [0.26, 0.18, 0.27], night: 0, rim: 0.42 },
+    gold:  { top: '#2f3cb0', mid: '#9572cc', low: '#ffc383', glow: '#ffe2a6', glowK: 0.66, cloud: '#fff0d8', clouds: 0.55, stars: 0, aurora: 0,
+             sun: [0.7, 0.42, 0.46], sunColor: [1.26, 0.94, 0.62], sky: [0.34, 0.32, 0.52], ground: [0.3, 0.22, 0.18], night: 0, rim: 0.42 },
+    dusk:  { top: '#120c3d', mid: '#562685', low: '#ff6f98', glow: '#ff9ab6', glowK: 0.72, cloud: '#ffadc4', clouds: 0.38, stars: 0.5, aurora: 0.2,
+             sun: [0.74, 0.2, 0.5], sunColor: [1.36, 0.74, 0.68], sky: [0.27, 0.21, 0.47], ground: [0.24, 0.12, 0.24], night: 0.6, rim: 0.85 },
+    night: { top: '#04061c', mid: '#0c1142', low: '#1a2a74', glow: '#3e66ff', glowK: 0.38, cloud: '#3b4a9a', clouds: 0.14, stars: 1, aurora: 1,
+             sun: [0.3, 0.78, 0.42], sunColor: [0.4, 0.5, 0.88], sky: [0.15, 0.23, 0.43], ground: [0.06, 0.07, 0.17], night: 1, rim: 1 }
+  };
+  /* classic -> modern, index for index where the town picks from a list */
+  var M_WALLS = ['#f6f4ff', '#ffe7d6', '#dbeeff', '#ffe0ea', '#dbf5e7', '#ebe3ff'];
+  var M_ROOFS = ['#f2557a', '#4f7dff', '#22b386', '#7d5cff', '#363f6e', '#ff9a45'];
+  var M_BLOCKS = ['#ff5c7a', '#5b8cff', '#ffc845', '#2fd89b', '#ff9f43', '#f5f6ff', '#8b6cff'];
+  var M_CARS = ['#ff5c7a', '#5b8cff', '#ffc845', '#f2f4ff', '#2fd89b', '#ff9f43'];
+  var M_APARTMENTS = { '#c4281c': '#ff7d93', '#2b5fa8': '#6d8bff', '#e8a83a': '#36c9ae', '#d6dbe0': '#dfe3f8', '#6b327c': '#9a7bff' };
+  var M_SEASONS = {
+    spring: { grass: '#57cc86', pine: ['#1f9461', '#27a56d', '#1c8658'], balls: ['#ff9ec8', '#ffb7d5', '#ffc9de', '#5ccf86'], trunk: '#7d5640' },
+    summer: { grass: '#45c07e', pine: ['#1b8a5c', '#22a06a', '#1a7c53'], balls: ['#33b27a', '#45c487', '#2b9f6c', '#55cc92'], trunk: '#7d5640' },
+    autumn: { grass: '#93c25c', pine: ['#1b8a5c', '#22a06a', '#1a7c53'], balls: ['#ff8a4c', '#ff5c6c', '#ffc845', '#f2724a', '#b6cc4a'], trunk: '#71482f' },
+    winter: { grass: '#eef0ff', pine: ['#1f7158', '#257d62', '#1c6650'], balls: ['#e8ebff', '#dde2fb'], trunk: '#5f3f2c' }
+  };
+  var MODERN_MAP = (function () {
+    var map = {}, i, s;
+    function put(a, b) { a = String(a).toLowerCase(); if (!map[a]) map[a] = b; }
+    // the streets and the ground under them
+    put(WHITE, '#f5f6ff'); put(ROAD, '#434a72'); put(SIDEWALK, '#c9cdea'); put(PLAZA, '#b5bae0'); put(CURB, '#8e94bf');
+    put(SAND, '#f2dcb0'); put(DIRT, '#6a4c6c'); put(WOOD, '#b67d5a'); put(DARK, '#262b4b'); put(METAL, '#9ea7cf');
+    put(WATER, '#36b2ff');
+    var rocks = ['#6b6da3', '#5a5b8e', '#4b4c7c', '#8184b9'];
+    for (i = 0; i < ROCKS.length; i++) put(ROCKS[i], rocks[i]);
+    for (i = 0; i < WALLS.length; i++) put(WALLS[i], M_WALLS[i]);
+    for (i = 0; i < ROOFS.length; i++) put(ROOFS[i], M_ROOFS[i]);
+    for (i = 0; i < BLOCKS.length; i++) put(BLOCKS[i], M_BLOCKS[i]);
+    for (i = 0; i < CARS.length; i++) put(CARS[i], M_CARS[i]);
+    for (var ap in M_APARTMENTS) put(ap, M_APARTMENTS[ap]);
+    for (s in SEASONS) {
+      var cs = SEASONS[s], ms = M_SEASONS[s];
+      put(cs.grass, ms.grass); put(cs.trunk, ms.trunk);
+      for (i = 0; i < cs.pine.length; i++) put(cs.pine[i], ms.pine[i]);
+      for (i = 0; i < cs.balls.length; i++) put(cs.balls[i], ms.balls[i % ms.balls.length]);
+    }
+    // everything else the props are made of
+    var rest = {
+      '#e23b3b': '#ff5c7a', '#2b67f6': '#5b8cff', '#f2c230': '#ffc845', '#a3a7ad': '#b9bee2', '#9da2a9': '#adb2da',
+      '#9b5a43': '#a96a82', '#7d4634': '#8c5068', '#6b4226': '#6e4848', '#5b3a1e': '#5f3f37', '#7a4e2c': '#8a5a40',
+      '#9fd3ff': '#c3e2ff', '#ffd98a': '#ffd27a', '#ffe39a': '#ffdc85', '#fff1b8': '#ffe7a8', '#f4f1e6': '#f6f4ff',
+      '#4a86d4': '#6a78f2', '#26364b': '#232850', '#aab0b8': '#c3c8ea', '#ff4d4d': '#ff5c7a', '#fff0a8': '#fff0bd',
+      '#cfeaff': '#dceaff', '#ffe066': '#ffe07a', '#22252a': '#1d2140', '#c7ccd2': '#d5d9f2', '#b9bec5': '#c4c9ea',
+      '#2a2d33': '#232845', '#7dff9a': '#2fd89b', '#4f9e45': '#33b27a', '#6c8f3a': '#4fa872', '#3d8f3d': '#2f9e6a',
+      '#ff8a1e': '#ff9f43', '#f08a24': '#ff9f43', '#4e7a2c': '#35a06a', '#2b2f36': '#262b48', '#6b6f78': '#6a7099',
+      '#f2e7cc': '#f7f1ff', '#5b3a29': '#57405a', '#b8593f': '#ee7a94', '#e9c46a': '#ffcc85', '#bfe3ff': '#cfe5ff',
+      '#1f2226': '#1b1f38', '#fff6d0': '#fff6dc', '#20262e': '#0f1330', '#7cc0f5': '#62cfff', '#e8f6ff': '#e8f7ff',
+      '#ffd23f': '#ffd36a', '#ff7a1e': '#ff8a3d', '#fff3b0': '#fff0c4', '#dfe6ee': '#e4e8ff', '#5d6675': '#454b7a',
+      '#c9d2e0': '#cdd3f7', '#fff7c2': '#e6f7ff', '#ffb347': '#ffb547', '#e7eef6': '#e8ecff', '#bfe0f6': '#c6e4ff',
+      '#e9f1f8': '#eaefff', '#d9dee5': '#dfe3fb', '#f7fbff': '#f7f8ff', '#e9eef3': '#edf0ff', '#ff5a5f': '#ff5c7a',
+      '#ff9f1c': '#ff9f43', '#ffd36a': '#ffd36a', '#2fb35a': '#2fd89b', '#ff66cc': '#ff6bd5', '#e6d7b0': '#efe1c4',
+      '#ff5ad1': '#ff6bd5', '#3cc8ff': '#3fd0ff', '#3c9df0': '#3fd0ff', '#5cc95f': '#2fd89b', '#8a5cf6': '#8b6cff',
+      '#c9302c': '#ff5c6c', '#f5cd30': '#ffc845', '#c4281c': '#ff5c7a', '#0d69ac': '#5b8cff', '#287f47': '#22b386', '#da8541': '#ff9f43'
+    };
+    for (var k in rest) put(k, rest[k]);
+    // and the shades the props take of those (a roof's ridge, a pine's tiers)
+    var base = Object.keys(map), ks = [0.05, 0.1, 0.12, 0.15, 0.25, -0.08, -0.12, -0.25, -0.28, -0.3];
+    for (i = 0; i < base.length; i++) for (var q = 0; q < ks.length; q++) put(shade(base[i], ks[q]), shade(map[base[i]], ks[q]));
+    return map;
+  })();
+  var DANCE = { '#ff5ad1': 1, '#3cc8ff': 1, '#7dff9a': 1, '#ffd36a': 1 };
+  /* the messages' icons (and the shield on the stamp), drawn on a 24 grid */
+  var GLYPHS = {
+    at: ['c12,12,3.6', 'M15.6 8.4v4.8a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7'],
+    phone: ['M9.2 3h5.6A2.2 2.2 0 0 1 17 5.2v13.6a2.2 2.2 0 0 1-2.2 2.2H9.2A2.2 2.2 0 0 1 7 18.8V5.2A2.2 2.2 0 0 1 9.2 3z', 'M11 17.6h2'],
+    pin: ['M12 21.2s-6.6-5.7-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 5.5-6.6 11.2-6.6 11.2z', 'c12,10,2.4'],
+    camera: ['M4 8.7A1.7 1.7 0 0 1 5.7 7h2.2l1.7-2.3h4.8L16.1 7h2.2A1.7 1.7 0 0 1 20 8.7v8.6a1.7 1.7 0 0 1-1.7 1.7H5.7A1.7 1.7 0 0 1 4 17.3z', 'c12,12.6,3.3'],
+    link: ['M10.2 13.8a4 4 0 0 0 5.7 0l2.6-2.6a4 4 0 0 0-5.7-5.7l-1.1 1.1', 'M13.8 10.2a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 0 0 5.7 5.7l1.1-1.1'],
+    shield: ['M12 2.8l7.2 2.9v5.6c0 4.6-3.1 8.4-7.2 9.9-4.1-1.5-7.2-5.3-7.2-9.9V5.7z', 'M8.8 11.9l2.3 2.3 4.3-4.4'],
+    bang: ['M12 6.5v7', 'c12,17.4,0.6'],
+    check: ['M7 12.4l3.3 3.3L17.2 8.8']
+  };
 
   /* What each kind of dome is: island radius, how many kids, how often a
      message flies at it, which sky, and how the camera sits. */
@@ -695,6 +797,13 @@
     this.dragVel = 0;
     this.camYaw = cfg.az;
     this.mir = 1;
+    // the look (classic, or the modern interface's: see "the modern telling"),
+    // and the modern look's own dice -- never this.rand, which lays out the town
+    this.style = styleOf(host);
+    this.fx = mulberry((seed ^ 0x5eed1e55) >>> 0);
+    // a host whose page tells the story (data-haven-calm): no messages and no
+    // events of the island's own (see "the modern pacing")
+    this.calm = host.getAttribute('data-haven-calm') !== null;
     this.build();
   }
   var WP = World.prototype;
@@ -725,12 +834,15 @@
     this.renderer = renderer;
     renderer.near = 1;
     renderer.far = 1400;
+    this.installSky();
     this.particles = global.Particles ? new Particles(renderer.gl) : null;
     this.font = (global.getComputedStyle ? getComputedStyle(host).fontFamily : '') || 'Verdana, sans-serif';
     this.generate();
     this.applyLight(1);
     host.haven = this;
     host.classList.add('haven-live');
+    this.styleDom();
+    this.listenUi();
     this.bind();
     this.loop = this.loop.bind(this);
     this.last = 0;
@@ -1323,6 +1435,7 @@
     if (this.mode === 'build') this.staticBuild(B, r, night);
     else if (this.mode === 'mini') this.staticMini(B, r, night);
     else this.staticTown(B, r, night);
+    if (this.style === 'modern') this.modernStatic(parts, night);
     this.staticParts = parts;
     this.renderer.buildStatic(parts);
     this.staticNight = night;
@@ -1516,7 +1629,7 @@
     k.spot = null;
     k.act = null;
   };
-  WP.say = function (k, text, secs) { k.say = text; k.sayT = secs || 2.4; };
+  WP.say = function (k, text, secs) { k.say = text; k.sayT = secs || 2.4; k.sayAt = this.t; };
 
   /* where a kid goes next */
   WP.choose = function (k) {
@@ -2313,6 +2426,7 @@
   };
 
   WP.applyLight = function (mix) {
+    if (this.style === 'modern') return this.applyModernLight(mix);
     var a = LIGHTS[this.lightFrom] || LIGHTS.day, b = LIGHTS[this.light] || LIGHTS.day, t = smooth(mix);
     var rd = this.renderer;
     rd.setSky({
@@ -2406,18 +2520,24 @@
     var parts = [], B = new Builder(parts, 1);
     this.drawKids(parts, dt);
     this.drawDynamic(B);
+    if (this.style === 'modern') this.modernDynamic(parts);
     for (var i = 0; i < parts.length; i++) rd.push(parts[i]);
     this.drawDome();
     var fit = this.fitCamera();
     var eye = this.eyeAt(fit.target, fit.dist);
     rd.setCameraMatrix(eye, fit.target, this.cfg.fov);
-    if (this.mode === 'build' && this.stage >= 2 && this.name) {
+    if (this.style === 'modern') this.skyAnchor();
+    if (this.mode === 'build' && this.stage >= 2 && this.name && this.style !== 'modern') {
       rd.queueTag('name', this.name, '#ffffff', null, [this.signAt[0], 6.2, this.signAt[2]], 1.3);
     }
     if (this.particles) this.particles.update(dt);
     rd.render();
     if (this.particles) this.particles.draw(rd);
     this.drawOverlay();
+    if (!this.readySent) {
+      this.readySent = true;
+      try { this.host.dispatchEvent(new CustomEvent('haven:ready', { detail: { style: this.style, mode: this.mode }, bubbles: true })); } catch (e) { /* old browser */ }
+    }
   };
   WP.sizeOverlay = function () {
     var w = this.host.clientWidth || 300, h = this.host.clientHeight || 300, dpr = Math.min(2, global.devicePixelRatio || 1);
@@ -2444,6 +2564,7 @@
           q.s = [q.s[0] * pop, q.s[1] * pop, q.s[2] * pop];
         }
       }
+      if (this.style === 'modern') for (var m = 0; m < built.length; m++) built[m].av = 1;
       for (var b = 0; b < built.length; b++) parts.push(built[b]);
       // a little shadow
       parts.push({ t: 'cyl', p: [k.x, 0.32 + (k.y > 0.3 ? k.y - (k.act === 'tramp' ? 0 : k.y) : 0), k.z], s: [2.6 * pop, 0.05, 1.8 * pop], c: '#20262e', a: 0.22 });
@@ -2833,6 +2954,7 @@
 
   /* --------------------------------------------- the glass and its ripples */
   WP.drawDome = function () {
+    if (this.style === 'modern') return this.drawModernDome();
     var rd = this.renderer, k = this.domeK;
     if (k <= 0.01) return;
     var Rd = this.domeR() * (0.6 + 0.4 * backOut(k)), H = Rd * 0.92 * smooth(k);
@@ -2868,12 +2990,15 @@
     nx /= len; ny /= len; nz /= len;
     this.ripples.push({ p: p, t: 0, life: 0.9, phi: Math.acos(clamp(ny, -1, 1)), az: Math.atan2(nx, nz), colour: colour });
     this.badgeHit = 0.7;
+    var modern = this.style === 'modern';
     if (this.particles) {
       for (var i = 0; i < 10; i++) {
         this.particles.spawn({ p: p, v: [nx * 6 + (Math.random() - 0.5) * 6, ny * 6 + (Math.random() - 0.5) * 6, nz * 6 + (Math.random() - 0.5) * 6],
-          life: 0.5 + Math.random() * 0.3, size: 0.45, grow: -0.6, gravity: -6, blend: 'add', shape: 'spark', colors: ['#d8f2ff', '#7cc7ff'] });
+          life: 0.5 + Math.random() * 0.3, size: 0.45, grow: -0.6, gravity: -6, blend: 'add', shape: 'spark',
+          colors: modern ? ['#ffffff', '#7fe6ff', '#9b84ff'] : ['#d8f2ff', '#7cc7ff'] });
       }
     }
+    if (modern) this.modernHit(p, [nx, ny, nz]);
   };
 
   /* ----------------------------------------- the things that come and go */
@@ -3126,7 +3251,7 @@
         var near = this.kids[Math.floor(Math.random() * this.kids.length)];
         if (near && Math.random() < 0.4) this.say(near, pick(Math.random, ['nope!', 'blocked!', 'lol bye']));
       }
-      if (th.t > 1.7) this.threats.splice(i, 1);
+      if (th.t > (this.style === 'modern' ? 2.05 : 1.7)) this.threats.splice(i, 1);
     }
   };
   WP.launch = function () {
@@ -3228,6 +3353,7 @@
 
   /* ============================================================ overlay */
   WP.drawOverlay = function () {
+    if (this.style === 'modern') return this.drawModernOverlay();
     var ctx = this.ctx, dpr = this.dpr || 1, W = this.cssW, H = this.cssH, i;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -3411,7 +3537,13 @@
       this.ro.observe(this.host);
     }
     if (global.IntersectionObserver) {
-      this.io = new IntersectionObserver(function (entries) { self.visible = entries[0].isIntersecting; });
+      // (how much of it shows, too: the modern look rests below 30% -- see seen())
+      this.io = new IntersectionObserver(function (entries) {
+        var e = entries[entries.length - 1];
+        self.ioHit = e.isIntersecting;
+        self.ioRatio = e.intersectionRatio;
+        self.visible = self.seen();
+      }, { threshold: [0, 0.3] });
       this.io.observe(this.host);
     }
   };
@@ -3519,10 +3651,1157 @@
     if (this.raf) cancelAnimationFrame(this.raf);
     if (this.ro) this.ro.disconnect();
     if (this.io) this.io.disconnect();
+    if (this.onUi && global.document) document.removeEventListener('bh:uichange', this.onUi);
+    clearTimeout(this.pulseTimer);
+    if (this.ringEl && this.ringEl.parentNode) this.ringEl.parentNode.removeChild(this.ringEl);
+    this.ringEl = null;
+    if (this.host.removeAttribute) this.host.removeAttribute('data-haven-look');
     if (this.canvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
     if (this.overlay && this.overlay.parentNode) this.overlay.parentNode.removeChild(this.overlay);
     this.host.classList.remove('haven-live');
     this.host.haven = null;
+  };
+
+  /* ====================================================== the modern look
+     The modern interface's island (html[data-ui="modern"], or a host with
+     data-haven-style="modern"; data-haven-style="classic" keeps the classic
+     one anywhere).  Nothing here touches the town plan, the kids, their
+     routes or the dice that lay them out: it is the same world, re-paletted
+     (MODERN_MAP), re-lit (MLIGHTS) and dressed --
+
+     * a sky of its own, drawn behind everything on the island's own
+       renderer: a gradient down the bubble round a haze behind the island,
+       a sea of cloud below by day, stars and a slow aurora by night
+     * the dome as a holographic shield: two shells (cyan inside violet) that
+       are clear face on and bright at the edge, a rim of light where it meets
+       the ground with the colours running round it, a scan band sweeping up
+       the glass every few seconds, and on every impact a ripple, sparks and
+       a flash -- and a pulse of the bubble's ring (the haven-hit class)
+     * rim lights round the island's edge, softly pulsing; light trails behind
+       the cars after dark; crystals glowing under the island; pools of lamp
+       light on the sidewalks and warm windows from dusk
+     * the overlay in the interface's own type: the kids' speech as dark-glass
+       chips, the messages that fly at the shield as dark-glass cards with an
+       icon for what they are, and a "Blocked" stamp when they bounce
+
+     A world follows the interface's "bh:uichange" live (world.setStyle),
+     unless its host chose a look.  Randomness of its own comes from this.fx
+     (or Math.random in what is only drawn), never from this.rand. */
+  var UI_FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+  function styleOf(host) {
+    var own = host && host.getAttribute ? host.getAttribute('data-haven-style') : null;
+    if (own === 'modern' || own === 'classic') return own;
+    var root = global.document && global.document.documentElement;
+    return root && root.getAttribute && root.getAttribute('data-ui') === 'modern' ? 'modern' : 'classic';
+  }
+
+  WP.setStyle = function (style) {
+    style = style === 'modern' ? 'modern' : 'classic';
+    if (style === this.style) return;
+    this.style = style;
+    if (!this.renderer || this.dead) return;
+    this.styleDom();
+    this.applyLight(this.lightMix);
+    this.rebuildStatic();
+    this.fit = null;
+    if (reduced) this.frame(0);
+  };
+  /* the page's own look, as it changes (unless the host chose one) */
+  WP.listenUi = function () {
+    var self = this, own = this.host.getAttribute ? this.host.getAttribute('data-haven-style') : null;
+    if (own === 'modern' || own === 'classic' || !global.document || !document.addEventListener) return;
+    this.onUi = function (e) {
+      var ui = e && e.detail && e.detail.ui;
+      self.setStyle(ui === 'modern' ? 'modern' : 'classic');
+    };
+    document.addEventListener('bh:uichange', this.onUi);
+  };
+  /* the host says which look it has (data-haven-look); a bubble gets its
+     luminous ring; the overlay takes the interface's own type */
+  WP.styleDom = function () {
+    var host = this.host, modern = this.style === 'modern';
+    if (host.setAttribute) host.setAttribute('data-haven-look', this.style);
+    if (modern && this.round && !this.ringEl && global.document) {
+      var ring = document.createElement('i');
+      ring.className = 'haven-ring';
+      ring.setAttribute('aria-hidden', 'true');
+      host.appendChild(ring);
+      this.ringEl = ring;
+    } else if (!modern && this.ringEl) {
+      if (this.ringEl.parentNode) this.ringEl.parentNode.removeChild(this.ringEl);
+      this.ringEl = null;
+    }
+    if (!modern && host.classList) host.classList.remove('haven-hit');
+    if (modern && !this.uiFont) {
+      var f = '';
+      try { f = getComputedStyle(document.documentElement).getPropertyValue('--m-font'); } catch (e) { /* no styles */ }
+      this.uiFont = (f && f.replace(/\s+/g, ' ').trim()) || UI_FONT;
+    }
+    this.pace();
+  };
+  /* The bubble's ring flares on every block: the host gets haven-hit for a
+     moment (haven.css draws it).  Also callable by a page (world.pulse()). */
+  WP.pulse = function () {
+    var host = this.host, self = this;
+    if (this.style !== 'modern' || !host.classList) return;
+    host.classList.remove('haven-hit');
+    void host.offsetWidth;          // so the same animation starts again
+    host.classList.add('haven-hit');
+    clearTimeout(this.pulseTimer);
+    this.pulseTimer = setTimeout(function () { if (self.host) self.host.classList.remove('haven-hit'); }, 900);
+  };
+  /* what hits the shield, on top of the ripple */
+  WP.modernHit = function (p, n) {
+    this.flash = 1;
+    this.pulse();
+    if (!this.particles) return;
+    this.particles.spawn({ p: p, v: [0, 0, 0], life: 0.42, size: 1.2, grow: 26, gravity: 0, blend: 'add', shape: 'ring', colors: ['#ffffff', '#7fe6ff', '#8b6cff'] });
+    this.particles.spawn({ p: p, v: [0, 0, 0], life: 0.22, size: 5, grow: 10, gravity: 0, blend: 'add', shape: 'puff', colors: ['#ffffff', '#bdf3ff'] });
+    for (var i = 0; i < 6; i++) {
+      var r = this.fx;
+      this.particles.spawn({ p: p, v: [n[0] * 9 + (r() - 0.5) * 8, n[1] * 9 + (r() - 0.5) * 8, n[2] * 9 + (r() - 0.5) * 8],
+        life: 0.5 + r() * 0.35, size: 0.55, grow: -0.7, gravity: -5, blend: 'add', shape: 'star', colors: ['#ffffff', '#9ef0ff'] });
+    }
+  };
+
+  /* ------------------------------------------------------- the modern light */
+  WP.applyModernLight = function (mix) {
+    var a = MLIGHTS[this.lightFrom] || MLIGHTS.day, b = MLIGHTS[this.light] || MLIGHTS.day, t = smooth(mix), rd = this.renderer;
+    function c(k) { return mixHex(a[k], b[k], t); }
+    function v(k) { return [lerp(a[k][0], b[k][0], t), lerp(a[k][1], b[k][1], t), lerp(a[k][2], b[k][2], t)]; }
+    function n(k) { return lerp(a[k], b[k], t); }
+    rd.setSky({ top: c('top'), horizon: c('low'), sun: v('sun'), clouds: n('clouds'), tint: '#ffffff' });
+    rd.setAmbient(c('low'));
+    // the light on the town, set outright (the engine derives these from the sky)
+    rd.skyAmbient = v('sky');
+    rd.groundAmbient = v('ground');
+    rd.sunColor = v('sunColor');
+    this.msky = { top: rgbf(c('top')), mid: rgbf(c('mid')), low: rgbf(c('low')), glow: rgbf(c('glow')), cloud: rgbf(c('cloud')),
+                  glowK: n('glowK'), clouds: n('clouds'), stars: n('stars'), aurora: n('aurora') };
+    this.rimK = n('rim');
+    this.night = lerp(a.night, b.night, t);
+    var want = this.night > 0.5;
+    if (this.staticParts && want !== this.staticNight) this.rebuildStatic();
+  };
+
+  /* ---------------------------------------------------------- the sky
+     Drawn in place of the engine's sky, on this island's renderer only: the
+     camera looks down on the island, so the engine's sky would only ever
+     show its horizon colour here.  Screen space, the bubble as a unit
+     circle; the haze sits behind wherever the island is in the picture. */
+  var SKY_VS = 'precision highp float;\nattribute vec2 aQuad;\nvoid main() { gl_Position = vec4(aQuad, 0.999999, 1.0); }';
+  var SKY_FS = [
+    'precision highp float;',
+    'uniform vec2 uRes;',
+    'uniform vec2 uCentre;',
+    'uniform float uR;',
+    'uniform vec3 uTop;',
+    'uniform vec3 uMid;',
+    'uniform vec3 uLow;',
+    'uniform vec3 uGlow;',
+    'uniform vec3 uCloud;',
+    'uniform float uGlowK;',
+    'uniform float uStars;',
+    'uniform float uAurora;',
+    'uniform float uClouds;',
+    'uniform float uTime;',
+    'uniform float uYaw;',
+    'uniform float uPx;',
+    'uniform vec4 uMeteor;',
+    'float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+    'float noise(vec2 p) {',
+    '  vec2 i = floor(p), f = fract(p);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);',
+    '}',
+    'float fbm(vec2 p) {',
+    '  float v = 0.0, a = 0.5;',
+    '  for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }',
+    '  return v;',
+    '}',
+    'float stars(vec2 px, float cellPx, float density, float seed) {',
+    '  vec2 sp = px / cellPx;',
+    '  vec2 cell = floor(sp);',
+    '  float h = hash(cell + seed);',
+    '  if (h < 1.0 - density) return 0.0;',
+    '  vec2 off = vec2(hash(cell + seed + 7.13), hash(cell + seed + 3.71)) * 0.64 + 0.18;',
+    '  vec2 d = (fract(sp) - off) * cellPx / uPx;',
+    '  float r = length(d);',
+    '  float size = 0.4 + 1.05 * pow(hash(cell + seed + 1.37), 4.0);',
+    '  float tw = 0.62 + 0.38 * sin(uTime * (0.6 + 2.0 * hash(cell + seed + 5.1)) + h * 61.0);',
+    '  float core = smoothstep(size + 0.8, size * 0.2, r);',
+    '  float halo = exp(-r * r / (size * size * 7.0 + 0.6)) * 0.32;',
+    '  return (core + halo) * tw;',
+    '}',
+    'void main() {',
+    '  vec2 frag = gl_FragCoord.xy;',
+    '  vec2 p = (frag - 0.5 * uRes) / uR;',
+    '  vec3 col = mix(uMid, uTop, smoothstep(-0.05, 1.0, p.y));',
+    '  col = mix(uLow, col, smoothstep(-1.0, 0.1, p.y));',
+    '  vec2 g = (frag - uCentre) / uR;',
+    '  float haze = exp(-dot(g * vec2(0.68, 1.3), g * vec2(0.68, 1.3)) * 2.2);',
+    '  col = mix(col, uGlow, clamp(haze * uGlowK, 0.0, 1.0));',
+    '  if (uClouds > 0.01) {',
+    '    float drift = uTime * 0.006;',
+    '    float n = fbm(vec2(p.x * 1.3 + drift + uYaw * 0.25, p.y * 3.6) * 1.6);',
+    '    float low = smoothstep(0.44, 0.64, n) * smoothstep(0.0, -0.72, p.y);',
+    '    float w = fbm(vec2(p.x * 1.1 - drift * 1.4 + uYaw * 0.15, p.y * 6.5 + 4.0));',
+    '    float high = smoothstep(0.55, 0.85, w) * smoothstep(0.15, 0.85, p.y) * 0.55;',
+    '    vec3 cc = mix(uCloud * vec3(0.8, 0.82, 0.92), uCloud, smoothstep(0.46, 0.82, n));',
+    '    col = mix(col, cc, clamp((low + high) * uClouds, 0.0, 1.0));',
+    '  }',
+    '  if (uAurora > 0.01) {',
+    '    float x = p.x + uYaw * 0.3;',
+    '    float wave = 0.52 + 0.1 * sin(x * 2.3 + uTime * 0.12) + 0.06 * sin(x * 5.1 - uTime * 0.21);',
+    '    float dy = p.y - wave;',
+    '    float band = exp(-dy * dy * 34.0) + 0.45 * exp(-(dy + 0.12) * (dy + 0.12) * 12.0);',
+    '    float rays = 0.55 + 0.45 * noise(vec2(x * 16.0, uTime * 0.08));',
+    '    vec3 ac = mix(vec3(0.18, 0.95, 0.85), vec3(0.62, 0.42, 1.0), smoothstep(-0.7, 0.7, x));',
+    '    col += ac * band * rays * 0.32 * uAurora * smoothstep(-0.2, 0.3, p.y);',
+    '  }',
+    '  if (uStars > 0.01) {',
+    '    vec2 sp = frag + vec2(uYaw * uR * 0.35, 0.0);',
+    '    float st = stars(sp, uR * 0.16, 0.34, 0.0) + 0.6 * stars(sp, uR * 0.075, 0.2, 19.0);',
+    '    col += vec3(0.86, 0.91, 1.0) * st * uStars * (1.0 - clamp(haze * uGlowK * 1.6, 0.0, 0.9));',
+    '  }',
+    '  if (uMeteor.w > 0.0) {',
+    '    vec2 dir = vec2(cos(uMeteor.z), sin(uMeteor.z));',
+    '    vec2 rel = p - uMeteor.xy;',
+    '    float along = dot(rel, -dir), across = dot(rel, vec2(-dir.y, dir.x)), len = 0.08 + 0.34 * uMeteor.w;',
+    '    if (along > -0.01 && along < len) {',
+    '      float f = 1.0 - clamp(along / len, 0.0, 1.0);',
+    '      float streak = exp(-across * across * 20000.0) * f * f + exp(-dot(rel, rel) * 5000.0) * 0.6;',
+    '      col += vec3(0.85, 0.94, 1.0) * streak * sin(3.14159 * uMeteor.w) * uStars * 1.5;',
+    '    }',
+    '  }',
+    '  gl_FragColor = vec4(col, 1.0);',
+    '}'
+  ].join('\n');
+  WP.installSky = function () {
+    var self = this, rd = this.renderer, own = rd.drawSky;
+    rd.drawSky = function () {
+      if (self.style === 'modern' && self.drawModernSky()) return;
+      return own.apply(this, arguments);
+    };
+  };
+  /* where the island is in the picture (device pixels, from the bottom) */
+  WP.skyAnchor = function () {
+    var rd = this.renderer, q = this.project([0, -4, 0]);
+    this.skyAt = q ? [q.x * rd.width / Math.max(1, this.cssW), rd.height - q.y * rd.height / Math.max(1, this.cssH)] : null;
+  };
+  WP.drawModernSky = function () {
+    var rd = this.renderer, gl = rd.gl, sky = this.msky;
+    if (!gl || !sky || !global.GLX) return false;
+    if (this.skyProg === undefined) this.skyProg = GLX.compile(gl, SKY_VS, SKY_FS, 'haven-sky') || null;
+    var p = this.skyProg;
+    if (!p || p.attribs.aQuad === undefined) return false;
+    var u = p.uniforms, W = rd.width, H = rd.height, at = this.skyAt || [W / 2, H / 2];
+    gl.useProgram(p);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, rd.quadBuffer);
+    gl.enableVertexAttribArray(p.attribs.aQuad);
+    gl.vertexAttribDivisor(p.attribs.aQuad, 0);
+    gl.vertexAttribPointer(p.attribs.aQuad, 2, gl.FLOAT, false, 0, 0);
+    function f1(name, x) { if (u[name]) gl.uniform1f(u[name], x); }
+    function f2(name, x, y) { if (u[name]) gl.uniform2f(u[name], x, y); }
+    function f3(name, v) { if (u[name]) gl.uniform3fv(u[name], v); }
+    f2('uRes', W, H);
+    f2('uCentre', at[0], at[1]);
+    f1('uR', Math.min(W, H) / 2);
+    f3('uTop', sky.top); f3('uMid', sky.mid); f3('uLow', sky.low); f3('uGlow', sky.glow); f3('uCloud', sky.cloud);
+    f1('uGlowK', sky.glowK); f1('uStars', sky.stars); f1('uAurora', sky.aurora); f1('uClouds', sky.clouds);
+    f1('uTime', this.t);
+    f1('uYaw', this.camYaw);
+    f1('uPx', W / Math.max(1, this.cssW || W));
+    // now and then a shooting star, high up (night skies, never with reduced motion)
+    var meteor = [0, 0, 0, -1];
+    if (!reduced && sky.stars > 0.4) {
+      var cyc = Math.floor(this.t / 9.5), mu = (this.t - cyc * 9.5) / 0.85;
+      if (mu < 1) {
+        var h1 = Math.abs(Math.sin(cyc * 12.9898) * 43758.5453) % 1, h2 = Math.abs(Math.sin(cyc * 78.233) * 12543.123) % 1;
+        var right = h2 < 0.5, ang = right ? -0.42 - h1 * 0.25 : Math.PI + 0.42 + h1 * 0.25;
+        var x0 = (right ? -0.55 : 0.55) + (h1 - 0.5) * 0.4, y0 = 0.62 + h2 * 0.22;
+        meteor = [x0 + Math.cos(ang) * 0.75 * mu, y0 + Math.sin(ang) * 0.75 * mu, ang, mu];
+      }
+    }
+    if (u.uMeteor) gl.uniform4fv(u.uMeteor, meteor);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    return true;
+  };
+
+  /* -------------------------------------------- the modern town, static */
+  WP.modernStatic = function (parts, night) {
+    var i, p, m;
+    for (i = 0; i < parts.length; i++) {
+      p = parts[i];
+      // the dance floor glows after dark (keyed on its classic tiles)
+      if (night && p.st && DANCE[p.c]) p.m = 'neon';
+      m = MODERN_MAP[p.c];
+      if (m) p.c = m;
+    }
+    var B = new Builder(parts, this.mir);
+    this.modernUnderside(B, mulberry(this.seed + 101), night);
+    if (night) this.modernLamps(B);
+  };
+  /* crystals under the island, glowing after dark */
+  WP.modernUnderside = function (B, r, night) {
+    var R = this.R, n = this.cfg.town ? 8 : 5, cols = ['#58dcff', '#9b82ff', '#7fe9ff', '#c08cff'], k = R / 40;
+    for (var i = 0; i < n; i++) {
+      // hanging from under the rock: the outer tier, the inner one, the top of
+      // the big rock (each a little inside its edge, so they grow out of it)
+      var a = (i + 0.15 + r() * 0.7) / n * TAU, tier = i % 3;
+      var rad = [0.8, 0.56, 0.34][tier] * R, y = [-11.8, -16.4, -17.4][tier], shards = 2 + Math.floor(r() * 2);
+      B.at(Math.sin(a) * rad, y, Math.cos(a) * rad, a, k);
+      for (var s = 0; s < shards; s++) {
+        var len = (6 + r() * 5) * (s ? 0.72 : 1), wid = 1.3 + r() * 0.8, lean = 0.12 + r() * 0.3, off = (s - (shards - 1) / 2) * 1.5;
+        B.add('cone', off, -len / 2 + 0.8, 0.4 + s * 0.4, wid, len, wid, cols[(i + s) % cols.length],
+              { r: [Math.PI - lean, 0, (s - (shards - 1) / 2) * 0.3], m: night ? 'neon' : 'metal' });
+      }
+    }
+  };
+  /* after dark: a soft halo round each lamp, and a pool of its light below */
+  WP.modernLamps = function (B) {
+    var spots = [], i;
+    if (this.cfg.town) {
+      for (i = 0; i < this.lampSpots.length; i++) spots.push([this.lampSpots[i][0], this.lampSpots[i][1], 0.47]);
+      for (i = 0; i < this.planters.length; i++) if (this.planters[i][2] === 'lamp') spots.push([this.planters[i][0], this.planters[i][1], 0.57]);
+    } else if (this.mode === 'build' && this.stage >= 6) spots.push([3.2, 6.6, 0.35]);
+    for (i = 0; i < spots.length; i++) {
+      B.at(spots[i][0], 0, spots[i][1], 0);
+      B.add('sph', 0, 6.55, 0, 2.6, 2.3, 2.6, '#ffd98f', { a: 0.2, m: 'neon' });
+      B.add('cyl', 0, spots[i][2], 0, 7.2, 0.04, 7.2, '#ffcf7a', { a: 0.13, m: 'neon' });
+    }
+  };
+
+  /* --------------------------------------------- the modern town, moving */
+  WP.modernDynamic = function (parts) {
+    // the props and the kids' things re-paletted -- not the kids themselves
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (p.av) continue;
+      var m = MODERN_MAP[p.c];
+      if (m) p.c = m;
+    }
+    this.rimLights(parts);
+    if (this.cars && this.night > 0.3) this.carTrails(parts);
+  };
+  /* small lights round the island's edge, a slow wave of light going round */
+  WP.rimLights = function (parts) {
+    var R = this.R, n = this.cfg.town ? 32 : 18, k = this.rimK === undefined ? 0.4 : this.rimK, t = reduced ? 0 : this.t;
+    var cyan = rgbOf('#5fe0ff'), violet = rgbOf('#a88aff'), rr = R + 1.0;
+    for (var i = 0; i < n; i++) {
+      var a = (i + 0.5) / n * TAU, x = Math.sin(a) * rr, z = Math.cos(a) * rr;
+      var wave = Math.pow(0.5 + 0.5 * Math.sin(t * 1.3 - a * 2), 2), f = 0.5 + 0.5 * Math.sin(a + 0.6), glow = k * (0.35 + 0.65 * wave);
+      var c = '#' + hex2(lerp(cyan[0], violet[0], f)) + hex2(lerp(cyan[1], violet[1], f)) + hex2(lerp(cyan[2], violet[2], f));
+      parts.push({ t: 'rbox', p: [x, -0.42, z], s: [0.95, 0.5, 0.95], r: [0, a, 0], c: mixHex('#454a80', c, 0.3 + 0.7 * glow), m: 'neon' });
+      if (glow > 0.08) parts.push({ t: 'sph', p: [x, -0.3, z], s: [3.0, 1.8, 3.0], c: c, a: 0.3 * glow, m: 'neon' });
+    }
+  };
+  /* long-exposure trails behind the cars after dark, and a glow under them */
+  WP.carTrails = function (parts) {
+    var dark = clamp((this.night - 0.3) / 0.5, 0, 1);
+    for (var i = 0; i < this.cars.length; i++) {
+      var car = this.cars[i], loop = this.loops[car.loop], go = clamp(car.v / 4, 0, 1);
+      parts.push({ t: 'box', p: [car.x, 0.37, car.z], s: [3.3, 0.04, 6.0], r: [0, car.yaw, 0], c: '#5fd8ff', a: 0.22 * dark, m: 'neon' });
+      if (go < 0.05) continue;
+      for (var j = 0; j < 9; j++) {
+        var s = car.s - 2.9 - j * 1.05, at = this.loopAt(loop, s), f = this.loopAt(loop, s + 0.5), b = this.loopAt(loop, s - 0.5);
+        var yaw = Math.atan2(f.x - b.x, f.z - b.z), cs = Math.cos(yaw), sn = Math.sin(yaw), fade = (1 - j / 9) * 0.5 * dark * go;
+        for (var side = -1; side <= 1; side += 2) {
+          parts.push({ t: 'box', p: [at.x + cs * 0.85 * side, 0.38, at.z - sn * 0.85 * side], s: [0.42, 0.04, 1.15], r: [0, yaw, 0], c: '#ff5c7a', a: fade, m: 'neon' });
+        }
+      }
+    }
+  };
+
+  /* ----------------------------------------------------- the shield */
+  /* a thin ring whose colour runs from cyan to violet and back round it */
+  WP.mRing = function (rd, y, radius, w, h, phase, alpha, emissive) {
+    var n = 56, len = TAU * radius / n * 1.08, A = rgbf('#62e3ff'), V = rgbf('#a58bff');
+    for (var i = 0; i < n; i++) {
+      var a = (i + 0.5) / n * TAU, f = 0.5 + 0.5 * Math.sin(a + phase);
+      rd.pushRaw('box', Math.sin(a) * radius, y, Math.cos(a) * radius, 0, a, 0, len, h, w,
+                 [lerp(A[0], V[0], f), lerp(A[1], V[1], f), lerp(A[2], V[2], f)], alpha, 0, 2, emissive, null);
+    }
+  };
+  WP.drawModernDome = function () {
+    var rd = this.renderer, k = this.domeK;
+    if (k <= 0.01) return;
+    var Rd = this.domeR() * (0.6 + 0.4 * backOut(k)), H = Rd * 0.92 * smooth(k), t = this.t, hit = this.badgeHit, i;
+    this.flash = Math.max(0, (this.flash || 0) - 0.05);
+    var fl = this.flash;
+    // the glass: a cyan shell inside a violet one -- clear face on, lit at the edge
+    rd.pushRaw('hemi', 0, 0.1 + H / 2, 0, 0, 0, 0, Rd * 2, H, Rd * 2, rgbf('#8fe9ff'), 0.016 + 0.08 * hit, 0, 3, 0.5, null);
+    var o = 1.02;
+    rd.pushRaw('hemi', 0, 0.1 + H * o / 2, 0, 0, 0, 0, Rd * 2 * o, H * o, Rd * 2 * o, rgbf('#a88dff'), 0.05 * hit, 0, 3, 0.4, null);
+    // where it meets the ground: a bright line, and a soft one round it
+    var ph = reduced ? 0.8 : t * 0.35;
+    this.mRing(rd, 0.35, Rd, 0.42, 0.3, ph, (0.9 + 0.1 * fl) * k, 0.75);
+    this.mRing(rd, 0.25, Rd + 0.4, 2.2, 0.06, ph, (0.16 + 0.2 * fl) * k, 0.95);
+    // a faint line of latitude, for the shape of it
+    var lat = 0.62;
+    this.mRing(rd, 0.1 + H * Math.sin(lat), Rd * Math.cos(lat), 0.16, 0.16, ph + 1.4, (0.1 + 0.25 * fl) * k, 0.8);
+    // the scan: a band of light up the glass every few seconds
+    if (!reduced && k > 0.9) {
+      var cyc = 7, u = (t % cyc) / 3.2;
+      if (u < 1) {
+        var e = smooth(u), y = 0.4 + H * 0.74 * e, rad = Rd * Math.sqrt(Math.max(0, 1 - Math.pow((y - 0.1) / H, 2)));
+        var al = Math.pow(Math.sin(Math.PI * u), 1.5) * 0.46;
+        this.mRing(rd, y, rad, 0.34, 0.34, ph + e * 3, al, 0.9);
+        this.mRing(rd, y - 0.7, Rd * Math.sqrt(Math.max(0, 1 - Math.pow((y - 0.8) / H, 2))), 0.9, 0.5, ph + e * 3, al * 0.28, 0.9);
+      }
+    }
+    // impacts: a fast white ring, a slower cyan one, a flash on the glass
+    for (i = this.ripples.length - 1; i >= 0; i--) {
+      var rp = this.ripples[i], v = rp.t / rp.life, e1 = 1 - Math.pow(1 - Math.min(1, v * 1.5), 3), e2 = 1 - Math.pow(1 - v, 2);
+      var s1 = 1 + e1 * 6.5, s2 = 1.5 + e2 * 11;
+      if (v < 0.67) rd.pushRaw('torus', rp.p[0], rp.p[1], rp.p[2], rp.phi, rp.az, 0, s1, s1, s1, rgbf('#ffffff'), 0.95 * (1 - v * 1.5), 0, 2, 0.9, null);
+      rd.pushRaw('torus', rp.p[0], rp.p[1], rp.p[2], rp.phi, rp.az, 0, s2, s2, s2, rgbf(rp.colour ? MODERN_MAP[rp.colour] || rp.colour : '#62e3ff'), 0.8 * (1 - v), 0, 2, 0.8, null);
+      if (v < 0.45) {
+        var d = 3 + v * 14;
+        rd.pushRaw('cyl', rp.p[0], rp.p[1], rp.p[2], rp.phi, rp.az, 0, d, 0.05, d, rgbf('#c8f6ff'), 0.42 * (1 - v / 0.45), 0, 2, 1, null);
+      }
+    }
+  };
+
+  /* ------------------------------------------------- the modern pacing
+     What is written on the glass has to stay legible, and calm enough to
+     trust: a town where a stranger knocks every few seconds reads as a town
+     full of strangers.  So in the modern look --
+
+     * one message at a time, about every nine seconds on a hero dome and
+       ten on a panel (launch() while one is in the air launches nothing,
+       and returns false)
+     * one voice at a time: what the island does by itself (inside its own
+       step) only has a kid speak while nobody else is talking; a tap, or a
+       page's own say() or event(), takes the floor -- whoever was talking
+       stops
+     * everything written on the glass stays inside the bubble, and nothing
+       is written over anything else (drawModernOverlay): the "Blocked"
+       stamp sits on the message's edge, above it, never over its words, and
+       a kid's words make way for a message
+     * a small dome (under 160px across) writes no messages at all: a red dot
+       hits the shield and one short "Blocked" pill answers, and its kids say
+       only short words, one at a time
+
+     And for a page that tells its own story (any look):
+     * data-haven-calm on the host, or world.setCalm(true): no messages and
+       no events of the island's own -- the page sends them (launch(),
+       event()); world.setThreats(false) stops only the messages
+     * world.quiet(true): bedtime.  No messages, no events, no chatter; the
+       kids finish what they're doing and walk home (the house, or the tall
+       building) and go in.  quiet(false): out they come again.  The light
+       stays the page's to set (setLight('night')).
+
+     And the pace of the drawing (pace(), budget()): on a touch screen a
+     modern world draws at most 30 frames a second, at no more than 1.5
+     device pixels to the CSS pixel (a phone has a page to scroll and a button
+     to press too), and fades in without a blur (haven.css); anywhere, a
+     modern world that can't keep 50 frames a second settles on a steady 30
+     before it gives up pixels, and one that can't keep that even at its
+     fewest pixels settles on 20; and it rests while less than 30% of it
+     shows.  The classic world keeps its own pace. */
+  var M_THREATS = { hero: 9, panel: 10 };
+  var baseLaunch = WP.launch, baseSay = WP.say, baseStep = WP.step, baseStepThreats = WP.stepThreats;
+  var baseStepEvents = WP.stepEvents, baseUpdateKid = WP.updateKid, baseLoop = WP.loop, baseBudget = WP.budget;
+
+  WP.step = function (dt, warming) {
+    this.stepping = true;            // (what happens now, the island does by itself)
+    try { baseStep.call(this, dt, warming); } finally { this.stepping = false; }
+  };
+  WP.launch = function () {
+    if (this.style !== 'modern') return baseLaunch.apply(this, arguments);
+    if (this.threats.length) return false;           // one at a time
+    var side = Math.random() < 0.5 ? -1 : 1;
+    var az = this.camYaw + side * (0.9 + Math.random() * 0.5), phi = 0.35 + Math.random() * 0.5;
+    var list = THREATS.filter(function (s) { return s !== this.lastSpec; }, this);
+    var spec = list[Math.floor(Math.random() * list.length) % list.length];
+    this.lastSpec = spec;
+    this.threats.push({ spec: spec, p: this.domePoint(az, phi), side: side, t: 0, hit: false, y0: 0.15 + Math.random() * 0.5 });
+    // (whoever sent it -- the island or the page -- the next of the island's
+    // own keeps its distance)
+    this.nextThreat = Math.max(this.nextThreat, (M_THREATS[this.mode] || this.cfg.threats || 9) * 0.8);
+    return true;
+  };
+  WP.stepThreats = function (dt) {
+    if (this.style !== 'modern') {
+      // (a calm or quiet classic island sends none of its own either)
+      if (this.calm || this.quietOn || this.noThreats) this.nextThreat = Math.max(this.nextThreat, 1);
+      return baseStepThreats.call(this, dt);
+    }
+    this.nextThreat -= dt;
+    if (this.nextThreat <= 0) {
+      // (a small dome shows one thing at a time: its message waits for quiet)
+      if (this.small() && this.t < (this.floorUntil || 0)) this.nextThreat = 0.5;
+      else {
+        this.nextThreat = (M_THREATS[this.mode] || this.cfg.threats) * (0.8 + Math.random() * 0.5);
+        if (!this.calm && !this.quietOn && !this.noThreats) this.launch();
+      }
+    }
+    for (var i = this.threats.length - 1; i >= 0; i--) {
+      var th = this.threats[i];
+      th.t += dt / 1.15;
+      if (th.t >= 1 && !th.hit) {
+        th.hit = true;
+        this.ripple(th.p);
+        this.dispatch({ icon: th.spec.icon, what: th.spec.what, title: th.spec.title });
+        var near = this.kids[Math.floor(Math.random() * this.kids.length)];
+        if (near && near.visible && Math.random() < 0.4) this.say(near, pick(Math.random, ['nope!', 'blocked!', 'lol bye']));
+      }
+      if (th.t > 2.05) this.threats.splice(i, 1);
+    }
+  };
+  WP.stepEvents = function (dt) {
+    if (this.calm || this.quietOn) return;
+    return baseStepEvents.call(this, dt);
+  };
+  WP.say = function (k, text, secs) {
+    if (this.style === 'modern') {
+      if (this.stepping) { if (!this.mayChat(k, text)) return; }
+      else this.hush(k);
+      this.floorUntil = this.t + (secs || 2.4) + 0.5;
+    }
+    return baseSay.call(this, k, text, secs);
+  };
+  /* may a kid pipe up now?  Not over someone else, not at bedtime, not while
+     a small dome shows a message -- and there, only a short word */
+  WP.mayChat = function (k, text) {
+    if (this.quietOn || this.t < (this.floorUntil || 0) || !k.visible) return false;
+    if (this.small()) return !this.threats.length && String(text).length <= 7;
+    return true;
+  };
+  WP.hush = function (except) {
+    for (var i = 0; i < this.kids.length; i++) {
+      var o = this.kids[i];
+      if (o !== except && o.say && o.sayT > 0.18) o.sayT = 0.18;
+    }
+  };
+  /* a dome too small for whole messages (the sign-up page's and the set-up
+     wizard's on a phone) */
+  WP.small = function () {
+    var w = this.cssW || this.host.clientWidth || 300, h = this.cssH || this.host.clientHeight || 300;
+    return Math.min(w, h) < 160;
+  };
+
+  WP.setCalm = function (on) { this.calm = on !== false; };
+  WP.setThreats = function (on) { this.noThreats = on === false; };
+  WP.quiet = function (on) {
+    on = on !== false;
+    if (on === !!this.quietOn) return;
+    this.quietOn = on;
+    var i, k, self = this;
+    if (on) {
+      this.floorUntil = 0;
+      if (this.party > 0) this.party = Math.min(this.party, 0.01);
+      if (this.storm) this.storm.life = Math.min(this.storm.life, this.storm.t + 1.5);
+    }
+    for (i = 0; i < this.kids.length; i++) {
+      k = this.kids[i];
+      if (on) {
+        k.say = null; k.sayT = 0;
+        if (!this.cfg.town || k.fixed) continue;     // (the small domes have no homes to go to)
+        if (reduced) { if (k.visible) { this.release(k); k.path = null; k.visible = false; k.bed = 'in'; } continue; }
+        if (k.bed !== 'in') {
+          k.bed = 'wait'; k.bedT = 0.25 + i * 0.3 + Math.random() * 0.5;
+          // (whatever they're doing, they wrap it up)
+          if (k.act) k.dur = Math.min(k.dur || 0, k.actT + 0.6 + Math.random() * 1.2);
+        }
+      } else if (k.bed === 'in') {
+        if (reduced) { k.visible = true; k.bed = null; k.pop = 1; continue; }
+        k.bed = 'out'; k.bedT = 0.2 + i * 0.28;
+      } else if (k.bed) {
+        // turned round on the way home
+        k.bed = null; k.pop = 1; k.path = null; k.target = null; k.idle = 0.3 + Math.random();
+      }
+    }
+    if (reduced) self.frame(0);
+  };
+  WP.updateKid = function (k, dt) {
+    if (k.bed) return this.bedKid(k, dt);
+    return baseUpdateKid.call(this, k, dt);
+  };
+  /* bedtime, for one kid: a few more moments of whatever they're doing (off
+     the ride first), then home along the sidewalks, and in at the door; and
+     in the morning out of the door again */
+  WP.bedKid = function (k, dt) {
+    var t = this.t;
+    if (k.bed === 'wait') {
+      k.bedT -= dt;
+      if (k.bedT > 0 || (k.act && RIDES[k.act] && k.bedT > -3)) return baseUpdateKid.call(this, k, dt);
+      if (k.spot && (k.act || k.path)) k.home = k.spot;
+      this.release(k);
+      k.path = null; k.target = null; k.partySpot = null; k.dancing = false; k.hold = null; k.vy = 0; k.jy = 0;
+      var door = this.doorFor(k);
+      if (door) this.walkTo(k, door);
+      k.bed = k.path ? 'go' : 'in';
+      k.popT = t;
+      return;
+    }
+    if (k.bed === 'go') {
+      var got = this.advance(k, dt, k.speed * 1.2);      // (a brisk walk: it's late)
+      if (got === 'arrived') { k.path = null; k.target = null; k.bed = 'in'; k.popT = t; k.state = 'idle'; }
+      else this.watchProgress(k, dt, got);
+      k.y = 0;
+      return;
+    }
+    if (k.bed === 'in') {
+      if (k.visible) {
+        k.state = 'idle';
+        k.pop = 1 - smooth((t - k.popT) / 0.4);
+        if (k.pop <= 0.02) { k.visible = false; k.pop = 1; }
+      }
+      return;
+    }
+    if (k.bed === 'out') {
+      k.bedT -= dt;
+      if (k.bedT > 0) return;
+      var d = this.doorFor(k);
+      if (d) { k.x = d.x; k.z = d.z; }
+      k.visible = true; k.pop = 0.02; k.popT = t; k.bed = 'pop'; k.idle = 0.4; k.state = 'idle'; k.spot = null; k.act = null;
+      return;
+    }
+    // 'pop': just out of the door, growing back to full size, then off to play
+    k.pop = backOut(clamp((t - k.popT) / 0.5, 0, 1));
+    if (t - k.popT >= 0.5) { k.pop = 1; k.bed = null; }
+    return baseUpdateKid.call(this, k, dt);
+  };
+  /* the two front doors: the house's (it faces the street) and the tall
+     building's (at the end of its path), each with its way in from the
+     sidewalks */
+  WP.doors = function () {
+    if (this.doorSpots) return this.doorSpots;
+    var P = this.place, m = this.mir, back = this.look && this.look.back, list = [], i;
+    if (P && P.house) list.push({ x: (P.house[0] + 7.0) * m, z: P.house[1] });
+    if (P && P.back) list.push({ x: P.back[0] * m, z: P.back[1] + (back === 'tower' ? 5.2 : back === 'apartment' ? 4.8 : 3.3) + 1.1 });
+    for (i = 0; i < list.length; i++) list[i].node = this.accessNode(list[i].x, list[i].z, null);
+    this.doorSpots = list.filter(function (d) { return d.node >= 0; });
+    return this.doorSpots;
+  };
+  WP.doorFor = function (k) {
+    var ds = this.doors(), best = null, bd = 1e9;
+    for (var i = 0; i < ds.length; i++) {
+      var d = dist2(k.x, k.z, ds[i].x, ds[i].z);
+      if (d < bd) { bd = d; best = ds[i]; }
+    }
+    return best;
+  };
+
+  WP.pace = function () {
+    var rd = this.renderer, modern = this.style === 'modern';
+    if (!rd) return;
+    if (this.basePR === undefined) this.basePR = rd.pixelRatio;
+    var coarse = !!(global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
+    rd.pixelRatio = modern && coarse ? Math.min(this.basePR, 1.5) : this.basePR;
+    this.fpsCap = modern && coarse ? 30 : 0;
+    this.frameMs = [];
+    if (this.ioHit !== undefined) this.visible = this.seen();
+  };
+  WP.seen = function () {
+    return !!this.ioHit && (this.style !== 'modern' || (this.ioRatio || 0) >= 0.3);
+  };
+  WP.loop = function (ts) {
+    if (this.fpsCap && this.style === 'modern' && this.last && !this.dead && ts - this.last < 1000 / this.fpsCap - 3) {
+      this.raf = requestAnimationFrame(this.loop);
+      return;
+    }
+    return baseLoop.call(this, ts);
+  };
+  WP.budget = function (dt) {
+    if (this.style !== 'modern') return baseBudget.call(this, dt);
+    this.frameMs.push(dt);
+    // (the first verdict comes soon: a slow phone shouldn't wait seconds for it)
+    if (this.frameMs.length < (this.judged ? 60 : 24)) return;
+    this.judged = true;
+    var avg = this.frameMs.reduce(function (a, b) { return a + b; }, 0) / this.frameMs.length;
+    this.frameMs = [];
+    var rd = this.renderer;
+    if (!this.fpsCap) {
+      // (a steady 30 first -- fewer frames, the same picture)
+      if (avg > 0.02) this.fpsCap = 30;
+      else if (avg < 1 / 55 && rd.renderScale < 1) rd.renderScale = Math.min(1, rd.renderScale + 0.1);
+      return;
+    }
+    var each = 1 / this.fpsCap;
+    if (avg > each * 1.25) {
+      // fewer pixels; and a device that can't keep up even then, a steady 20
+      if (rd.renderScale > 0.55) rd.renderScale = Math.max(0.55, rd.renderScale - 0.15);
+      else if (this.fpsCap > 20) this.fpsCap = 20;
+    } else if (avg < each * 1.08 && rd.renderScale < 1) rd.renderScale = Math.min(1, rd.renderScale + 0.1);
+  };
+
+  /* ----------------------------------------------------- the overlay */
+  var GLYPH_PATHS = {};
+  function glyph(ctx, name, cx, cy, size, colour, lw) {
+    var g = GLYPHS[name];
+    if (!g) return;
+    var sc = size / 24, paths = GLYPH_PATHS[name];
+    if (!paths) {
+      paths = GLYPH_PATHS[name] = g.map(function (d) {
+        if (d.charAt(0) === 'c') { var c = d.slice(1).split(','); return { c: [+c[0], +c[1], +c[2]] }; }
+        return { p: typeof Path2D !== 'undefined' ? new Path2D(d) : null };
+      });
+    }
+    ctx.save();
+    ctx.translate(cx - 12 * sc, cy - 12 * sc);
+    ctx.scale(sc, sc);
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = lw / sc;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (var i = 0; i < paths.length; i++) {
+      if (paths[i].c) { ctx.beginPath(); ctx.arc(paths[i].c[0], paths[i].c[1], paths[i].c[2], 0, TAU); ctx.stroke(); }
+      else if (paths[i].p) ctx.stroke(paths[i].p);
+    }
+    ctx.restore();
+  }
+  function rrect(ctx, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  /* a pane of dark glass: a soft shadow, the pane, its edge and a sheen */
+  function glass(ctx, x, y, w, h, r, fill, edge, shadow, sc) {
+    ctx.save();
+    ctx.shadowColor = shadow || 'rgba(4, 7, 24, 0.5)';
+    ctx.shadowBlur = 12 * sc;
+    ctx.shadowOffsetY = 3 * sc;
+    rrect(ctx, x, y, w, h, r);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.restore();
+    var sheen = ctx.createLinearGradient(0, y, 0, y + h);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.13)');
+    sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.02)');
+    sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    rrect(ctx, x, y, w, h, r);
+    ctx.fillStyle = sheen;
+    ctx.fill();
+    rrect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+  }
+  /* Where words may go on the glass: inside the bubble's circle, less a
+     margin for its ring (or inside the host's box, for a host with no
+     bubble).  A dome under 160px across is "small": no whole messages. */
+  WP.labelFrame = function (W, H) {
+    var d = Math.min(W, H), m = clamp(d * 0.035, 4, 14);
+    if (this.round) return { round: true, cx: W / 2, cy: H / 2, r: d / 2 - m, d: d, small: d < 160 };
+    return { round: false, x0: m, y0: m, x1: W - m, y1: H - m, d: d, small: d < 160 };
+  };
+  /* the nearest place to (x, y) for a box of half-size hw x hh inside the
+     frame (every corner inside the circle, where it fits at all) */
+  WP.keepIn = function (f, x, y, hw, hh) {
+    if (!f.round) return [clamp(x, f.x0 + hw, Math.max(f.x0 + hw, f.x1 - hw)), clamp(y, f.y0 + hh, Math.max(f.y0 + hh, f.y1 - hh))];
+    var r = f.r, ymax = Math.max(0, Math.sqrt(Math.max(0, r * r - hw * hw)) - hh);
+    var dy = clamp(y - f.cy, -ymax, ymax), ey = Math.abs(dy) + hh;
+    var xmax = Math.max(0, Math.sqrt(Math.max(0, r * r - ey * ey)) - hw);
+    return [f.cx + clamp(x - f.cx, -xmax, xmax), f.cy + dy];
+  };
+  WP.fitsIn = function (f, hw, hh) {
+    return f.round ? hw * hw + hh * hh <= f.r * f.r : hw * 2 <= f.x1 - f.x0 && hh * 2 <= f.y1 - f.y0;
+  };
+  function overlaps(a, list, gap) {
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap) return true;
+    }
+    return false;
+  }
+  /* a message in two lines, broken at the space nearest its middle */
+  function twoLines(text) {
+    var mid = text.length / 2, at = -1;
+    for (var i = 0; i < text.length; i++) if (text.charAt(i) === ' ' && (at < 0 || Math.abs(i - mid) < Math.abs(at - mid))) at = i;
+    return at < 0 ? [text] : [text.slice(0, at), text.slice(at + 1)];
+  }
+  WP.drawModernOverlay = function () {
+    var ctx = this.ctx, dpr = this.dpr || 1, W = this.cssW, H = this.cssH, i, font = this.uiFont || UI_FONT;
+    // (type never smaller than 11px, however small the bubble)
+    var sc = clamp(Math.min(W, H) / 480, 0.92, 1.1), f = this.labelFrame(W, H), taken = [], plans = [];
+    // (words that must make way fade in a tenth of a second or so)
+    var dt = this.t - (this.overlayT === undefined ? this.t : this.overlayT), fade = reduced ? 1 : clamp(dt * 12, 0, 1);
+    this.overlayT = this.t;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    // What is written goes where there is room for it, most important first:
+    // the message at the shield, the name on the sign (the set-up wizard),
+    // then what the kids say -- the newest first.  Nothing covers anything.
+    for (i = 0; i < this.threats.length; i++) {
+      var g = this.threatPlan(ctx, this.threats[i], f, sc, font);
+      if (g) { plans.push(g); taken.push.apply(taken, g.rects); }
+    }
+    if (this.mode === 'build' && this.stage >= 2 && this.name && this.signAt) {
+      var sp = this.project([this.signAt[0], 6.0, this.signAt[2]]);
+      var plate = sp && this.namePlate(ctx, sp.x, sp.y, this.name, this.t - (this.stageAt[2] || -10), sc, font, f);
+      if (plate) taken.push(plate);
+    }
+    var talk = this.kids.filter(function (k) { return k.say && k.visible; });
+    talk.sort(function (a, b) { return (b.sayAt || 0) - (a.sayAt || 0); });
+    for (i = 0; i < talk.length; i++) {
+      var k = talk[i], hp = this.project([k.x, k.y + k.jy + 7.4, k.z]);
+      if (!hp) continue;
+      var box = this.chip(ctx, hp.x, hp.y, k.say, Math.min(1, k.sayT * 3), k.sayAt === undefined ? 1 : this.t - k.sayAt, sc, font, f, taken, k, fade);
+      if (box) taken.push(box);
+    }
+    // hearts and music
+    for (i = 0; i < this.hearts.length; i++) {
+      var h = this.hearts[i];
+      if (h.t < 0) continue;
+      var p = this.project([h.x, h.y + h.t * 4, h.z]);
+      if (p) this.modernHeart(ctx, p.x + h.dx * h.t, p.y, 7.5 * sc * (0.7 + 0.3 * backOut(Math.min(1, h.t / 0.3))), Math.max(0, 1 - h.t / 1.4));
+    }
+    var notes = ['#ff6bd5', '#3fd0ff', '#2fd89b', '#ffc845'];
+    ctx.font = '700 ' + Math.round(17 * sc) + 'px ' + font;
+    for (i = 0; i < this.notes.length; i++) {
+      var nt = this.notes[i], np = this.project([nt.x, 4 + nt.t * 5, nt.z]);
+      if (!np) continue;
+      var col = notes[Math.floor(nt.x * 10 + 20) % 4];
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - nt.t / 2);
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 8 * sc;
+      ctx.fillStyle = col;
+      ctx.fillText(nt.x > 0 ? '♪' : '♫', np.x + Math.sin(nt.t * 4 + nt.x) * 3, np.y);
+      ctx.restore();
+    }
+    // the messages at the shield, on top of everything
+    for (i = 0; i < plans.length; i++) this.drawThreatPlan(ctx, plans[i], sc, font);
+    if (this.mini) this.modernMini(ctx, W, H, sc, font);
+  };
+  /* A kid's words: a dark-glass chip with a little tail, popping up over
+     their head -- inside the bubble, and only where it covers nothing
+     already written (otherwise it waits, faded out, until there's room).
+     Returns the room it took. */
+  WP.chip = function (ctx, x, y, text, alpha, age, sc, font, f, taken, k, fade) {
+    var fs = 12 * sc, h = Math.round(23 * sc), pad = 9.5 * sc, tail = 5 * sc;
+    ctx.font = '600 ' + fs.toFixed(1) + 'px ' + font;
+    var w = Math.round(ctx.measureText(text).width + pad * 2), in_ = reduced ? 1 : clamp(age / 0.3, 0, 1);
+    var pop = reduced ? 1 : backOut(in_), top = -h - tail, hh = (h + tail) / 2;
+    var ax = Math.round(x), ay = Math.round(y - 4 * sc), cy = ay - hh, ox = 0, oy = 0, clear = true;
+    if (f) {
+      if (!this.fitsIn(f, w / 2, hh)) clear = false;          // (too long for this bubble: unsaid)
+      else {
+        var at = this.keepIn(f, ax, cy, w / 2, hh);
+        ox = Math.round(at[0] - ax); oy = Math.round(at[1] - cy);
+        // (pushed far from its kid, it wouldn't read as theirs)
+        if (Math.abs(ox) > w * 0.42 || Math.abs(oy) > h * 1.5) clear = false;
+      }
+    }
+    var rect = { x: ax + ox - w / 2, y: cy + oy - hh, w: w, h: hh * 2 };
+    if (clear && taken && overlaps(rect, taken, 7 * sc)) clear = false;     // (and a little air round it)
+    var room = 1;
+    if (k) {
+      // (k.chipVis: how much of this chip shows, easing as room comes and goes)
+      if (k.chipAt !== k.sayAt) { k.chipAt = k.sayAt; k.chipVis = clear ? 1 : 0; }
+      k.chipVis = clamp(k.chipVis + ((clear ? 1 : 0) - k.chipVis) * (fade === undefined ? 1 : fade), 0, 1);
+      room = k.chipVis;
+    } else if (!clear) room = 0;
+    if (room < 0.02) return null;
+    ctx.save();
+    ctx.globalAlpha = alpha * Math.min(1, in_ * 3) * room;
+    ctx.translate(ax + ox, ay + oy + Math.round((1 - in_) * 5 * sc));
+    ctx.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop);
+    glass(ctx, -w / 2, top, w, h, h / 2, 'rgba(16, 21, 46, 0.84)', 'rgba(176, 190, 255, 0.26)', 'rgba(4, 7, 24, 0.45)', sc);
+    // the tail still points at the kid when the chip had to move aside
+    var tx = clamp(-ox, -w / 2 + h / 2, w / 2 - h / 2);
+    ctx.beginPath();
+    ctx.moveTo(tx - tail, top + h - 1);
+    ctx.quadraticCurveTo(tx - 1 * sc, top + h + 1 * sc, tx, 0);
+    ctx.quadraticCurveTo(tx + 1 * sc, top + h + 1 * sc, tx + tail, top + h - 1);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(16, 21, 46, 0.84)';
+    ctx.fill();
+    ctx.fillStyle = '#eef1ff';
+    ctx.fillText(text, 0, top + h / 2 + 0.5);
+    ctx.restore();
+    return clear ? rect : null;
+  };
+  /* the name on the sign: a plate of dark glass with a warm gold edge (kept
+     inside the bubble); returns the room it takes */
+  WP.namePlate = function (ctx, x, y, text, age, sc, font, f) {
+    var fs = 12.5 * sc, h = Math.round(25 * sc), pad = 11 * sc;
+    ctx.font = '700 ' + fs.toFixed(1) + 'px ' + font;
+    var w = Math.round(ctx.measureText(text).width + pad * 2), pop = reduced ? 1 : backOut(clamp(age / 0.45, 0, 1));
+    if (f) { var at = this.keepIn(f, x, y, w / 2, h / 2); x = at[0]; y = at[1]; }
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.scale(pop, pop);
+    glass(ctx, -w / 2, -h / 2, w, h, 8 * sc, 'rgba(16, 20, 44, 0.88)', 'rgba(255, 200, 69, 0.7)', 'rgba(4, 7, 24, 0.5)', sc);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(text, 0, 0.5);
+    ctx.restore();
+    return { x: Math.round(x) - w / 2, y: Math.round(y) - h / 2, w: w, h: h };
+  };
+  WP.modernHeart = function (ctx, x, y, s, a) {
+    ctx.save();
+    ctx.globalAlpha = a;
+    var g = ctx.createLinearGradient(x, y - s, x, y + s);
+    g.addColorStop(0, '#ff9ab0');
+    g.addColorStop(1, '#ff4f78');
+    ctx.fillStyle = g;
+    ctx.shadowColor = 'rgba(255, 92, 122, 0.55)';
+    ctx.shadowBlur = s * 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y + s * 0.9);
+    ctx.bezierCurveTo(x - s * 1.4, y, x - s * 0.8, y - s * 1.1, x, y - s * 0.35);
+    ctx.bezierCurveTo(x + s * 0.8, y - s * 1.1, x + s * 1.4, y, x, y + s * 0.9);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.beginPath();
+    ctx.ellipse(x - s * 0.45, y - s * 0.42, s * 0.2, s * 0.13, -0.6, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  };
+  /* A message at the shield: a dark-glass card (an icon for what it is,
+     what it says) that flies in from the rim of the bubble and meets the
+     glass with its leading edge; a "Blocked" stamp lands just above that
+     edge -- on the message's edge, never over its words -- and the message
+     recoils and folds away under it.  All of it inside the bubble: a long
+     message that would fill half the bubble breaks into two lines.  In a
+     small dome only a red dot comes, and one short "Blocked" pill answers.
+     threatPlan() works out where everything is this frame (and the room it
+     takes); drawThreatPlan() draws it. */
+  WP.threatPlan = function (ctx, th, f, sc, font) {
+    var hit = this.project(th.p);
+    if (!hit) return null;
+    var side = th.side < 0 ? -1 : 1, g = { th: th, hit: hit, side: side, rects: [], small: f.small };
+    var b = th.t >= 1 ? Math.min(1, (th.t - 1) / 1.05) : 0;
+    g.b = b;
+    // the stamp: its size, and how it shows (a pop as it lands, a fade at the end)
+    var sfs = Math.max(11, 11.5 * sc);
+    ctx.font = '700 ' + sfs.toFixed(1) + 'px ' + font;
+    g.sfs = sfs;
+    g.sw = Math.round(ctx.measureText('Blocked').width + (f.small ? 32 : 36) * sc);
+    g.sh = Math.round((f.small ? 21 : 24) * sc);
+    g.sa = th.t >= 1 ? 1 - smooth(clamp((b - 0.72) / 0.28, 0, 1)) : 0;
+    g.sp = reduced ? 1 : backOut(clamp(b / 0.2, 0, 1));
+    if (f.small) {
+      // a dot from the rim to the glass, and off it; the pill where it struck
+      var dd = Math.round(16 * sc), rest = this.keepIn(f, hit.x, hit.y, dd / 2, dd / 2);
+      var s0 = this.keepIn(f, f.round ? f.cx + side * f.r * 2 : (side < 0 ? f.x0 : f.x1), f.round ? f.cy - f.r * (0.5 - th.y0 * 0.6) : f.y0, dd / 2, dd / 2);
+      g.w = g.h = dd;
+      if (th.t < 1) {
+        var es = smooth(th.t);
+        g.x = lerp(s0[0], rest[0], es); g.y = lerp(s0[1], rest[1], es) - Math.sin(Math.PI * es) * 4 * sc;
+        g.a = smooth(th.t / 0.22);
+      } else {
+        var bk = 1 - Math.pow(1 - Math.min(1, b / 0.5), 2), off = this.keepIn(f, rest[0] + side * 14 * sc * bk, rest[1] + 10 * sc * bk * bk, dd / 2, dd / 2);
+        g.x = off[0]; g.y = off[1];
+        g.a = 1 - smooth(clamp(b / 0.4, 0, 1));
+      }
+      var pin = this.keepIn(f, hit.x, hit.y, g.sw / 2, g.sh / 2);
+      g.stx = pin[0]; g.sty = pin[1];
+      if (g.a > 0.01) g.rects.push({ x: g.x - dd / 2, y: g.y - dd / 2, w: dd, h: dd });
+      if (g.sa > 0.01) g.rects.push({ x: g.stx - g.sw / 2, y: g.sty - g.sh / 2, w: g.sw, h: g.sh });
+      return g;
+    }
+    var spec = th.spec, fs = 12 * sc, d = 20 * sc, pad = 5 * sc, gap = 8 * sc, end = 12 * sc;
+    ctx.font = '600 ' + fs.toFixed(1) + 'px ' + font;
+    var lines = [spec.text], tw = ctx.measureText(spec.text).width;
+    if (pad + d + gap + tw + end > (f.round ? f.r * 0.9 : (f.x1 - f.x0) * 0.5)) {
+      lines = twoLines(spec.text);
+      tw = Math.max(ctx.measureText(lines[0]).width, lines[1] ? ctx.measureText(lines[1]).width : 0);
+    }
+    var w = Math.round(pad + d + gap + tw + end), lh = Math.round(fs * 1.3);
+    var h = lines.length > 1 ? Math.round(lh * 2 + 12 * sc) : Math.round(30 * sc), up = Math.round(5 * sc) + g.sh;
+    g.lines = lines; g.w = w; g.h = h; g.fs = fs; g.lh = lh; g.d = d; g.pad = pad; g.gap = gap;
+    // at rest: its leading edge on the glass where it struck, the stamp over
+    // that edge -- the two kept inside the bubble together
+    var at = this.keepIn(f, hit.x + side * (w / 2 - 8 * sc), hit.y - up / 2, w / 2, (h + up) / 2);
+    var cx = at[0], cy = at[1] + up / 2, lead = cx - side * w / 2;
+    g.stx = lead + side * g.sw / 2; g.sty = cy - h / 2 - up + g.sh / 2;
+    // where it comes from: the bubble's rim on its side, high up
+    var st = this.keepIn(f, f.round ? f.cx + side * f.r * 2 : (side < 0 ? f.x0 : f.x1),
+                         f.round ? f.cy - f.r * (0.66 - th.y0 * 0.6) : f.y0 + (f.y1 - f.y0) * (0.04 + th.y0 * 0.32), w / 2, h / 2);
+    var sx = st[0], sy = st[1], x, y, a = 1, rot = 0, kx = 1, ky = 1, p;
+    if (th.t < 1) {
+      var e = smooth(th.t), mx = lerp(sx, cx, 0.55), my = Math.min(sy, cy) - 22 * sc;
+      p = this.keepIn(f, (1 - e) * (1 - e) * sx + 2 * (1 - e) * e * mx + e * e * cx, (1 - e) * (1 - e) * sy + 2 * (1 - e) * e * my + e * e * cy, w / 2, h / 2);
+      x = p[0]; y = p[1];
+      a = smooth(th.t / 0.22);
+      kx = ky = 0.86 + 0.14 * smooth(th.t / 0.3);
+      rot = -side * 0.07 * Math.sin(Math.PI * e);
+      // a streak of light behind it
+      if (!reduced && th.t > 0.08) {
+        var e0 = smooth(Math.max(0, th.t - 0.16));
+        var q0 = this.keepIn(f, (1 - e0) * (1 - e0) * sx + 2 * (1 - e0) * e0 * mx + e0 * e0 * cx, (1 - e0) * (1 - e0) * sy + 2 * (1 - e0) * e0 * my + e0 * e0 * cy, w / 2, h / 2);
+        g.streak = [q0[0], q0[1]];
+      }
+    } else {
+      var back = 1 - Math.pow(1 - Math.min(1, b / 0.8), 2);
+      p = this.keepIn(f, cx + side * 54 * sc * back, cy - 12 * sc * back + 42 * sc * back * back, w / 2, h / 2);
+      x = p[0]; y = p[1];
+      if (b < 0.14) { var qq = Math.sin(Math.PI * b / 0.14); kx = 1 + 0.07 * qq; ky = 1 - 0.1 * qq; }
+      var fold = clamp((b - 0.25) / 0.4, 0, 1);
+      ky *= 1 - 0.7 * smooth(fold);
+      rot = side * 0.3 * smooth(fold);
+      a = 1 - smooth(clamp((b - 0.32) / 0.3, 0, 1));
+    }
+    g.x = x; g.y = y; g.a = a; g.rot = rot; g.kx = kx; g.ky = ky;
+    if (a > 0.01) g.rects.push({ x: x - w / 2 * kx, y: y - h / 2 * ky, w: w * kx, h: h * ky });
+    if (g.sa > 0.01) g.rects.push({ x: g.stx - g.sw / 2, y: g.sty - g.sh / 2, w: g.sw, h: g.sh });
+    return g;
+  };
+  WP.drawThreatPlan = function (ctx, g, sc, font) {
+    var th = g.th, spec = th.spec, hit = g.hit, side = g.side, b = g.b, w = g.w, h = g.h;
+    // a streak of light behind it, on its way in
+    if (g.streak && g.a > 0.01) {
+      var gr = ctx.createLinearGradient(g.streak[0], g.streak[1], g.x, g.y);
+      gr.addColorStop(0, 'rgba(255, 92, 122, 0)');
+      gr.addColorStop(1, 'rgba(255, 92, 122, 0.4)');
+      ctx.save();
+      ctx.globalAlpha = g.a;
+      ctx.strokeStyle = gr;
+      ctx.lineWidth = Math.min(h, 30 * sc) * 0.42;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(g.streak[0], g.streak[1]); ctx.lineTo(g.x, g.y); ctx.stroke();
+      ctx.restore();
+    }
+    // the shield answers: a ring of light where it was struck
+    if (th.t >= 1 && b < 0.35) {
+      var v = b / 0.35, rk = g.small ? 0.55 : 1;
+      ctx.save();
+      ctx.globalAlpha = 1 - v;
+      ctx.strokeStyle = '#8beeff';
+      ctx.lineWidth = 2.2 * sc * (1 - v) + 0.6;
+      ctx.shadowColor = '#3fd0ff';
+      ctx.shadowBlur = 10 * sc;
+      ctx.beginPath(); ctx.arc(hit.x, hit.y, (5 + 34 * (1 - Math.pow(1 - v, 3))) * sc * rk, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+    var dg;
+    if (g.small) {
+      // the dot: the message's icon on red, no words
+      if (g.a > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = g.a;
+        ctx.shadowColor = 'rgba(255, 92, 122, 0.6)';
+        ctx.shadowBlur = 8 * sc;
+        dg = ctx.createLinearGradient(g.x - w / 2, g.y - w / 2, g.x + w / 2, g.y + w / 2);
+        dg.addColorStop(0, '#ff5c7a');
+        dg.addColorStop(1, '#ff8a5c');
+        ctx.fillStyle = dg;
+        ctx.beginPath(); ctx.arc(g.x, g.y, w / 2, 0, TAU); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        glyph(ctx, spec.icon, g.x, g.y, w * 0.64, '#ffffff', 1.6 * sc);
+        ctx.restore();
+      }
+    } else if (g.a > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = g.a;
+      ctx.translate(g.x, g.y);
+      ctx.rotate(g.rot);
+      ctx.scale(g.kx, g.ky);
+      var blocked = th.t >= 1;
+      glass(ctx, -w / 2, -h / 2, w, h, 10 * sc, blocked ? 'rgba(30, 18, 40, 0.9)' : 'rgba(16, 20, 44, 0.9)',
+            blocked ? 'rgba(255, 92, 122, 0.75)' : 'rgba(255, 92, 122, 0.5)', 'rgba(60, 10, 40, 0.45)', sc);
+      var d = g.d, ix = -w / 2 + g.pad + d / 2;
+      dg = ctx.createLinearGradient(ix - d / 2, -d / 2, ix + d / 2, d / 2);
+      dg.addColorStop(0, '#ff5c7a');
+      dg.addColorStop(1, '#ff8a5c');
+      ctx.fillStyle = dg;
+      ctx.beginPath(); ctx.arc(ix, 0, d / 2, 0, TAU); ctx.fill();
+      glyph(ctx, spec.icon, ix, 0, d * 0.66, '#ffffff', 1.7 * sc);
+      ctx.font = '600 ' + g.fs.toFixed(1) + 'px ' + font;
+      ctx.fillStyle = blocked ? 'rgba(238, 241, 255, 0.55)' : '#f1f3ff';
+      ctx.textAlign = 'left';
+      if (g.lines.length > 1) {
+        ctx.fillText(g.lines[0], ix + d / 2 + g.gap, -g.lh / 2 + 0.5);
+        ctx.fillText(g.lines[1], ix + d / 2 + g.gap, g.lh / 2 + 0.5);
+      } else ctx.fillText(g.lines[0], ix + d / 2 + g.gap, 0.5);
+      ctx.textAlign = 'center';
+      ctx.restore();
+    }
+    // the stamp
+    if (th.t >= 1 && g.sa > 0.01) {
+      var sw = g.sw, sh = g.sh, sp = g.sp;
+      ctx.save();
+      ctx.globalAlpha = g.sa;
+      ctx.translate(g.stx, g.sty);
+      ctx.rotate(-side * 0.05);
+      ctx.scale(1.35 - 0.35 * sp, 1.35 - 0.35 * sp);
+      ctx.shadowColor = 'rgba(255, 92, 122, 0.55)';
+      ctx.shadowBlur = 18 * sc;
+      var stg = ctx.createLinearGradient(-sw / 2, 0, sw / 2, 0);
+      stg.addColorStop(0, '#d6335a');
+      stg.addColorStop(1, '#e24f62');
+      rrect(ctx, -sw / 2, -sh / 2, sw, sh, sh / 2);
+      ctx.fillStyle = stg;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      rrect(ctx, -sw / 2 + 0.5, -sh / 2 + 0.5, sw - 1, sh - 1, sh / 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      var gs = (g.small ? 12 : 14) * sc;
+      glyph(ctx, 'shield', -sw / 2 + gs, 0, gs, '#ffffff', 1.8 * sc);
+      ctx.font = '700 ' + g.sfs.toFixed(1) + 'px ' + font;
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.fillText('Blocked', -sw / 2 + gs * 1.75, 0.5);
+      ctx.textAlign = 'center';
+      ctx.restore();
+    }
+  };
+  /* the comparison card's little script, in the modern look */
+  WP.modernMini = function (ctx, W, H, sc, font) {
+    var m = this.mini, k = this.kids[0];
+    for (var i = 0; i < m.list.length; i++) {
+      var b = m.list[i], hit = this.project(b.p), x, y, a = 1, s = 1;
+      if (!hit) continue;
+      if (b.good) {
+        var kp = k ? this.project([k.x, 6.4, k.z]) : hit, e = smooth(Math.min(1, b.t / 1.55));
+        x = lerp(W + 40, kp.x + 40 * sc, e); y = lerp(H * 0.2, kp.y - 4, e) - Math.sin(e * Math.PI) * 10;
+        a = Math.min(1, b.t * 4, (2.6 - b.t) * 2);
+      } else if (b.t < 1) {
+        var e2 = smooth(b.t);
+        x = lerp(b.side < 0 ? -50 : W + 50, hit.x, e2); y = lerp(H * 0.25, hit.y, e2); a = Math.min(1, b.t * 4);
+      } else {
+        var bb = Math.min(1, (b.t - 1) / 0.55);
+        x = hit.x + b.side * 50 * bb; y = hit.y - 18 * bb + 36 * bb * bb; s = 1 - 0.4 * bb; a = 1 - bb;
+      }
+      ctx.font = '600 ' + (11 * sc).toFixed(1) + 'px ' + font;
+      var hh = Math.round(24 * sc), d = 16 * sc, tw = Math.round(ctx.measureText(b.text).width + d + 20 * sc);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.translate(x, y); ctx.scale(s, s);
+      glass(ctx, -tw / 2, -hh / 2, tw, hh, hh / 2, 'rgba(16, 20, 44, 0.9)', b.good ? 'rgba(47, 216, 155, 0.6)' : 'rgba(255, 92, 122, 0.6)', null, sc);
+      ctx.fillStyle = b.good ? '#2fd89b' : '#ff5c7a';
+      ctx.beginPath(); ctx.arc(-tw / 2 + 4 * sc + d / 2, 0, d / 2, 0, TAU); ctx.fill();
+      glyph(ctx, b.good ? 'check' : 'bang', -tw / 2 + 4 * sc + d / 2, 0, d * 0.7, '#ffffff', 1.8 * sc);
+      ctx.fillStyle = '#eef1ff'; ctx.textAlign = 'left';
+      ctx.fillText(b.text, -tw / 2 + d + 10 * sc, 0.5);
+      ctx.textAlign = 'center';
+      ctx.restore();
+    }
+    if (m.approve) {
+      var age = m.t - m.approve, pop = backOut(age / 0.4), fade = Math.min(1, (10.4 - (m.t % 10.5)) / 0.4);
+      var label = this.host.getAttribute('data-approve') || 'You approved Leo';
+      ctx.font = '600 ' + (11.5 * sc).toFixed(1) + 'px ' + font;
+      var w = Math.round(ctx.measureText(label).width + 44 * sc), th = Math.round(30 * sc), x0 = 10, y0 = H - th - 10;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+      ctx.translate(x0 + w / 2, y0 + th / 2); ctx.scale(pop, pop); ctx.translate(-(x0 + w / 2), -(y0 + th / 2));
+      glass(ctx, x0, y0, w, th, 10 * sc, 'rgba(16, 20, 44, 0.92)', 'rgba(47, 216, 155, 0.45)', null, sc);
+      ctx.fillStyle = '#2fd89b';
+      ctx.beginPath(); ctx.arc(x0 + 16 * sc, y0 + th / 2, 9 * sc, 0, TAU); ctx.fill();
+      glyph(ctx, 'check', x0 + 16 * sc, y0 + th / 2, 13 * sc, '#06281c', 2 * sc);
+      ctx.fillStyle = '#eef1ff'; ctx.textAlign = 'left';
+      ctx.fillText(label, x0 + 31 * sc, y0 + th / 2 + 0.5);
+      ctx.textAlign = 'center';
+      ctx.restore();
+    }
   };
 
   /* ============================================================ mounting */

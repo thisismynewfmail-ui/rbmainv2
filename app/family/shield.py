@@ -221,11 +221,14 @@ _APPS = (r"snap\s?chat|snap|sc|insta\s?gram|insta|ig|tik\s?tok|tt|discord|dc|"
          r"face\s?time|we\s?chat|line\s?app|twitter|threads|you\s?tube|yt|twitch|"
          r"xbox|psn|play\s?station|switch\s?code|friend\s?code|steam|e-?mail|"
          r"text|phone|cell|mobile|imessage|google\s?chat|hangouts|reddit|pinterest|"
-         r"bereal|omegle|roblox|minecraft|fortnite")
+         r"bereal|omegle|roblox|minecraft|fortnite|"
+         # the invite that names no app at all: "add me on my other app",
+         # "talk to me on a different app", "find me on another platform"
+         r"(?:an?\s+)?(?:other|another|different|diff|separate|private|secret)\s+(?:apps?|platforms?)")
 _INVITE = re.compile(
     r"\b(?:add|follow|dm|pm|message|msg|text|txt|call|ring|find|friend|hmu|hit\s+me\s+up|"
     r"join|chat|talk|sub|subscribe|search|look\s+me\s+up|vc|voice\s?chat|facetime)"
-    r"\s+(?:me\s+|us\s+)?(?:on|at|in|over|thru|through|@|via|to)?\s*(?:my\s+|the\s+)?(?:%s)\b" % _APPS,
+    r"\s+(?:(?:to|with)\s+)?(?:me\s+|us\s+)?(?:on|at|in|over|thru|through|@|via|to)?\s*(?:my\s+|the\s+)?(?:%s)\b" % _APPS,
     re.I)
 # "my snap is ...", "my discord: ...": the social apps.  The phone, the
 # consoles and the games are left out of this one, because "my phone is

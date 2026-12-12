@@ -383,7 +383,17 @@ MAX_PINNED = 3
 # switch is a key here rather than another column and another migration.
 PREF_DEFAULTS: Dict[str, Any] = {
     "messenger": True,       # the floating message bubble, on by default
+    # The interface: "classic" (the period chrome) or "modern" (the
+    # dark-ish modern skin, the "M" button beside the dark-mode toggle).
+    # "" means the account never chose, so the device's own choice (the
+    # bh_ui cookie) is what counts -- see views/base.ui_for.
+    "ui": "",
 }
+
+# The two interfaces.  Both render the same pages; "modern" is a skin and a
+# layer of behaviour on top (static/css/modern/, static/js/ui/modern.js)
+# selected by data-ui on <html>.
+UI_MODES = ("classic", "modern")
 
 
 def prefs_of(user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -482,6 +492,23 @@ def set_controls(user_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
 def theme_of(user: Optional[Dict[str, Any]]) -> str:
     value = (user or {}).get("theme") or "auto"
     return value if value in THEMES else "auto"
+
+
+def ui_of(user: Optional[Dict[str, Any]]) -> str:
+    """The interface this account chose ("classic" or "modern"), or "" when
+    it never chose -- in which case the device's own choice applies."""
+    value = str(prefs_of(user).get("ui") or "") if user else ""
+    return value if value in UI_MODES else ""
+
+
+def set_ui(user_id: int, ui: str) -> str:
+    """Store the interface choice on the account.  Anything but the two
+    modes clears it back to "follow the device"."""
+    ui = (ui or "").strip().lower()
+    if ui not in UI_MODES:
+        ui = ""
+    set_prefs(user_id, {"ui": ui})
+    return ui
 
 
 def set_theme(user_id: int, theme: str) -> str:

@@ -6,7 +6,7 @@
   reachable by anybody else (app/family/views.py).
 #}
 <main id="main" class="wrap db-main">
-  <section class="panel db-hello" aria-labelledby="hello-h">
+  <section class="panel db-hello" aria-labelledby="hello-h" data-m-reveal>
     <div class="panel-head">My family <span class="head-links">{{ len(kids) }} of {{ max_children }} child accounts</span></div>
     <div class="db-hello-in">
       <div class="db-hello-text">
@@ -14,10 +14,11 @@
         <h1 id="hello-h">{% if kids %}Here&rsquo;s your family today{% else %}Welcome to your family dashboard{% endif %}</h1>
       </div>
       {% if kids %}
+      {% set online_kids = [k for k in kids if k.status.state != 'offline'] %}
       <div class="db-band-stats" id="hub-stats">
-        <span class="db-stat"><b data-hub="online">{{ len([k for k in kids if k.status.state != 'offline']) }}</b><small><span class="f-dot live"></span> of {{ len(kids) }} online now</small></span>
-        <span class="db-stat"><b data-hub="today">&mdash;</b><small>played today</small></span>
-        <span class="db-stat"><b data-hub="attention">{{ len(attention) }}</b><small>waiting for you</small></span>
+        <span class="db-stat fm-online{{ '' if online_kids else ' fm-none' }}"><b data-hub="online" data-m-count>{{ len(online_kids) }}</b><small><span class="f-dot live"></span> of {{ len(kids) }} online now</small><a class="fm-stat-go m-only" data-hub="online-go" href="{{ home }}/child/{{ online_kids[0].username if online_kids else kids[0].username }}"{% if not online_kids %} hidden{% endif %}><span class="f-sr">See who&rsquo;s online</span></a></span>
+        <span class="db-stat fm-today"><b data-hub="today">&mdash;</b><small>played today</small></span>
+        <span class="db-stat fm-waiting{{ ' fm-attn' if attention else '' }}"><b data-hub="attention" data-m-count>{{ len(attention) }}</b><small>waiting for you</small>{% if attention %}<a class="fm-stat-go m-only" href="#att-h"><span class="f-sr">See what&rsquo;s waiting for you</span></a>{% endif %}</span>
       </div>
       {% endif %}
     </div>
@@ -27,29 +28,30 @@
     {% if flash %}<div class="f-notice {{ 'bad' if flash.kind == 'bad' else 'good' }}" style="margin-bottom:16px"><span>{{ flash.text }}</span></div>{% endif %}
 
     {% if kids %}
-    <div class="hub-kids">
+    {% set fam_max = max([d.seconds for k in kids for d in k.chart] + [1]) %}
+    <div class="hub-kids" data-m-stagger>
       {% for kid in kids %}
-      <article class="hub-kid f-reveal{{ ' is-paused' if kid.paused else '' }}" style="--d:{{ loop.index0 * 0.08 }}s" data-kid="{{ kid.id }}">
+      <article class="hub-kid f-reveal{{ ' is-paused' if kid.paused else '' }}" style="--d:{{ loop.index0 * 0.08 }}s" data-kid="{{ kid.id }}" data-m-spotlight>
         <div class="panel-head">{{ kid.first_name }}&rsquo;s account <span class="head-links"><a href="{{ home }}/child/{{ kid.username }}">Dashboard &raquo;</a></span></div>
         <a class="hub-kid-top" href="{{ home }}/child/{{ kid.username }}">
           <span class="hub-ava"><canvas class="avatar-thumb" width="160" height="160" data-user="{{ kid.username }}"></canvas></span>
           <span class="hub-kid-who">
-            <b>{{ kid.first_name }}{% if kid.age %} <small>&middot; {{ kid.age }}</small>{% endif %}</b>
+            <b>{{ kid.first_name }}{% if kid.age %} <small>&middot; {{ kid.age }}<span class="m-only">&nbsp;yrs</span></small>{% endif %}</b>
             <span class="hub-user">@{{ kid.username }}</span>
             <span class="db-status {{ kid.status.state }}" data-live="status"><span class="f-dot {{ 'live' if kid.status.state == 'playing' else ('on' if kid.status.state == 'online' else '') }}"></span><span data-live="label">{{ 'Paused' if kid.paused else kid.status.label }}</span></span>
           </span>
           <svg class="f-ic hub-go"><use href="#i-chevron"/></svg>
         </a>
-        <div class="hub-today">
+        <div class="hub-today{{ ' fm-open' if kid.today.limit is None else '' }}">
           <div class="hub-today-row">
             <span class="hub-today-label">Today</span>
             <span class="hub-today-val"><b data-live="used">{{ kid.today.used_label }}</b>{% if kid.today.limit is not None %} <small>of {{ kid.today.limit_label }}</small>{% else %} <small>&middot; no limit</small>{% endif %}</span>
           </div>
           <span class="db-meter{{ ' low' if kid.today.pct is not None and kid.today.pct >= 85 else '' }}" role="meter" aria-label="Play time used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ kid.today.pct if kid.today.pct is not None else 0 }}"><i data-live="meter" style="width:{{ kid.today.pct if kid.today.pct is not None else 0 }}%"></i></span>
-          <span class="hub-today-note" data-live="note">{% if kid.today.quiet_now %}Quiet hours until {{ kid.today.quiet_end }}{% elif kid.today.left is not None %}{{ kid.today.left_label }} left{% if kid.today.quiet %} &middot; quiet from {{ kid.today.quiet_start }}{% endif %}{% else %}{% if kid.today.quiet %}Quiet from {{ kid.today.quiet_start }}{% else %}No limits set{% endif %}{% endif %}</span>
+          <span class="hub-today-note{{ ' fm-dup' if kid.today.limit is None and not kid.today.quiet and not kid.today.quiet_now else '' }}" data-live="note">{% if kid.today.quiet_now %}Quiet hours until {{ kid.today.quiet_end }}{% elif kid.today.left is not None %}{{ kid.today.left_label }} left{% if kid.today.quiet %} &middot; quiet from {{ kid.today.quiet_start }}{% endif %}{% else %}{% if kid.today.quiet %}Quiet from {{ kid.today.quiet_start }}{% else %}No limits set{% endif %}{% endif %}</span>
         </div>
         <div class="hub-week" aria-label="Play time, last 7 days">
-          {% for d in kid.chart %}<span class="hub-week-day{{ ' today' if d.today else '' }}" title="{{ d.label }}: {{ int(d.minutes) }} min"><i style="--h:{{ min(100, int(100 * d.seconds / max(1, max([x.seconds for x in kid.chart] + [1])))) }}%"></i><small>{{ d.short }}</small></span>{% endfor %}
+          {% for d in kid.chart %}<span class="hub-week-day{{ ' today' if d.today else '' }}{{ ' is-zero' if not d.seconds else '' }}" title="{{ d.label }}: {{ int(d.minutes) }} min"><i style="--h:{{ min(100, int(100 * d.seconds / max(1, max([x.seconds for x in kid.chart] + [1])))) }}%;--hf:{{ min(100, int(100 * d.seconds / fam_max)) }}%"></i><small>{{ d.short }}</small></span>{% endfor %}
         </div>
         <div class="hub-kid-foot">
           <span class="hub-chip"><svg class="f-ic sm"><use href="#i-users"/></svg> {{ kid.friends }} friend{{ '' if kid.friends == 1 else 's' }}</span>
@@ -72,7 +74,7 @@
       {% endif %}
     </div>
     {% else %}
-    <section class="hub-empty f-card f-reveal">
+    <section class="hub-empty f-card f-reveal" data-m-reveal>
       <div class="hub-empty-art" aria-hidden="true">
         <span class="wz-person grown"><span class="h"><i></i></span><span class="b"></span></span>
         <span class="wz-person kid"><span class="h"><i></i></span><span class="b"></span></span>
@@ -81,11 +83,12 @@
       <p>For this part, you&rsquo;ll want your child with you: you&rsquo;ll pick their username and password together, they&rsquo;ll design their character, and you&rsquo;ll choose the rules. It takes about three minutes.</p>
       <a class="f-btn f-btn-primary f-btn-lg" href="{{ home }}/setup">Set up a child&rsquo;s account <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg></a>
       <small class="f-muted">You can add up to {{ max_children }} children.</small>
+      <p class="hub-empty-tip m-only"><b>A tip for later:</b> sit with them for their first round &mdash; you&rsquo;ll learn the worlds fast, and they&rsquo;ll love showing you.</p>
     </section>
     {% endif %}
 
-    <div class="hub-grid">
-      <section class="db-card hub-attention f-reveal" aria-labelledby="att-h">
+    <div class="hub-grid{{ '' if kids else ' fm-nokids' }}">
+      <section class="db-card hub-attention f-reveal" aria-labelledby="att-h" data-m-reveal>
         <header class="db-card-head"><h2 id="att-h"><svg class="f-ic"><use href="#i-bell"/></svg> Needs your attention</h2></header>
         {% if attention %}
         <ul class="att-list">
@@ -99,8 +102,8 @@
           {% else %}
           <li class="att-item">
             <span class="att-ic {{ 'bad' if a.severity == 'high' else 'warn' }}"><svg class="f-ic sm"><use href="#i-shield-check"/></svg></span>
-            <span class="att-text"><b>{{ a.title }}</b> <span class="f-muted">&middot; {{ a.child }}</span><small>{{ a.detail }}</small></span>
-            <span class="att-actions"><a class="f-btn f-btn-sm f-btn-soft" href="{{ home }}/child/{{ a.child_username }}#safety">Review</a></span>
+            <span class="att-text"><span class="att-who m-only">{{ a.child }} <i>&middot; {{ ago(a.at) }}</i></span><b>{{ a.title }}</b> <span class="f-muted m-hide">&middot; {{ a.child }}</span><small>{{ a.detail }}</small></span>
+            <span class="att-actions"><a class="f-btn f-btn-sm f-btn-soft" href="{{ home }}/child/{{ a.child_username }}#safety">Review<span class="f-sr"> {{ a.child }}&rsquo;s alert</span></a></span>
           </li>
           {% endif %}
           {% endfor %}
@@ -110,7 +113,7 @@
         {% endif %}
       </section>
 
-      <section class="db-card hub-tips f-reveal" style="--d:.08s" aria-labelledby="tips-h">
+      <section class="db-card hub-tips f-reveal" style="--d:.08s" aria-labelledby="tips-h" data-m-reveal>
         <header class="db-card-head"><h2 id="tips-h"><svg class="f-ic"><use href="#i-sparkle"/></svg> Getting the most out of it</h2></header>
         <ol class="tips">
           <li><b>Play the first round together.</b> Sit with them for their first game &mdash; you&rsquo;ll learn the worlds fast, and they&rsquo;ll love showing you.</li>
@@ -121,19 +124,20 @@
       </section>
     </div>
 
-    <section class="db-card hub-account f-reveal" id="account" aria-labelledby="acct-h">
+    <section class="db-card hub-account f-reveal" id="account" aria-labelledby="acct-h" data-m-reveal>
       <header class="db-card-head"><h2 id="acct-h"><svg class="f-ic"><use href="#i-sliders"/></svg> Your account</h2><span class="f-muted f-small">Member since {{ fmt_date(parent.created_at) }}</span></header>
       <div class="acct-grid">
         <form class="acct-form" id="acct-form">
           <h3>Your details</h3>
-          <div class="f-field"><label class="f-label" for="a-name">Name</label><input class="f-input" id="a-name" name="display_name" maxlength="40" value="{{ parent.display_name }}"></div>
-          <div class="f-field"><label class="f-label" for="a-email">Email</label><input class="f-input" id="a-email" name="email" type="email" maxlength="254" value="{{ parent.email }}"></div>
+          <div class="f-field"><label class="f-label" for="a-name">Name</label><input class="f-input" id="a-name" name="display_name" maxlength="40" autocomplete="name" value="{{ parent.display_name }}"></div>
+          <div class="f-field"><label class="f-label" for="a-email">Email</label><input class="f-input" id="a-email" name="email" type="email" maxlength="254" autocomplete="email" value="{{ parent.email }}"></div>
           <div class="f-field"><span class="f-label">Username</span><div class="acct-static">{{ parent.username }} <span class="f-muted f-tiny">&middot; your page is /parent_{{ parent.username }}</span></div></div>
-          <div class="f-field"><label class="f-label" for="a-tz">Time zone</label><input class="f-input" id="a-tz" name="timezone" maxlength="64" value="{{ parent.timezone }}" placeholder="e.g. America/New_York"><span class="f-help">Daily limits and quiet hours follow this clock.</span></div>
+          <div class="f-field"><label class="f-label" for="a-tz">Time zone</label><input class="f-input" id="a-tz" name="timezone" maxlength="64" value="{{ parent.timezone }}" placeholder="e.g. America/New_York" aria-describedby="a-tz-help"><span class="f-help" id="a-tz-help">Daily limits and quiet hours follow this clock.</span></div>
           <button class="f-btn f-btn-primary" type="submit">Save details</button>
         </form>
         <form class="acct-form" id="pass-form">
           <h3>Password &amp; sign-in</h3>
+          <input type="text" name="username" autocomplete="username" value="{{ parent.username }}" hidden>
           <div class="f-field"><label class="f-label" for="p-cur">Current password</label><input class="f-input" id="p-cur" name="current" type="password" autocomplete="current-password"></div>
           <div class="f-field"><label class="f-label" for="p-new">New password</label><input class="f-input" id="p-new" name="new" type="password" autocomplete="new-password" minlength="8"></div>
           <div class="acct-row"><button class="f-btn f-btn-primary" type="submit">Change password</button><button class="f-btn f-btn-ghost" type="button" id="signout-all">Sign out other devices</button></div>

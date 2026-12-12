@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ theme }}"{% if season %} data-season="{{ season.holiday }}"{% if season.lite %} data-season-lite="1"{% endif %}{% if season.calm %} data-season-calm="1"{% endif %}{% endif %}>
+<html lang="en" data-theme="{{ theme }}" data-ui="{{ 'modern' if ui == 'modern' else 'classic' }}"{% if season %} data-season="{{ season.holiday }}"{% if season.lite %} data-season-lite="1"{% endif %}{% if season.calm %} data-season-calm="1"{% endif %}{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="{{ season.theme_light if season else '#14548e' }}" data-light="{{ season.theme_light if season else '#14548e' }}" data-dark="{{ season.theme_dark if season else '#0a2b48' }}">
+<meta name="theme-color" content="{{ season.theme_light if season else '#14548e' }}" data-light="{{ season.theme_light if season else '#14548e' }}" data-dark="{{ season.theme_dark if season else '#0a2b48' }}" data-modern-light="#f4f6fc" data-modern-dark="#0b1020">
 <title>{{ page_title }} | {{ SITE_NAME }}</title>
 <link rel="stylesheet" href="{{ asset('/static/css/site.css') }}">
 <link rel="stylesheet" href="{{ asset('/static/css/market.css') }}">
@@ -11,6 +11,67 @@
 <link rel="stylesheet" href="{{ asset('/static/css/pets.css') }}">
 {% if season %}<link rel="stylesheet" href="{{ asset('/static/css/season.css') }}">{% endif %}
 {% if family_kid %}<link rel="stylesheet" href="{{ asset('/static/css/family/kid.css') }}">{% endif %}
+{# The modern interface (the "M" button).  Always linked and always last:
+   every rule in them is scoped to html[data-ui="modern"] (bar the M button's
+   own look in classic), so the classic chrome is untouched, and flipping the
+   button re-skins the page in place with nothing left to load.
+   In the classic look the three sheets carry media="not all": the browser
+   still fetches them (quietly, at the lowest priority, so the M stays
+   instant) but they no longer hold up the first paint or cost any style
+   work.  The only modern rules classic needs -- .m-only stays hidden, and
+   the M button's own classic look -- are the few lines inline just below
+   (the same rules as the top of core.css, which the family pages and the
+   Game View load as before).  The inline script further down (a device
+   whose only choice is in localStorage) and modern.js (the M) switch the
+   sheets on. #}
+<style id="m-classic">
+html:not([data-ui="modern"]) .m-only { display: none !important; }
+.uitoggle-pair { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.uitoggle {
+  position: relative; flex: 0 0 auto; width: 26px; height: 24px; padding: 0;
+  display: inline-grid; place-items: center; cursor: pointer; overflow: hidden;
+  border-radius: 6px; border: 1px solid var(--btn-edge, #8ba5bb);
+  background: var(--btn, linear-gradient(#fff, #dfe8f0 55%, #ccd9e5));
+  color: var(--btn-ink, #1b3d5f);
+  box-shadow: 0 1px 0 var(--btn-gloss, #fff) inset, 0 1px 1px rgba(0, 0, 0, .12);
+  transition: transform .12s ease, filter .15s ease, box-shadow .15s ease;
+}
+.uitoggle-glyph { display: grid; place-items: center; position: relative; z-index: 1; }
+.uitoggle-m { display: block; width: 14px; height: 14px; overflow: visible; }
+.uitoggle:hover { filter: brightness(1.06); }
+.uitoggle:active { transform: translateY(1px); box-shadow: 0 1px 2px rgba(0, 0, 0, .25) inset; }
+.uitoggle:focus-visible { outline: 2px solid var(--focus, #ffd95e); outline-offset: 2px; }
+.topbar .uitoggle,
+.tabbar .uitoggle {
+  border-color: rgba(255, 255, 255, .45);
+  background:
+    linear-gradient(rgba(255, 255, 255, .34), rgba(255, 255, 255, .12) 50%, rgba(255, 255, 255, .02) 51%, rgba(255, 255, 255, .1)),
+    rgba(0, 0, 0, .16);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 1px 2px rgba(0, 0, 0, .3);
+}
+.topbar .uitoggle .uitoggle-m,
+.tabbar .uitoggle .uitoggle-m { filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .35)); }
+.topbar .uitoggle:hover,
+.tabbar .uitoggle:hover { filter: none; background-color: rgba(255, 255, 255, .08); }
+.uitoggle[aria-pressed="true"] {
+  border-color: rgba(255, 255, 255, .55); color: #fff;
+  background: linear-gradient(rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 52%), linear-gradient(135deg, #5b8cff, #8b6cff);
+}
+@media (max-width: 860px) {
+  html:not([data-ui="modern"]) .topbar #theme-toggle + .uitoggle { display: none; }
+}
+/* A signed-in classic bar between the phone layout and a wide desk has no
+   width to spare: the M would take it from the search box (down to a
+   sliver for an admin).  There it waits in Settings and the profile
+   editor, beside Dark mode. */
+@media (min-width: 861px) and (max-width: 1040px) {
+  html:not([data-ui="modern"]) .topbar:has(.wallet) #theme-toggle + .uitoggle { display: none; }
+}
+</style>
+<link rel="stylesheet" href="{{ asset('/static/css/modern/core.css') }}" data-m-sheet media="{{ 'all' if ui == 'modern' else 'not all' }}">
+<link rel="stylesheet" href="{{ asset('/static/css/modern/pages.css') }}" data-m-sheet media="{{ 'all' if ui == 'modern' else 'not all' }}">
+<link rel="stylesheet" href="{{ asset('/static/css/modern/store.css') }}" data-m-sheet media="{{ 'all' if ui == 'modern' else 'not all' }}">
 <link rel="icon" href="{{ asset('/static/img/favicon.svg') }}" type="image/svg+xml">
 <script>
 window.BH = {
@@ -18,6 +79,7 @@ window.BH = {
   user: {% if user %}{"id": {{ user.id }}, "name": "{{ user.username }}", "credits": {{ user.credits }}, "admin": {{ 1 if user.is_admin else 0 }}}{% else %}null{% endif %},
   path: "{{ path }}",
   theme: "{{ theme }}",
+  ui: "{{ ui }}",
   season: {{& to_json(season.client) if season else 'null' }}
 };
 /* Applied before first paint so a dark-theme reload never flashes white.
@@ -33,38 +95,131 @@ window.BH = {
   if (theme !== 'light' && theme !== 'dark') theme = 'auto';
   document.documentElement.setAttribute('data-theme', theme);
   window.BH.theme = theme;
+  /* The interface ("M"): the server's answer (account, then the bh_ui
+     cookie) is already on <html>; only when neither ever chose does
+     localStorage get a say. */
+  var ui = window.BH.ui;
+  if (ui !== 'modern' && ui !== 'classic') {
+    try { ui = localStorage.getItem('blockhaven.ui'); } catch (e) {}
+  }
+  if (ui !== 'modern') ui = 'classic';
+  document.documentElement.setAttribute('data-ui', ui);
+  window.BH.ui = ui;
+  if (ui === 'modern') {
+    var sheets = document.querySelectorAll('link[data-m-sheet]');
+    for (var i = 0; i < sheets.length; i++) sheets[i].media = 'all';
+  }
 })();
 /* The browser chrome colour follows the theme from the first paint too (the
    tag carries both), and a player who muted the seasonal critters on this
    device never sees them flash in before the script runs. */
 (function () {
-  var t = window.BH.theme;
-  var dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  var t = window.BH.theme, modern = window.BH.ui === 'modern';
+  /* the modern interface is dark-ish unless light is chosen outright */
+  var dark = t === 'dark' || (t === 'auto' && (modern || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)));
   var m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.setAttribute('content', m.getAttribute(dark ? 'data-dark' : 'data-light') || m.getAttribute('content'));
+  if (m) m.setAttribute('content', m.getAttribute((modern ? 'data-modern-' : 'data-') + (dark ? 'dark' : 'light')) || m.getAttribute('content'));
   if (window.BH.season) { try { if (localStorage.getItem('blockhaven.season.fx') === 'off') document.documentElement.setAttribute('data-season-fx', 'off'); } catch (e) {} }
+})();
+/* The modern interface's motion, set up before the first paint.
+   m-js     JavaScript is running (static/js/ui/modern.js takes it from here)
+   m-boot   a fresh visit is entering: the first screen's cards are drawn
+            from the first paint, a few pixels low, and settle into place
+            (transform only -- nothing is hidden or blurred, so the page is
+            readable at once).  Not on a hop from another modern page (the
+            page cross-fade is entrance enough), never with reduced motion,
+            and a failsafe lifts it if modern.js has not answered in 2.4s.
+   m-moon-full, --limb-side, --term-w   tonight's moon on the day/night
+            switch from the first paint (site.js paints the same phase).
+   And the page-to-page cross-fade (cross-document View Transitions): every
+   modern page opts in, so the bar stays put while the content changes.  A
+   classic page never does, and modern.js keeps this in step with the M. */
+(function () {
+  if (window.BH.ui !== 'modern') return;
+  var root = document.documentElement;
+  var still = false;
+  try { still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+  root.classList.add('m-js');
+  var hop = false;
+  try {
+    var left = +sessionStorage.getItem('m-left') || 0;
+    var how = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+    hop = Date.now() - left < 60000 && !(how && how.type === 'reload');
+  } catch (e) {}
+  if (!still && !hop) {
+    root.classList.add('m-boot');
+    setTimeout(function () { root.classList.remove('m-boot'); }, 2400);
+  }
+  var SYN = 29.530588853;
+  var age = ((Date.now() - Date.UTC(2000, 0, 6, 18, 14, 0)) / 864e5) % SYN;
+  if (age < 0) age += SYN;
+  var lit = (1 - Math.cos(age / SYN * Math.PI * 2)) / 2;
+  root.style.setProperty('--limb-side', age / SYN < 0.5 ? '0%' : '50%');
+  root.style.setProperty('--term-w', (Math.abs(1 - 2 * lit) * 100) + '%');
+  if (lit >= 0.5) root.classList.add('m-moon-full');
+  var vt = document.createElement('style');
+  vt.id = 'm-vt-nav';
+  vt.textContent = '@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}';
+  document.head.appendChild(vt);
 })();
 </script>
 </head>
 <body>
-<div class="topbar">
+{# The modern interface's icons (24-grid, round 1.9px strokes, currentColor),
+   one sprite for the whole page: <svg class="m-ico"><use href="#m-i-home"/></svg>.
+   Hidden and unused in the classic look. #}
+<svg class="m-sprite" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
+  <symbol id="m-i-home" viewBox="0 0 24 24"><path d="M3.5 10.6 12 3.8l8.5 6.8"/><path d="M5.6 9v10.2c0 .6.4 1 1 1h3.6v-5.6h3.6v5.6h3.6c.6 0 1-.4 1-1V9"/></symbol>
+  <symbol id="m-i-friends" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.6v-.8a4.6 4.6 0 0 1 4.6-4.6h3.2a4.6 4.6 0 0 1 4.6 4.6v.8"/><path d="M15.6 4.9a3.4 3.4 0 0 1 0 6.3"/><path d="M18.4 14.5a4.6 4.6 0 0 1 2.8 4.3v.8"/></symbol>
+  <symbol id="m-i-chat" viewBox="0 0 24 24"><path d="M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-7l-4.5 3.3v-3.3H5.5A2.5 2.5 0 0 1 3 15V7a2.5 2.5 0 0 1 2.5-2.5z"/><path d="M8 9.6h8"/><path d="M8 12.9h5"/></symbol>
+  <symbol id="m-i-paw" viewBox="0 0 24 24"><circle cx="6.2" cy="10.4" r="1.7"/><circle cx="9.6" cy="6" r="1.8"/><circle cx="14.4" cy="6" r="1.8"/><circle cx="17.8" cy="10.4" r="1.7"/><path d="M8.2 16.8c0-2.6 1.7-4.6 3.8-4.6s3.8 2 3.8 4.6c0 1.9-1.4 2.9-3.8 2.9s-3.8-1-3.8-2.9z"/></symbol>
+  <symbol id="m-i-shirt" viewBox="0 0 24 24"><path d="M8.5 3.8 4 6.2l1.6 4.4 2.4-1V20h8V9.6l2.4 1L20 6.2l-4.5-2.4c-.5 1.5-1.9 2.4-3.5 2.4s-3-.9-3.5-2.4z"/></symbol>
+  <symbol id="m-i-cube" viewBox="0 0 24 24"><path d="M12 3.2 20 7.4v9.2l-8 4.2-8-4.2V7.4z"/><path d="m4 7.4 8 4.2 8-4.2"/><path d="M12 11.6v9.2"/></symbol>
+  <symbol id="m-i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2"/><path d="M12 3.4c2.3 2.4 3.4 5.3 3.4 8.6s-1.1 6.2-3.4 8.6c-2.3-2.4-3.4-5.3-3.4-8.6S9.7 5.8 12 3.4z"/></symbol>
+  <symbol id="m-i-bag" viewBox="0 0 24 24"><path d="M5.2 8h13.6l-1 11.2a1.6 1.6 0 0 1-1.6 1.4H7.8a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M9 8V6.8a3 3 0 0 1 6 0V8"/></symbol>
+  <symbol id="m-i-pencil" viewBox="0 0 24 24"><path d="m4 20 1-4.3L15.6 5.1a2.1 2.1 0 0 1 3 0l.3.3a2.1 2.1 0 0 1 0 3L8.3 19z"/><path d="m13.8 6.9 3.3 3.3"/></symbol>
+  <symbol id="m-i-chart" viewBox="0 0 24 24"><path d="M4 19.5h16"/><path d="m6.5 15.5 3.8-4.2 3.1 2.6 4.6-5.6"/><path d="M14.8 8.3H18v3.2"/></symbol>
+  <symbol id="m-i-gear" viewBox="0 0 24 24"><path d="M12.2 2.8h-.4a1.9 1.9 0 0 0-1.9 1.9v.2a1.9 1.9 0 0 1-1 1.6l-.4.2a1.9 1.9 0 0 1-1.9 0l-.1-.1a1.9 1.9 0 0 0-2.6.7l-.2.4a1.9 1.9 0 0 0 .7 2.6l.1.1a1.9 1.9 0 0 1 1 1.6v.5a1.9 1.9 0 0 1-1 1.7l-.1.1a1.9 1.9 0 0 0-.7 2.6l.2.4a1.9 1.9 0 0 0 2.6.7l.1-.1a1.9 1.9 0 0 1 1.9 0l.4.2a1.9 1.9 0 0 1 1 1.6v.2a1.9 1.9 0 0 0 1.9 1.9h.4a1.9 1.9 0 0 0 1.9-1.9v-.2a1.9 1.9 0 0 1 1-1.6l.4-.2a1.9 1.9 0 0 1 1.9 0l.1.1a1.9 1.9 0 0 0 2.6-.7l.2-.4a1.9 1.9 0 0 0-.7-2.6l-.1-.1a1.9 1.9 0 0 1-1-1.7v-.5a1.9 1.9 0 0 1 1-1.6l.1-.1a1.9 1.9 0 0 0 .7-2.6l-.2-.4a1.9 1.9 0 0 0-2.6-.7l-.1.1a1.9 1.9 0 0 1-1.9 0l-.4-.2a1.9 1.9 0 0 1-1-1.6v-.2a1.9 1.9 0 0 0-1.9-1.9z"/><circle cx="12" cy="12" r="2.9"/></symbol>
+  <symbol id="m-i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.8"/><path d="M4.6 20.2a7.4 7.4 0 0 1 14.8 0"/></symbol>
+  <symbol id="m-i-shield" viewBox="0 0 24 24"><path d="m12 3.2 7.4 2.8v5.6c0 4.4-3.1 8-7.4 9.2-4.3-1.2-7.4-4.8-7.4-9.2V6z"/><path d="m9 12.2 2.1 2.1 4.1-4.3"/></symbol>
+  <symbol id="m-i-logout" viewBox="0 0 24 24"><path d="M9.5 20.5H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h3.5"/><path d="M15.5 16.5 20 12l-4.5-4.5"/><path d="M20 12H9.5"/></symbol>
+  <symbol id="m-i-login" viewBox="0 0 24 24"><path d="M14.5 3.5H18a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-3.5"/><path d="M10 16.5 14.5 12 10 7.5"/><path d="M14.5 12H4"/></symbol>
+  <symbol id="m-i-userplus" viewBox="0 0 24 24"><circle cx="9.5" cy="8.2" r="3.8"/><path d="M2.6 20.2a6.9 6.9 0 0 1 13.8 0"/><path d="M19 8v6"/><path d="M16 11h6"/></symbol>
+  <symbol id="m-i-more" viewBox="0 0 24 24"><rect x="4" y="4" width="6.6" height="6.6" rx="1.9"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.9"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.9"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.9"/></symbol>
+  <symbol id="m-i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m20 20-4.4-4.4"/></symbol>
+  <symbol id="m-i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+  <symbol id="m-i-back" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></symbol>
+  <symbol id="m-i-chev" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
+  <symbol id="m-i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11"/><path d="m17.5 6.5-11 11"/></symbol>
+  <symbol id="m-i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17.2h.01"/></symbol>
+  <symbol id="m-i-spark" viewBox="0 0 24 24"><path d="m12 3.5 1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9z"/><path d="M18.6 15.6v4.2"/><path d="M16.5 17.7h4.2"/></symbol>
+  <symbol id="m-i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 10.4 13.6"/><path d="m20.5 3.5-6.3 17-3.8-6.9-6.9-3.8z"/></symbol>
+  <symbol id="m-i-heart" viewBox="0 0 24 24"><path d="M12 20.2s-7.6-4.4-7.6-10.1a4.3 4.3 0 0 1 7.6-2.8 4.3 4.3 0 0 1 7.6 2.8c0 5.7-7.6 10.1-7.6 10.1z"/></symbol>
+</svg>
+<a class="m-skip m-only" href="#main">Skip to content</a>
+<div class="topbar" role="banner">
   {% if season and season.holiday == 'halloween' %}{% include "partials/season_halloween.html" %}{% endif %}
   <div class="wrap">
     <a class="brand" href="/">
       <img class="brand-logo" src="{{ asset('/static/img/logo.png') }}"
            width="720" height="195" alt="{{ SITE_NAME }}" decoding="async">
+      {# the modern Daylight bar's wordmark: the logo's white, outlined
+         lettering is drawn for a dark sky, so by day the bar keeps the
+         mascot from the art and sets the name in ink beside it #}
+      <span class="m-only m-wordmark" aria-hidden="true">NoogBlock</span>
       <span class="brand-tag">{{ SITE_TAGLINE }}</span>
     </a>
-    <form class="searchbox" action="/search" method="get">
-      <input type="search" name="q" placeholder="Search players, items, worlds" value="{{ search_term }}">
-      <button type="submit">Go</button>
+    <form class="searchbox" action="/search" method="get" role="search">
+      <svg class="m-ico m-only m-search-ico" aria-hidden="true" focusable="false"><use href="#m-i-search"/></svg>
+      <input type="search" name="q" placeholder="Search players, items, worlds" value="{{ search_term }}" aria-label="Search players, items, worlds">
+      <button type="submit" aria-label="Search">Go</button>
     </form>
     <div class="topnav push">
       {% if user %}
-      <a href="/worlds" class="{{ 'on' if path == '/worlds' else '' }}">Worlds</a>
-      <a href="/market" class="{{ 'on' if path == '/market' else '' }}">Market</a>
-      <a href="/profile/{{ user.username }}" class="{{ 'on' if path.startswith('/profile') else '' }}">Profile</a>
-      {% if is_admin %}<a href="/admin-dashboard" class="{{ 'on' if path == '/admin-dashboard' else '' }}">Admin</a>{% endif %}
+      <a href="/worlds" class="{{ 'on' if path == '/worlds' else '' }}"{% if path == '/worlds' %} aria-current="page"{% endif %}>Worlds</a>
+      <a href="/market" class="{{ 'on' if path == '/market' else '' }}"{% if path == '/market' %} aria-current="page"{% endif %}>Market</a>
+      <a href="/profile/{{ user.username }}" class="m-me-link {{ 'on' if path.startswith('/profile') else '' }}" title="Your profile"><canvas class="m-only m-me avatar-thumb" width="96" height="96" data-user="{{ user.username }}" aria-hidden="true"></canvas><span class="m-label">Profile</span></a>
+      {% if is_admin %}<a href="/admin-dashboard" class="m-admin-link {{ 'on' if path == '/admin-dashboard' else '' }}"{% if path == '/admin-dashboard' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-shield"/></svg><span class="m-label">Admin</span></a>{% endif %}
       {% else %}
       <a href="/worlds">Worlds</a>
       <a href="/market">Market</a>
@@ -73,57 +228,107 @@ window.BH = {
     {% if user %}
     <a class="wallet" href="/inventory" title="Your Noogets"><span class="coin"></span> <span id="wallet-amount">{{ fmt_num(user.credits) }}</span></a>
     {% endif %}
+    {# aria-pressed is right from the first byte in the modern look (where
+       "auto" is the night), so a page arriving mid-transition never shows
+       the day switch for a moment; site.js keeps it in step from then on. #}
     <button class="themetoggle" id="theme-toggle" type="button"
-            aria-pressed="false" aria-label="Toggle dark mode" title="Toggle dark mode">
+            aria-pressed="{{ 'true' if ui == 'modern' and theme != 'light' else 'false' }}" aria-label="Toggle dark mode" title="Toggle dark mode">
       <span class="sky"><i></i><i></i><i></i><i></i></span>
       <span class="knob"><i class="limb"></i><i class="term"></i></span>
     </button>
+    {% include "partials/ui_toggle.html" %}
     {% if user %}
-    <div class="topnav no-mobile"><a href="/logout">Sign out</a></div>
+    {# The modern bar, after the M and in the order you see it: the
+       messenger (a dropdown from the bar on a desktop, so nothing floats over
+       the page) and your face, which opens your account menu (your profile,
+       Settings, Sign out).  Neither exists in the classic look. #}
+    {% if prefs.messenger %}<button class="m-only m-bar-chat" type="button" data-m-chat aria-controls="msg-dock" aria-expanded="false" title="Messages"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-chat"/></svg><span class="m-sr">Messages</span><span class="m-bar-count"{% if not nav_unread %} hidden{% endif %}>{{ nav_unread }}<span class="m-sr"> unread</span></span></button>{% endif %}
+    <div class="m-only m-acct">
+      <button class="m-acct-btn{% if path == '/settings' or path == '/profile/' + user.username %} is-here{% endif %}" type="button" aria-expanded="false" aria-controls="m-acct-menu" title="Your account"><span class="m-acct-ava" aria-hidden="true"><canvas class="m-acct-face avatar-thumb" width="96" height="96" data-user="{{ user.username }}"></canvas></span><span class="m-acct-caret" aria-hidden="true"><svg class="m-ico" focusable="false"><use href="#m-i-chev"/></svg></span><span class="m-sr">Your account: {{ user.username }}</span></button>
+      <div class="m-acct-menu" id="m-acct-menu" hidden>
+        <a class="m-acct-me" href="/profile/{{ user.username }}"{% if path == '/profile/' + user.username %} aria-current="page"{% endif %}><span class="m-acct-mface" aria-hidden="true"><canvas width="96" height="96"></canvas></span><span class="m-acct-name">{{ user.username }}</span><span class="m-acct-sub">View your profile</span></a>
+        <a class="m-acct-item" href="/settings"{% if path == '/settings' %} aria-current="page"{% endif %}><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-gear"/></svg><span>Settings</span></a>
+        <a class="m-acct-item m-acct-out" href="/logout"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-logout"/></svg><span>Sign out</span></a>
+      </div>
+    </div>
+    <script>
+    /* your face in the modern bar from the first paint: the picture the last
+       page drew (kept for the session by modern.js), until Thumbs paints the
+       canvas over it -- so a page change never shows an empty circle */
+    (function () {
+      if (window.BH.ui !== 'modern' || !window.BH.user) return;
+      try {
+        var face = sessionStorage.getItem('m-face:' + window.BH.user.name);
+        var ava = document.querySelector('.topbar .m-acct-ava');
+        if (ava && face && /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(face)) ava.style.setProperty('--m-face', 'url(' + face + ')');
+      } catch (e) {}
+    })();
+    </script>
+    <div class="topnav no-mobile m-out-pill"><a href="/logout">Sign out</a></div>
     {% else %}
-    <div class="topnav no-mobile"><a href="/login">Sign in</a><a href="/register" class="on">Join</a></div>
+    <div class="topnav no-mobile"><a href="/login">Sign in</a><a href="/register" class="on">Join<span class="m-only"> free</span></a></div>
     {% endif %}
     <button class="navtoggle" id="nav-toggle" type="button" aria-expanded="false"
             aria-controls="main-nav" aria-label="Menu"><i></i><i></i><i></i></button>
   </div>
 </div>
 
-<div class="tabbar" id="main-nav">
+{# The tab strip.  Each link carries a modern-only icon and its words in a
+   plain span: both are invisible to the classic look (the icon is not
+   rendered there, the span has no style), and in the modern look the strip is
+   the pill row under the bar on a desktop and the "More" sheet on a phone.
+   The modern look leaves out the two "soon" places (nothing to visit yet),
+   keeps Settings and Sign out in the account menu on a desktop, and adds
+   Help (and, for a visitor, the way to the parents' pages) as .m-only links. #}
+<div class="tabbar" id="main-nav" role="navigation" aria-label="Sections">
   <div class="wrap">
-    <form class="drawer-search only-mobile" action="/search" method="get">
-      <input type="search" name="q" placeholder="Search players, items, worlds" value="{{ search_term }}">
+    <form class="drawer-search only-mobile" action="/search" method="get" role="search">
+      <input type="search" name="q" placeholder="Search players, items, worlds" value="{{ search_term }}" aria-label="Search players, items, worlds">
       <button class="btn" type="submit">Go</button>
     </form>
-    <a href="/" class="{{ 'on' if path == '/' else '' }}">Home</a>
     {% if user %}
-    <a href="/friends" class="{{ 'on' if path == '/friends' else '' }}">Friends{% if nav_requests %} <span class="badge">{{ nav_requests }}</span>{% endif %}</a>
-    <a href="/messages" class="{{ 'on' if path.startswith('/messages') else '' }}">Messages{% if nav_unread %} <span class="badge alert">{{ nav_unread }}</span>{% endif %}</a>
-    {% if nav_pet %}<a href="/pet-zone" class="{{ 'on' if path == '/pet-zone' else '' }}">Pet Zone</a>{% endif %}
-    <a href="/avatar" class="{{ 'on' if path == '/avatar' else '' }}">Avatar</a>
-    <a href="/inventory" class="{{ 'on' if path.startswith('/inventory') else '' }}">Inventory</a>
-    <a href="/worlds" class="{{ 'on' if path.startswith('/worlds') else '' }}">Worlds</a>
-    <a href="/market" class="{{ 'on' if path == '/market' else '' }}">Market{% if season %}<span class="sn-navtag">EVENT · <span data-sn-left="short">{{ season.left_short }}</span></span>{% endif %}</a>
-    <a class="off" aria-disabled="true" title="The world editor is not ready yet.">Editor<span class="soon">soon</span></a>
-    <a class="off" aria-disabled="true" title="The economy pages are not ready yet.">Economy<span class="soon">soon</span></a>
-    <a href="/settings" class="{{ 'on' if path == '/settings' else '' }}">Settings</a>
-    <a href="/profile/{{ user.username }}" class="only-mobile {{ 'on' if path.startswith('/profile') else '' }}">My profile</a>
-    {% if is_admin %}<a href="/admin-dashboard" class="only-mobile">Admin</a>{% endif %}
-    <a href="/logout" class="only-mobile">Sign out</a>
-    {% else %}
-    <a href="/worlds">Worlds</a>
-    <a href="/market">Market{% if season %}<span class="sn-navtag">EVENT · <span data-sn-left="short">{{ season.left_short }}</span></span>{% endif %}</a>
-    <a class="off" aria-disabled="true" title="The world editor is not ready yet.">Editor<span class="soon">soon</span></a>
-    <a class="off" aria-disabled="true" title="The economy pages are not ready yet.">Economy<span class="soon">soon</span></a>
-    <a href="/login">Sign in</a>
-    <a href="/register">Create account</a>
+    {# the modern sheet opens with you (your face, your name), in the markup
+       order the keyboard follows; the classic drawer keeps its own row below #}
+    <a href="/profile/{{ user.username }}" class="m-only m-profile-row {{ 'on' if path.startswith('/profile') else '' }}"{% if path == '/profile/' + user.username %} aria-current="page"{% endif %}><span class="m-face" aria-hidden="true"><canvas class="avatar-thumb" width="96" height="96" data-user="{{ user.username }}"></canvas></span><span class="m-sub">{{ user.username }}</span><span class="m-label">My profile</span></a>
     {% endif %}
-    <div class="drawer-extra only-mobile">
+    <a href="/" class="m-in-bar {{ 'on' if path == '/' else '' }}"{% if path == '/' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-home"/></svg><span class="m-label">Home</span></a>
+    {% if user %}
+    <a href="/friends" class="{{ 'on' if path == '/friends' else '' }}"{% if path == '/friends' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-friends"/></svg><span class="m-label">Friends</span>{% if nav_requests %} <span class="badge">{{ nav_requests }}</span>{% endif %}</a>
+    <a href="/messages" class="{{ 'on' if path.startswith('/messages') else '' }}"{% if path.startswith('/messages') %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-chat"/></svg><span class="m-label">Messages</span>{% if nav_unread %} <span class="badge alert">{{ nav_unread }}</span>{% endif %}</a>
+    {% if nav_pet %}<a href="/pet-zone" class="{{ 'on' if path == '/pet-zone' else '' }}"{% if path == '/pet-zone' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-paw"/></svg><span class="m-label">Pet Zone</span></a>{% endif %}
+    <a href="/avatar" class="{{ 'on' if path == '/avatar' else '' }}"{% if path == '/avatar' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-shirt"/></svg><span class="m-label">Avatar</span></a>
+    <a href="/inventory" class="m-in-bar {{ 'on' if path.startswith('/inventory') else '' }}"{% if path.startswith('/inventory') %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-cube"/></svg><span class="m-label">Inventory</span></a>
+    <a href="/worlds" class="m-in-bar {{ 'on' if path.startswith('/worlds') else '' }}"{% if path.startswith('/worlds') %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-globe"/></svg><span class="m-label">Worlds</span></a>
+    <a href="/market" class="m-in-bar {{ 'on' if path == '/market' else '' }}"{% if path == '/market' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-bag"/></svg><span class="m-label">Market</span>{% if season %}<span class="sn-navtag">EVENT · <span data-sn-left="short">{{ season.left_short }}</span></span>{% endif %}</a>
+    <a class="off" aria-disabled="true" title="The world editor is not ready yet."><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-pencil"/></svg><span class="m-label">Editor</span><span class="soon">soon</span></a>
+    <a class="off" aria-disabled="true" title="The economy pages are not ready yet."><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-chart"/></svg><span class="m-label">Economy</span><span class="soon">soon</span></a>
+    <a href="/settings" class="m-settings-link {{ 'on' if path == '/settings' else '' }}"{% if path == '/settings' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-gear"/></svg><span class="m-label">Settings</span></a>
+    <a href="/help" class="m-only m-sheet-only m-help-link {{ 'on' if path == '/help' else '' }}"{% if path == '/help' %} aria-current="page"{% endif %}><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-help"/></svg><span class="m-label">Help</span></a>
+    <a href="/profile/{{ user.username }}" class="only-mobile m-profile-link {{ 'on' if path.startswith('/profile') else '' }}"{% if path == '/profile/' + user.username %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-user"/></svg><span class="m-face m-only" aria-hidden="true"><canvas class="avatar-thumb" width="96" height="96" data-user="{{ user.username }}"></canvas></span><span class="m-label">My profile</span><span class="m-sub m-only">{{ user.username }}</span></a>
+    {% if is_admin %}<a href="/admin-dashboard" class="only-mobile"{% if path == '/admin-dashboard' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-shield"/></svg><span class="m-label">Admin</span></a>{% endif %}
+    <a href="/logout" class="only-mobile m-signout"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-logout"/></svg><span class="m-label">Sign out</span></a>
+    {% else %}
+    {# (signed out these never carried "on" in the classic strip, so the
+       modern look reads the current page from aria-current instead) #}
+    <a href="/worlds" class="m-in-bar"{% if path.startswith('/worlds') %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-globe"/></svg><span class="m-label">Worlds</span></a>
+    <a href="/market" class="m-in-bar"{% if path == '/market' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-bag"/></svg><span class="m-label">Market</span>{% if season %}<span class="sn-navtag">EVENT · <span data-sn-left="short">{{ season.left_short }}</span></span>{% endif %}</a>
+    <a class="off" aria-disabled="true" title="The world editor is not ready yet."><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-pencil"/></svg><span class="m-label">Editor</span><span class="soon">soon</span></a>
+    <a class="off" aria-disabled="true" title="The economy pages are not ready yet."><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-chart"/></svg><span class="m-label">Economy</span><span class="soon">soon</span></a>
+    <a href="/help" class="m-only m-help-link"{% if path == '/help' %} aria-current="page"{% endif %}><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-help"/></svg><span class="m-label">Help</span></a>
+    <a href="/parent_signup_l" class="m-only m-parents-link"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-shield"/></svg><span class="m-label">For parents</span></a>
+    <a href="/login" class="m-in-bar m-signin"{% if path == '/login' %} aria-current="page"{% endif %}><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-login"/></svg><span class="m-label">Sign in</span></a>
+    <a href="/register" class="m-join"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-userplus"/></svg><span class="m-label">Create account</span></a>
+    {% endif %}
+    <div class="drawer-extra only-mobile m-appearance">
       <span>Dark mode</span>
-      <button class="themetoggle" id="theme-toggle-mobile" type="button"
-              aria-pressed="false" aria-label="Toggle dark mode">
-        <span class="sky"><i></i><i></i><i></i><i></i></span>
-        <span class="knob"><i class="limb"></i><i class="term"></i></span>
-      </button>
+      <span class="uitoggle-pair">
+        <button class="themetoggle" id="theme-toggle-mobile" type="button"
+                aria-pressed="{{ 'true' if ui == 'modern' and theme != 'light' else 'false' }}" aria-label="Toggle dark mode">
+          <span class="sky"><i></i><i></i><i></i><i></i></span>
+          <span class="knob"><i class="limb"></i><i class="term"></i></span>
+        </button>
+        {% include "partials/ui_toggle.html" %}
+      </span>
     </div>
     {% if season and not season.lite %}
     <div class="drawer-extra only-mobile sn-drawer-row">
@@ -131,10 +336,15 @@ window.BH = {
       <button class="switch sn-fx-switch" type="button" role="switch" aria-checked="true" aria-label="Show the {{ season.critters }}"><i></i></button>
     </div>
     {% endif %}
+    {# the modern sheet ends with the way out (after the look), and its
+       grabber is a real button for the keyboard and screen readers #}
+    {% if user %}<a href="/logout" class="m-only m-signout-row"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-logout"/></svg><span class="m-label">Sign out</span></a>{% endif %}
   </div>
 </div>
 
-<div class="ticker">
+{# (the modern look leaves the news off the pages where a visitor decides
+   to join -- the welcome page, sign in, sign up: m-ticker-off) #}
+<div class="ticker{% if path in ('/login', '/register') or (path == '/' and not user) %} m-ticker-off{% endif %}">
   <div class="wrap">
     {% if season %}<a class="sn-chip" href="{{ season.href }}" data-sn-ends="{{ season.ends }}" title="{{ season.title }}: the {{ season.crate_name }} and its key, only while the event runs"><i class="sn-chip-icon" aria-hidden="true"></i><span class="sn-chip-name">{{ season.name }}</span><span class="sn-chip-short" aria-hidden="true">Event crate</span><span class="sn-chip-deal">Crate {{ fmt_num(season.crate_price) }} · Key {{ fmt_num(season.key_price) }}</span><span class="sn-chip-left" data-sn-left="long">{{ season.left_long }}</span><span class="sn-chip-compact" data-sn-left="compact" aria-hidden="true">{{ season.left_compact }}</span><span class="sn-chip-go" aria-hidden="true">›</span></a>{% endif %}
     <b>NEWS</b>
@@ -142,6 +352,6 @@ window.BH = {
   </div>
 </div>
 
-<div class="wrap" style="padding-top:12px">
+<div class="wrap m-main" id="main" role="main" style="padding-top:12px">
 {% if family_kid %}{% include "partials/family_bar.html" %}{% endif %}
-{% if flash %}<div class="notice {{ flash.kind }}">{{ flash.text }}</div>{% endif %}
+{% if flash %}<div class="notice {{ flash.kind }}" role="status">{{ flash.text }}</div>{% endif %}

@@ -1,0 +1,99 @@
+{% include "family/partials/head.html" %}
+{# /parent-reset: a parent who forgot their password gets back in through
+   their inbox (app/family/views.py, accounts.start_reset / finish_reset).
+   One page in four stages: ask (which account?), sent (check your email),
+   choose (a new password, from the emailed link) and expired.  It wears the
+   sign-in page's layout and classes (page_class "fam-signin fam-reset"), so
+   both interfaces dress it exactly as they dress sign-in.  ``emailed`` is
+   False while this server has no mail server set up (app/family/mailer.py):
+   the page then says the link was kept on the server, never "check your
+   email". #}
+{% include "family/partials/pubbar.html" %}
+
+<main id="main" class="wrap ob-main">
+  <div class="ob-crumbs"><a href="/parent_signup_l">Parents</a> &raquo; <a href="/parent-signin">Sign in</a> &raquo; New password</div>
+  <div class="si-grid">
+    <section class="panel si-card" aria-labelledby="si-title" data-m-reveal>
+      <div class="panel-head"><svg class="f-ic sm"><use href="#i-key"/></svg> Reset your password</div>
+      <div class="panel-body">
+      {% if stage == 'sent' %}
+        {% if emailed %}
+        <h1 id="si-title">Check your email</h1>
+        <p class="ob-sub">If <b>{{ login }}</b> belongs to a family account, we&rsquo;ve emailed a link to the address on it. The link works once, within the next hour.</p>
+        {% else %}
+        <h1 id="si-title">We couldn&rsquo;t email it</h1>
+        <p class="ob-sub">This server can&rsquo;t send email yet. If <b>{{ login }}</b> belongs to a family account, its link was saved on the server for whoever runs {{ brand }} to pass on. It works once, within the hour.</p>
+        {% endif %}
+        <form method="post" action="/parent-reset">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="login" value="{{ login }}">
+          {# the next step happens in their inbox, so this page offers only the quiet way to try again #}
+          <button class="f-btn f-btn-lg f-btn-block" type="submit"><svg class="f-ic"><use href="#i-refresh"/></svg> Send a new link</button>
+        </form>
+        {% if emailed %}<p class="ob-fine">Nothing after a few minutes? Check your spam folder, or make sure that&rsquo;s the username or email you signed up with.</p>{% endif %}
+      {% elif stage == 'choose' %}
+        <h1 id="si-title">Choose a new password</h1>
+        <p class="ob-sub">For <b>{{ who }}</b>. Use at least {{ password_min }} characters: a short sentence is easy to remember and hard to guess.</p>
+        {% if error %}<div class="f-notice bad ob-error" role="alert"><svg class="f-ic sm"><use href="#i-alert"/></svg><span>{{ error }}</span></div>{% endif %}
+        <form method="post" action="/parent-reset/{{ token }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          {# for password managers: whose password this is #}
+          <input type="text" name="username" value="{{ who }}" autocomplete="username" hidden>
+          <div class="f-field{{ ' is-bad' if field == 'password' else '' }}">
+            <label class="f-label" for="password">New password</label>
+            <div class="f-inputwrap">
+              <input class="f-input" id="password" name="password" type="password" minlength="{{ password_min }}" maxlength="128" autocomplete="new-password" required autofocus{% if field == 'password' %} aria-invalid="true"{% endif %}>
+              <button class="f-peek" type="button" data-peek="password" aria-label="Show password" aria-pressed="false"><svg class="f-ic sm"><use href="#i-eye"/></svg></button>
+            </div>
+          </div>
+          <div class="f-field{{ ' is-bad' if field == 'confirm' else '' }}">
+            <label class="f-label" for="confirm">Type it again</label>
+            <div class="f-inputwrap">
+              <input class="f-input" id="confirm" name="confirm" type="password" minlength="{{ password_min }}" maxlength="128" autocomplete="new-password" required{% if field == 'confirm' %} aria-invalid="true"{% endif %}>
+              <button class="f-peek" type="button" data-peek="confirm" aria-label="Show password" aria-pressed="false"><svg class="f-ic sm"><use href="#i-eye"/></svg></button>
+            </div>
+          </div>
+          <button class="f-btn f-btn-primary f-btn-lg f-btn-block" type="submit">Save and sign in <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg></button>
+        </form>
+        <p class="ob-fine">Saving it signs your account out on every other device.</p>
+      {% elif stage == 'expired' %}
+        <h1 id="si-title">This link has expired</h1>
+        <p class="ob-sub">A reset link works once, within an hour of being sent. Ask for a fresh one: it only takes a moment.</p>
+        <a class="f-btn f-btn-primary f-btn-lg f-btn-block" href="/parent-reset">Get a new link <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg></a>
+      {% else %}
+        <h1 id="si-title">Forgot your password?</h1>
+        {% if emailed %}
+        <p class="ob-sub">Type your username or the email address on your family account, and we&rsquo;ll email you a link to choose a new one.</p>
+        {% else %}
+        <p class="ob-sub">Type your username or the email address on your family account to get a link that lets you choose a new one.</p>
+        {% endif %}
+        {% if error %}<div class="f-notice bad ob-error" role="alert"><svg class="f-ic sm"><use href="#i-alert"/></svg><span>{{ error }}</span></div>{% endif %}
+        {% if not emailed %}<div class="f-notice warn" role="note"><svg class="f-ic sm"><use href="#i-info"/></svg><span>This server can&rsquo;t send email yet: the link will be saved on the server, not emailed.</span></div>{% endif %}
+        <form method="post" action="/parent-reset">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <div class="f-field{{ ' is-bad' if field == 'login' else '' }}">
+            <label class="f-label" for="login">Username or email</label>
+            <input class="f-input" id="login" name="login" type="text" maxlength="254" autocomplete="username" autocapitalize="off" spellcheck="false" value="{{ login }}" required autofocus{% if field == 'login' %} aria-invalid="true"{% endif %}>
+          </div>
+          <button class="f-btn f-btn-primary f-btn-lg f-btn-block" type="submit">Get a reset link <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg></button>
+        </form>
+      {% endif %}
+      </div>
+      <div class="panel-foot">{% if stage == 'choose' %}Changed your mind?{% else %}Remembered it?{% endif %} <a href="/parent-signin">Back to sign in &raquo;</a></div>
+    </section>
+
+    <aside class="panel si-side" data-m-reveal>
+      <span class="si-orb m-only" aria-hidden="true"><i></i></span>
+      <div class="panel-head green">Your rules keep working</div>
+      <div class="panel-body">
+        <p>Signed in or not, everything you set up for your kids <b>stays on</b>, and anything that needs you <b>waits for you</b>.</p>
+        <ul class="ob-side-ticks">
+          <li><svg class="f-ic sm"><use href="#i-check"/></svg> Time limits and quiet hours</li>
+          <li><svg class="f-ic sm"><use href="#i-check"/></svg> Chat and friend settings</li>
+          <li><svg class="f-ic sm"><use href="#i-check"/></svg> Alerts kept for your dashboard</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</main>
+{% include "family/partials/foot.html" %}

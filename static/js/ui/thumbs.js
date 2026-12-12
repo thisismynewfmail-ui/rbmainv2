@@ -2090,7 +2090,9 @@
       // ...then dress it properly once the catalogue turns up
       Thumbs.loadCatalog().then(function () { Thumbs.dressHero(el); });
     });
-    Thumbs.loadCatalog().then(function () {
+    // (only on a page that has a demo stand-in: the catalogue is big, and
+    // every other painter fetches it for itself when it needs it)
+    if (document.querySelector('.avatar-view[data-avatar-demo]')) Thumbs.loadCatalog().then(function () {
       document.querySelectorAll('.avatar-view[data-avatar-demo]').forEach(function (el) {
         el.__preview = new LivePreview(el, {
           body_type: Avatar.RIG.bodies[el.dataset.avatarDemo]

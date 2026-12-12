@@ -529,9 +529,151 @@
     });
   }
 
+  /* modern: Edit Pet (/pet).  Its six colour palettes become one, with a
+     segmented control for the part it paints -- each segment wears that
+     part's colour -- and, on a narrow screen, once her preview scrolls away
+     she rides along in a small live window at the foot of the screen (the
+     stage canvas itself, so she keeps moving and shows every change).  The
+     classic look keeps the page exactly as it was. */
+  function isModern() { return document.documentElement.getAttribute('data-ui') === 'modern'; }
+  function bindEditPet() {
+    var editor = document.getElementById('pet-editor');
+    var grid = document.getElementById('pe-color-grid');
+    if (!editor || !grid) return;
+    var seg = null, watch = null, active = null;
+    function fields() { return Array.prototype.slice.call(grid.querySelectorAll('.pe-color[data-color-key]')); }
+    function nameOf(f) { var l = f.querySelector('label'); return l ? l.textContent.trim() : f.dataset.colorKey; }
+    function select(key, focus) {
+      active = key;
+      fields().forEach(function (f) { f.classList.toggle('pe-part-on', f.dataset.colorKey === key); });
+      Array.prototype.forEach.call(seg.querySelectorAll('[data-part-tab]'), function (b) {
+        var on = b.dataset.partTab === key;
+        b.setAttribute('aria-checked', String(on));
+        b.tabIndex = on ? 0 : -1;
+        if (on && focus) b.focus();
+      });
+    }
+    // her own colours (the species' own, which the palette does not carry)
+    var bootData = null;
+    try { bootData = JSON.parse(document.getElementById('pe-boot').textContent); } catch (e) { bootData = null; }
+    function ownColour(key) {
+      if (!bootData || !bootData.pets) return '';
+      var picked = editor.querySelector('.pe-pet.on[data-pet-id]');
+      var id = picked ? String(picked.dataset.petId) : String(bootData.chosen);
+      var pet = bootData.pets.filter(function (p) { return String(p.inv_id) === id; })[0] || bootData.pets[0];
+      var sp = pet && bootData.species && bootData.species[pet.species];
+      return (sp && sp.colors && sp.colors[key]) || '';
+    }
+    function paint() {
+      Array.prototype.forEach.call(seg ? seg.querySelectorAll('[data-part-tab]') : [], function (b) {
+        var f = grid.querySelector('.pe-color[data-color-key="' + b.dataset.partTab + '"]');
+        var on = f && f.querySelector('.swatch.on');
+        var dot = b.querySelector('i');
+        dot.style.background = on ? on.style.background : ownColour(b.dataset.partTab);
+        dot.classList.toggle('own', !on);
+      });
+    }
+    function partsOn() {
+      if (seg || !isModern() || !fields().length) return;
+      seg = document.createElement('div');
+      seg.className = 'pe-parts';
+      seg.setAttribute('role', 'radiogroup');
+      seg.setAttribute('aria-label', 'Which part to colour');
+      seg.innerHTML = fields().map(function (f) {
+        return '<button type="button" role="radio" data-part-tab="' + f.dataset.colorKey + '"><i aria-hidden="true"></i><span>' +
+          nameOf(f).replace(/[<&>"]/g, '') + '</span></button>';
+      }).join('');
+      grid.parentNode.insertBefore(seg, grid);
+      grid.classList.add('pe-one');
+      seg.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-part-tab]');
+        if (b) select(b.dataset.partTab);
+      });
+      seg.addEventListener('keydown', function (e) {
+        var keys = fields().map(function (f) { return f.dataset.colorKey; });
+        var i = keys.indexOf(active), to = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = keys[(i + 1) % keys.length];
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = keys[(i - 1 + keys.length) % keys.length];
+        else if (e.key === 'Home') to = keys[0];
+        else if (e.key === 'End') to = keys[keys.length - 1];
+        if (!to) return;
+        e.preventDefault();
+        select(to, true);
+      });
+      // the dots follow every change pet_editor.js paints into the swatches
+      if (global.MutationObserver) {
+        var queued = false;
+        watch = new MutationObserver(function () {
+          if (queued) return;
+          queued = true;
+          requestAnimationFrame(function () { queued = false; paint(); });
+        });
+        watch.observe(grid, { subtree: true, attributes: true, attributeFilter: ['class'] });
+      }
+      select(active || fields()[0].dataset.colorKey);
+      paint();
+    }
+    function partsOff() {
+      if (!seg) return;
+      seg.remove();
+      seg = null;
+      if (watch) { watch.disconnect(); watch = null; }
+      grid.classList.remove('pe-one');
+      fields().forEach(function (f) { f.classList.remove('pe-part-on'); });
+    }
+
+    // her live window on a narrow screen
+    var stage = editor.querySelector('.pe-stage');
+    var canvas = stage && stage.querySelector('canvas');
+    var narrow = global.matchMedia ? global.matchMedia('(max-width: 860px)') : null;
+    var pipFrame = 0;
+    function pipCheck() {
+      pipFrame = 0;
+      if (!stage || !canvas) return;
+      var want = isModern() && narrow && narrow.matches && stage.getBoundingClientRect().bottom < 40;
+      if (want === stage.classList.contains('pe-pip')) return;
+      if (want) {
+        stage.style.height = stage.offsetHeight + 'px';
+        stage.classList.add('pe-pip');
+        canvas.setAttribute('role', 'button');
+        canvas.setAttribute('tabindex', '0');
+        canvas.setAttribute('aria-label', 'Back to her preview');
+      } else {
+        stage.classList.remove('pe-pip');
+        stage.style.height = '';
+        canvas.removeAttribute('role');
+        canvas.removeAttribute('tabindex');
+        canvas.setAttribute('aria-label', 'Your pet, animated');
+      }
+    }
+    function pipSoon() { if (!pipFrame) pipFrame = requestAnimationFrame(pipCheck); }
+    function pipBack(e) {
+      if (!stage.classList.contains('pe-pip')) return;
+      if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      stage.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
+    }
+    if (canvas) {
+      canvas.addEventListener('click', pipBack);
+      canvas.addEventListener('keydown', pipBack);
+      global.addEventListener('scroll', pipSoon, { passive: true });
+      global.addEventListener('resize', pipSoon);
+    }
+
+    partsOn();
+    pipCheck();
+    document.addEventListener('bh:uichange', function () {
+      setTimeout(function () {
+        if (isModern()) partsOn(); else partsOff();
+        pipCheck();
+      }, 0);
+    });
+  }
+
   function boot() {
     PetStages.scan();
     aimTips();
+    bindEditPet();
     document.addEventListener('pointerover', function (e) {
       if (e.target.closest && e.target.closest('.ptag[data-tip]')) aimTips();
     });

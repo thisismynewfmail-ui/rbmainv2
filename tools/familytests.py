@@ -7,7 +7,7 @@ Needs no server and works in a throwaway data directory:
     python3 tools/familytests.py shield     # one group (shield, accounts,
                                             # social, privacy, play, money,
                                             # bots, game, insights, evidence,
-                                            # pages)
+                                            # pages, reset, modern)
 
 The groups prove the rules rather than assume them: a child in "approve"
 mode really cannot gain a friend without the parent's OK, a phone number in
@@ -18,6 +18,7 @@ child's or has a parent.
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 import time
@@ -118,7 +119,9 @@ def test_shield():
              "follow me to the cart", "add me", "i have 1000000 noogets",
              "call me when ur ready", "score is 12 - 8", "push the steam cart",
              "hold the signal cabin", "my number one fan", "2nd place again",
-             "we won 12 games in a row", "cockpit view", "nice shot!", "lol"]
+             "we won 12 games in a row", "cockpit view", "nice shot!", "lol",
+             "join the other team", "lets try the other map", "this app is fun",
+             "talk to me in the lobby", "come talk to me at spawn"]
     for text in allow:
         check(shield.scan(text).action == "allow", "allowed: %r" % text)
     check(shield.scan("are you alone? need help", channel="game").action == "allow",
@@ -130,7 +133,10 @@ def test_shield():
              "r u on discord", "discord.gg/abc", "check out www.example.com",
              "where do you live", "dont tell your parents", "send me a pic", "kys",
              "are you home alone", "are you alone right now", "whats your real name",
-             "asl?", "my xbox gamertag is Kid123", "text me"]
+             "asl?", "my xbox gamertag is Kid123", "text me",
+             "add me on my other app", "talk to me on a different app",
+             "find me on another platform", "lets chat on another app",
+             "talk to me on snap", "chat with me on discord"]
     for text in block:
         check(shield.scan(text).blocked, "blocked: %r" % text)
     check(shield.scan("i want to die lol").action == "flag", "wellbeing flagged")
@@ -685,10 +691,332 @@ def test_pages():
     check(resp.status == 303, "dashboard needs the parent")
 
 
+def test_reset():
+    """A forgotten parent password: /parent-reset emails a one-use link
+    (app/family/mailer.py; the outbox when no mail server is set up) that
+    sets a new password and signs the account out everywhere else -- and the
+    page answers the same whether or not the account exists."""
+    import email
+    import glob
+    import logging
+    import smtplib
+    from app import webapp
+    from app.http.router import Request
+    from app.family import accounts, mailer
+
+    def call(method, path, body=b"", headers=None, cookies="", host="localhost:8972"):
+        hdrs = {"host": host, "user-agent": "tests"}
+        if cookies:
+            hdrs["cookie"] = cookies
+        hdrs.update(headers or {})
+        if body:
+            hdrs.setdefault("content-type", "application/x-www-form-urlencoded")
+        path_only, _, query = path.partition("?")
+        req = Request(method, path_only, query, hdrs, body, "127.0.0.1")
+        return webapp.dispatch(req)
+
+    def outbox():
+        return sorted(glob.glob(str(mailer.outbox() / "*.eml")))
+
+    def link_in(raw):
+        text = email.message_from_bytes(raw).get_payload(decode=True).decode("utf-8")
+        match = re.search(r"(\S*)/parent-reset/([A-Za-z0-9_\-]+)", text)
+        return (match.group(1), match.group(2)) if match else ("", "")
+
+    def fresh_limits():
+        db.execute("DELETE FROM rate_limits WHERE bucket LIKE 'family.reset%'")
+
+    quiet = logging.getLogger("app.family.mailer")
+    level = quiet.level
+    quiet.setLevel(logging.ERROR)
+    saved_env = {k: os.environ.get(k) for k in ("BLOCKHAVEN_SMTP_HOST", "BLOCKHAVEN_PUBLIC_URL")}
+    for key in saved_env:
+        os.environ.pop(key, None)
+    real_smtp = smtplib.SMTP
+    try:
+        fresh_limits()
+        p = parent("Forgetful")
+        resp = call("GET", "/parent-reset")
+        page = resp.body.decode("utf-8")
+        check(resp.status == 200 and "Forgot your password?" in page and 'action="/parent-reset"' in page
+              and "{{" not in page, "the reset page asks which account")
+        check("can&rsquo;t send email yet" in page,
+              "with no mail server the page says the link stays on the server, not 'check your email'")
+        before = len(outbox())
+        unknown = call("POST", "/parent-reset", b"login=nobody_at_all")
+        check(unknown.status == 200 and len(outbox()) == before,
+              "an unknown name gets no email")
+        known = call("POST", "/parent-reset", ("login=%s" % p["email"].upper()).encode())
+        files = outbox()
+        check(known.status == 200 and len(files) == before + 1, "a family account's email gets one")
+
+        def headline(resp):
+            match = re.search(r'<h1 id="si-title">(.*?)</h1>', resp.body.decode("utf-8"))
+            return match.group(1) if match else ""
+        check(headline(unknown) == headline(known) and headline(known),
+              "the answer is the same whether or not the account exists")
+        raw = open(files[-1], "rb").read()
+        base, token = link_in(raw)
+        check(token and base == "http://localhost:8972",
+              "the outbox copy links back to where it was asked from")
+        check(b"To: %s" % p["email"].encode() in raw and b"Reset your" in raw,
+              "it is addressed to the parent")
+        check(db.scalar("SELECT COUNT(*) FROM family_resets WHERE token_hash=?", (token,)) == 0
+              and db.scalar("SELECT COUNT(*) FROM family_resets WHERE parent_id=?", (p["id"],)) == 1,
+              "only a hash of the link's token is stored")
+
+        resp = call("GET", "/parent-reset/" + token)
+        page = resp.body.decode("utf-8")
+        check(resp.status == 200 and "Choose a new password" in page and p["username"] in page,
+              "the emailed link asks for a new password")
+        check(resp.headers.get("Referrer-Policy") == "no-referrer"
+              and "no-store" in resp.headers.get("Cache-Control", ""),
+              "the link's page is never cached and never sends its address on")
+        other = accounts.start_session(int(p["id"]))
+        resp = call("POST", "/parent-reset/" + token, b"password=short&confirm=short")
+        check(resp.status == 400 and b"at least" in resp.body, "a short password is refused")
+        same = ("password=%s&confirm=%s" % (p["username"], p["username"])).encode()
+        resp = call("POST", "/parent-reset/" + token, same)
+        check(resp.status == 400 and b"username" in resp.body, "the username is refused as a password")
+        resp = call("POST", "/parent-reset/" + token, b"password=brandnewpass1&confirm=brandnewpass2")
+        check(resp.status == 400 and b"match" in resp.body, "two different passwords are refused")
+        check(accounts.reset_for(token) is not None, "and none of that spends the link")
+        resp = call("POST", "/parent-reset/" + token, b"password=brandnewpass1&confirm=brandnewpass1")
+        check(resp.status == 303 and resp.headers["Location"].startswith("/parent_%s?msg=" % p["username"]),
+              "a good password lands on the family's page")
+        cookie = [c for c in resp.cookies if c.startswith(config.FAMILY_COOKIE + "=")]
+        check(bool(cookie), "signed in on this browser")
+        check(accounts.try_authenticate(p["username"], "brandnewpass1") is not None
+              and accounts.try_authenticate(p["username"], "longenough1") is None,
+              "the new password works and the old one doesn't")
+        check(accounts.session_for(other["token"]) is None, "every other session is signed out")
+        if cookie:
+            mine = cookie[0].split(";")[0]
+            resp = call("GET", "/parent_%s" % p["username"], cookies=mine)
+            check(resp.status == 200, "the new session opens the family's page")
+        resp = call("GET", "/parent-reset/" + token)
+        check(resp.status == 200 and b"has expired" in resp.body, "a link works once")
+        resp = call("POST", "/parent-reset/" + token, b"password=another1pass&confirm=another1pass")
+        check(b"has expired" in resp.body and accounts.try_authenticate(p["username"], "brandnewpass1"),
+              "and a spent link changes nothing")
+
+        # a newer link, a changed password or a changed email retires a link
+        first = accounts.start_reset(p)
+        second = accounts.start_reset(p)
+        check(accounts.reset_for(first) is None and accounts.reset_for(second) is not None,
+              "asking again retires the last link")
+        accounts.change_password(int(p["id"]), "brandnewpass1", "brandnewpass2")
+        check(accounts.reset_for(second) is None, "changing the password retires it")
+        third = accounts.start_reset(p)
+        accounts.update_profile(int(p["id"]), "Sam", "new-%s" % p["email"], "", "")
+        check(accounts.reset_for(third) is None, "changing the email retires it")
+        fourth = accounts.start_reset(accounts.get(int(p["id"])))
+        db.execute("UPDATE family_resets SET expires_at=? WHERE parent_id=?",
+                   (int(time.time()) - 1, p["id"]))
+        check(accounts.reset_for(fourth) is None, "a link lasts an hour")
+        check(accounts.reset_for("x" * 200) is None and accounts.reset_for("") is None,
+              "nonsense is not a link")
+        off = parent("Switched")
+        db.execute("UPDATE family_parents SET is_disabled=1 WHERE id=?", (off["id"],))
+        check(accounts.reset_target(off["username"]) is None, "a switched-off account gets no link")
+
+        # a few links an hour per account, however it is named
+        fresh_limits()
+        q = parent("Flood")
+        before = len(outbox())
+        for login in (q["username"], q["email"], q["username"], q["email"], q["username"]):
+            call("POST", "/parent-reset", ("login=%s" % login).encode())
+        check(len(outbox()) == before + 3, "an account gets at most three links an hour")
+        fresh_limits()
+        for _ in range(11):
+            last = call("POST", "/parent-reset", b"login=someone_else")
+        check(last.status == 429, "and one connection can only ask so often")
+        fresh_limits()
+        resp = call("POST", "/parent-reset", b"login=")
+        check(resp.status == 400, "an empty request is turned back")
+
+        # with a mail server: a real email, linking to the site's own address
+        class FakeSMTP:
+            sent = []
+            fail = False
+
+            def __init__(self, host, port, timeout=None):
+                self.where = (host, port)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def starttls(self, context=None):
+                self.tls = True
+
+            def login(self, user, password):
+                self.user = user
+
+            def send_message(self, msg):
+                if FakeSMTP.fail:
+                    raise smtplib.SMTPException("refused")
+                FakeSMTP.sent.append((self.where, msg))
+
+        smtplib.SMTP = FakeSMTP
+        os.environ["BLOCKHAVEN_SMTP_HOST"] = "mail.example.com"
+        check(not mailer.ready(), "a mail server alone is not enough: links need the site's address")
+        os.environ["BLOCKHAVEN_PUBLIC_URL"] = "https://noogblock.example/"
+        check(mailer.ready() and mailer.public_url() == "https://noogblock.example",
+              "with the site's address, email is on")
+        fresh_limits()
+        r = parent("Mailed")
+        resp = call("GET", "/parent-reset")
+        check("can&rsquo;t send email yet" not in resp.body.decode("utf-8"), "and the warning goes")
+        before = len(outbox())
+        resp = call("POST", "/parent-reset", ("login=%s" % r["username"]).encode(), host="evil.example")
+        mailer.flush()
+        check(b"Check your email" in resp.body, "the page says to check your email")
+        check(len(FakeSMTP.sent) == 1 and FakeSMTP.sent[0][0] == ("mail.example.com", 587)
+              and FakeSMTP.sent[0][1]["To"] == r["email"], "the message goes to the mail server")
+        if FakeSMTP.sent:
+            body = FakeSMTP.sent[0][1].get_content()
+            check("https://noogblock.example/parent-reset/" in body and "evil.example" not in body,
+                  "its link is the site's own address, never the request's Host header")
+        check(len(outbox()) == before, "nothing kept in the outbox")
+        FakeSMTP.fail = True
+        db.execute("DELETE FROM rate_limits WHERE bucket LIKE 'family.reset%'")
+        call("POST", "/parent-reset", ("login=%s" % r["username"]).encode())
+        mailer.flush()
+        check(len(outbox()) == before + 1, "a message the mail server refuses is kept in the outbox")
+    finally:
+        smtplib.SMTP = real_smtp
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        quiet.setLevel(level)
+        fresh_limits()
+
+
+def test_modern():
+    """The modern interface on the family pages: the "M" button's skin, the
+    landing page's modern telling (/parent_signup_l_m) held to the same
+    rules of evidence as the classic one, and the device's choice carried
+    through the funnel."""
+    from app import webapp
+    from app.http.router import Request
+    import html
+    from app.family import evidence
+
+    def call(method, path, body=b"", headers=None, cookies=""):
+        hdrs = {"host": "localhost", "user-agent": "tests"}
+        if cookies:
+            hdrs["cookie"] = cookies
+        hdrs.update(headers or {})
+        path_only, _, query = path.partition("?")
+        req = Request(method, path_only, query, hdrs, body, "127.0.0.1")
+        return webapp.dispatch(req)
+
+    def root(page):
+        match = re.search(r"<html[^>]*>", page)
+        return match.group(0) if match else ""
+
+    resp = call("GET", "/parent_signup_l?utm_source=facebook")
+    page = resp.body.decode("utf-8")
+    check(resp.status == 200 and 'data-ui="classic"' in root(page) and 'class="lp-hero"' in page,
+          "the landing page is classic unless the device chose modern")
+    check('data-ui-href-modern="/parent_signup_l_m?utm_source=facebook"' in root(page)
+          and "data-ui-toggle" in page, "the classic landing page offers the M button, campaign kept")
+
+    resp = call("GET", "/parent_signup_l_m?utm_source=facebook&utm_campaign=fall")
+    page = resp.body.decode("utf-8")
+    check(resp.status == 200 and 'data-ui="modern"' in root(page) and 'data-theme="dark"' in root(page),
+          "/parent_signup_l_m opens in the modern interface")
+    check(any(c.startswith("bh_ui=modern") for c in resp.cookies),
+          "/parent_signup_l_m remembers the modern interface on the device")
+    check("{{" not in page and "{%" not in page, "the modern landing page renders whole")
+    check("parent-signup?utm_source=facebook&amp;utm_campaign=fall" in page
+          or "parent-signup?utm_source=facebook&utm_campaign=fall" in page,
+          "the modern landing page carries the campaign on to sign-up")
+    check('data-ui-href-classic="/parent_signup_l?utm_source=facebook&amp;utm_campaign=fall"' in root(page),
+          "its M button goes back to the classic page, campaign kept")
+    check("/static/css/site.css" not in page and "/static/css/modern/landing.css" in page,
+          "the modern landing page carries only the modern sheets")
+    check(all(html.escape(row["url"]) in page
+              for row in evidence.STORIES + evidence.QUOTES + [evidence.VERDICT] + evidence.TOOLS),
+          "the modern landing page links the source of every claim")
+    check(html.escape(evidence.VERDICT["mark"]) in page
+          and all(html.escape(t["quote"]) in page and html.escape(t["stamp"]) in page
+                  for t in evidence.TOOLS),
+          "the modern landing page shows the verdict and every missing tool, quoted")
+    check(html.escape(evidence.FAIRNESS) in page, "the modern landing page carries the fairness note")
+    check(("This year alone." if time.gmtime().tm_year == evidence.YEAR
+           else "In %d alone." % evidence.YEAR) in page,
+          "the modern wall says which year it speaks for")
+    if 'id="why"' in page and 'id="safety"' in page:
+        out_there = page.split('id="why"', 1)[1].split('id="safety"', 1)[0]
+        check("Roblox" in out_there and "Roblox" not in page.replace(out_there, ""),
+              "the modern page names the other platform in its own chapter only")
+    else:
+        check(False, "the modern landing page has its #why and #safety chapters")
+    check('action="/parent-signup"' in page and 'data-cta-form="final"' in page
+          and 'name="utm_source"' in page, "the modern page's last form signs up, campaign kept")
+    check('data-haven-style="modern"' in page, "the modern page's islands are the modern island")
+
+    resp = call("GET", "/parent_signup_l", cookies="bh_ui=modern")
+    page = resp.body.decode("utf-8")
+    check(resp.status == 200 and 'data-ui="modern"' in root(page) and "/static/css/modern/landing.css" in page,
+          "a device that chose modern gets the modern landing page at the classic address")
+    resp = call("GET", "/parent_signup_l", cookies="bh_ui=classic")
+    check('data-ui="classic"' in root(resp.body.decode("utf-8")), "and classic when it chose classic")
+    resp = call("GET", "/parent-signup", cookies="bh_ui=modern")
+    page = resp.body.decode("utf-8")
+    check('data-ui="modern"' in root(page) and 'data-theme="dark"' in root(page)
+          and "/static/css/modern/family.css" in page, "sign-up follows the device into modern")
+    resp = call("GET", "/parent-signup")
+    check('data-ui="classic"' in root(resp.body.decode("utf-8"))
+          and 'data-theme="light"' in root(resp.body.decode("utf-8")),
+          "sign-up stays classic and light by default")
+    resp = call("GET", "/parent_signup_l_mx")
+    check(resp.status == 303 and resp.headers["Location"].startswith("/parent-signin"),
+          "the modern landing's route does not swallow a parent's page")
+
+    # One browser reads one way: a signed-in player's own choice, which wins
+    # on the kids' pages, is stamped onto the device cookie the family pages
+    # (and every page once signed out) read.
+    from app.models import users
+    kid_player = player("Chooser")
+    session = "%s=%s" % (config.SESSION_COOKIE, users.start_session(int(kid_player["id"]))["token"])
+
+    def stamped(resp):
+        return [c.split(";")[0] for c in resp.cookies if c.startswith("bh_ui=")]
+
+    users.set_ui(int(kid_player["id"]), "modern")
+    resp = call("GET", "/help", cookies=session + "; bh_ui=classic")
+    restamp = stamped(resp)
+    check('data-ui="modern"' in root(resp.body.decode("utf-8")) and restamp == ["bh_ui=modern"],
+          "the account's choice re-stamps a stale device cookie")
+    resp = call("GET", "/parent-signin", cookies="; ".join([session] + restamp))
+    check('data-ui="modern"' in root(resp.body.decode("utf-8")),
+          "so the family pages on that browser agree with the kids' pages")
+    resp = call("GET", "/help", cookies=session)
+    check(stamped(resp) == ["bh_ui=modern"], "a browser with no cookie yet takes the account's choice")
+    resp = call("GET", "/help", cookies=session + "; bh_ui=modern")
+    check(stamped(resp) == [], "a cookie that already agrees is left alone")
+    users.set_ui(int(kid_player["id"]), "classic")
+    resp = call("GET", "/help", cookies=session + "; bh_ui=modern")
+    check('data-ui="classic"' in root(resp.body.decode("utf-8")) and stamped(resp) == ["bh_ui=classic"],
+          "and back to classic the same way")
+    users.set_ui(int(kid_player["id"]), "")
+    resp = call("GET", "/help", cookies=session + "; bh_ui=modern")
+    check('data-ui="modern"' in root(resp.body.decode("utf-8")) and stamped(resp) == [],
+          "an account that never chose leaves the device's own choice alone")
+
+
 GROUPS = [("shield", test_shield), ("accounts", test_accounts), ("social", test_social),
           ("privacy", test_privacy), ("play", test_play), ("money", test_money),
           ("bots", test_bots), ("game", test_game), ("insights", test_insights),
-          ("evidence", test_evidence), ("pages", test_pages)]
+          ("evidence", test_evidence), ("pages", test_pages), ("reset", test_reset),
+          ("modern", test_modern)]
 
 
 def main(argv):

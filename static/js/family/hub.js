@@ -5,6 +5,20 @@
   var boot = FAM.boot || {};
   var $ = FAM.$;
   var $$ = FAM.$$;
+  /* the modern look ("M", static/js/ui/modern.js): its extras are gated on
+     this, so the classic page behaves as it always has */
+  function modern() { return !!(window.BHUI && window.BHUI.get() === 'modern'); }
+  /* (the modern look) today's figures in the one way of writing a duration;
+     the server's words are kept, to put back for the classic look */
+  function paintDurations() {
+    $$('.hub-today [data-live="used"]').forEach(function (el) {
+      if (!el.hasAttribute('data-words')) el.setAttribute('data-words', el.textContent);
+      var words = el.getAttribute('data-words');
+      el.textContent = modern() ? FAM.shortDur(words) : words;
+    });
+  }
+  paintDurations();
+  document.addEventListener('bh:uichange', paintDurations);
 
   function totalToday(kids) {
     var s = 0;
@@ -19,6 +33,14 @@
     if (!card) return;
     var t = kid.today || {};
     var status = card.querySelector('[data-live="status"]');
+    /* the modern look: a card whose child has just come online (or gone)
+       catches the light for a moment (.fm-flash, modern/family.css) */
+    if (status && FAM.modernMotion && FAM.modernMotion() && !status.classList.contains(kid.state)) {
+      card.classList.remove('fm-flash');
+      void card.offsetWidth;
+      card.classList.add('fm-flash');
+      setTimeout(function () { card.classList.remove('fm-flash'); }, 1300);
+    }
     if (status) {
       status.className = 'db-status ' + kid.state;
       var dot = status.querySelector('.f-dot');
@@ -27,7 +49,10 @@
       if (label) label.textContent = kid.paused ? 'Paused' : kid.label;
     }
     var used = card.querySelector('[data-live="used"]');
-    if (used) used.textContent = t.used_label;
+    if (used) {
+      used.setAttribute('data-words', t.used_label);
+      used.textContent = modern() ? FAM.shortDur(t.used_label) : t.used_label;
+    }
     var meter = card.querySelector('[data-live="meter"]');
     if (meter) {
       meter.style.width = (t.pct || 0) + '%';
@@ -37,6 +62,23 @@
     if (note) note.textContent = t.quiet_now ? 'Quiet hours until ' + t.quiet_end
       : (t.left !== null && t.left !== undefined ? t.left_label + ' left' + (t.quiet ? ' · quiet from ' + t.quiet_start : '')
          : (t.quiet ? 'Quiet from ' + t.quiet_start : 'No limits set'));
+    // (the modern look drops "No limits set": the line above says "no limit")
+    if (note) note.classList.toggle('fm-dup', note.textContent === 'No limits set');
+  }
+  /* the "online now" tile: grey when nobody is, and a way to the first child
+     who is (the modern look's link, hub.html) */
+  function paintOnline(kids) {
+    var tile = $('.db-stat.fm-online');
+    if (!tile) return;
+    var first = null;
+    kids.forEach(function (k) { if (!first && k.state !== 'offline') first = k; });
+    tile.classList.toggle('fm-none', !first);
+    var go = tile.querySelector('[data-hub="online-go"]');
+    var card = first && document.querySelector('[data-kid="' + first.id + '"] .hub-kid-top');
+    if (go) {
+      go.hidden = !first;
+      if (card) go.href = card.getAttribute('href');
+    }
   }
   function refresh() {
     if (document.hidden) return;
@@ -44,7 +86,11 @@
       if (!res.ok) return;
       res.kids.forEach(paint);
       var online = $('[data-hub="online"]');
-      if (online) online.textContent = res.kids.filter(function (k) { return k.state !== 'offline'; }).length;
+      var count = res.kids.filter(function (k) { return k.state !== 'offline'; }).length;
+      // (the modern look counts the change instead of jumping to it)
+      if (online && window.BHUI && BHUI.get() === 'modern' && String(count) !== online.textContent) BHUI.count(online, count);
+      else if (online) online.textContent = count;
+      paintOnline(res.kids);
       if (todayEl) todayEl.textContent = totalToday(res.kids);
     });
   }
@@ -100,8 +146,113 @@
       FAM.toast(decision === 'approve' ? 'Approved.' : 'Declined.', 'good');
       var count = $('[data-hub="attention"]');
       if (count) count.textContent = Math.max(0, Number(count.textContent) - 1);
+      // (nothing left waiting: the tile's dot and its way to the list go)
+      var tile = count && count.closest('.db-stat');
+      if (tile && Number(count.textContent) === 0) {
+        tile.classList.remove('fm-attn');
+        var go = tile.querySelector('.fm-stat-go');
+        if (go) go.hidden = true;
+      }
     });
   });
+
+  /* --------------------------------------------------------- time zone
+     The modern look: the zone that decides when limits and quiet hours
+     reset is picked from a list (every zone this browser knows, grouped by
+     region), never typed; this device's own zone is a tap away, and the help
+     line says what time it is there now.  The classic look keeps the text
+     field -- the swap goes both ways, keeping the value. */
+  (function () {
+    var field = $('#a-tz') && $('#a-tz').closest('.f-field');
+    if (!field || !window.Intl || !Intl.supportedValuesOf) return;
+    var zones;
+    try { zones = Intl.supportedValuesOf('timeZone'); } catch (e) { return; }
+    var here = '';
+    try { here = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    var help = $('#a-tz-help');
+    var helpWords = help ? help.textContent : '';
+    var input = $('#a-tz');
+    var select = null;
+    var useHere = null;
+    function nice(zone) {
+      var parts = zone.split('/');
+      return (parts.length > 1 ? parts.slice(1) : parts).join(' / ').replace(/_/g, ' ');
+    }
+    function clockIn(zone) {
+      try { return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: zone }).format(new Date()); }
+      catch (e) { return ''; }
+    }
+    function paintHelp() {
+      if (!help) return;
+      var zone = select ? select.value : '';
+      var now = zone ? clockIn(zone) : '';
+      help.textContent = helpWords + (now ? ' It’s ' + now + ' there now.' : '');
+      if (useHere) useHere.hidden = !here || zone === here;
+    }
+    function toModern() {
+      if (select || !modern()) return;
+      var current = input.value.trim();
+      select = document.createElement('select');
+      select.className = 'f-select';
+      select.id = 'a-tz';
+      select.name = 'timezone';
+      select.setAttribute('aria-describedby', 'a-tz-help');
+      // this device's own zone is always on the list (UTC isn't among the
+      // browser's named zones, for one)
+      var list = zones.slice();
+      if (here && list.indexOf(here) < 0) list.push(here);
+      var known = list.indexOf(current) >= 0;
+      if (current && !known) {
+        var keep = document.createElement('option');
+        keep.value = current;
+        keep.textContent = current;
+        keep.selected = true;
+        select.appendChild(keep);
+      }
+      var groups = {};
+      list.forEach(function (z) {
+        var region = z.indexOf('/') > 0 ? z.split('/')[0] : 'Other';
+        (groups[region] = groups[region] || []).push(z);
+      });
+      Object.keys(groups).sort().forEach(function (region) {
+        var og = document.createElement('optgroup');
+        og.label = region;
+        groups[region].forEach(function (z) {
+          var o = document.createElement('option');
+          o.value = z;
+          o.textContent = nice(z);
+          if (z === current) o.selected = true;
+          og.appendChild(o);
+        });
+        select.appendChild(og);
+      });
+      input.replaceWith(select);
+      select.addEventListener('change', paintHelp);
+      if (here) {
+        useHere = document.createElement('button');
+        useHere.type = 'button';
+        useHere.className = 'f-btn f-btn-sm f-btn-soft fm-tz-here';
+        useHere.textContent = 'Use this device’s time zone (' + nice(here) + ')';
+        useHere.addEventListener('click', function () {
+          select.value = here;
+          paintHelp();
+          select.focus();
+        });
+        (help || select).insertAdjacentElement('afterend', useHere);
+      }
+      paintHelp();
+    }
+    function toClassic() {
+      if (!select || modern()) return;
+      input.value = select.value;
+      select.replaceWith(input);
+      select = null;
+      if (useHere) { useHere.remove(); useHere = null; }
+      if (help) help.textContent = helpWords;
+    }
+    toModern();
+    document.addEventListener('bh:uichange', function () { toModern(); toClassic(); });
+  })();
 
   /* ------------------------------------------------------------ account */
   var acct = $('#acct-form');

@@ -7,7 +7,7 @@
 <main id="main" class="wrap ob-main su-main">
   <div class="ob-crumbs"><a href="/parent_signup_l">Parents</a> &raquo; Create your family account</div>
   <div class="su-grid">
-    <section class="panel su-card" aria-labelledby="ob-title">
+    <section class="panel su-card" aria-labelledby="ob-title" data-m-reveal>
       <div class="panel-head">Create your family account <span class="head-links">{% if paid %}{% if trial %}{{ trial }} days free &middot; {% endif %}about a minute{% else %}Free &middot; about a minute{% endif %}</span></div>
       <div class="panel-body su-body">
       <ol class="ob-progress" aria-label="Step 1 of 3">
@@ -30,8 +30,8 @@
         <div class="su-row">
           <div class="f-field{{ ' is-bad' if field == 'display_name' else '' }}" data-field="display_name">
             <label class="f-label" for="display_name">What should we call you?</label>
-            <input class="f-input" id="display_name" name="display_name" type="text" maxlength="40" autocomplete="given-name" placeholder="e.g. Sam" value="{{ values.get('display_name', '') }}" required>
-            <span class="f-fieldmsg"></span>
+            <input class="f-input" id="display_name" name="display_name" type="text" maxlength="40" autocomplete="given-name" placeholder="e.g. Sam" value="{{ values.get('display_name', '') }}" required aria-describedby="display_name-msg"{% if field == 'display_name' %} aria-invalid="true"{% endif %}>
+            <span class="f-fieldmsg" id="display_name-msg"></span>
           </div>
           <div class="f-field" data-field="relation">
             <span class="f-label">I&rsquo;m their&hellip;</span>
@@ -44,23 +44,23 @@
 
         <div class="f-field{{ ' is-bad' if field == 'email' else '' }}" data-field="email">
           <label class="f-label" for="email">Your email</label>
-          <input class="f-input" id="email" name="email" type="email" inputmode="email" maxlength="254" autocomplete="email" placeholder="you@example.com" value="{{ values.get('email', '') }}" required>
-          <span class="f-help">Only used for your family account. You can sign in with it too.</span>
-          <span class="f-fieldmsg"></span>
+          <input class="f-input" id="email" name="email" type="email" inputmode="email" maxlength="254" autocomplete="email" placeholder="you@example.com" value="{{ values.get('email', '') }}" required aria-describedby="email-help email-msg"{% if field == 'email' %} aria-invalid="true"{% endif %}>
+          <span class="f-help" id="email-help">Only used for your family account. You can sign in with it too.</span>
+          <span class="f-fieldmsg" id="email-msg"></span>
         </div>
 
         <div class="f-field{{ ' is-bad' if field == 'username' else '' }}" data-field="username">
           <label class="f-label" for="username">Choose a username <span class="f-opt">for signing in</span></label>
-          <input class="f-input" id="username" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. TheParkerFamily" value="{{ values.get('username', '') }}" required>
-          <span class="f-help">Private to you &mdash; players never see it. Letters, numbers and underscores.</span>
-          <span class="f-fieldmsg" id="username-msg"></span>
+          <input class="f-input" id="username" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. TheParkerFamily" value="{{ values.get('username', '') }}" required aria-describedby="username-help username-msg"{% if field == 'username' %} aria-invalid="true"{% endif %}>
+          <span class="f-help" id="username-help">Private to you &mdash; players never see it. Letters, numbers and underscores.</span>
+          <span class="f-fieldmsg" id="username-msg" aria-live="polite"></span>
         </div>
 
         <div class="f-field{{ ' is-bad' if field == 'password' else '' }}" data-field="password">
           <label class="f-label" for="password">Create a password</label>
           <div class="su-pass">
             <div class="f-inputwrap">
-              <input class="f-input" id="password" name="password" type="password" minlength="{{ password_min }}" maxlength="128" autocomplete="new-password" placeholder="At least {{ password_min }} characters" required>
+              <input class="f-input" id="password" name="password" type="password" minlength="{{ password_min }}" maxlength="128" autocomplete="new-password" placeholder="At least {{ password_min }} characters" required aria-describedby="password-msg password-help"{% if field == 'password' %} aria-invalid="true"{% endif %}>
               <button class="f-peek" type="button" data-peek="password" aria-label="Show password" aria-pressed="false"><svg class="f-ic sm"><use href="#i-eye"/></svg></button>
             </div>
             <span class="pw-shield" id="pw-shield" data-score="0" aria-hidden="true">
@@ -75,13 +75,13 @@
           </div>
           <span class="f-strength" id="strength" data-score="0" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <span class="f-fieldmsg" id="password-msg"></span>
-          <span class="f-help su-lock"><svg class="f-ic sm"><use href="#i-lock"/></svg> Stored encrypted &mdash; never in plain text.</span>
+          <span class="f-help su-lock" id="password-help"><svg class="f-ic sm"><use href="#i-lock"/></svg> Stored encrypted &mdash; never in plain text.</span>
         </div>
 
         <div class="f-field{{ ' is-bad' if field == 'guardian' else '' }}" data-field="guardian">
-          <label class="f-check"><input type="checkbox" name="guardian" value="1" required>
+          <label class="f-check"><input type="checkbox" name="guardian" value="1" required aria-describedby="guardian-msg"{% if field == 'guardian' %} aria-invalid="true"{% endif %}>
             <span>I&rsquo;m 18 or older, and I&rsquo;m the parent or legal guardian of the child (or children) I&rsquo;ll set up.</span></label>
-          <span class="f-fieldmsg"></span>
+          <span class="f-fieldmsg" id="guardian-msg"></span>
         </div>
 
         <button class="f-btn f-btn-sun f-btn-xl f-btn-block" type="submit" id="signup-btn">Create my family account <svg class="f-ic f-arrow"><use href="#i-arrow"/></svg><span class="f-shine"></span></button>
@@ -91,13 +91,13 @@
       {% if paid %}<div class="panel-foot su-foot"><svg class="f-ic sm"><use href="#i-lock"/></svg> One membership and nothing else to pay: nothing on {{ brand }} can be bought with real money.</div>{% else %}<div class="panel-foot su-foot"><svg class="f-ic sm"><use href="#i-lock"/></svg> Free &mdash; no credit card, and nothing on {{ brand }} costs real money.</div>{% endif %}
     </section>
 
-    <aside class="su-side">
+    <aside class="su-side" data-m-reveal="fade">
       <div class="su-world">
         <div class="su-world-title"><svg class="f-ic sm"><use href="#i-shield-check"/></svg> Your child&rsquo;s safe little world</div>
         <div class="haven-bubble su-bubble">
           <div class="su-haven haven-host" data-haven="panel"><noscript><img class="haven-poster" src="{{ asset('/static/img/family/haven-hero.jpg') }}" alt=""></noscript></div>
         </div>
-        <p class="su-world-cap">Messages from strangers bounce off the shield. Tap a kid to say hi!</p>
+        <p class="su-world-cap">Messages from strangers bounce off the shield. <span class="su-tap">Tap a kid to say hi!</span></p>
       </div>
       <div class="panel su-steps">
         <div class="panel-head">Three steps to a safer place to play</div>
@@ -110,8 +110,8 @@
           </ol>
           <ul class="ob-side-ticks">
             {% if paid %}<li><svg class="f-ic sm"><use href="#i-check"/></svg> {{ ('%d days free, then ' % trial) if trial else '' }}cancel online anytime</li>
-            <li><svg class="f-ic sm"><use href="#i-check"/></svg> No ads, nothing for kids to buy</li>{% else %}<li><svg class="f-ic sm"><use href="#i-check"/></svg> Free, with no credit card</li>
-            <li><svg class="f-ic sm"><use href="#i-check"/></svg> Nothing costs real money</li>{% endif %}
+            <li><svg class="f-ic sm"><use href="#i-check"/></svg> No ads, nothing for kids to buy</li>{% else %}<li class="fm-dup"><svg class="f-ic sm"><use href="#i-check"/></svg> Free, with no credit card</li>
+            <li class="fm-dup"><svg class="f-ic sm"><use href="#i-check"/></svg> Nothing costs real money</li>{% endif %}
             <li><svg class="f-ic sm"><use href="#i-check"/></svg> Up to {{ max_children }} kids, each with their own rules</li>
             <li><svg class="f-ic sm"><use href="#i-check"/></svg> Change or delete anything, any time</li>
           </ul>

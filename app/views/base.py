@@ -66,14 +66,17 @@ def site_ticker() -> str:
     stats = feed.stats_snapshot()
     bits.append("%d noogers registered" % stats["users"])
     playing = game_registry.total_players()
-    bits.append("%d player%s in game right now" % (playing, "" if playing == 1 else "s"))
+    if playing:     # "0 players in game right now" is not news
+        bits.append("%d player%s in game right now" % (playing, "" if playing == 1 else "s"))
     bits.append("%d place visits logged" % stats["visits"])
     # New sign-ups are the friendliest thing on the strip, so they lead.
     now = time.time()
     for row in users.recent(4):
+        if str(row.get("username") or "").lower().startswith("test_"):
+            continue    # the test tools' throwaway accounts are not news
         age = now - int(row.get("created_at") or 0)
         if age < 7 * 86400:
-            bits.append("WELCOME %s -- joined %s"
+            bits.append("WELCOME %s \u2014 joined %s"
                         % (row["username"], ago(row["created_at"])))
         else:
             bits.append("%s is one of the newest noogers here" % row["username"])
@@ -153,6 +156,57 @@ def remember_theme(resp: Response, theme: str) -> Response:
     return resp
 
 
+# The interface -- "classic" or "modern" (the "M" button beside the dark-mode
+# toggle) -- is remembered the same three ways as the theme: on the account
+# (prefs.ui), in a cookie the server reads so the first byte of HTML already
+# carries data-ui, and in localStorage for a browser that refuses cookies.
+# It is independent of the theme: modern has a dark-ish palette (its "auto")
+# and a light one, chosen by the same dark-mode toggle.
+UI_COOKIE = "bh_ui"
+UI_COOKIE_AGE = 365 * 24 * 3600
+
+
+def ui_cookie(req: Request) -> str:
+    """This device's own interface choice, or "" if it never made one."""
+    cookie = (req.cookies.get(UI_COOKIE) or "").strip().lower()
+    return cookie if cookie in users.UI_MODES else ""
+
+
+def ui_for(req: Request) -> str:
+    """The interface this request renders in: the account's choice when it
+    made one, otherwise this browser's; "" when neither chose (the page then
+    renders classic and the head script checks localStorage)."""
+    choice = users.ui_of(req.user) if req.user else ""
+    return choice or ui_cookie(req)
+
+
+def remember_ui(resp: Response, ui: str) -> Response:
+    """Mirror an interface change onto the device cookie."""
+    if ui in users.UI_MODES:
+        resp.set_cookie(UI_COOKIE, ui, max_age=UI_COOKIE_AGE, http_only=False)
+    else:
+        resp.delete_cookie(UI_COOKIE)
+    return resp
+
+
+def sync_ui_cookie(req: Request, resp: Response) -> Response:
+    """Bring this device's cookie into line with the signed-in account.
+
+    The account's own choice wins on every page it renders (``ui_for``), but
+    some pages only ever read the cookie: the family pages, which answer to
+    a parent rather than to a player, and every page once the player signs
+    out.  A cookie left over from before -- or none at all, on a browser
+    that signed in to an account that chose on another device -- would have
+    those pages read the other way, so one browser showed two interfaces.
+    Re-stamping the cookie whenever the two disagree lets the device adopt
+    the account's choice.  An account that never chose leaves the device's
+    own choice alone."""
+    choice = users.ui_of(req.user) if req.user else ""
+    if choice and choice != ui_cookie(req):
+        remember_ui(resp, choice)
+    return resp
+
+
 def _season(path: str) -> Optional[Dict[str, Any]]:
     """The holiday skin for this page, or None.  Decoration must never take
     a page down with it, so any failure renders the page undressed."""
@@ -196,6 +250,8 @@ def context(req: Request, **extra: Any) -> Dict[str, Any]:
         "is_admin": bool(user and user["is_admin"]),
         "prefs": users.prefs_of(user) if user else dict(users.PREF_DEFAULTS),
         "theme": theme_for(req),
+        # "classic", "modern", or "" (never chosen: renders classic)
+        "ui": ui_for(req),
         # A child account's own play-time strip (app/family): today's time
         # left and quiet hours.  None for every other account.
         "family_kid": _family_banner(user),
@@ -212,7 +268,7 @@ def context(req: Request, **extra: Any) -> Dict[str, Any]:
 
 def render(req: Request, template: str, status: int = 200, /,
            **extra: Any) -> Response:
-    return R.template(template, status, **context(req, **extra))
+    return sync_ui_cookie(req, R.template(template, status, **context(req, **extra)))
 
 
 def login_required(fn: Callable) -> Callable:

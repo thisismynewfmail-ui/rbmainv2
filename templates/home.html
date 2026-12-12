@@ -1,7 +1,7 @@
 {% include "partials/head.html" %}
 
 {% if show_spotlight %}
-<div class="eventbar" data-countdown="{{ spotlight_left }}">
+<div class="eventbar" data-countdown="{{ spotlight_left }}" data-m-reveal>
   <span class="glow"></span>
   <div class="inner">
     <div class="tagline">
@@ -23,12 +23,19 @@
 <div class="row home-row">
   <div class="col-side home-side">
     <div class="panel h-me">
-      <div class="panel-head">{{ user.username }}</div>
+      <div class="panel-head" role="heading" aria-level="1"><span class="m-only h-hello" data-m-greet>Welcome back</span><span class="h-name">{{ user.username }}</span></div>
       <div class="panel-body">
         <div class="avatar-view" style="height:230px" data-avatar="{{ to_json(avatar) }}"></div>
-        <div style="margin-top:8px" class="spread">
-          <a class="btn small" href="/avatar">Edit avatar</a>
-          <a class="btn small" href="/profile/{{ user.username }}">My profile</a>
+        {# modern only: the Noogets, and the quick actions (play, avatar, market) #}
+        <a class="m-only h-noog" href="/inventory" title="Your Noogets"><span class="coin" aria-hidden="true"></span><b class="m-num" data-m-count>{{ fmt_num(user.credits) }}</b><span class="h-noog-label">Noogets</span></a>
+        <div style="margin-top:8px" class="spread h-actions">
+          {% if worlds %}{% set h_next = max(worlds, key=lambda r: r.last_played) %}
+          <a class="btn primary m-only no-mobile h-play m-shine" href="/{{ h_next.world.id }}"><svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.2 5.6v12.8a.8.8 0 0 0 1.2.7l10.1-6.4a.8.8 0 0 0 0-1.4L9.4 4.9a.8.8 0 0 0-1.2.7z"/></svg><span>{{ 'Jump back into' if h_next.last_played else 'Play' }} <b>{{ h_next.world.name }}</b></span></a>
+          {% endif %}
+          <a class="btn small m-only only-mobile" href="/worlds"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-globe"/></svg>Worlds</a>
+          <a class="btn small" href="/avatar"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-shirt"/></svg>Edit avatar</a>
+          <a class="btn small m-only" href="/market"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-bag"/></svg>Market</a>
+          <a class="btn small" href="/profile/{{ user.username }}"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-user"/></svg>My profile</a>
         </div>
         <hr>
         <dl class="kv">
@@ -44,15 +51,17 @@
 
     {% if requests %}
     <div class="panel h-requests">
-      <div class="panel-head red">Friend requests ({{ nav_requests }})</div>
+      <div class="panel-head red" role="heading" aria-level="2">Friend requests ({{ nav_requests }})</div>
       <div class="panel-body">
         {% for r in requests %}
-        <div class="spread" style="margin-bottom:6px">
+        <div class="spread h-req" style="margin-bottom:6px">
+          <canvas class="m-only h-face avatar-thumb" width="96" height="96" data-user="{{ r.username }}" aria-hidden="true"></canvas>
           <a href="/profile/{{ r.username }}">{{ r.username }}</a>
-          <span>
+          <span class="m-only h-req-sub">wants to be friends</span>
+          <span class="h-req-act">
             {% if r.waiting %}<span class="muted tiny">Asked a grown-up</span>{% else %}
             <button class="btn small go" data-friend="accept" data-username="{{ r.username }}">Accept</button>
-            <button class="btn small" data-friend="decline" data-username="{{ r.username }}">No</button>
+            <button class="btn small h-decline" data-friend="decline" data-username="{{ r.username }}" title="Decline"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-close"/></svg><span class="h-no">No</span></button>
             {% endif %}
           </span>
         </div>
@@ -67,14 +76,14 @@
          it sits above the friends grid; on a phone the ordering in site.css
          moves it below Online now, where the thumb already is. -->
     <a class="btn big block primary h-messages" href="/messages">
-      &#9993; Messages{% if nav_unread %} <span class="badge alert">{{ nav_unread }}</span>{% endif %}
+      <svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-chat"/></svg><span class="m-hide" aria-hidden="true">&#9993;</span> Messages{% if nav_unread %} <span class="badge alert">{{ nav_unread }}</span>{% endif %}<svg class="m-ico m-only h-go" aria-hidden="true" focusable="false"><use href="#m-i-arrow"/></svg>
     </a>
 
     <div class="panel h-friends">
-      <div class="panel-head green">Friends ({{ nav_friends }})</div>
+      <div class="panel-head green" role="heading" aria-level="2">Friends ({{ nav_friends }})</div>
       <div class="panel-body">
         {% if friends_list %}
-        <div class="userlist">
+        <div class="userlist" data-m-stagger>
           {% for f in friends_list %}
           <a class="usercard" href="/profile/{{ f.username }}" title="{{ f.username }}">
             <canvas class="thumb avatar-thumb" width="156" height="156" data-user="{{ f.username }}"></canvas>
@@ -90,12 +99,12 @@
     </div>
 
     <div class="panel h-online">
-      <div class="panel-head">Online now</div>
+      <div class="panel-head" role="heading" aria-level="2">Online now</div>
       <div class="panel-body flush">
         <div class="tablewrap">
           <table class="grid">
             {% for u in online %}
-            <tr><td><span class="dot on"></span> <a href="/profile/{{ u.username }}">{{ u.username }}</a></td>
+            <tr><td><span class="m-only h-on-face" aria-hidden="true"><canvas class="avatar-thumb" width="96" height="96" data-user="{{ u.username }}"></canvas></span><span class="dot on"></span> <a href="/profile/{{ u.username }}">{{ u.username }}</a></td>
                 <td class="right tiny muted">{{ ago(u.last_seen) }}</td></tr>
             {% endfor %}
           </table>
@@ -108,7 +117,7 @@
   <div class="col">
     <div class="panel h-jump">
       <div class="panel-head">
-        <span>Jump back in</span>
+        <span role="heading" aria-level="2">Jump back in</span>
         <form class="jump-sort" method="get" action="/" id="jump-sort">
           <label for="jump-sort-by">Sort by</label>
           <select id="jump-sort-by" name="jump">
@@ -118,7 +127,7 @@
         </form>
       </div>
       <div class="panel-body">
-        <div class="worldgrid" id="jump-grid" data-sort="{{ jump }}">
+        <div class="worldgrid" id="jump-grid" data-sort="{{ jump }}" data-m-stagger>
           {% for row in worlds %}{% include "partials/world_card.html" %}{% endfor %}
         </div>
         <p class="tiny muted only-mobile" style="margin:10px 0 0">
@@ -131,21 +140,23 @@
 
   <div class="col-narrow">
     <div class="panel h-activity">
-      <div class="panel-head">Site activity</div>
+      <div class="panel-head" role="heading" aria-level="2">Site activity</div>
       <div class="panel-body">
         {% for e in activity %}
-        <div style="padding:4px 0;border-bottom:1px dotted var(--line-dot)">
+        <div class="h-act" data-kind="{{ e.kind }}" style="padding:4px 0;border-bottom:1px dotted var(--line-dot)">
+          <span class="m-only h-act-ico" aria-hidden="true"></span>
           <a href="/profile/{{ e.username }}">{{ e.username }}</a>
           <span class="{{ 'pill purple' if e.kind == 'unusual' else '' }}">{{ e.text }}</span>
           <div class="tiny muted">{{ ago(e.at) }}</div>
         </div>
         {% endfor %}
         {% if not activity %}<p class="muted tiny">Quiet out there.</p>{% endif %}
+        <button class="m-only h-act-more" type="button" aria-expanded="false" hidden>Show all activity</button>
       </div>
     </div>
 
     <div class="panel h-soon">
-      <div class="panel-head gold">Coming up</div>
+      <div class="panel-head gold" role="heading" aria-level="2">Coming up</div>
       <div class="panel-body">
         <div class="spotgrid">
           {% for e in upcoming %}

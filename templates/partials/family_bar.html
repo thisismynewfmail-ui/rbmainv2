@@ -3,7 +3,7 @@
    and it never names or links to the parent. #}
 {% set fk = family_kid %}
 <div class="kidbar{{ ' is-quiet' if fk.quiet_now else '' }}{{ ' is-low' if (fk.left is not None and fk.left <= 600 and not fk.quiet_now) else '' }}" role="status">
-  <span class="kidbar-icon" aria-hidden="true">{% if fk.quiet_now %}&#127769;{% else %}&#9200;{% endif %}</span>
+  <span class="kidbar-icon" aria-hidden="true"><span class="m-hide">{% if fk.quiet_now %}&#127769;{% else %}&#9200;{% endif %}</span>{% if fk.quiet_now %}<svg class="m-ico m-only" viewBox="0 0 24 24" focusable="false"><path d="M19.6 14.4A8 8 0 0 1 9.6 4.4a8 8 0 1 0 10 10z"/></svg>{% else %}<svg class="m-ico m-only" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="13" r="7.6"/><path d="M12 9.2V13l2.6 1.7"/><path d="M4.6 6 7.4 3.6"/><path d="M19.4 6 16.6 3.6"/></svg>{% endif %}</span>
   <span class="kidbar-text">
     {% if fk.quiet_now %}
       <b>Quiet time</b> until {{ fk.quiet_end }} &mdash; games are resting. You can still visit your profile and avatar.
