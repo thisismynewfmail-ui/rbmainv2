@@ -674,9 +674,18 @@ html[data-ui="modern"] .m-press:active { transform: scale(.97); transition-durat
   border-color: rgba(255, 255, 255, .55); color: #fff;
   background: linear-gradient(rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 52%), linear-gradient(135deg, #5b8cff, #8b6cff);
 }
+/* A classic phone keeps only the brand, the wallet and the burger in its bar
+   and moves the dark-mode switch into the drawer (site.css, 860px); the M
+   goes with it, and waits there beside "Dark mode". */
+@media (max-width: 860px) {
+  html:not([data-ui="modern"]) .topbar #theme-toggle + .uitoggle { display: none; }
+}
 
-/* Modern: a refined chip.  On (and in the modern look it always is): the
-   primary gradient with a soft glow; a light sweeps it on hover. */
+/* Modern: a refined, quiet chip -- it should never compete with a page's
+   real call to action.  On (and in the modern look it always is): tinted
+   glass inside a hairline of the primary gradient, the monogram in the
+   primary light; it lifts and glows a little on hover, and a light sweeps
+   it. */
 html[data-ui="modern"] .uitoggle,
 html[data-ui="modern"] .topbar .uitoggle,
 html[data-ui="modern"] .tabbar .uitoggle {
@@ -691,15 +700,18 @@ html[data-ui="modern"] .uitoggle .uitoggle-m { width: 15px; height: 15px; filter
 html[data-ui="modern"] .uitoggle[aria-pressed="true"],
 html[data-ui="modern"] .topbar .uitoggle[aria-pressed="true"],
 html[data-ui="modern"] .tabbar .uitoggle[aria-pressed="true"] {
-  border-color: transparent; color: var(--m-on-accent);
-  background: var(--m-grad-primary);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 6px 18px -6px rgba(91, 140, 255, .7);
+  border-color: transparent; color: var(--m-primary-2);
+  background:
+    linear-gradient(var(--m-primary-soft), var(--m-primary-soft)) padding-box,
+    linear-gradient(var(--m-surface-2), var(--m-surface-2)) padding-box,
+    var(--m-grad-primary) border-box;
+  box-shadow: var(--m-inner-hi);
 }
 html[data-ui="modern"] .uitoggle::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: var(--m-grad-sheen); transform: translateX(-120%);
 }
-html[data-ui="modern"] .uitoggle:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 10px 22px -8px rgba(91, 140, 255, .85); }
+html[data-ui="modern"] .uitoggle:hover { transform: translateY(-1px); box-shadow: var(--m-inner-hi), 0 8px 20px -10px rgba(91, 140, 255, .55); }
 html[data-ui="modern"] .uitoggle:hover::after { transform: translateX(120%); transition: transform 650ms var(--m-ease-out); }
 html[data-ui="modern"] .uitoggle:active { transform: scale(.92); transition-duration: var(--m-dur-1); }
 html[data-ui="modern"] .uitoggle:focus-visible { outline: 2px solid var(--m-ring); outline-offset: 2px; }
