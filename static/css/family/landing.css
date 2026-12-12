@@ -746,9 +746,10 @@ html:not(.js) .lp-steps::after { --road: 1; }
 .lp-liveline span + span::before { content: '\00b7'; margin-right: 12px; color: rgba(223, 240, 255, .55); }
 .lp-comm-sec { background: linear-gradient(rgba(91, 163, 255, .07), rgba(255, 255, 255, 0) 55%); }
 .lp-comm-sec .lp-eyebrow .lp-livedot { width: 7px; height: 7px; margin-right: 2px; }
-/* (a wrap, not a grid: five or four tiles keep the last row centred) */
-.lp-comm { list-style: none; margin: 0 auto; padding: 0; max-width: 900px; display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
-.lp-comm > .lp-comm-tile { flex: 0 1 calc((100% - 32px) / 3); min-width: 0; }
+/* one row of equal tiles, as many columns as there are numbers (--n, set
+   on the list); a phone stacks them as full-width cards, below */
+.lp-comm { list-style: none; margin: 0 auto; padding: 0; max-width: calc(var(--n, 3) * 280px);
+  display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 16px; }
 .lp-comm-tile { position: relative; display: grid; justify-items: center; gap: 3px; padding: 22px 16px 18px; text-align: center;
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 6px var(--shadow);
   transition: transform .25s var(--f-spring), box-shadow .25s ease; }
@@ -756,7 +757,11 @@ html:not(.js) .lp-steps::after { --road: 1; }
 .lp-comm-ic { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin-bottom: 6px;
   border-radius: 50%; background: var(--info-bg); border: 1px solid var(--info-edge); }
 .lp-comm-ic .f-ic { stroke: var(--info-ink); }
-.lp-comm-n { font-size: 34px; line-height: 1; color: var(--ink-strong); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+/* the number is sized to its own tile (container units), so a seven- or
+   ten-digit count shrinks to fit rather than breaking onto two lines */
+.lp-comm-tile { container-type: inline-size; }
+.lp-comm-n { font-size: clamp(28px, 3.4vw, 38px); font-size: clamp(24px, 15cqi, 40px); line-height: 1;
+  color: var(--ink-strong); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 100%; }
 .lp-comm-l { font-size: 13px; font-weight: bold; color: var(--ink-strong); }
 .lp-comm-s { font-size: 11px; color: var(--ink-soft); max-width: 220px; }
 .lp-comm-tile.is-live .lp-comm-ic { background: var(--ok-bg); border-color: var(--ok-edge); }
@@ -765,7 +770,17 @@ html:not(.js) .lp-steps::after { --road: 1; }
   background: #4caf35; box-shadow: 0 0 0 3px rgba(76, 175, 53, .22); animation: lpBlink 1.6s ease-in-out infinite; }
 @keyframes lpBlink { 50% { opacity: .35; } }
 .lp-comm-note { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 18px 0 0; font-size: 12px; color: var(--ink-soft); }
-@media (max-width: 920px) { .lp-comm { max-width: 560px; } .lp-comm > .lp-comm-tile { flex-basis: calc((100% - 16px) / 2); } }
-@media (max-width: 640px) { .lp-liveline { justify-content: center; } .lp-comm { gap: 10px; } .lp-comm > .lp-comm-tile { flex-basis: calc((100% - 10px) / 2); }
-  .lp-comm-n { font-size: 28px; } .lp-comm-tile { padding: 18px 10px 14px; } }
+@media (max-width: 640px) {
+  .lp-liveline { justify-content: center; }
+  /* a phone: each number a full-width card -- the icon on the left, the
+     number and its words beside it -- so no column is ever squeezed */
+  .lp-comm { grid-template-columns: minmax(0, 1fr); max-width: 420px; gap: 10px; }
+  .lp-comm-tile { grid-template-columns: 44px minmax(0, 1fr); grid-template-areas: "ic n" "ic l" "ic s";
+    justify-items: start; align-items: center; column-gap: 14px; row-gap: 2px; padding: 14px 16px; text-align: left; }
+  .lp-comm-ic { grid-area: ic; margin: 0; width: 44px; height: 44px; }
+  .lp-comm-n { grid-area: n; font-size: 30px; font-size: clamp(22px, 10cqi, 32px); }
+  .lp-comm-l { grid-area: l; }
+  .lp-comm-s { grid-area: s; max-width: none; }
+  .lp-comm-tile.is-live::after { top: 50%; margin-top: -4px; right: 16px; }
+}
 @media (prefers-reduced-motion: reduce) { .lp-livedot::after, .lp-comm-tile.is-live::after { animation: none; } }

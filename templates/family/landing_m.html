@@ -533,7 +533,7 @@
       <h2 id="comm-title">A living community, right&nbsp;now.</h2>
       <p class="ml-sub">Counted straight from {{ brand }} itself &mdash; never rounded&nbsp;up.</p>
     </header>
-    <ul class="ml-comm-grid" role="list" data-ml-stagger>
+    <ul class="ml-comm-grid" role="list" style="--n:{{ len(community.tiles) }}" data-ml-stagger>
       {% for t in community.tiles %}
       <li class="ml-comm-tile{{ ' is-live' if t.live else '' }}" data-k="{{ t.key }}">
         <span class="ml-comm-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ t.icon }}"/></svg></span>

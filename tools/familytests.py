@@ -1064,20 +1064,23 @@ def test_community():
     check(after2["families"] == after["families"] + 1 and after2["kids"] == after["kids"] + 1,
           "community: families and kids with a dashboard are counted")
     db.execute("DELETE FROM family_alerts WHERE kind IN ('blocked_in','blocked_out')")
-    snap = dict(after2, stopped=0)
+    snap = dict(after2, stopped=0, noogers=40, online=2, rounds=25)
     original = community.snapshot
     community.snapshot = lambda: snap
     try:
         tiles = community.for_landing()["tiles"]
-        check(all(t["value"] > 0 for t in tiles) and not any(t["key"] == "stopped" for t in tiles)
-              and len(tiles) <= 6, "community: no zero is ever shown, and six tiles at most")
+        check(all(t["value"] > 0 for t in tiles) and [t["key"] for t in tiles] == ["noogers", "online", "rounds"],
+              "community: three meters -- noogers, online right now, rounds played -- and no zero")
+        snap.update(online=0)
+        check([t["key"] for t in community.for_landing()["tiles"]] == ["noogers", "rounds"],
+              "community: a meter at zero is left out")
         snap.update(online=1, noogers=5, families=1)
         check(community.for_landing()["line"] == [],
               "community: the hero's one-liner waits for numbers worth showing")
         snap.update(online=12, noogers=4800, families=640)
         line = community.for_landing()["line"]
-        check([p["text"] for p in line] == ["12", "4,800", "640"],
-              "community: the one-liner reads online, noogers, families, with thousands marked")
+        check([p["text"] for p in line] == ["12", "4,800"],
+              "community: the one-liner reads online and noogers, with thousands marked")
     finally:
         community.snapshot = original
     for path, cookie, cls in (("/parent_signup_l", "bh_ui=classic", "lp-comm-tile"),

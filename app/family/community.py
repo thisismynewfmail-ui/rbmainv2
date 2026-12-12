@@ -36,9 +36,9 @@ def _players(bots: bool) -> str:
     return _NOT_TEST if bots else "is_bot=0 AND " + _NOT_TEST
 
 
-# The hero's one-line version shows a part only from these values up: one
-# family is true, but it is not a reason to trust anybody yet.
-LINE_MIN = {"online": 3, "noogers": 10, "families": 3}
+# The hero's one-line version shows a part only from these values up: two
+# people online is true, but it is not a reason to trust anybody yet.
+LINE_MIN = {"online": 3, "noogers": 10}
 
 
 def _count(sql: str, params: tuple = ()) -> int:
@@ -100,19 +100,16 @@ def _fmt(n: int) -> str:
 
 
 def for_landing(brand: str = "") -> Dict[str, Any]:
-    """What the landing pages show: up to six tiles (the biggest numbers for
-    a parent first, a zero never shown) and the hero's one-liner."""
+    """What the landing pages show: three tiles -- noogers, online right now
+    and rounds played, a zero never shown -- and the hero's one-liner."""
     s = snapshot()
     brand = brand or "the site"
+    # the three the landing pages show: how many play, who is on right now,
+    # and how much they have played (the other counts stay in snapshot())
     catalogue = [
         ("noogers", "noogers", "players with an account", "users"),
         ("online", "online right now", "a live count, a minute old at most", "pulse"),
-        ("families", "families", "parents who set up a family account", "home"),
-        ("kids", "kids with a parent watching", "friends, chat and time limits in a parent's hands", "shield-check"),
-        ("stopped", "unsafe messages stopped", "by Safe Chat, before a child ever saw them", "lock"),
-        ("approvals", "friend requests a parent decided", "nobody becomes a friend without that OK", "check"),
         ("rounds", "rounds played", "and counting", "sparkle"),
-        ("worlds", "worlds to explore", "from zombie survival to obstacle races", "globe"),
     ]
     tiles: List[Dict[str, Any]] = []
     for key, label, sub, icon in catalogue:
@@ -123,9 +120,8 @@ def for_landing(brand: str = "") -> Dict[str, Any]:
             sub = "%s joined this week" % _fmt(s["new_week"])
         tiles.append({"key": key, "value": value, "text": _fmt(value), "label": label,
                       "sub": sub, "icon": icon, "live": key == "online"})
-    tiles = tiles[:6]
     line = [{"key": k, "value": int(s.get(k) or 0), "text": _fmt(s.get(k) or 0),
-             "label": {"online": "online now", "noogers": "noogers", "families": "families"}[k]}
-            for k in ("online", "noogers", "families") if int(s.get(k) or 0) >= LINE_MIN[k]]
+             "label": {"online": "online now", "noogers": "noogers"}[k]}
+            for k in ("online", "noogers") if int(s.get(k) or 0) >= LINE_MIN[k]]
     return {"tiles": tiles, "line": line, "at": s["at"], "brand": brand,
             "bots_counted": bool(s.get("bots_counted"))}
