@@ -717,6 +717,12 @@ def run_interface(host: str, port: int, tls: bool, player: str) -> None:
           'uiChosen: ""' in page and 'uiDefault: "%s"' % default in page)
     check("ui: links to the parents' page follow the interface shown",
           'href="%s"' % parent_page in page, parent_page)
+    sized = re.search(r'class="hero-facts" style="--chars: (\d+)"', page)
+    figures = [int(n) for n in re.findall(r'<b data-count="(\d+)">', page)]
+    check("home: the hero's figures are sized from the longest of them",
+          sized is not None and len(figures) == 4
+          and int(sized.group(1)) == max(len("{:,}".format(n)) for n in figures),
+          (sized and sized.group(1), figures))
     status, page, _ = fetch(anon, "GET", "/", cookie="bh_ui=" + other)
     check("ui: a device that chose %s keeps it" % other,
           'data-ui="%s"' % other in html_tag(page) and 'uiChosen: "%s"' % other in page,

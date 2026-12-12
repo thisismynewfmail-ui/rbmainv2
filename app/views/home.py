@@ -26,6 +26,8 @@ JUMP_SORTS = [
     ("name", "A to Z"),
 ]
 JUMP_KEYS = {key for key, _label in JUMP_SORTS}
+# the four figures in the signed-out hero (templates/landing.html .hero-facts)
+HERO_FACTS = ("users", "items_owned", "unusuals", "new_users_week")
 JUMP_COOKIE = "bh_jump"
 JUMP_DEFAULT = "recent"
 
@@ -108,8 +110,13 @@ def home(req: Request):
         spotlight["href"] = "/worlds/%s" % featured["world"]["id"]
         spotlight["cta"] = "Open %s" % featured["world"]["name"]
     if req.user is None:
+        site_stats = feed.stats_snapshot()
         return render(req, "landing.html", worlds=world_rows,
-                      site_stats=feed.stats_snapshot(),
+                      site_stats=site_stats,
+                      # the longest of the hero's four figures, as shown
+                      # ("1,284,950"): the tiles size their type to fit it
+                      facts_chars=max(len("{:,}".format(int(site_stats.get(key) or 0)))
+                                      for key in HERO_FACTS),
                       recent_users=users.recent(10),
                       spotlight=spotlight,
                       spotlight_left=events.seconds_left(),

@@ -1720,6 +1720,48 @@ def test_scale(count: int) -> None:
           " %d bot folders" % (rss, size / 1e6, size / 1024.0 / max(1, count), folders))
 
 
+def test_joins() -> None:
+    """"Players joined this week" (the home page, and the parents' landing):
+    a bot the Bots Zone made today counts, though its profile shows a join
+    date months back."""
+    print("\n== bots in 'joined this week' ==")
+    from app import bootstrap, db
+    with contextlib.redirect_stdout(io.StringIO()):
+        bootstrap.seed()
+    from app.bots import config as bot_config, factory
+    from app.family import community
+    from app.social import feed
+
+    week = int(time.time()) - 7 * 86400
+    home_before = feed._stats_snapshot()["new_users_week"]
+    land_before = community._snapshot(True)["new_week"]
+    people_before = community._snapshot(False)["new_week"]
+    bot_config.save({"llm.enabled": False, "creation.username_source": "procedural",
+                     "creation.profile_source": "procedural"})
+    made = factory.create_batch(25, random.Random(77), None)
+    ids = [int(c["id"]) for c in made]
+    marks = ",".join("?" * len(ids))
+    backdated = int(db.scalar("SELECT COUNT(*) FROM users WHERE created_at<=? AND id IN (%s)" % marks,
+                              [week] + ids))
+    check("joins: the batch is made, most of it showing a join date over a week old",
+          len(made) == 25 and backdated >= 10, (len(made), backdated))
+    home = feed._stats_snapshot()["new_users_week"]
+    check("joins: the home page's 'players joined this week' counts all 25 new bots",
+          home - home_before == 25, (home_before, home))
+    land = community._snapshot(True)["new_week"]
+    check("joins: so does the parents' landing ('N joined this week')",
+          land - land_before == 25, (land_before, land))
+    people = community._snapshot(False)["new_week"]
+    check("joins: ...and with BLOCKHAVEN_COMMUNITY_BOTS off, the landing counts people only",
+          people == people_before, (people_before, people))
+    old = int(time.time()) - 30 * 86400
+    db.execute("UPDATE bot_profiles SET created_at=? WHERE user_id IN (%s)" % marks, [old] + ids)
+    db.execute("UPDATE users SET created_at=? WHERE id IN (%s)" % marks, [old] + ids)
+    home = feed._stats_snapshot()["new_users_week"]
+    check("joins: bots made a month ago no longer count as this week's",
+          home == home_before, (home_before, home))
+
+
 def test_pets() -> None:
     """Bots' pets (app/bots/petgen.py): each one well made and unlike any
     other, stored the way a player's is, and dealt at the Bots Zone's rate --
@@ -1897,7 +1939,7 @@ def test_pets() -> None:
 def main(argv: List[str]) -> int:
     global VERBOSE
     parser = argparse.ArgumentParser()
-    parser.add_argument("groups", nargs="*", default=["unit", "llm", "chat", "live", "profiles", "pets", "scale"])
+    parser.add_argument("groups", nargs="*", default=["unit", "llm", "chat", "live", "profiles", "pets", "joins", "scale"])
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--bots", type=int, default=20000)
     parser.add_argument("--seconds", type=float, default=150.0)
@@ -1916,6 +1958,8 @@ def main(argv: List[str]) -> int:
         test_profiles()
     if "pets" in args.groups:
         test_pets()
+    if "joins" in args.groups:
+        test_joins()
     if "scale" in args.groups:
         test_scale(args.bots)
     print("\n%d passed, %d failed" % (len(PASSED), len(FAILED)))
