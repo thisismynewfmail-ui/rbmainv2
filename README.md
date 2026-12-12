@@ -2227,7 +2227,10 @@ stay in Midnight.
   tiles with rarity rims; the inventory's key mode; the Pet Shop, and the Pet
   Zone's actions as a bar of rounded keys.
 * **The Game View.** A glass HUD: a status pill, the objective as lit score
-  tiles either side of the clock, a kill feed, chat that hugs its lines,
+  tiles either side of the clock, a kill feed, a chat with no background at
+  all (type written onto the world, with a dark halo on every letter so it
+  reads over a white wall; the newest lines brightest, the older ones
+  fading back; typing is a scope label and a glowing underline),
   health with a pale trail showing what the last hit took, ammo that kicks
   with each shot, a dock for the hotbar, and the pause menu, settings,
   round-end card and loading screen to match. **Pause → Display & audio →
