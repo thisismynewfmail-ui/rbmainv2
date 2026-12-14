@@ -1,50 +1,92 @@
-# Blockhaven key art: "Best Friends, Golden Hour"
+# Blockhaven key art: "Pet Day in Haven Square"
 
-![Seven friends and their pets leaping into the air together at golden hour](blockhaven_friends_and_pets_1920x1080.png)
+![Six friends and their pets celebrating Pet Day in Haven Square](blockhaven_friends_and_pets_1920x1080.png)
 
 **`blockhaven_friends_and_pets_1920x1080.png`** is the finished 1920×1080 image.
-Seven friends jump into the air together on a hilltop at golden hour, joined
-hand to hand, while their pets leap, fly and twirl with them. Confetti hangs
-in the air, a kite climbs over the meadow, and the rest of the community is
-out on the grass behind them.
+It is Pet Day in Blockhaven's town square. A balloon arch reads "PET DAY!",
+there is bunting from lamp post to lamp post, the Ferris wheel and the clock
+tower rise over the rooftops, and the whole town is out with their pets. Six
+friends and their pets are caught at the peak of the moment as the camera
+finds them. Every one of them turns to look straight down the lens.
 
 Everything in it is the game's own. The characters are built by
-`Avatar.build()` and `Pet.build()` from `static/js/engine`, and they wear real
-catalogue items from `app/models/catalog.py` in their original colours. The
-world uses the game's meshes, studded plastic and texture painters.
+`Avatar.build()` and `Pet.build()` from `static/js/engine`. They wear real
+catalogue items from `app/models/catalog.py`, in their original colours, and
+the two things they hold are real catalogue items too. The square uses the
+haven's own props from `static/js/family/haven.js`, such as the fountain,
+lamp posts, benches, lemonade stand, boombox, houses and apartment blocks,
+plus the game's studded plastic, meshes and texture painters.
 
-## The company colours are the players' skins
+## The cast
 
-Each player wears one of the seven company colours as their skin, so all
-seven appear. Bare legs under shorts are the player's own skin too.
+Every player has the same skin, `#ffdd45`, and so do the bare legs under
+shorts. Each look is built around one colour family, so no two friends blend
+together. Each also has its own silhouette (wings, a top hat, a mohawk of
+light, balloons), so everyone reads at a glance.
 
-| Skin | Player | What they wear (real catalogue items) | Moment |
+| Player | Look (real catalogue items) | Pet (real pet wardrobe) | The moment |
 | --- | --- | --- | --- |
-| `#00E4FF` | centre, highest | Egg-cited, Short Crop, Retro Headphones, Synth Jacket, Neon Runners, Neon Belt | leaping, hands joined with both neighbours |
-| `#0FFF03` | front right | Lucky Wink, Bob Cut, Blue Hoodie, Grass-Stained Jorts | sprinting in, hand in hand with Ember |
-| `#8E3560` | centre left | Countdown Cheer, Long Waves, Spring Flower Crown, Aran Jumper, Saffron Kilt | heels kicked up, part of the hand-holding chain |
-| `#836D1C` | front left | Cheeky Grin, Curly Afro, Hatchery Hand's Flannel, Blue Jeans, Leather Belt, Explorer Backpack | throwing Mochi up over his head |
-| `#5D4F19` | far left | Pixel Smile, Messy Quiff, Winter Beanie, Referee Stripes, Cargo Trousers, Rope Belt | star jump, high five with Pixel |
-| `#3D4865` | far right | Starry-Eyed, Short Crop, Pitmaster's Straw Hat, Hawaiian Shirt, Summer Shorts | leaping and flying the kite |
-| `#9B8C74` | centre right | Rosy Cheeks, Twin Buns, Rainbow Jumper, Zig-Zag Dungarees | leaping, holding Luna's hand |
+| **Lily** | Rainbow Blush, Sunday Best Bob, Glitter Tiara, Rainbow Jumper, Zig-Zag Dungarees, Pastel Butterfly Wings | **Mochi**: Fairy Wings, Fluffy Ruff, Cheek Stickers | Up on the bench in the middle with her arms flung up, while Mochi rides on her head, cheering with heart eyes |
+| **Leo** | Egg-cited, Strongman's Handlebar, Ringmaster's Topper, Ringmaster's Tailcoat, Court Breeches, Champion's Belt, Hero Cape; holding the **Confetti Cannon** | **Ember**: Hero Cape, Sporty Jersey, Brave Plaster | Leaping with his popper going off over everyone's heads, slapping a mid-air high five with Ember |
+| **Nova** | Pixel Smile, Laser Mohawk, Synth Jacket, Glow Leggings, Neon Belt, Neon Wings; holding the **Glow Stick Bundle** | **Pixel**: Mini Jetpack, Star Shades | Spinning on one foot with rings of light around her, while Pixel loops through them on her jet boots |
+| **Ivy** | Lucky Wink, Aurora Ombre, Starlight Wreath, Silver Sequin Jacket, Starlit Slacks, Wings of Ice | **Luna**: Tiny Witch Hat, Starry Robe, Moon Pin | Kneeling on the paving with Luna squeezed cheek to cheek, winking at the lens |
+| **Kai** | Starry-Eyed, Messy Quiff, Runaway Balloons, Hawaiian Shirt, Grass-Stained Jorts | **Fern**: Froggy Beanie, Denim Overalls, Cosy Scarf | Running in late, with Fern pulling him into the photo by the hand |
+| **Max** | Shades, Midnight Slick, Cassette Headphones, Expedition Parka, Blast-Proof Trousers, Keytar | **Oreo**, a Mochi in her owner's black and white: Dapper Bow Tie, Monocle, Little Crown | Lounging along the front like a cover model while Oreo sits up on his hip and waves |
 
-## The pets
+The pets keep their species' own skin tones. Hearts rise over the happiest
+ones, music comes out of Max's boombox, and confetti hangs in the air and
+lies scattered on the paving.
 
-The pets are in their species' own colours and wear real pet wardrobe items.
+## The square
 
-* **Mochi** (Jingle Collar, Cheek Stickers) has been thrown high by her owner, with her arms wide and ears flying.
-* **Pixel** (Mini Jetpack) streaks in on her jet boots, leaving a glowing trail, for a high five.
-* **Luna** (Fairy Wings, Moon Pin) twirls in mid-air, holding a friend's hand.
-* **Fern** (Sunny Straw Hat, Daisy Pin) leaps up in front, holding onto her hat.
-* **Ember** (Star Shades, Cosy Scarf) bounds along hand in hand with her owner, her tails ablaze.
+The square is built the way a film set is: only what the camera sees, but
+all of it.
+
+* **The far side** is a terrace of shopfronts facing the lens: Bakery, Pet
+  Zone, Hat Shop, Flowers, Books, Toy Shop, Greengrocer, Arcade and Gifts.
+  Each has striped awnings, a sign, display windows, framed windows with
+  flower boxes and its own roof.
+* **The café and the ice-cream parlour** are angled in at the sides. The
+  café has a terrace of tables under parasols, and the parlour has a giant
+  cone on its roof.
+* **In between** are the fountain and its brick ring, the lemonade stand,
+  balloon and treats stalls, a dance floor with speakers, benches, planters,
+  trees and lamp posts. Every lamp post has a bunch of balloons and bunting.
+* **Beyond** are the Ferris wheel, the clock tower, apartment blocks,
+  houses, hills, the lighthouse, far mountains, hot-air balloons and the
+  haven itself floating in the sky.
+
+About two dozen townspeople are out of focus behind the friends, all in real
+catalogue items and the same `#ffdd45` skin. They dance, queue for treats,
+sit on the fountain's rim, walk their pets, buy lemonade, sit at the café,
+wave from a balcony and take a photo of the photo.
+
+The colours are planned so that nobody fades into the background:
+* a clear blue sky and white clouds behind the heads
+* a cool grey paving under the feet
+* a kicker light from behind that rims every character
+* a shallow depth of field that keeps the cast crisp and the town soft
+* a sky fill that is kept mostly white, so yellow skin stays warm in shade
+  instead of turning olive
 
 ## Rendering it again
 
 ```bash
-node image_out_mat/render.js             # the final image (about 2–3 minutes on a CPU)
-node image_out_mat/render.js --preview   # a quick look in about 25 seconds
-node image_out_mat/render.js --preview --debug lookbook --out /tmp/lineup.png   # every outfit in a row
+node image_out_mat/render.js             # the final image (about 3 minutes on a CPU)
 ```
+
+```bash
+node image_out_mat/render.js --preview   # a quick look in about 30 seconds
+```
+
+```bash
+node image_out_mat/render.js --preview --debug lookbook --out /tmp/lineup.png   # every look and pet in a row
+```
+
+The other debug views are `--debug top`, `left`, `right`, `close`, `wide`, and
+`nodof`, which is the shot itself without depth of field. A render also prints
+where each face lands in the frame and flags any face that something else
+covers.
 
 It needs Node, Playwright's Chromium and Python 3. It needs no GPU and no
 running server: `export_items.py` writes the catalogue items the scene uses
@@ -55,9 +97,9 @@ into `items.js`, and `scene.html` loads the engine straight from
 
 | File | What it is |
 | --- | --- |
-| `scene.js` | The scene: the cast, the outfits, the choreography, the pets, the world and the lights. It adds posing on top of the game's rig: head tilt, chest bend, a body that leans and leaves the ground, arms aimed at points in the world, friends' hands solved so they meet, and pets placed so their hands land in their owners'. |
-| `studio.js` | An offline renderer for still images. It draws exactly what the game draws: the same part lists, the meshes from `Geometry.build()` and the engine's texture atlas, repainted at 4× resolution so faces stay sharp. It lights them for a still image: soft sun shadows from many jittered shadow maps, sky light with real occlusion from 150 directions, a soft fill, a rim light, golden light shafts, depth of field, bloom, a tone curve that keeps the company colours true, and a 2× supersampled downsample. |
+| `scene.js` | The scene: the shot, the six looks, the choreography, the pets, the set, the townspeople, the confetti and light trails, and the lights. It adds posing on top of the game's rig: a head that turns to find the camera and stays upright whatever the body is doing, a chest that bends at the waist, a body that leans, tips over and leaves the ground, arms aimed at points in the world, catalogue items held in any hand at any angle, and pets placed by their own bones (on a head, in a hug, hand in hand). |
+| `studio.js` | An offline renderer for still images. It draws exactly what the game draws: the same part lists, the meshes from `Geometry.build()`, and the engine's texture atlas repainted at 4× resolution so faces stay sharp. It then lights them for a still image:<ul><li>soft sun shadows from many jittered shadow maps</li><li>sky light with real occlusion from 150 directions</li><li>a rim light</li><li>depth of field, with the characters' see-through parts (fairy wings, neon fins, glass balloons) laid on afterwards so they stay as sharp as their wearers</li><li>bloom</li><li>a hue-preserving tone curve that keeps the yellow yellow</li><li>a 2× supersampled downsample</li></ul> |
 | `scene.html` | Loads the engine, the items, the renderer and the scene. |
 | `render.js` | The Playwright driver that renders the scene in headless Chromium (software WebGL2) and writes the PNG. |
-| `export_items.py` | Exports the catalogue items that `scene.js` names into `items.js`. |
+| `export_items.py` | Exports the catalogue items (wearables, pet items and held items) that `scene.js` names into `items.js`. |
 | `items.js` | The exported items. It is generated by `export_items.py`, so don't edit it by hand. |

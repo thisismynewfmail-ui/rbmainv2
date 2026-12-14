@@ -16,7 +16,9 @@
        (this is what gives the contact shadows under feet and between
        friends standing shoulder to shoulder)
      * a stylised rim light on the characters, the game's neon as real
-       emissive light, a painted golden-hour sky with clouds
+       emissive light, a painted sky with clouds
+     * the characters' see-through parts (fairy wings, neon fins) laid over
+       the picture after the depth of field, as sharp as their wearers
      * depth of field, bloom, filmic tone mapping, vignette and grain,
        then a filtered downsample to the output size.
 
@@ -267,8 +269,8 @@
     '}'
   ].join('\n');
 
-  /* The sky: a golden-hour gradient, the sun and its glow, and a layer of
-     soft painted clouds lit from the sun's side.  Shared by the composite
+  /* The sky: a gradient from the zenith down to the horizon, the sun and its
+     glow, and a layer of soft painted clouds lit from the sun's side.  Shared by the composite
      (sky pixels, fog colour) and the light dome (its colour per direction
      is worked out on the CPU from the same numbers). */
   var SKY_GLSL = [
@@ -355,6 +357,7 @@
     'uniform vec3 uKeyColor;',
     'uniform float uNeon;',
     'uniform vec2 uSize;',
+    'uniform vec3 uCharLift;',
     SKY_GLSL,
     'out vec4 o;',
     'void main() {',
@@ -406,9 +409,14 @@
     '  float layer = floor(P.w + 0.001);',
     '  float rimK = fract(P.w + 0.001) * 10.0;',
     '  if (layer > 0.5) {',
+    // shade on a character stays warm: a little of the bounce off the
+    // meadow and the light through skin, so yellow never goes olive
+    '    col += albedo * uCharLift * (1.0 - 0.75 * clamp(vis.y, 0.0, 1.0)) * (0.5 + 0.5 * skyVis);',
+    '  }',
+    '  if (rimK > 0.01) {',
     '    float fres = pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 2.6);',
     '    float side = clamp(dot(n, uRimDir) * 0.75 + 0.35, 0.0, 1.0);',
-    '    col += uRimColor * fres * side * uRimStrength * max(rimK, 0.0) * (0.35 + 0.65 * vis.y);',
+    '    col += uRimColor * fres * side * uRimStrength * rimK * (0.3 + 0.7 * clamp(vis.z, 0.0, 1.0));',
     '  }',
     // aerial perspective: distance fades toward the haze of the horizon
     '  float dist = length(P.xyz - uEye);',
@@ -628,13 +636,18 @@
     'uniform vec3 uGain;',
     'uniform vec2 uSize;',
     'out vec4 o;',
-    /* linear through the middle, so a company colour lit at 1.0 comes out
-       as itself; a soft shoulder above, for the sun, the neon and the rims */
+    /* Hue-preserving: the brightest channel is compressed and the others
+       scaled with it, so a bright yellow stays yellow rather than drifting to
+       a greenish white; only the very brightest things (the sun, a hot
+       highlight) bleach toward white, the way film does. */
     'vec3 tonemap(vec3 x) {',
-    '  const float k = 0.66;',
-    '  vec3 over = max(x - k, 0.0);',
-    '  vec3 soft = k + (1.0 - k) * (1.0 - exp(-over / (1.0 - k)));',
-    '  return mix(x, soft, step(vec3(k), x));',
+    '  float m = max(x.r, max(x.g, x.b));',
+    '  if (m <= 1e-5) return x;',
+    '  const float k = 0.8;',
+    '  float mm = m < k ? m : k + (1.0 - k) * (1.0 - exp(-(m - k) / (1.0 - k)));',
+    '  vec3 hue = x * (mm / m);',
+    '  float over = clamp((m - 1.6) / 3.0, 0.0, 1.0);',
+    '  return mix(hue, vec3(mm), over * 0.55);',
     '}',
     'float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
     'void main() {',
@@ -853,8 +866,10 @@
       var kind = part.t || 'box';
       if (!self.meshes[kind]) kind = 'box';
       var see = part.a !== undefined && part.a >= 0 && part.a < 0.999;
-      var key = kind + (see ? '|a' : '|o');
-      var g = groups[key] || (groups[key] = { kind: kind, see: see, list: [] });
+      // a character's see-through parts are drawn apart from the world's: after
+      // the depth of field, so they stay as sharp as whoever is wearing them
+      var key = kind + (see ? (part.layer ? '|ac' : '|aw') : '|o');
+      var g = groups[key] || (groups[key] = { kind: kind, see: see, char: see && !!part.layer, list: [] });
       g.list.push(part);
     });
     this.groups = [];
@@ -929,13 +944,16 @@
   };
 
   /* Draw every batch with ``program`` and ``viewProj``: the opaque ones,
-     the see-through ones, or (a shadow pass) the ones that throw a shadow. */
+     the see-through ones (the world's, or the characters'), or (a shadow
+     pass) the ones that throw a shadow. */
   Studio.prototype.drawGroups = function (program, viewProj, see, shadowPass) {
     var gl = this.gl, self = this;
     gl.uniformMatrix4fv(program.u.uViewProj, false, viewProj);
     this.groups.forEach(function (g) {
       if (see === 'opaque' && g.see) return;
       if (see === 'see' && !g.see) return;
+      if (see === 'seeWorld' && (!g.see || g.char)) return;
+      if (see === 'seeChar' && (!g.see || !g.char)) return;
       var n = shadowPass ? g.shadowN : g.n;
       if (!n) return;
       var mesh = self.meshes[g.kind];
@@ -1115,6 +1133,7 @@
     gl.uniform3fv(cp.u.uKeyDir, norm3(cfg.key.dir));
     gl.uniform3fv(cp.u.uKeyColor, cfg.key.color);
     gl.uniform1f(cp.u.uNeon, cfg.neon || 2.0);
+    gl.uniform3fv(cp.u.uCharLift, cfg.charLift || [0, 0, 0]);
     this.quad();
 
     // see-through parts, forward, depth-tested against the G-buffer
@@ -1132,7 +1151,7 @@
     gl.uniform3fv(fp.u.uKeyColor, cfg.key.color);
     gl.uniform3fv(fp.u.uAmbient, cfg.ambient);
     gl.uniform1f(fp.u.uNeon, cfg.neon || 2.0);
-    this.drawGroups(fp, viewProj, 'see');
+    this.drawGroups(fp, viewProj, 'seeWorld');
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
@@ -1161,6 +1180,23 @@
     gl.uniform2f(bp.u.uTexel, 1 / W, 1 / H);
     gl.uniform1f(bp.u.uMaxCoc, dof.maxCoc * this.ss);
     this.quad();
+    // the characters' see-through parts -- fairy wings, neon fins, glass
+    // balloons -- go on over the blurred picture, depth-tested against the
+    // G-buffer, so they are as sharp as the characters and what shows through
+    // them is as soft as the rest of the world
+    var sfb = this.target([dofT], depth);
+    gl.viewport(0, 0, W, H);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(false);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(fp);
+    this.bindTex(fp, 'uAtlas', 0, this.atlas);
+    this.drawGroups(fp, viewProj, 'seeChar');
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
     gl.finish();
     stamp('dof');
 

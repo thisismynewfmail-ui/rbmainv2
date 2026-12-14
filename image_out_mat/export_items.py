@@ -20,7 +20,7 @@ sys.path.insert(0, ROOT)
 
 from app.models import catalog  # noqa: E402
 
-ID = re.compile(r"""['"]((?:hat|hair|face|shirt|pants|belt|back|pet)_[a-z0-9_]+)['"]""")
+ID = re.compile(r"""['"]((?:hat|hair|face|shirt|pants|belt|back|pet|use)_[a-z0-9_]+)['"]""")
 
 
 def wanted_ids():
