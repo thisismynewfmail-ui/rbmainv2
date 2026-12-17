@@ -166,7 +166,8 @@
     '  float studAO;',
     '  n = studNormal(n, studAO);',
     '  vec3 albedo = toLinear(s.rgb) * studAO;',
-    // material in .a (0 plastic, 1 metal, 2 neon, 3 glass, 4 grass)
+    // material in .a (0 plastic, 1 metal, 2 neon, 3 glass, 4 grass, 5 bright:
+    // plastic that the world's dimming leaves alone)
     '  oAlbedo = vec4(albedo, vParams.y / 8.0);',
     '  oNormal = vec4(n, vParams.z);',
     // layer: 1 = a character or a pet (gets the rim light), 0 = the world;
@@ -358,7 +359,12 @@
     'uniform float uNeon;',
     'uniform vec2 uSize;',
     'uniform vec3 uCharLift;',
+    'uniform float uWorldLight;',
+    'uniform float uWorldSat;',
+    'uniform float uSkySat;',
+    'uniform vec2 uSatRange;',
     SKY_GLSL,
+    'vec3 saturate3(vec3 c, float k) { return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, k); }',
     'out vec4 o;',
     'void main() {',
     '  ivec2 px = ivec2(gl_FragCoord.xy);',
@@ -366,7 +372,7 @@
     '  vec2 ndc = gl_FragCoord.xy / uSize * 2.0 - 1.0;',
     '  vec4 far = uInvViewProj * vec4(ndc, 1.0, 1.0);',
     '  vec3 ray = normalize(far.xyz / far.w - uEye);',
-    '  if (P.w < -0.5) { o = vec4(skyWithClouds(ray), 1.0); return; }',
+    '  if (P.w < -0.5) { o = vec4(saturate3(skyWithClouds(ray), uSkySat), 1.0); return; }',
     '  vec4 A = texelFetch(uAlbedo, px, 0);',
     '  vec4 N = texelFetch(uNormal, px, 0);',
     '  vec3 n = N.xyz;',
@@ -407,6 +413,13 @@
     '  col += albedo * N.w;',
     // the rim: characters catch the low sun round their edges
     '  float layer = floor(P.w + 0.001);',
+    // the world sits a little under the cast, so the characters stand out
+    // from it -- all but what is marked bright (the confetti in the air)
+    '  if (layer < 0.5 && abs(material - 5.0) > 0.5) col *= uWorldLight;',
+    // ...and quieter in colour, the confetti included, so the cast's colours
+    // are the loudest thing in the picture
+    '  float wd = length(P.xyz - uEye);',
+    '  if (layer < 0.5) col = saturate3(col, mix(1.0, uWorldSat, smoothstep(uSatRange.x, uSatRange.y, wd)));',
     '  float rimK = fract(P.w + 0.001) * 10.0;',
     '  if (layer > 0.5) {',
     // shade on a character stays warm: a little of the bounce off the
@@ -422,7 +435,7 @@
     '  float dist = length(P.xyz - uEye);',
     '  float f = clamp((dist - uFogStart) / max(uFogEnd - uFogStart, 1.0), 0.0, 1.0);',
     '  f = f * f * (3.0 - 2.0 * f) * uFogMax;',
-    '  vec3 haze = mix(uFogColor, skyColor(normalize(vec3(ray.x, max(ray.y, 0.02), ray.z)), false), 0.55);',
+    '  vec3 haze = saturate3(mix(uFogColor, skyColor(normalize(vec3(ray.x, max(ray.y, 0.02), ray.z)), false), 0.55), uSkySat);',
     '  col = mix(col, haze, f);',
     '  o = vec4(col, 1.0);',
     '}'
@@ -441,6 +454,8 @@
     'uniform vec3 uKeyColor;',
     'uniform vec3 uAmbient;',
     'uniform float uNeon;',
+    'uniform float uWorldLight;',
+    'uniform float uWorldSat;',
     'out vec4 o;',
     'void main() {',
     '  bool cut;',
@@ -463,6 +478,8 @@
     '  vec3 h = normalize(V + uSunDir);',
     '  col += uSunColor * pow(max(dot(n, h), 0.0), 50.0) * 0.6;',
     '  col += albedo * vParams.z;',
+    '  if (vParams.w < 0.5 && abs(material - 5.0) > 0.5) col *= uWorldLight;',
+    '  if (vParams.w < 0.5) col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, uWorldSat);',
     '  o = vec4(col, clamp(alpha, 0.0, 1.0));',
     '}'
   ].join('\n');
@@ -861,7 +878,7 @@
   Studio.prototype.setParts = function (parts) {
     var gl = this.gl, self = this;
     var groups = {};
-    var MAT = { metal: 1, neon: 2, glass: 3, grass: 4 };
+    var MAT = { metal: 1, neon: 2, glass: 3, grass: 4, bright: 5 };
     parts.forEach(function (part) {
       var kind = part.t || 'box';
       if (!self.meshes[kind]) kind = 'box';
@@ -1134,6 +1151,11 @@
     gl.uniform3fv(cp.u.uKeyColor, cfg.key.color);
     gl.uniform1f(cp.u.uNeon, cfg.neon || 2.0);
     gl.uniform3fv(cp.u.uCharLift, cfg.charLift || [0, 0, 0]);
+    gl.uniform1f(cp.u.uWorldLight, cfg.worldLight === undefined ? 1 : cfg.worldLight);
+    gl.uniform1f(cp.u.uWorldSat, cfg.worldSaturation === undefined ? 1 : cfg.worldSaturation);
+    gl.uniform1f(cp.u.uSkySat, cfg.skySaturation === undefined ? 1 : cfg.skySaturation);
+    var sr = cfg.worldSaturationRange || [0, 0.001];
+    gl.uniform2f(cp.u.uSatRange, sr[0], sr[1]);
     this.quad();
 
     // see-through parts, forward, depth-tested against the G-buffer
@@ -1151,6 +1173,8 @@
     gl.uniform3fv(fp.u.uKeyColor, cfg.key.color);
     gl.uniform3fv(fp.u.uAmbient, cfg.ambient);
     gl.uniform1f(fp.u.uNeon, cfg.neon || 2.0);
+    gl.uniform1f(fp.u.uWorldLight, cfg.worldLight === undefined ? 1 : cfg.worldLight);
+    gl.uniform1f(fp.u.uWorldSat, cfg.worldSaturation === undefined ? 1 : cfg.worldSaturation);
     this.drawGroups(fp, viewProj, 'seeWorld');
     gl.depthMask(true);
     gl.disable(gl.BLEND);

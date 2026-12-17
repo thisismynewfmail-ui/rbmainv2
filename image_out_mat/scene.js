@@ -552,13 +552,17 @@
   function pick(r, list) { return list[Math.floor(r() * list.length) % list.length]; }
 
   // the haven's own palette (static/js/family/haven.js), and the square's
-  var DARK = '#34373d', WOOD = '#a0683a', WHITE = '#f2f3f3', SAND = '#e3cd8f',
-      WATER = '#3d8ee3', METAL = '#8d939c', TRUNK = '#7a4e2c';
-  var PAVE = '#c2c7cf', PAVE2 = '#b3b8c1', KERB = '#a9aeb6', BRICK = '#c9694c', GRASS = '#57b95a';
-  var LEAVES = ['#4fae4f', '#5cbf55', '#45a34c', '#66c45c'];
-  var PINES = ['#2b7d36', '#33913f', '#287233'];
-  var FLAGS = ['#ff4f86', '#3fa9ff', '#ffffff', '#7ed957', '#b48cf0', '#ff8a3d', '#4fe0c0'];
-  var BALLOONS = ['#ff4f86', '#3fa9ff', '#b48cf0', '#ffffff', '#ff6b3d', '#4fe0c0', '#ff7ac8'];
+  /* Everything behind the friends is in deep, rich colours -- jewel-toned
+     shopfronts, dark slate paving, no white balloons or bunting -- so the
+     cast's #ffdd45 skin and bright outfits stand clear of it. */
+  var DARK = '#34373d', WOOD = '#7c4c2b', WHITE = '#b8ad99', SAND = '#b89c62',
+      WATER = '#2f6fb8', METAL = '#6d737c', TRUNK = '#5e3b22';
+  var PAVE = '#596173', PAVE2 = '#4c5365', KERB = '#3f4554', BRICK = '#7a3a2c', GRASS = '#2f7d3a';
+  var LEAVES = ['#2f7d3a', '#3a8a40', '#2a6f35', '#41944a'];
+  var PINES = ['#1f5a2a', '#24652f', '#1c5226'];
+  // the decorations in a few coordinated hues rather than a rainbow
+  var FLAGS = ['#b8456e', '#3f5fa8', '#2f7f7a', '#6a55a0'];
+  var BALLOONS = ['#b8456e', '#3f5fa8', '#2f7f7a', '#6a55a0'];
   var BLOOMS = ['#ff5a8a', '#ffffff', '#b48cff', '#ff9f43', '#ff6fa8', '#7fd3ff'];
 
   // ---------------------------------------------------------------- haven props
@@ -579,7 +583,7 @@
   }
   function planter(B, x, z, r, k) {
     B.at(x, 0, z, 0, k || 1);
-    B.box(0, 0, 0, 1.7, 1.0, 1.7, '#9da2a9', { st: 1 });
+    B.box(0, 0, 0, 1.7, 1.0, 1.7, '#5d636e', { st: 1 });
     B.box(0, 1.0, 0, 1.42, 0.1, 1.42, '#5b3a29');
     for (var i = 0; i < 6; i++) {
       var a = i / 6 * Math.PI * 2 + r(), d = 0.4 + r() * 0.14;
@@ -604,21 +608,21 @@
   }
   function fountain(B, x, z, k) {
     B.at(x, 0, z, 0, k || 1);
-    B.add('cyl', 0, 0.95, 0, 9.4, 1.9, 9.4, '#c7ccd2', { st: 1 });
+    B.add('cyl', 0, 0.95, 0, 9.4, 1.9, 9.4, '#767c87', { st: 1 });
     B.add('cyl', 0, 1.93, 0, 8.2, 0.12, 8.2, WATER, { m: 'glass' });
-    B.add('cyl', 0, 3.2, 0, 1.4, 2.6, 1.4, '#b9bec5');
-    B.add('cyl', 0, 4.75, 0, 4.4, 0.7, 4.4, '#c7ccd2', { st: 1 });
+    B.add('cyl', 0, 3.2, 0, 1.4, 2.6, 1.4, '#686e79');
+    B.add('cyl', 0, 4.75, 0, 4.4, 0.7, 4.4, '#767c87', { st: 1 });
     B.add('cyl', 0, 5.13, 0, 3.7, 0.12, 3.7, WATER, { m: 'glass' });
-    B.add('cyl', 0, 5.9, 0, 0.8, 1.6, 0.8, '#b9bec5');
-    B.add('sph', 0, 6.85, 0, 1.3, 0.9, 1.3, '#c7ccd2');
+    B.add('cyl', 0, 5.9, 0, 0.8, 1.6, 0.8, '#686e79');
+    B.add('sph', 0, 6.85, 0, 1.3, 0.9, 1.3, '#767c87');
     // the water: a plume off the top and a ring of arcs falling into the bowl
-    B.add('cyl', 0, 8.1, 0, 0.5, 2.2, 0.5, '#d8f1ff', { a: 0.55, m: 'glass', noShadow: 1 });
-    B.add('sph', 0, 9.3, 0, 1.5, 0.9, 1.5, '#e6f7ff', { a: 0.5, m: 'glass', noShadow: 1 });
+    B.add('cyl', 0, 8.1, 0, 0.5, 2.2, 0.5, '#9cc0e0', { a: 0.55, m: 'glass', noShadow: 1 });
+    B.add('sph', 0, 9.3, 0, 1.5, 0.9, 1.5, '#a6c6e2', { a: 0.5, m: 'glass', noShadow: 1 });
     for (var i = 0; i < 10; i++) {
       var a = i / 10 * Math.PI * 2;
       for (var j = 0; j < 5; j++) {
         var t = j / 4, rr = 0.6 + t * 1.5, yy = 9.1 - t * t * 3.6;
-        B.add('sph', Math.sin(a) * rr, yy, Math.cos(a) * rr, 0.32, 0.32, 0.32, '#e6f7ff',
+        B.add('sph', Math.sin(a) * rr, yy, Math.cos(a) * rr, 0.32, 0.32, 0.32, '#a6c6e2',
               { a: 0.55, m: 'glass', noShadow: 1 });
       }
     }
@@ -634,48 +638,48 @@
   function lemonadeStand(B, x, z, yaw) {
     B.at(x, 0, z, yaw);
     B.box(0, 0, 0, 5.6, 3.0, 2.6, WHITE);
-    B.box(0, 0.4, 1.32, 5.2, 2.2, 0.1, '#ff8fb8');
-    B.add('box', 0, 1.5, 1.4, 3.6, 1.1, 0.08, '#ffffff', { dec: 't~LEMONADE~#ffffff~#e8336f~3.3' });
+    B.box(0, 0.4, 1.32, 5.2, 2.2, 0.1, '#c43f72');
+    B.add('box', 0, 1.5, 1.4, 3.6, 1.1, 0.08, '#cbbfa9', { dec: 't~LEMONADE~#e8dccb~#b8305f~3.3' });
     B.box(0, 3.0, 0, 6.0, 0.35, 3.0, WOOD);
     [[-2.8, -1.3], [2.8, -1.3], [-2.8, 1.3], [2.8, 1.3]].forEach(function (p) {
       B.box(p[0], 3.3, p[1], 0.3, 3.4, 0.3, WHITE);
     });
     for (var s = 0; s < 6; s++) {
-      B.add('box', -2.5 + s, 7.1, 0.2, 1.0, 0.3, 3.8, s % 2 ? WHITE : '#ff4f86', { r: [0.32, 0, 0] });
+      B.add('box', -2.5 + s, 7.1, 0.2, 1.0, 0.3, 3.8, s % 2 ? WHITE : '#d8336a', { r: [0.32, 0, 0] });
     }
-    B.add('cyl', -1.4, 3.85, 0.4, 0.9, 1.4, 0.9, '#ffe066', { a: 0.85, m: 'glass' });
-    B.add('cyl', 0.6, 3.75, 0.6, 0.5, 0.9, 0.5, '#ffe066');
-    B.add('cyl', 1.5, 3.75, 0.6, 0.5, 0.9, 0.5, '#ffe066');
+    B.add('cyl', -1.4, 3.85, 0.4, 0.9, 1.4, 0.9, '#d8b23a', { a: 0.85, m: 'glass' });
+    B.add('cyl', 0.6, 3.75, 0.6, 0.5, 0.9, 0.5, '#d8b23a');
+    B.add('cyl', 1.5, 3.75, 0.6, 0.5, 0.9, 0.5, '#d8b23a');
   }
   function apartment(B, x, z, yaw, colour, k) {
     B.at(x, 0, z, yaw, k);
-    B.box(0, 0, 0, 13.6, 0.6, 9.6, '#a3a7ad', { st: 1 });
+    B.box(0, 0, 0, 13.6, 0.6, 9.6, '#5d636e', { st: 1 });
     B.box(0, 0.6, 0, 13, 13, 9, colour);
-    B.box(0, 13.6, 0, 13.6, 0.8, 9.6, '#5d6470');
+    B.box(0, 13.6, 0, 13.6, 0.8, 9.6, '#30343c');
     for (var fl = 0; fl < 3; fl++) {
       for (var c = 0; c < 4; c++) {
         var px = -4.8 + c * 3.2, py = 1.8 + fl * 4;
         B.box(px, py, 4.55, 2.4, 2.6, 0.3, WHITE);
-        B.box(px, py + 0.25, 4.62, 1.9, 2.1, 0.3, '#9fd3ff');
+        B.box(px, py + 0.25, 4.62, 1.9, 2.1, 0.3, '#4a6d90');
       }
     }
   }
   function house(B, x, z, yaw, wall, roof, k) {
     B.at(x, 0, z, yaw, k);
-    B.box(0, 0, 0, 12.8, 0.6, 10.8, '#a3a7ad', { st: 1 });
+    B.box(0, 0, 0, 12.8, 0.6, 10.8, '#5d636e', { st: 1 });
     B.box(0, 0.6, 0, 12, 7, 10, wall);
     B.add('wedge', 0, 9.6, 2.75, 13.4, 4, 5.5, roof);
     B.add('wedge', 0, 9.6, -2.75, 13.4, 4, 5.5, roof, { r: [0, Math.PI, 0] });
-    B.box(3.6, 9, -1.6, 1.6, 4, 1.6, '#9b5a43');
+    B.box(3.6, 9, -1.6, 1.6, 4, 1.6, '#6e3b2c');
     B.box(0, 0.6, 5.05, 3.2, 5.6, 0.3, '#6b4226');
     [[-3.8, 5.02], [3.8, 5.02]].forEach(function (w) {
       B.box(w[0], 3.0, w[1], 3.0, 2.8, 0.3, WHITE);
-      B.box(w[0], 3.3, w[1] + 0.08, 2.4, 2.2, 0.3, '#9fd3ff');
+      B.box(w[0], 3.3, w[1] + 0.08, 2.4, 2.2, 0.3, '#4a6d90');
     });
   }
   function lighthouse(B, x, y, z, k) {
     B.at(x, y, z, 0, k);
-    B.add('cyl', 0, 0.6, 0, 7.4, 1.2, 7.4, '#9da2a9', { st: 1 });
+    B.add('cyl', 0, 0.6, 0, 7.4, 1.2, 7.4, '#62676f', { st: 1 });
     var yy = 1.2;
     for (var i = 0; i < 5; i++) {
       var d = 5.2 - 1.4 * i / 5;
@@ -683,7 +687,7 @@
       yy += 3.1;
     }
     B.add('cyl', 0, yy + 0.25, 0, 5.4, 0.5, 5.4, DARK);
-    B.add('cyl', 0, yy + 1.6, 0, 2.8, 2.6, 2.8, '#cfeaff', { m: 'glass' });
+    B.add('cyl', 0, yy + 1.6, 0, 2.8, 2.6, 2.8, '#7fa6c8', { m: 'glass' });
     B.add('cone', 0, yy + 3.8, 0, 3.6, 2.2, 3.6, '#c4281c');
   }
 
@@ -694,28 +698,28 @@
     B.at(x, 0, z, 0, k);
     var R = 17, hub = 20.5, i;
     [-1, 1].forEach(function (side) {
-      B.add('box', side * 5.2, hub / 2, 2.4, 0.9, hub * 1.06, 0.9, '#f2f3f3', { r: [0, 0, side * 0.26] });
-      B.add('box', side * 5.2, hub / 2, -2.4, 0.9, hub * 1.06, 0.9, '#f2f3f3', { r: [0, 0, side * 0.26] });
-      B.add('box', side * 5.2, hub / 2, 0, 0.6, hub * 1.06, 0.6, '#f2f3f3', { r: [0, 0, side * 0.26] });
+      B.add('box', side * 5.2, hub / 2, 2.4, 0.9, hub * 1.06, 0.9, '#33406a', { r: [0, 0, side * 0.26] });
+      B.add('box', side * 5.2, hub / 2, -2.4, 0.9, hub * 1.06, 0.9, '#33406a', { r: [0, 0, side * 0.26] });
+      B.add('box', side * 5.2, hub / 2, 0, 0.6, hub * 1.06, 0.6, '#33406a', { r: [0, 0, side * 0.26] });
     });
-    B.add('cyl', 0, hub, 0, 2.2, 5.6, 2.2, '#ff4f86', { r: [Math.PI / 2, 0, 0] });
+    B.add('cyl', 0, hub, 0, 2.2, 5.6, 2.2, '#d8336a', { r: [Math.PI / 2, 0, 0] });
     var n = 44;
     for (i = 0; i < n; i++) {
       var a = (i + 0.5) / n * Math.PI * 2;
       B.add('box', Math.sin(a) * R, hub + Math.cos(a) * R, 1.2, 0.55, 2 * Math.PI * R / n + 0.1, 0.55,
-            '#f2f3f3', { r: [0, 0, -a] });
+            '#33406a', { r: [0, 0, -a] });
       B.add('box', Math.sin(a) * R, hub + Math.cos(a) * R, -1.2, 0.55, 2 * Math.PI * R / n + 0.1, 0.55,
-            '#f2f3f3', { r: [0, 0, -a] });
+            '#33406a', { r: [0, 0, -a] });
     }
-    var cols = ['#ff4f86', '#3fa9ff', '#7ed957', '#b48cf0', '#ff8a3d', '#4fe0c0'];
+    var cols = ['#e0336e', '#2f62d8', '#2f9a4a', '#7e45cf', '#f06a28', '#16917a'];
     for (i = 0; i < 12; i++) {
       var b = i / 12 * Math.PI * 2;
-      B.add('box', Math.sin(b) * R / 2, hub + Math.cos(b) * R / 2, 1.2, 0.3, R, 0.3, '#f2f3f3', { r: [0, 0, -b] });
-      B.add('box', Math.sin(b) * R / 2, hub + Math.cos(b) * R / 2, -1.2, 0.3, R, 0.3, '#f2f3f3', { r: [0, 0, -b] });
+      B.add('box', Math.sin(b) * R / 2, hub + Math.cos(b) * R / 2, 1.2, 0.3, R, 0.3, '#33406a', { r: [0, 0, -b] });
+      B.add('box', Math.sin(b) * R / 2, hub + Math.cos(b) * R / 2, -1.2, 0.3, R, 0.3, '#33406a', { r: [0, 0, -b] });
       var gx = Math.sin(b) * R, gy = hub + Math.cos(b) * R;
       B.add('rbox', gx, gy - 2.0, 0, 2.6, 2.4, 2.6, cols[i % cols.length]);
-      B.add('box', gx, gy - 0.5, 0, 0.25, 1.2, 0.25, '#f2f3f3');
-      B.add('box', gx, gy - 1.7, 1.32, 1.8, 0.9, 0.1, '#bfe6ff');
+      B.add('box', gx, gy - 0.5, 0, 0.25, 1.2, 0.25, '#33406a');
+      B.add('box', gx, gy - 1.7, 1.32, 1.8, 0.9, 0.1, '#5d82a6');
     }
   }
 
@@ -727,16 +731,16 @@
   function shopfront(B, x, z, yaw, o, r) {
     var w = o.w, fl = o.floors || 2, gh = 5.4, uh = 4.4;
     var H = gh + (fl - 1) * uh, d = o.depth || 9;
-    var trim = o.trim || '#ffffff';
+    var trim = o.trim || '#b8ad99';
     B.at(x, 0, z, yaw, o.k || 1);
     // the body, the plinth it stands on, a band between floors
     B.box(0, 0, -d / 2, w, H, d, o.wall);
-    B.box(0, 0, 0.12, w + 0.3, 0.55, 0.5, '#9aa0a8', { st: 1 });
+    B.box(0, 0, 0.12, w + 0.3, 0.55, 0.5, '#525866', { st: 1 });
     for (var f = 1; f < fl; f++) B.box(0, gh + (f - 1) * uh - 0.25, 0.08, w + 0.2, 0.4, 0.35, trim);
     // the shop: a wide window, a door, a step
     var ww = w * 0.52, wx = -w * 0.14;
     B.box(wx, 0.55, 0.06, ww + 0.5, 3.5, 0.3, trim);
-    B.box(wx, 0.85, 0.16, ww, 2.9, 0.22, o.glass || '#a9dcff', { m: 'glass' });
+    B.box(wx, 0.85, 0.16, ww, 2.9, 0.22, o.glass || '#3e5f80', { m: 'glass' });
     B.box(wx, 0.85, 0.2, 0.18, 2.9, 0.22, trim);
     // a display inside the window: the shop's own colours on a shelf
     if (o.display) {
@@ -771,7 +775,7 @@
       for (var i = 0; i < nw; i++) {
         var px = -w / 2 + (i + 0.5) * w / nw;
         B.box(px, wy, 0.06, 2.3, 2.9, 0.3, trim);
-        B.box(px, wy + 0.22, 0.14, 1.8, 2.46, 0.24, '#9fd3ff', { m: 'glass' });
+        B.box(px, wy + 0.22, 0.14, 1.8, 2.46, 0.24, '#4a6d90', { m: 'glass' });
         B.box(px, wy + 0.22, 0.18, 0.14, 2.46, 0.24, trim);
         B.box(px, wy - 0.25, 0.32, 2.6, 0.2, 0.6, trim);
         if ((i + f) % 2 === 0 || o.flowerAll) {
@@ -799,12 +803,12 @@
       for (var m = 0; m < 2; m++) {
         var mx = -w * 0.22 + m * w * 0.44;
         B.box(mx, H + 0.9, 0.3, 1.8, 1.9, 0.6, trim);
-        B.box(mx, H + 1.1, 0.5, 1.3, 1.4, 0.3, '#9fd3ff');
+        B.box(mx, H + 1.1, 0.5, 1.3, 1.4, 0.3, '#4a6d90');
       }
     } else {
       B.box(0, H + 0.5, 0.05, w + 0.3, 0.9, 0.5, trim);
     }
-    if (o.chimney) B.box(w * 0.3, H + 1, -d * 0.55, 1.4, 4.2, 1.4, '#9b5a43');
+    if (o.chimney) B.box(w * 0.3, H + 1, -d * 0.55, 1.4, 4.2, 1.4, '#6e3b2c');
     return { top: H, B: B };
   }
 
@@ -863,7 +867,7 @@
     B.add('cyl', 0, 0.05, 0, 1.4, 0.1, 1.4, DARK);
     B.add('cyl', 0, 1.3, 0, 0.18, 2.5, 0.18, DARK);
     B.add('cyl', 0, 2.6, 0, 2.6, 0.14, 2.6, WHITE);
-    B.add('cyl', 0, 4.4, 0, 0.12, 3.6, 0.12, '#e9e6de');
+    B.add('cyl', 0, 4.4, 0, 0.12, 3.6, 0.12, '#8f877a');
     B.add('cone', 0, 6.35, 0, 6.2, 1.3, 6.2, cols[0]);
     for (var i = 0; i < 8; i++) {
       var a = i / 8 * Math.PI * 2;
@@ -878,7 +882,7 @@
     B.at(x, 0, z, yaw);
     B.box(0, 0, 0, 5.0, 2.6, 2.4, WHITE);
     B.box(0, 0.3, 1.22, 4.6, 2.0, 0.08, cols[0]);
-    if (sign) B.add('box', 0, 1.3, 1.3, 3.4, 1.0, 0.06, '#ffffff', { dec: 't~' + sign + '~#ffffff~' + cols[0] + '~3.4' });
+    if (sign) B.add('box', 0, 1.3, 1.3, 3.4, 1.0, 0.06, '#cbbfa9', { dec: 't~' + sign + '~#e8dccb~' + cols[0] + '~3.4' });
     [[-2.4, -1.1], [2.4, -1.1], [-2.4, 1.1], [2.4, 1.1]].forEach(function (p) {
       B.box(p[0], 2.6, p[1], 0.25, 3.4, 0.25, WHITE);
     });
@@ -904,11 +908,11 @@
   /* The haven itself, floating over the town. */
   function floatingIsland(B, x, y, z, k, r) {
     B.at(x, y, z, 0.4, k);
-    B.add('cyl', 0, 0, 0, 44, 3, 44, '#5cbd60', { st: 1 });
+    B.add('cyl', 0, 0, 0, 44, 3, 44, '#3f8f45', { st: 1 });
     B.add('cyl', 0, -1.4, 0, 47, 1.6, 47, SAND);
     B.add('cyl', 0, -5.6, 0, 40, 7, 40, '#7b5a3c');
     B.add('cone', 0, -19, 0, 30, 20, 30, '#77797e', { r: [Math.PI, 0, 0] });
-    B.add('box', 19, -12, 8, 3, 24, 1.2, '#cfeaff', { a: 0.6, m: 'glass', noShadow: 1 });
+    B.add('box', 19, -12, 8, 3, 24, 1.2, '#8fb6d8', { a: 0.6, m: 'glass', noShadow: 1 });
     var spots = [B.point(-4, 0, -3), B.point(8, 0, 4), B.point(-10, 0, 6)];
     // the house and two trees stand on the island: built at the ground, lifted up
     function lifted(fn) {
@@ -916,7 +920,7 @@
       fn();
       for (var j = start; j < B.parts.length; j++) B.parts[j].p[1] += y + 1.5 * k;
     }
-    lifted(function () { house(B, spots[0][0], spots[0][2], 0.9, '#f2efe6', '#e8557a', k * 0.95); });
+    lifted(function () { house(B, spots[0][0], spots[0][2], 0.9, '#b07a5a', '#8f2f4f', k * 0.95); });
     lifted(function () { ballTree(B, spots[1][0], spots[1][2], k * 1.05, r); });
     lifted(function () { ballTree(B, spots[2][0], spots[2][2], k * 0.9, r); });
   }
@@ -935,7 +939,7 @@
     B.add('cyl', -9, 0.02, -27, 13.2, 0.06, 13.2, PAVE, { st: 1 });
     fountain(B, -9, -27, 1.0);
     // the far kerb and the pavement in front of the shops
-    B.box(0, 0, -45.5, 220, 0.45, 5, '#bcc1c8', { st: 1 });
+    B.box(0, 0, -45.5, 220, 0.45, 5, '#4e5566', { st: 1 });
     B.box(0, 0, -43.2, 220, 0.5, 0.4, KERB);
     // grass verges with flowers at the far ends of the square
     B.box(-58, 0, -34, 26, 0.3, 14, GRASS, { st: 1, m: 'grass' });
@@ -943,61 +947,61 @@
 
     // ---- the far side of the square: a terrace of shops facing the lens
     var row = [
-      { x: -52, w: 13, o: { wall: '#ffb3c7', floors: 3, roof: 'gable', roofCol: '#4a5f8f', awning: ['#ff5c8a', '#ffffff'],
-                           sign: ['BAKERY', '#ffffff', '#e0447a'], display: ['#ffd1dc', '#fff4e0', '#ff9ec0'],
-                           displayMesh: 'cyl', shutters: '#ff7aa2', chimney: 1 } },
-      { x: -38.5, w: 13, o: { wall: '#79d5bf', floors: 3, roof: 'mansard', roofCol: '#2f6f8f', awning: ['#ff5c93', '#ffffff'],
-                             sign: ['PET ZONE', '#ff5c93', '#ffffff'], display: ['#ffffff', '#ff9ec0', '#9fe0ff', '#c8a6ff'],
+      { x: -52, w: 13, o: { wall: '#a8405f', floors: 3, roof: 'gable', roofCol: '#2a3352', awning: ['#d8336a', '#a89c86'],
+                           sign: ['BAKERY', '#cbbfa9', '#a8304f'], display: ['#e8a8b8', '#e0d0b0', '#d87a9a'],
+                           displayMesh: 'cyl', shutters: '#7d2a45', chimney: 1 } },
+      { x: -38.5, w: 13, o: { wall: '#1e7a6c', floors: 3, roof: 'mansard', roofCol: '#173e52', awning: ['#e0336e', '#a89c86'],
+                             sign: ['PET ZONE', '#e0336e', '#fff4f8'], display: ['#cbbfa9', '#e06a98', '#5fb0d8', '#9a7ad8'],
                              flowerAll: 1 } },
-      { x: -25, w: 12, o: { wall: '#b9a7f2', floors: 2, roof: 'gable', roofCol: '#e8557a', awning: ['#6a4fd8', '#ffffff'],
-                           sign: ['HAT SHOP', '#ffffff', '#6a4fd8'], display: ['#2a2d33', '#e8557a', '#3fa9ff'],
-                           displayMesh: 'cyl', shutters: '#7d64e0' } },
-      { x: -12, w: 12, o: { wall: '#f4efe6', floors: 2, roof: 'flat', awning: ['#2f8f8a', '#ffffff'],
-                           sign: ['FLOWERS', '#2f8f8a', '#ffffff'], display: ['#ff5a8a', '#ffffff', '#b48cff', '#ff9f43'] } },
-      { x: 1, w: 12, o: { wall: '#ffc2a8', floors: 2, roof: 'gable', roofCol: '#3d5f9e', awning: ['#3d6fd8', '#ffffff'],
-                         sign: ['BOOKS', '#3d6fd8', '#ffffff'], display: ['#e8557a', '#3d6fd8', '#2f8f8a'],
-                         displayMesh: 'box', shutters: '#3d6fd8' } },
-      { x: 14, w: 12, o: { wall: '#8ec9f2', floors: 3, roof: 'mansard', roofCol: '#34507f', awning: ['#ffffff', '#ff6f61'],
-                          sign: ['TOY SHOP', '#ff6f61', '#ffffff'], display: ['#ff4f86', '#3fa9ff', '#7ed957', '#b48cf0'],
+      { x: -25, w: 12, o: { wall: '#4f3d8f', floors: 2, roof: 'gable', roofCol: '#7a2a45', awning: ['#6a4fd8', '#a89c86'],
+                           sign: ['HAT SHOP', '#cbbfa9', '#4f3d8f'], display: ['#2a2d33', '#c43f6a', '#2f62d8'],
+                           displayMesh: 'cyl', shutters: '#3a2c6e' } },
+      { x: -12, w: 12, o: { wall: '#2f5f4f', floors: 2, roof: 'flat', awning: ['#16917a', '#a89c86'],
+                           sign: ['FLOWERS', '#16917a', '#f2efe6'], display: ['#e0336e', '#cbbfa9', '#9a7ad8', '#f06a28'] } },
+      { x: 1, w: 12, o: { wall: '#8f4a35', floors: 2, roof: 'gable', roofCol: '#22345e', awning: ['#2f62d8', '#a89c86'],
+                         sign: ['BOOKS', '#2f62d8', '#f2efe6'], display: ['#c43f6a', '#2f62d8', '#16917a'],
+                         displayMesh: 'box', shutters: '#22345e' } },
+      { x: 14, w: 12, o: { wall: '#2c558f', floors: 3, roof: 'mansard', roofCol: '#1c2a4a', awning: ['#a89c86', '#d8433a'],
+                          sign: ['TOY SHOP', '#d8433a', '#fff4ee'], display: ['#e0336e', '#2f9fd8', '#2f9a4a', '#7e45cf'],
                           displayMesh: 'box', flowerAll: 1 } },
-      { x: 27.5, w: 13, o: { wall: '#c6eebd', floors: 2, roof: 'gable', roofCol: '#c4583f', awning: ['#3fae5a', '#ffffff'],
-                            sign: ['GREENGROCER', '#ffffff', '#2f8f4a'], display: ['#ff6b3d', '#7ed957', '#e8334d'],
-                            shutters: '#3fae5a', chimney: 1 } },
-      { x: 41, w: 12, o: { wall: '#f6b8e8', floors: 3, roof: 'flat', awning: ['#b04fd8', '#ffffff'],
-                          sign: ['ARCADE', '#2a1640', '#ff6bf0'], display: ['#4ff2ff', '#ff6bf0', '#7dff9a'] } },
-      { x: 54, w: 12, o: { wall: '#9fd8d0', floors: 2, roof: 'gable', roofCol: '#4a5f8f', awning: ['#2f8f8a', '#ffffff'],
-                          sign: ['GIFTS', '#ffffff', '#2f8f8a'], display: ['#ff4f86', '#ffffff', '#3fa9ff'] } }
+      { x: 27.5, w: 13, o: { wall: '#3b6b3b', floors: 2, roof: 'gable', roofCol: '#7a3828', awning: ['#2f9a4a', '#a89c86'],
+                            sign: ['GREENGROCER', '#cbbfa9', '#245f34'], display: ['#f06a28', '#4fae4f', '#c4283d'],
+                            shutters: '#1f4f2a', chimney: 1 } },
+      { x: 41, w: 12, o: { wall: '#6a2f7a', floors: 3, roof: 'flat', awning: ['#b04fd8', '#a89c86'],
+                          sign: ['ARCADE', '#2a1640', '#ff6bf0'], display: ['#3fc8d8', '#d84fc8', '#4fc87a'] } },
+      { x: 54, w: 12, o: { wall: '#246a72', floors: 2, roof: 'gable', roofCol: '#2a3352', awning: ['#16917a', '#a89c86'],
+                          sign: ['GIFTS', '#cbbfa9', '#1d6a62'], display: ['#e0336e', '#cbbfa9', '#2f62d8'] } }
     ];
     row.forEach(function (b) { b.o.w = b.w; shopfront(B, b.x, -48, 0, b.o, r); });
     // a balcony on the toy shop with flags, a hanging basket on the pet shop
     B.at(14, 0, -48, 0);
-    B.box(0, 5.15, 0.9, 8.4, 0.35, 1.8, '#ffffff');
-    for (i = 0; i < 15; i++) B.box(-4.0 + i * 0.57, 5.5, 1.75, 0.14, 1.3, 0.14, '#ffffff');
-    B.box(0, 6.8, 1.75, 8.4, 0.18, 0.2, '#ffffff');
+    B.box(0, 5.15, 0.9, 8.4, 0.35, 1.8, WHITE);
+    for (i = 0; i < 15; i++) B.box(-4.0 + i * 0.57, 5.5, 1.75, 0.14, 1.3, 0.14, WHITE);
+    B.box(0, 6.8, 1.75, 8.4, 0.18, 0.2, WHITE);
 
     // ---- beyond: the clock tower, the town's tall buildings, hills, the haven
     B.at(31, 0, -70, -0.15);
-    B.box(0, 0, 0, 9, 26, 9, '#f3f1ea');
-    B.box(0, 26, 0, 10, 1.0, 10, '#d9d4c8');
-    B.box(0, 27, 0, 7.6, 6, 7.6, '#f3f1ea');
+    B.box(0, 0, 0, 9, 26, 9, '#a69a88');
+    B.box(0, 26, 0, 10, 1.0, 10, '#8a7f70');
+    B.box(0, 27, 0, 7.6, 6, 7.6, '#a69a88');
     B.add('box', 0, 30, 3.85, 5.4, 5.4, 0.2, '#ffffff', { dec: 'clockface' });
-    B.box(0, 27.1, 3.9, 6.0, 0.35, 0.3, '#3d6fd8');
-    B.box(0, 32.55, 3.9, 6.0, 0.35, 0.3, '#3d6fd8');
-    B.box(-2.85, 27.1, 3.9, 0.35, 5.8, 0.3, '#3d6fd8');
-    B.box(2.85, 27.1, 3.9, 0.35, 5.8, 0.3, '#3d6fd8');
-    B.add('cone', 0, 36.5, 0, 10.5, 7.5, 10.5, '#3d6fd8');
+    B.box(0, 27.1, 3.9, 6.0, 0.35, 0.3, '#22408a');
+    B.box(0, 32.55, 3.9, 6.0, 0.35, 0.3, '#22408a');
+    B.box(-2.85, 27.1, 3.9, 0.35, 5.8, 0.3, '#22408a');
+    B.box(2.85, 27.1, 3.9, 0.35, 5.8, 0.3, '#22408a');
+    B.add('cone', 0, 36.5, 0, 10.5, 7.5, 10.5, '#22408a');
     B.add('sph', 0, 40.6, 0, 0.9, 0.9, 0.9, '#f2c230', { m: 'metal' });
-    for (i = 0; i < 4; i++) B.box(-2.6 + i * 1.75, 6 + 6 * (i % 2), 4.55, 1.2, 2.8, 0.2, '#9fd3ff');
+    for (i = 0; i < 4; i++) B.box(-2.6 + i * 1.75, 6 + 6 * (i % 2), 4.55, 1.2, 2.8, 0.2, '#4a6d90');
     ferrisWheel(parts, -42, -98, 1.15);
-    apartment(B, -40, -86, 0.1, '#e9d5ff', 1.5);
-    apartment(B, 58, -80, -0.2, '#bfe6ff', 1.4);
-    apartment(B, 12, -92, 0, '#ffd8c9', 1.3);
-    house(B, -72, -74, 0.4, '#fff2e6', '#e8557a', 1.2);
-    house(B, -24, -84, -0.1, '#e6f7ff', '#3d6fd8', 1.25);
-    house(B, 46, -112, 0.2, '#f6ffe6', '#c4583f', 1.2);
+    apartment(B, -40, -86, 0.1, '#5b467f', 1.5);
+    apartment(B, 58, -80, -0.2, '#35608a', 1.4);
+    apartment(B, 12, -92, 0, '#8f513f', 1.3);
+    house(B, -72, -74, 0.4, '#b07a5a', '#8f2f4f', 1.2);
+    house(B, -24, -84, -0.1, '#5a7fa8', '#24408f', 1.25);
+    house(B, 46, -112, 0.2, '#6f8f55', '#7a3828', 1.2);
     // hills and trees round the town, and far mountains
-    [[-170, -260, 110, 40, '#7dc46a'], [-40, -330, 140, 46, '#86c96f'], [150, -280, 120, 38, '#7cc06a'],
-     [300, -380, 160, 52, '#8fcd78'], [-320, -400, 170, 56, '#92cf7c']].forEach(function (h) {
+    [[-170, -260, 110, 40, '#3f7f45'], [-40, -330, 140, 46, '#4a8a4c'], [150, -280, 120, 38, '#3f7a44'],
+     [300, -380, 160, 52, '#548f55'], [-320, -400, 170, 56, '#5a9458']].forEach(function (h) {
       B.at(0, 0, 0, 0);
       B.add('sph', h[0], -6, h[1], h[2] * 2, h[3] * 2, h[2] * 1.3, h[4], { m: 'grass' });
     });
@@ -1008,48 +1012,48 @@
       else ballTree(B, tx, tz, 1.2 + r() * 0.8, r);
     }
     for (i = 0; i < 9; i++) house(B, -120 + i * 30 + (r() - 0.5) * 8, -170 - r() * 30, (r() - 0.5),
-                                ['#fff2e6', '#e6f7ff', '#f6ffe6', '#ffe6f0'][i % 4],
-                                ['#e8557a', '#3d6fd8', '#c4583f', '#2f8f8a'][i % 4], 1.3);
+                                ['#b07a5a', '#5a7fa8', '#6f8f55', '#a85a7a'][i % 4],
+                                ['#8f2f4f', '#24408f', '#7a3828', '#1d5f5a'][i % 4], 1.3);
     lighthouse(B, 132, 10, -300, 2.2);
-    [[-520, -1000, 300, 170, '#a9bfe4'], [-160, -1100, 340, 210, '#b2c6e8'], [260, -1050, 320, 180, '#a6bce3'],
-     [640, -980, 280, 150, '#b8cbea']].forEach(function (m) {
+    [[-520, -1000, 300, 170, '#5f78a8'], [-160, -1100, 340, 210, '#6a82b0'], [260, -1050, 320, 180, '#5c75a6'],
+     [640, -980, 280, 150, '#7188b6']].forEach(function (m) {
       B.at(0, 0, 0, 0);
       B.add('cone', m[0], -6 + m[3] / 2, m[1], m[2] * 2, m[3], m[2] * 1.6, m[4]);
-      B.add('cone', m[0], -6 + m[3] * 0.86, m[1] + 2, m[2] * 0.62, m[3] * 0.3, m[2] * 0.5, '#f4f8ff');
+      B.add('cone', m[0], -6 + m[3] * 0.86, m[1] + 2, m[2] * 0.62, m[3] * 0.3, m[2] * 0.5, '#c9d3e6');
     });
     floatingIsland(B, -118, 64, -250, 0.55, r);
-    hotAirBalloon(parts, [64, 46, -170], 1.15, ['#ff4f86', '#ffffff', '#3fa9ff', '#ffffff']);
-    hotAirBalloon(parts, [-62, 58, -260], 1.3, ['#7ed957', '#ffffff', '#b48cf0', '#ffffff']);
-    hotAirBalloon(parts, [140, 70, -330], 1.4, ['#ff8a3d', '#ffffff', '#4fe0c0', '#ffffff']);
+    hotAirBalloon(parts, [64, 46, -170], 1.15, ['#e0336e', '#7e45cf', '#2f62d8', '#16917a']);
+    hotAirBalloon(parts, [-62, 58, -260], 1.3, ['#2f9a4a', '#f06a28', '#7e45cf', '#e0336e']);
+    hotAirBalloon(parts, [140, 70, -330], 1.4, ['#f06a28', '#16917a', '#2f62d8', '#c4329a']);
 
     // ---- the café on the left, angled in, and its terrace
-    var cafe = shopfront(B, -26, -16, 0.95, { w: 15, floors: 3, wall: '#8fc6ff', roof: 'mansard', roofCol: '#2d4f8a',
-                                             awning: ['#2f6fd8', '#ffffff'], sign: ['CAFE', '#ffffff', '#2f6fd8'],
-                                             display: ['#fff4e0', '#ffd1dc', '#c8a6ff'], displayMesh: 'cyl',
+    var cafe = shopfront(B, -26, -16, 0.95, { w: 15, floors: 3, wall: '#2a5590', roof: 'mansard', roofCol: '#1a2848',
+                                             awning: ['#2f62d8', '#a89c86'], sign: ['CAFE', '#cbbfa9', '#22408a'],
+                                             display: ['#e0d0b0', '#e8a8b8', '#9a7ad8'], displayMesh: 'cyl',
                                              flowerAll: 1, depth: 10 }, r);
-    cafeTable(B, -18.5, -10.5, ['#ff5c8a', '#ffffff']);
-    cafeTable(B, -16.5, -19.5, ['#2f6fd8', '#ffffff']);
-    cafeTable(B, -23, -27, ['#ff5c8a', '#ffffff']);
+    cafeTable(B, -18.5, -10.5, ['#d8336a', '#a89c86']);
+    cafeTable(B, -16.5, -19.5, ['#2f62d8', '#a89c86']);
+    cafeTable(B, -23, -27, ['#d8336a', '#a89c86']);
     // ---- the ice-cream parlour on the right, a giant cone on its roof
-    var ice = shopfront(B, 27, -14, -0.95, { w: 15, floors: 2, wall: '#ffc6d9', roof: 'flat', awning: ['#ff6f61', '#ffffff'],
-                                            sign: ['ICE CREAM', '#ff6f61', '#ffffff'],
-                                            display: ['#ff9ec0', '#9fe8c8', '#fff4e0', '#c8a6ff'], depth: 10,
-                                            shutters: '#ff8fb0' }, r);
+    var ice = shopfront(B, 27, -14, -0.95, { w: 15, floors: 2, wall: '#a33f68', roof: 'flat', awning: ['#d8433a', '#a89c86'],
+                                            sign: ['ICE CREAM', '#d8433a', '#fff4ee'],
+                                            display: ['#e06a98', '#4fb894', '#e0d0b0', '#9a7ad8'], depth: 10,
+                                            shutters: '#6e2442' }, r);
     B.at(27, 0, -14, -0.95);
-    B.add('cone', 0, ice.top + 3.9, 1.0, 3.0, 5.4, 3.0, '#e0a060', { r: [Math.PI, 0, 0] });
-    B.add('sph', 0, ice.top + 7.4, 1.0, 3.6, 2.8, 3.6, '#ff9ec0');
-    B.add('sph', 0, ice.top + 9.3, 1.0, 3.0, 2.4, 3.0, '#9fe8c8');
+    B.add('cone', 0, ice.top + 3.9, 1.0, 3.0, 5.4, 3.0, '#b87a40', { r: [Math.PI, 0, 0] });
+    B.add('sph', 0, ice.top + 7.4, 1.0, 3.6, 2.8, 3.6, '#d85a8c');
+    B.add('sph', 0, ice.top + 9.3, 1.0, 3.0, 2.4, 3.0, '#3fa886');
     B.add('sph', 0, ice.top + 10.8, 1.0, 0.9, 0.9, 0.9, '#e6233d');
 
     // ---- in the square: stalls, the lemonade stand, the dance floor, benches
     lemonadeStand(B, 15, -27, -0.25);
-    stall(B, -27.5, -36, 0.5, ['#b04fd8'], [['sph', 0.8, 0.8, '#ff4f86'], ['sph', 0.8, 0.8, '#3fa9ff'],
-                                             ['sph', 0.8, 0.8, '#7ed957'], ['sph', 0.8, 0.8, '#ffffff']], 'BALLOONS');
-    stall(B, 30, -33, -0.45, ['#ff6f61'], [['cyl', 0.7, 0.9, '#fff4e0'], ['cyl', 0.7, 0.9, '#ffd1dc'],
-                                            ['cyl', 0.7, 0.9, '#ffffff']], 'TREATS');
+    stall(B, -27.5, -36, 0.5, ['#8a3fb8'], [['sph', 0.8, 0.8, '#e0336e'], ['sph', 0.8, 0.8, '#2f62d8'],
+                                             ['sph', 0.8, 0.8, '#2f9a4a'], ['sph', 0.8, 0.8, '#f06a28']], 'BALLOONS');
+    stall(B, 30, -33, -0.45, ['#c43a32'], [['cyl', 0.7, 0.9, '#d9c9a8'], ['cyl', 0.7, 0.9, '#d8a0b0'],
+                                            ['cyl', 0.7, 0.9, '#c9b89a']], 'TREATS');
     // the dance floor and its speakers, by the toy shop
     B.at(5, 0, -36, 0);
-    var tiles = ['#ff5ad1', '#3cc8ff', '#7dff9a', '#c48bff'];
+    var tiles = ['#b8308f', '#2a8fbf', '#3f9f5a', '#7a4fbf'];
     for (i = 0; i < 4; i++) for (var j = 0; j < 3; j++) {
       B.box(-4.5 + i * 3, 0, -3 + j * 3, 2.9, 0.22, 2.9, tiles[(i + j) % 4], { st: 1 });
     }
@@ -1076,7 +1080,7 @@
     bunting(parts, [-46, 13.5, -47.6], [-14, 10.4, -47.6], 1.6, r, 0.9);
     bunting(parts, [8, 10.4, -47.6], [48, 13.5, -47.6], 1.6, r, 0.9);
     // a balloon arch over the far side of the square, the Pet Day sign at its crown
-    var archCols = ['#ff4f86', '#ffffff', '#3fa9ff', '#ffffff', '#b48cf0', '#ffffff'];
+    var archCols = ['#b8456e', '#3f5fa8', '#2f7f7a', '#6a55a0'];
     var ax0 = -15.5, ax1 = 17.5, az = -38, peak = 23.5, nA = 46;
     for (i = 0; i <= nA; i++) {
       var tA = i / nA, xA = ax0 + (ax1 - ax0) * tA, yA = peak * (1 - Math.pow(2 * tA - 1, 2)) + 0.6;
@@ -1090,22 +1094,22 @@
     }
     B.at(1, 0, az + 0.2, 0);
     B.add('box', 0, peak - 1.2, 0.9, 11.2, 3.1, 0.3, '#ff4f86', { dec: 't~PET DAY!~#ff4f86~#ffffff~3.6' });
-    B.add('box', 0, peak - 1.2, 0.75, 11.8, 3.6, 0.2, '#ffffff');
+    B.add('box', 0, peak - 1.2, 0.75, 11.8, 3.6, 0.2, '#cbbfa9');
 
     // ---- in front of the lens: a planter of flowers at the left, balloons
     // tied to a post at the right -- soft shapes framing the bottom corners
     planter(B, -13.2, 10.5, r, 1.7);
     B.at(14.5, 0, 9.5, 0);
-    B.add('cyl', 0, 2.2, 0, 0.3, 4.4, 0.3, '#f2f3f3');
+    B.add('cyl', 0, 2.2, 0, 0.3, 4.4, 0.3, WHITE);
     balloonBunch(parts, [14.5, 4.4, 9.5], 5, 3.0, r, 1.4, 1.1);
     // chalk drawings on the paving where everybody is: a heart, paw prints
     B.at(0.4, 0.012, 5.6, 0.15);
-    B.add('heart', 0, 0, 0, 2.6, 2.4, 0.02, '#ffd1e6', { r: [-Math.PI / 2, 0, 0], noShadow: 1 });
+    B.add('heart', 0, 0, 0, 2.6, 2.4, 0.02, '#c98aa8', { r: [-Math.PI / 2, 0, 0], noShadow: 1 });
     for (i = 0; i < 6; i++) {
       var px = -6 + i * 1.6, pz = 1.5 + Math.sin(i * 1.3) * 0.6;
-      B.add('cyl', px, 0, pz, 0.62, 0.02, 0.5, '#e8f4ff', { noShadow: 1 });
+      B.add('cyl', px, 0, pz, 0.62, 0.02, 0.5, '#8f9ab0', { noShadow: 1 });
       for (var t2 = 0; t2 < 3; t2++) {
-        B.add('cyl', px - 0.3 + t2 * 0.3, 0, pz - 0.48, 0.2, 0.02, 0.2, '#e8f4ff', { noShadow: 1 });
+        B.add('cyl', px - 0.3 + t2 * 0.3, 0, pz - 0.48, 0.2, 0.02, 0.2, '#8f9ab0', { noShadow: 1 });
       }
     }
     return { cafe: cafe, ice: ice };
@@ -1438,7 +1442,7 @@
     var shape = r();
     var p = { t: shape < 0.75 ? 'box' : (shape < 0.9 ? 'star' : 'heart'), p: at,
               s: shape < 0.75 ? [0.2 * k, 0.32 * k, 0.025] : [0.32 * k, 0.32 * k, 0.06], c: col,
-              r: [r() * 6.28, r() * 6.28, r() * 6.28], noShadow: 1 };
+              r: [r() * 6.28, r() * 6.28, r() * 6.28], noShadow: 1, m: 'bright' };
     if (layer) p.layer = layer;
     parts.push(p);
   }
@@ -1581,7 +1585,7 @@
     for (i = 0; i < 120; i++) {
       var gx = -13 + r() * 27, gz = -6 + r() * 15;
       parts.push({ t: 'box', p: [gx, 0.02, gz], s: [0.22, 0.02, 0.32], c: CONFETTI[Math.floor(r() * CONFETTI.length)],
-                   r: [0, r() * 6.28, 0], noShadow: 1 });
+                   r: [0, r() * 6.28, 0], noShadow: 1, m: 'bright' });
     }
     // ---- a few balloons slipped away, drifting up over the square
     [[-3, 19, -22, '#ff4f86'], [11, 23, -30, '#3fa9ff'], [-15, 26, -40, '#b48cf0'], [4, 30, -60, '#4fe0c0']]
@@ -1599,10 +1603,15 @@
   var KICK_DIR = norm([0.62, 0.40, -0.68]);
   function sky() {
     return {
-      top: L('#246cd8'), mid: L('#6cb2f3'), horizon: L('#d3ecff'), glow: L('#fff4d6'),
-      sunDir: SUN_DIR, sunColor: [5.0, 4.8, 4.4], clouds: 0.62,
-      cloudLit: L('#ffffff'), cloudShade: L('#c7d6ea')
+      top: L('#163f9c'), mid: L('#2f72c8'), horizon: L('#7fa6d6'), glow: L('#ffe9c2'),
+      sunDir: SUN_DIR, sunColor: [5.0, 4.8, 4.4], clouds: 0.4,
+      cloudLit: L('#dfe8f4'), cloudShade: L('#8ea4c4')
     };
+  }
+  /* The light a bright day's sky throws -- kept apart from the deeper blue the
+     picture shows behind the heads, so the cast is lit as brightly as ever. */
+  function lightSky() {
+    return { top: L('#2f7fe6'), mid: L('#79bdf7'), horizon: L('#d9efff'), glow: L('#fff4d6'), sunDir: SUN_DIR };
   }
   function smooth(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
   function skyColour(s) {
@@ -1698,7 +1707,7 @@
              radiance: [1.42, 1.37, 1.27], wrap: 0.0 },
       key: { dir: KICK_DIR, spread: 0.12, samples: Math.max(4, Math.round(12 * q)),
              radiance: [0.95, 0.92, 0.88], far: true, world: 0.22 },
-      sky: { samples: Math.max(24, Math.round(150 * q)), intensity: 0.42, color: skyLight(s, 0.38),
+      sky: { samples: Math.max(24, Math.round(150 * q)), intensity: 0.42, color: skyLight(lightSky(), 0.38),
              far: true }
     });
     say('lights: ' + lights.length);
@@ -1719,15 +1728,19 @@
       sky: s,
       bounce: [0.17, 0.16, 0.14],
       rim: { color: [1.0, 0.96, 0.9], dir: KICK_DIR, strength: 0.85 },
-      fog: { color: L('#dcefff'), start: 35, end: 520, max: 0.55 },
+      fog: { color: L('#3f62a0'), start: 45, end: 650, max: 0.3 },
       key: { dir: KICK_DIR, color: [0.9, 0.88, 0.84] },
       ambient: [0.55, 0.57, 0.62],
       neon: 2.0,
       charLift: [0.10, 0.072, 0.035],
+      worldLight: 0.72,
+      worldSaturation: 0.4,
+      worldSaturationRange: [17, 30],
+      skySaturation: 0.66,
       dof: { focus: focus, aperture: opts.debug ? 0 : 13, maxCoc: opts.debug ? 0 : 13, nearKeep: 0.8 },
       bloom: { threshold: 1.15, strength: 0.2 },
       shafts: { strength: 0 },
-      grade: { exposure: 1.0, vignette: 0.26, grain: 0.008, saturation: 1.1, contrast: 1.08,
+      grade: { exposure: 1.0, vignette: 0.32, grain: 0.008, saturation: 1.1, contrast: 1.08,
                lift: [0.008, 0.008, 0.014], gain: [1.0, 0.99, 0.975] }
     });
     var c2 = document.createElement('canvas');

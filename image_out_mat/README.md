@@ -61,11 +61,18 @@ catalogue items and the same `#ffdd45` skin. They dance, queue for treats,
 sit on the fountain's rim, walk their pets, buy lemonade, sit at the café,
 wave from a balcony and take a photo of the photo.
 
-The colours are planned so that nobody fades into the background:
-* a clear blue sky and white clouds behind the heads
-* a cool grey paving under the feet
-* a kicker light from behind that rims every character
-* a shallow depth of field that keeps the cast crisp and the town soft
+The background is kept deliberately darker and quieter than the cast, so
+nobody fades into it:
+* the square is built in deep jewel tones on dark slate paving, with no white
+  balloons, bunting or clouds to pull the eye
+* the decorations come in a few coordinated hues rather than a rainbow
+* the renderer lights the world at 72% while the cast stays fully lit
+  (`worldLight`)
+* the world keeps 40% of its colour, faded in with distance so the far
+  square is the quietest (`worldSaturation`, `worldSaturationRange`); the
+  sky is softened too
+* a kicker light from behind rims every character
+* a shallow depth of field keeps the cast crisp and the town soft
 * a sky fill that is kept mostly white, so yellow skin stays warm in shade
   instead of turning olive
 
