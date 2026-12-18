@@ -94,7 +94,7 @@
       <li class="lp-hm-tile{{ ' is-live' if t.live else '' }}" data-k="{{ t.key }}" style="--i:{{ loop.index0 }}">
         <span class="lp-hm-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ t.icon }}"/></svg></span>
         <span class="lp-hm-t">
-          <b class="lp-hm-n" data-count-to="{{ t.value }}">{{ t.text }}</b>
+          <b class="lp-hm-n" data-count-to="{{ t.value }}" style="--len:{{ len(t.text) }};--sep:{{ t.text.count(',') }}">{{ t.text }}</b>
           <span class="lp-hm-l">{{ t.label }}</span>
           <small class="lp-hm-s">{{ t.sub }}</small>
         </span>
@@ -438,9 +438,9 @@
     </header>
     <ul class="lp-comm" role="list" style="--n:{{ len(community.tiles) }}">
       {% for t in community.tiles %}
-      <li class="lp-comm-tile f-reveal{{ ' is-live' if t.live else '' }}" style="--d:{{ round(loop.index0 * 0.08, 2) }}s">
+      <li class="lp-comm-tile f-reveal{{ ' is-live' if t.live else '' }}" data-k="{{ t.key }}" style="--d:{{ round(loop.index0 * 0.08, 2) }}s">
         <span class="lp-comm-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ t.icon }}"/></svg></span>
-        <b class="lp-comm-n" data-count-to="{{ t.value }}">{{ t.text }}</b>
+        <b class="lp-comm-n" data-count-to="{{ t.value }}" style="--len:{{ len(t.text) }};--sep:{{ t.text.count(',') }}">{{ t.text }}</b>
         <span class="lp-comm-l">{{ t.label }}</span>
         <small class="lp-comm-s">{{ t.sub }}</small>
       </li>

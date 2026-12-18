@@ -139,7 +139,7 @@
       <li class="ml-hm-tile{{ ' is-live' if t.live else '' }}" data-k="{{ t.key }}" style="--i:{{ loop.index0 }}">
         <span class="ml-hm-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ t.icon }}"/></svg></span>
         <span class="ml-hm-t">
-          <b class="ml-hm-n" data-count-to="{{ t.value }}">{{ t.text }}</b>
+          <b class="ml-hm-n" data-count-to="{{ t.value }}" style="--len:{{ len(t.text) }};--sep:{{ t.text.count(',') }}">{{ t.text }}</b>
           <span class="ml-hm-l">{{ t.label }}</span>
           <small class="ml-hm-s">{{ t.sub }}</small>
         </span>
@@ -558,7 +558,7 @@
       {% for t in community.tiles %}
       <li class="ml-comm-tile{{ ' is-live' if t.live else '' }}" data-k="{{ t.key }}">
         <span class="ml-comm-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ t.icon }}"/></svg></span>
-        <b class="ml-comm-n" data-count-to="{{ t.value }}">{{ t.text }}</b>
+        <b class="ml-comm-n" data-count-to="{{ t.value }}" style="--len:{{ len(t.text) }};--sep:{{ t.text.count(',') }}">{{ t.text }}</b>
         <span class="ml-comm-l">{{ t.label }}</span>
         <small class="ml-comm-s">{{ t.sub }}</small>
       </li>
