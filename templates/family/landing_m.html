@@ -476,7 +476,7 @@
         <ul class="ml-worlds" aria-label="The worlds" data-ml-stagger>
           {% for w in worlds %}
           <li class="ml-world" style="--i:{{ loop.index0 }}" data-m-spotlight>
-            <span class="ml-world-shot"><canvas class="world-shot" width="384" height="256" data-world="{{ w.thumb }}" data-world-script="{{ w.thumb_script }}" data-colors="{{ to_json(w.colors) }}" data-name="{{ w.name }}" aria-hidden="true"></canvas></span>
+            <span class="ml-world-shot">{% if w.pic %}<img src="{{ w.pic }}" width="640" height="360" alt="" decoding="async" loading="lazy">{% else %}<canvas class="world-shot" width="384" height="256" data-world="{{ w.thumb }}" data-world-script="{{ w.thumb_script }}" data-colors="{{ to_json(w.colors) }}" data-name="{{ w.name }}" aria-hidden="true"></canvas>{% endif %}</span>
             <span class="ml-world-t"><b>{{ w.name }}</b><small>{{ w.kind }}</small></span>
             <span class="ml-tag is-{{ w.intensity }}">{{ w.intensity_label }}</span>
           </li>

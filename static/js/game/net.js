@@ -48,7 +48,9 @@
         'X-Requested-With': 'fetch'
       },
       body: JSON.stringify({ world_id: this.worldId, instance: this.instance,
-                             pin: !!(window.BH && BH.pin) })
+                             pin: !!(window.BH && BH.pin),
+                             // the map the join shuffle landed on, signed
+                             plan: (window.BH && BH.plan) || '' })
     }).then(function (r) { return r.json(); }).then(function (res) {
       if (!res.ok) throw new Error(res.error || 'Could not join.');
       var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';

@@ -185,6 +185,98 @@ def players_in(world_id: str, limit: int = 0) -> List[Dict[str, Any]]:
     return out[:limit] if limit else out
 
 
+def destination(world_id: str, prefer: Optional[int], uid: int) -> Optional[Dict[str, Any]]:
+    """Where pressing Load would put this person right now, and what is
+    going on there -- made a moment before the join itself, so the page can
+    shuffle the world's maps and land on the one they are about to drop
+    into.
+
+    The choice is the one ``/api/game/join`` makes: the bot director's first
+    (a round other people are in, else a sleeping one woken now, else a
+    fresh number), the host's own rule when there is no director (the first
+    round with room, else a new one).  A round that does not exist yet is
+    ``fresh``: it gets its map picked here, and the join carries that map to
+    the host, which opens the round in it.  None when the world is unknown.
+    """
+    import random
+
+    from ..models import worlds
+
+    world = worlds.get(world_id)
+    if world is None:
+        return None
+    areas = [a["id"] for a in (world.get("areas") or [])]
+    cap = int(world.get("max_players") or 16)
+    director = _director()
+    chosen: Optional[int] = prefer
+    if director is not None:
+        try:
+            chosen = director.place_human(world_id, prefer, uid)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            chosen = prefer
+    data = raw(world_id) or {}
+    live = {int(i.get("id", 0)): i for i in data.get("instances", []) if int(i.get("id", 0)) > 0}
+    if not chosen:
+        # the host's own rule: the first live round with room, else a new one
+        for iid in sorted(live):
+            if int(live[iid].get("count", 0)) < int(live[iid].get("max", cap) or cap):
+                chosen = iid
+                break
+        else:
+            chosen = max(live) + 1 if live else 1
+    out: Dict[str, Any] = {"instance": int(chosen), "fresh": False, "area": "",
+                           "count": 0, "max": cap, "round": 1, "phase": "", "summary": "",
+                           "wave": 0, "captures": None, "area_round": 0, "rounds_per_area": 0}
+    entry = live.get(int(chosen))
+    if entry is not None:
+        state = entry.get("state") if isinstance(entry.get("state"), dict) else {}
+        out.update({"area": str(state.get("area") or ""),
+                    "count": int(entry.get("count", 0)),
+                    "max": int(entry.get("max", cap) or cap),
+                    "round": int(entry.get("round", 1) or 1),
+                    "phase": str(entry.get("phase") or ""),
+                    "summary": str(entry.get("summary") or ""),
+                    "wave": int(state.get("wave", 0) or 0),
+                    "captures": state.get("captures") if isinstance(state.get("captures"), dict) else None,
+                    "area_round": int(state.get("area_round", 0) or 0),
+                    "rounds_per_area": int(state.get("rounds_per_area", 0) or 0)})
+    elif director is not None and director.hosted_info(world_id, int(chosen)) is not None:
+        # woken for this person a moment ago: the host has it, its heartbeat
+        # has not said so yet
+        info = director.hosted_info(world_id, int(chosen)) or {}
+        out.update({"area": str(info.get("area") or ""),
+                    "count": int(info.get("count", 0)),
+                    "max": int(info.get("max", cap) or cap),
+                    "round": int(info.get("round", 1) or 1),
+                    "phase": str(info.get("phase") or ""),
+                    "summary": str(info.get("summary") or "")})
+    else:
+        out["fresh"] = True
+    if out["fresh"]:
+        # a round that does not exist yet: pick its map now, and the join
+        # opens it there
+        out["area"] = random.choice(areas) if areas else ""
+    elif out["area"] not in areas:
+        # a live round that has not said where it is: the shuffle lands on
+        # the world itself rather than guess
+        out["area"] = ""
+    return AttrDict(out)
+
+
+def player_place(user_id: int) -> Optional[Tuple[str, int]]:
+    """(world, instance) anybody -- a real player or a bot -- is in right
+    now, if any: what a profile's Now playing box joins."""
+    director = _director()
+    if director is not None and director.is_bot(user_id):
+        world_id, inst = director.bot_place(user_id)
+        if not world_id or not inst or not raw(world_id):
+            return None
+        return world_id, int(inst)
+    return human_place(user_id)
+
+
 def human_place(user_id: int) -> Optional[Tuple[str, int]]:
     """(world, instance) a real player is in right now, if any."""
     for world_id in list(_hosts.keys()):

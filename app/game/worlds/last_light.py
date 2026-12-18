@@ -148,6 +148,10 @@ class LastLight(GameInstance):
         # a test (tools/lltests.py) can name the place to start in
         forced = os.environ.get("BLOCKHAVEN_LL_AREA", "")
         self.area_id = forced if forced in self.areas else self.rng.choice(self.area_order)
+        # a join that has already shown the player this map (the shuffle)
+        asked = self.host.first_area() if hasattr(self.host, "first_area") else ""
+        if asked in self.areas and forced not in self.areas:
+            self.area_id = asked
         self.area_losses = 0             # wipes in this area so far
         self.wave = 0
         self.best = 0                       # best wave reached on this server

@@ -1480,6 +1480,40 @@ area's picture, so the page fetches only the pictures it shows. The tests
 (`relaytests`, `lltests`, `eventtests`) and `tools/shots.py` read them the same
 way.
 
+### Joining a server: the map shuffle
+
+Load on a world card, Load and the instance Joins on a world page, the Joins
+on the worlds list, the home page's Play, and a profile's *Now playing* Join
+and favourites' Load all go through the join shuffle (`static/js/ui/shuffle.js`), as long
+as the player is signed in. Each of these links carries `data-play`. Signed
+out, they are plain links.
+
+When the player presses one, the page posts to `/api/game/destination`. The
+server picks the instance and the map that join will drop them into, the
+same choice `/api/game/join` would make. It answers with:
+
+- that instance and map
+- how the round there stands
+- the world's reel: its card and every map's picture
+- a signed plan that holds for three minutes
+
+While that request is in flight, the page plays a short slot-machine reel.
+The reel starts on the server's own picture and spins through the maps. It
+lands on the destination map, and its facts fill in: the map, the server,
+the players and the round. Then the Game View opens with the plan. The join
+honours the plan, so the player lands where the reel did. When there is no
+round to join, a fresh one opens on that map.
+
+The reel is styled for Modern and Classic, each in light and dark. Esc or
+Cancel puts the stage back where it rose from. With reduced motion, the
+spin becomes a brief fade.
+
+The pictures are rendered offline by the thumbnail studio
+(`tools/thumbstudio`; see its README). Each map is shot as a whole set built
+round a moment of play. The studio packs the shots into
+`static/img/thumbs/<world>/`, and every card, hero and gallery uses them. A
+world or map without a picture falls back to its live diorama.
+
 ### Processes and ports
 
 Everything the network sees is on **the two ports a browser tries by

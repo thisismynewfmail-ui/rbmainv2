@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blockhaven thumbnail studio</title>
+<style>html,body{margin:0;background:#111;color:#ddd;font:12px sans-serif}</style>
+</head>
+<body>
+<!-- The game's own engine and the site's own dioramas: the same meshes,
+     texture painters, avatar rig, pet rig and infected every world uses, and
+     each map's set exactly as its world page draws it. -->
+<script src="/static/js/engine/gl.js"></script>
+<script src="/static/js/engine/geometry.js"></script>
+<script src="/static/js/engine/shapes.js"></script>
+<script src="/static/js/engine/textures.js"></script>
+<script src="/static/js/engine/world_emblems.js"></script>
+<script src="/static/js/engine/renderer.js"></script>
+<script src="/static/js/engine/avatar.js"></script>
+<script src="/static/js/engine/pet.js"></script>
+<script src="/static/js/engine/zombies.js"></script>
+<script src="/static/js/engine/particles.js"></script>
+<script src="/static/js/ui/thumbs.js"></script>
+<!-- The catalogue and the world list (export_items.py). -->
+<script src="/tools/thumbstudio/build/items.js"></script>
+<script src="/tools/thumbstudio/build/worlds.js"></script>
+<!-- The key art's offline renderer, then the studio: posing, effects,
+     wardrobes, the shot pipeline and each world's direction. -->
+<script src="/image_out_mat/studio.js"></script>
+<script src="/tools/thumbstudio/rig.js"></script>
+<script src="/tools/thumbstudio/fx.js"></script>
+<script src="/tools/thumbstudio/looks.js"></script>
+<script src="/tools/thumbstudio/director.js"></script>
+<script src="/tools/thumbstudio/sets/kit.js"></script>
+<script src="/tools/thumbstudio/sets/kit_towns.js"></script>
+<script src="/tools/thumbstudio/sets/kit_more.js"></script>
+<script src="/tools/thumbstudio/sets/expand.js"></script>
+<script src="/tools/thumbstudio/sets/rail_rivals.js"></script>
+<script src="/tools/thumbstudio/sets/last_light.js"></script>
+<script src="/tools/thumbstudio/sets/blackout_relay.js"></script>
+<script src="/tools/thumbstudio/sets/prop_panic.js"></script>
+<script src="/tools/thumbstudio/sets/whodunit.js"></script>
+<script src="/tools/thumbstudio/sets/sky_sprint.js"></script>
+<script src="/tools/thumbstudio/sets/plunder_bay.js"></script>
+<script src="/tools/thumbstudio/worlds/last_light.js"></script>
+<script src="/tools/thumbstudio/worlds/blackout_relay.js"></script>
+<script src="/tools/thumbstudio/worlds/rail_rivals.js"></script>
+<script src="/tools/thumbstudio/worlds/prop_panic.js"></script>
+<script src="/tools/thumbstudio/worlds/whodunit.js"></script>
+<script src="/tools/thumbstudio/worlds/sky_sprint.js"></script>
+<script src="/tools/thumbstudio/worlds/plunder_bay.js"></script>
+<script>window.Shoot && (window.Shoot.ready = true);</script>
+</body>
+</html>

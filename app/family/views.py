@@ -262,6 +262,7 @@ def _landing_worlds():
         out.append({"id": world["id"], "name": world["name"],
                     "thumb": world.get("thumb", ""),
                     "thumb_script": world.get("thumb_script") or "",
+                    "pic": worlds.thumb_small(world["id"]),
                     "tagline": world.get("tagline", ""), "kind": guide["kind"],
                     "intensity": guide["intensity"],
                     "intensity_label": guide["intensity_label"],

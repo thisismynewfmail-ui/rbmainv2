@@ -1,0 +1,29 @@
+{
+ "frames": [
+  "card",
+  "town",
+  "hospital",
+  "docks",
+  "camp",
+  "drivein",
+  "zoo",
+  "aquarium",
+  "backlot",
+  "fair",
+  "bogs",
+  "mill",
+  "launchpad",
+  "cistern",
+  "rooftops",
+  "gardens",
+  "fireworks",
+  "mount",
+  "waterpark",
+  "caverns",
+  "riverboat",
+  "renfaire",
+  "tvstation"
+ ],
+ "w": 480,
+ "h": 270
+}

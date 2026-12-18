@@ -30,6 +30,8 @@ window.BH = {
   avatar: {{& to_json(avatar) }},
   controls: {{& to_json(controls) }},
   instance: "{{ instance }}",
+  // the map the join shuffle landed on (api/game/destination), signed
+  plan: {{& to_json(plan) }},
   pin: {{ 1 if pin else 0 }}
 };
 </script>

@@ -147,12 +147,12 @@ html[data-ui="modern"] .worldcard .shot {
     radial-gradient(90% 120% at 50% 110%, color-mix(in srgb, var(--wc-a, var(--m-primary)) 45%, transparent), transparent 70%),
     var(--m-sunken);
 }
-html[data-ui="modern"] .worldcard .shot canvas {
+html[data-ui="modern"] .worldcard .shot :is(canvas, img) {
   position: relative; z-index: 0;
   transform: scale(1.002); transform-origin: 50% 62%;
   transition: transform 1100ms var(--m-ease-out), filter var(--m-dur-4) var(--m-ease);
 }
-html[data-ui="modern"] .worldcard:hover .shot canvas { transform: scale(1.075); filter: saturate(1.12) brightness(1.05); }
+html[data-ui="modern"] .worldcard:hover .shot :is(canvas, img) { transform: scale(1.075); filter: saturate(1.12) brightness(1.05); }
 /* a scrim so the chips read on any sky, and a light that crosses on hover */
 html[data-ui="modern"] .worldcard .shot::after {
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
@@ -1422,7 +1422,7 @@ html[data-ui="modern"] .wd-hero .wd-shot {
   aspect-ratio: 2.4 / 1 !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important;
   background: var(--m-sunken);
 }
-html[data-ui="modern"] .wd-hero .wd-shot canvas { object-fit: cover; }
+html[data-ui="modern"] .wd-hero .wd-shot :is(canvas, img) { object-fit: cover; }
 html[data-ui="modern"] .wd-hero .wd-shot::after {
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background:
@@ -1545,10 +1545,10 @@ html[data-ui="modern"] .wd-places .ll-place .ll-shot {
   box-shadow: var(--m-shadow-1);
   transition: transform var(--m-dur-3) var(--m-ease), box-shadow var(--m-dur-3) var(--m-ease), border-color var(--m-dur-3) var(--m-ease);
 }
-html[data-ui="modern"] .wd-places .ll-place .ll-shot canvas { transition: transform 900ms var(--m-ease-out); }
+html[data-ui="modern"] .wd-places .ll-place .ll-shot :is(canvas, img) { transition: transform 900ms var(--m-ease-out); }
 @media (hover: hover) {
   html[data-ui="modern"] .wd-places .ll-place:hover .ll-shot { transform: translateY(-3px); box-shadow: var(--m-shadow-2); border-color: var(--m-line-2); }
-  html[data-ui="modern"] .wd-places .ll-place:hover .ll-shot canvas { transform: scale(1.06); }
+  html[data-ui="modern"] .wd-places .ll-place:hover .ll-shot :is(canvas, img) { transform: scale(1.06); }
 }
 html[data-ui="modern"] .wd-places .ll-place b { display: block; color: var(--m-ink); font: 700 14px/1.3 var(--m-font); }
 html[data-ui="modern"] .wd-places .ll-place p { margin: 4px 0 0; color: var(--m-ink-3); font-size: 12.5px; line-height: 1.5; }
@@ -1898,20 +1898,44 @@ html[data-ui="modern"] .profile-row .p-friends .userlist { grid-template-columns
 html[data-ui="modern"] .profile-row .p-friends .usercard { padding: 5px 5px 7px; }
 html[data-ui="modern"] .profile-row .p-friends .usercard .uname { font-size: 11.5px; }
 html[data-ui="modern"] .profile-row .foldbtn { --btn-h: 38px; min-width: 160px; }
-html[data-ui="modern"] .profile-row .p-fav .panel-body > div {
-  position: relative; padding: 9px 0 9px 46px !important; border-bottom: 1px solid var(--m-line-soft);
+/* favourite worlds: each with its poster and a Load (the join shuffle
+   rises out of the poster) */
+html[data-ui="modern"] .profile-row .p-fav .p-fav-row { gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--m-line-soft); }
+html[data-ui="modern"] .profile-row .p-fav .p-fav-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+html[data-ui="modern"] .profile-row .p-fav .p-fav-shot {
+  flex-basis: 80px; border: 0; border-radius: var(--m-r-sm);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 6px 16px -10px color-mix(in srgb, var(--wc-a) 80%, transparent);
 }
-html[data-ui="modern"] .profile-row .p-fav .panel-body > div:last-child { border-bottom: 0; }
-html[data-ui="modern"] .profile-row .p-fav .panel-body > div::before {
-  content: ""; position: absolute; left: 0; top: 50%; width: 34px; height: 34px; margin-top: -17px; border-radius: 11px;
-  background: var(--m-gold-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-gold) 30%, transparent);
+html[data-ui="modern"] .profile-row .p-fav .p-fav-what a { color: var(--m-ink); font-weight: 700; }
+html[data-ui="modern"] .profile-row .p-fav .p-fav-what .tiny { margin-top: 1px; font-size: 12px; }
+html[data-ui="modern"] .profile-row .p-fav .btn.small.go { --btn-h: 34px; padding: 0 14px; }
+/* Now playing: the round they are in, as a card's poster, with Join */
+html[data-ui="modern"] .p-now { margin-top: 14px; text-align: left; }
+html[data-ui="modern"] .p-now-shot {
+  isolation: isolate; border: 0; border-radius: var(--m-r);
+  background: radial-gradient(90% 120% at 50% 110%, color-mix(in srgb, var(--wc-a, var(--m-primary)) 45%, transparent), transparent 70%), var(--m-sunken);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06), 0 14px 30px -18px color-mix(in srgb, var(--wc-a, var(--m-primary)) 80%, transparent);
 }
-html[data-ui="modern"] .profile-row .p-fav .panel-body > div::after {
-  content: ""; position: absolute; left: 8px; top: 50%; width: 18px; height: 18px; margin-top: -9px; background: var(--m-gold-text);
-  -webkit-mask: var(--m-i-spark) center / contain no-repeat; mask: var(--m-i-spark) center / contain no-repeat;
+html[data-ui="modern"] .p-now-shot::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(5, 8, 22, .5) 0%, transparent 32%);
 }
-html[data-ui="modern"] .profile-row .p-fav .panel-body > div a { color: var(--m-ink); font-weight: 700; }
-html[data-ui="modern"] .profile-row .p-fav .panel-body > div .tiny { margin-top: 1px; font-size: 12px; }
+html[data-ui="modern"] :is(.p-now-live, .p-now-genre) {
+  z-index: 2; height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: var(--m-r-pill);
+  background: rgba(8, 12, 30, .58); border: 1px solid rgba(255, 255, 255, .15); color: #fff;
+  -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%);
+  font: 650 11px/1 var(--m-font); letter-spacing: .01em; text-transform: none;
+}
+html[data-ui="modern"] .p-now-live { top: 8px; left: 8px; font-variant-numeric: tabular-nums; }
+html[data-ui="modern"] .p-now-genre { top: 8px; right: 8px; font: 750 10px/1 var(--m-font); letter-spacing: .09em; text-transform: uppercase; }
+html[data-ui="modern"] .p-now-row { margin-top: 12px; gap: 12px; }
+html[data-ui="modern"] .p-now-what a { color: var(--m-ink); font: 750 16px/1.25 var(--m-font-display); letter-spacing: -.01em; }
+html[data-ui="modern"] .p-now-what .tiny { margin-top: 2px; font-size: 12.5px; }
+html[data-ui="modern"] .p-now .btn.go { --btn-h: 40px; flex: none; gap: 8px; padding: 0 18px; }
+html[data-ui="modern"] .p-now .wc-play { display: none; }
+html[data-ui="modern"] .p-now .btn.go::before {
+  content: ""; width: 10px; height: 11px; flex: none; background: currentColor; clip-path: polygon(8% 0, 100% 50%, 8% 100%);
+}
 @media (max-width: 860px) {
   html[data-ui="modern"] .profile-row { padding-top: 22px; }
   html[data-ui="modern"] .profile-row::before,
@@ -3094,10 +3118,10 @@ html[data-ui="modern"] .m-off *::after { animation-play-state: paused !important
   html[data-ui="modern"] .hero-sky .cloud,
   html[data-ui="modern"] .hero-sky .brick { animation: none !important; }
   html[data-ui="modern"] .worldcard,
-  html[data-ui="modern"] .worldcard .shot canvas,
+  html[data-ui="modern"] .worldcard .shot :is(canvas, img),
   html[data-ui="modern"] .worldcard .shot::before { transition: none !important; }
   html[data-ui="modern"] .worldcard:hover,
-  html[data-ui="modern"] .worldcard:hover .shot canvas { transform: none; }
+  html[data-ui="modern"] .worldcard:hover .shot :is(canvas, img) { transform: none; }
   html[data-ui="modern"] .worldcard:hover .shot::before { transform: translateX(-130%); }
 }
 
@@ -3409,4 +3433,157 @@ html[data-ui="modern"] .m-off *::after { animation-play-state: paused !important
 }
 @media (max-width: 860px) and (prefers-reduced-motion: reduce) {
   html[data-ui="modern"] :is(.mb-fab, .mt-page .bubble.is-new, .m-tab-count) { animation: none !important; }
+}
+
+/* =========================================================================
+   21  THE JOIN SHUFFLE (static/js/ui/shuffle.js; the classic look and the
+   structure are in site.css).  The card's poster rises into a glass stage
+   and becomes a slot reel: a ring in the world's own three colours sweeps
+   round it while it spins, the frames stream past with their names on
+   them, it slows, runs a touch past the line and clacks back onto your map
+   -- then the facts settle in, the ring turns mint and the bar runs out
+   into the Game View.
+   ========================================================================= */
+@property --drop-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+html[data-ui="modern"] .drop {
+  --drop-w: min(880px, calc(100vw - 48px), calc((100vh - 290px) * 16 / 9 + 44px));
+  --drop-exit: #05070f;
+  z-index: var(--m-z-overlay); padding: 24px;
+}
+html[data-ui="modern"] .drop-scrim {
+  background: var(--m-scrim);
+  -webkit-backdrop-filter: blur(10px) saturate(120%); backdrop-filter: blur(10px) saturate(120%);
+}
+html[data-ui="modern"] .drop-stage { font-family: var(--m-font); color: var(--m-ink-2); }
+html[data-ui="modern"] .drop-plate {
+  border-radius: var(--m-r-xl); border: 1px solid var(--m-line-2); background: var(--m-surface-glass-2);
+  -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: var(--m-inner-hi), var(--m-shadow-3),
+    0 40px 90px -40px color-mix(in srgb, var(--wc-a, var(--m-primary)) 70%, transparent);
+}
+html[data-ui="modern"] .drop-head {
+  --m-stud: var(--wc-c, var(--m-primary));
+  margin: 0; padding: 20px 22px 2px; flex-wrap: nowrap; border-radius: var(--m-r-xl) var(--m-r-xl) 0 0;
+}
+html[data-ui="modern"] .drop-titles { display: flex; align-items: baseline; gap: 9px; }
+html[data-ui="modern"] .drop-kicker {
+  opacity: 1; color: var(--m-ink-3); font: 750 11px/1 var(--m-font); letter-spacing: .12em; text-transform: uppercase;
+}
+html[data-ui="modern"] .drop-title { color: var(--m-ink); font: 800 21px/1.2 var(--m-font-display); letter-spacing: -.02em; }
+html[data-ui="modern"] .drop-genre {
+  flex: none; height: 26px; display: inline-flex; align-items: center; padding: 0 11px; border-radius: var(--m-r-pill);
+  background: var(--m-sunken); border: 1px solid var(--m-line); color: var(--m-ink-2);
+  font: 750 10.5px/1 var(--m-font); letter-spacing: .09em;
+}
+html[data-ui="modern"] .drop-body { padding: 12px 22px 20px; }
+
+/* the ring: the world's colours sweep round the window while it spins */
+html[data-ui="modern"] .drop-cab { padding: 3px; border-radius: calc(var(--m-r-lg) + 3px); }
+html[data-ui="modern"] .drop-cab::before {
+  border: 0;
+  background: conic-gradient(from var(--drop-turn), var(--wc-a, #5b8cff), var(--wc-b, #8b6cff), var(--wc-c, #ffc845), var(--wc-a, #5b8cff));
+  box-shadow: 0 0 34px -8px color-mix(in srgb, var(--wc-a, var(--m-primary)) 80%, transparent);
+  animation: drop-turn 1.1s linear infinite;
+}
+html[data-ui="modern"] .drop-cab::after { background: none; filter: none; animation: none; }
+@keyframes drop-turn { to { --drop-turn: 360deg; } }
+html[data-ui="modern"] .drop.is-in .drop-cab::before { animation: drop-fade .26s .1s both, drop-turn 1.1s linear infinite; }
+html[data-ui="modern"] .drop.is-in .drop-cab::after { animation: none; }
+html[data-ui="modern"] .drop.is-landed .drop-cab::before {
+  background: var(--m-grad-mint); animation: drop-ring 700ms var(--m-ease-out) both;
+}
+@keyframes drop-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--m-mint) 70%, transparent), 0 0 34px -8px var(--m-mint); }
+  100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--m-mint) 0%, transparent), 0 0 34px -8px var(--m-mint); }
+}
+html[data-ui="modern"] .drop.is-failed .drop-cab::before { background: var(--m-line-2); animation: none; box-shadow: none; }
+
+html[data-ui="modern"] .drop-window {
+  border: 0; border-radius: var(--m-r-lg); background: #070b18;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+}
+html[data-ui="modern"] .drop-strip { --drop-gap: 10px; }
+html[data-ui="modern"] .drop-frame { background-color: #10172b; }
+html[data-ui="modern"] .drop-frame.is-blank {
+  background-image: radial-gradient(90% 120% at 50% 110%, color-mix(in srgb, var(--wc-a, var(--m-primary)) 55%, transparent), transparent 70%),
+    linear-gradient(160deg, #18213d, #0b1020);
+}
+html[data-ui="modern"] .drop-fname {
+  left: 12px; bottom: 12px; height: 30px; display: inline-flex; align-items: center; padding: 0 12px;
+  border-radius: var(--m-r-pill); background: rgba(8, 12, 30, .7); border: 1px solid rgba(255, 255, 255, .16);
+  font: 750 13.5px/1 var(--m-font-display); letter-spacing: -.005em; text-shadow: none;
+}
+html[data-ui="modern"] .drop-frame.is-hit .drop-fname { transform: scale(1.42); background: rgba(8, 12, 30, .78); border-color: color-mix(in srgb, var(--m-mint) 60%, transparent); }
+html[data-ui="modern"] .drop-shade { background: linear-gradient(180deg, rgba(4, 7, 16, .62), rgba(4, 7, 16, 0) 18%, rgba(4, 7, 16, 0) 80%, rgba(4, 7, 16, .5)); }
+html[data-ui="modern"] .drop-glass { background: linear-gradient(105deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 30%); }
+html[data-ui="modern"] .drop-pay {
+  width: 5px; height: 34px; margin-top: -17px; border: 0; border-radius: var(--m-r-pill); filter: none;
+  background: #fff; box-shadow: 0 0 0 1px rgba(8, 12, 30, .35), 0 0 14px 1px var(--wc-c, var(--m-gold));
+}
+html[data-ui="modern"] .drop-pay-l { left: 7px; }
+html[data-ui="modern"] .drop-pay-r { right: 7px; }
+html[data-ui="modern"] .drop.is-clack .drop-pay-l,
+html[data-ui="modern"] .drop.is-clack .drop-pay-r { transform: scaleY(1.45); }
+html[data-ui="modern"] .drop.is-landed .drop-pay { background: var(--m-mint); box-shadow: 0 0 0 1px rgba(8, 12, 30, .35), 0 0 16px 2px var(--m-mint); }
+html[data-ui="modern"] .drop-chip {
+  height: 26px; padding: 0 10px; border-radius: var(--m-r-pill); gap: 7px;
+  background: rgba(8, 12, 30, .66); border: 1px solid rgba(255, 255, 255, .15); color: #fff;
+  font: 650 11.5px/1 var(--m-font); letter-spacing: .01em; text-transform: none;
+}
+html[data-ui="modern"] .drop-live { top: 12px; left: 12px; font-variant-numeric: tabular-nums; }
+html[data-ui="modern"] .drop-count { top: 12px; right: 12px; font: 750 10.5px/1 var(--m-font); letter-spacing: .09em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+html[data-ui="modern"] .drop-live .dot { background: var(--wc-c, var(--m-gold)); box-shadow: 0 0 8px var(--wc-c, var(--m-gold)); }
+html[data-ui="modern"] .drop.has-facts .drop-live .dot { background: var(--m-mint); box-shadow: 0 0 8px var(--m-mint); }
+html[data-ui="modern"] .drop.is-failed .drop-live .dot { background: var(--m-bad-ink); box-shadow: none; }
+html[data-ui="modern"] .drop.is-failed .drop-window { filter: grayscale(.85) brightness(.7); }
+
+html[data-ui="modern"] .drop-pips { gap: 5px; margin-top: 12px; }
+html[data-ui="modern"] .drop-pips i { flex-basis: 7px; height: 7px; background: var(--m-line-2); box-shadow: none; }
+html[data-ui="modern"] .drop-pips i.on { background: var(--m-ink); box-shadow: 0 0 8px color-mix(in srgb, var(--m-ink) 50%, transparent); }
+html[data-ui="modern"] .drop-pips i.hit { background: var(--m-mint); box-shadow: 0 0 10px var(--m-mint); transform: scale(1.6); }
+
+html[data-ui="modern"] .drop-facts { gap: 10px; margin-top: 12px; }
+html[data-ui="modern"] .drop-fact {
+  padding: 10px 12px 11px; border-radius: var(--m-r); background: var(--m-sunken); border: 1px solid var(--m-line);
+}
+html[data-ui="modern"] .drop-fact dt { color: var(--m-ink-3); font: 700 10.5px/1 var(--m-font); letter-spacing: .08em; }
+html[data-ui="modern"] .drop-fact dd { margin-top: 6px; gap: 4px; }
+html[data-ui="modern"] .drop-fact dd b {
+  min-height: 20px; color: var(--m-ink); font: 800 16.5px/1.2 var(--m-font-display); letter-spacing: -.015em; font-variant-numeric: tabular-nums;
+}
+html[data-ui="modern"] .drop-fact dd small { min-height: 15px; color: var(--m-ink-3); font: 500 12px/1.25 var(--m-font); }
+html[data-ui="modern"] .drop-fact dd b:empty::before {
+  height: 15px; margin-top: 3px; border-radius: 6px;
+  background: linear-gradient(90deg, var(--m-line-soft) 0%, var(--m-line-2) 50%, var(--m-line-soft) 100%) 0 0 / 200% 100%;
+}
+html[data-ui="modern"] .drop.has-map .drop-fact-map {
+  border-color: color-mix(in srgb, var(--m-mint) 55%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-mint) 35%, transparent) inset, 0 10px 26px -16px var(--m-mint);
+  background: color-mix(in srgb, var(--m-mint) 8%, var(--m-sunken));
+}
+html[data-ui="modern"] .drop-meter { height: 5px; margin-top: 3px; border-radius: var(--m-r-pill); background: var(--m-line-soft); }
+html[data-ui="modern"] .drop-meter i { border-radius: inherit; background: var(--m-grad-mint); }
+
+html[data-ui="modern"] .drop-foot { gap: 12px; margin-top: 14px; }
+html[data-ui="modern"] .drop-status { color: var(--m-ink-2); font: 500 13.5px/1.35 var(--m-font); }
+html[data-ui="modern"] .drop.is-failed .drop-status { color: var(--m-bad-ink); font-weight: 650; }
+html[data-ui="modern"] .drop-bar { flex-basis: 140px; height: 6px; border: 0; border-radius: var(--m-r-pill); background: var(--m-line-soft); }
+html[data-ui="modern"] .drop-bar i { border-radius: inherit; background: var(--m-grad-primary-bright); }
+html[data-ui="modern"] .drop.is-landed .drop-bar i { background: var(--m-grad-mint); }
+html[data-ui="modern"] .drop-actions { gap: 10px; }
+html[data-ui="modern"] .drop-actions .btn { --btn-h: 42px; min-width: 104px; }
+html[data-ui="modern"] .drop-actions .btn.go { min-width: 148px; }
+html[data-ui="modern"] .drop-actions .btn.small { background: transparent; box-shadow: none; }
+html[data-ui="modern"] .drop-actions .btn.small:hover { background: var(--m-hover); }
+html[data-ui="modern"] .drop.is-in .drop-plate { animation: m-dialog-in 360ms var(--m-ease-out) both; }
+@media (max-width: 640px) {
+  html[data-ui="modern"] .drop { padding: 10px; --drop-w: calc(100vw - 20px); }
+  html[data-ui="modern"] .drop-head { padding: 16px 16px 2px; }
+  html[data-ui="modern"] .drop-body { padding: 10px 16px 16px; }
+  html[data-ui="modern"] .drop-title { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui="modern"] .drop-cab::before,
+  html[data-ui="modern"] .drop.is-in .drop-cab::before,
+  html[data-ui="modern"] .drop.is-landed .drop-cab::before { animation: none; }
+  html[data-ui="modern"] .drop.is-in .drop-plate { animation: drop-fade .2s both; }
 }

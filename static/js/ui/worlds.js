@@ -39,7 +39,8 @@
           '</td><td>' + esc(inst.summary || inst.phase) + '</td>' +
           (wide ? '<td>' + inst.round + '</td>' : '') +
           '<td class="right"><a class="btn small go" href="/' + id +
-          '?instance=' + inst.id + '">Join</a></td></tr>';
+          '?instance=' + inst.id + '" data-play="' + id + '" data-play-instance="' + inst.id +
+          '">Join</a></td></tr>';
       });
     }
     if (info.instances_hidden) {

@@ -364,7 +364,7 @@
       <ul class="lp-worlds">
         {% for w in worlds %}
         <li class="lp-world f-reveal" style="--d:{{ round(loop.index0 * 0.05, 2) }}s">
-          <span class="lp-world-shot"><canvas class="world-shot" width="192" height="128" data-world="{{ w.thumb }}" data-world-script="{{ w.thumb_script }}" data-colors="{{ to_json(w.colors) }}" data-name="{{ w.name }}"></canvas></span>
+          <span class="lp-world-shot">{% if w.pic %}<img src="{{ w.pic }}" width="640" height="360" alt="" decoding="async" loading="lazy">{% else %}<canvas class="world-shot" width="192" height="128" data-world="{{ w.thumb }}" data-world-script="{{ w.thumb_script }}" data-colors="{{ to_json(w.colors) }}" data-name="{{ w.name }}"></canvas>{% endif %}</span>
           <span class="lp-world-text"><b>{{ w.name }}</b><small>{{ w.kind }}</small></span>
           <span class="f-chip {{ 'good' if w.intensity == 'gentle' else ('grape' if w.intensity == 'intense' else 'blue') }}">{{ w.intensity_label }}</span>
         </li>

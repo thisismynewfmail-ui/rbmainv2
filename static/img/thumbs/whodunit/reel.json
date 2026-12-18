@@ -1,0 +1,19 @@
+{
+ "frames": [
+  "card",
+  "manor",
+  "express",
+  "hotel",
+  "liner",
+  "opera",
+  "airship",
+  "speakeasy",
+  "villa",
+  "station",
+  "hacienda",
+  "riad",
+  "tomb"
+ ],
+ "w": 480,
+ "h": 270
+}

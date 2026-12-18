@@ -2628,7 +2628,7 @@ table.pz-orders .pz-out { text-align: right; white-space: nowrap; }
 .ll-places { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
 .ll-place .ll-shot { aspect-ratio: 16 / 9; border: 1px solid var(--preview-edge); border-radius: 4px;
   overflow: hidden; margin-bottom: 6px; }
-.ll-place .ll-shot canvas { width: 100%; height: 100%; display: block; }
+.ll-place .ll-shot :is(canvas, img) { width: 100%; height: 100%; display: block; object-fit: cover; }
 .ll-place p { margin: 3px 0 0; }
 .ll-beasts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .ll-beast canvas { width: 100%; aspect-ratio: 22 / 26; display: block; border-radius: 4px;
@@ -2650,3 +2650,257 @@ table.pz-orders .pz-out { text-align: right; white-space: nowrap; }
   color: #fff6c9; text-decoration: none; border-bottom: 1px dashed rgba(255, 246, 201, .55);
 }
 .hero-parents:hover { color: #fff; border-bottom-color: #fff; }
+
+/* ------------------------------------------------------------ join shuffle
+   static/js/ui/shuffle.js.  Load does not jump straight into the Game View:
+   the preview it was pressed on rises into a slot reel that spins from the
+   world's picture through every map it plays and lands on the one you are
+   about to drop into, with the server, its players and its round under it.
+   The classic look is an arcade cabinet in the chrome's own bevels: a
+   gold-trimmed window with running bulbs, gold paylines, the panel's blue
+   head.  Every colour is a token, so it is right in both themes. */
+.drop {
+  --drop-w: min(820px, calc(100vw - 32px), calc((100vh - 210px) * 16 / 9 + 34px));
+  --drop-exit: #10151c;               /* the Game View's own ground */
+  --drop-bulb: #fff6c4;
+  --drop-bulb-off: rgba(80, 56, 4, .55);
+  position: fixed; inset: 0; z-index: 950;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.drop[hidden] { display: none; }
+.drop-scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity .22s ease-out, background-color .28s ease-in; }
+.drop.is-in .drop-scrim { opacity: 1; }
+.drop-stage { position: relative; isolation: isolate; width: var(--drop-w); max-width: 100%; display: flex; flex-direction: column; }
+.drop-plate {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, .5);
+}
+.drop-head { position: relative; z-index: 1; margin: 1px 1px 0; }
+.drop-titles { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drop-kicker { font-weight: normal; opacity: .85; }
+.drop-title { font-size: 13px; }
+.drop-genre { font-size: 10px; font-weight: normal; color: #e6f2ff; text-transform: uppercase; letter-spacing: .4px; }
+.drop-body { position: relative; padding: 10px; }
+
+/* the cabinet: a gold bezel with a row of bulbs that run while it spins */
+.drop-cab { position: relative; isolation: isolate; padding: 7px; border-radius: 5px; }
+.drop-cab::before, .drop-cab::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.drop-cab::before {
+  z-index: -2; background: var(--head-gold); border: 1px solid var(--head-gold-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 2px 6px var(--shadow-lift);
+}
+.drop-cab::after {
+  z-index: -1;
+  --b: radial-gradient(circle, var(--drop-bulb) 0 1.4px, color-mix(in srgb, var(--drop-bulb) 45%, transparent) 2px, transparent 2.7px);
+  background: var(--b) 0 0 / 12px 7px repeat-x, var(--b) 6px 100% / 12px 7px repeat-x,
+              var(--b) 0 6px / 7px 12px repeat-y, var(--b) 100% 0 / 7px 12px repeat-y;
+  filter: drop-shadow(0 0 2px var(--drop-bulb));
+  animation: drop-chase .42s steps(2) infinite;
+}
+@keyframes drop-chase {
+  to { background-position: 12px 0, -6px 100%, 0 -6px, 100% 12px; }
+}
+.drop.is-landed .drop-cab::after { animation: drop-bulbs .22s steps(2) 4; }
+@keyframes drop-bulbs { 50% { opacity: .25; } }
+.drop.is-failed .drop-cab::after { animation: none; --drop-bulb: var(--drop-bulb-off); filter: none; }
+
+/* the window, and the reel behind it */
+.drop-window {
+  position: relative; z-index: 0; aspect-ratio: 16 / 9; overflow: hidden; cursor: pointer;
+  border: 1px solid var(--head-gold-edge); border-radius: 3px; background: #0b1119;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .4);
+}
+.drop-strip { position: absolute; inset: 0; --drop-gap: 6px; transition: opacity .2s ease-out; }
+.drop.is-fade .drop-strip { opacity: 0; }
+.drop-frame {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  background: #1b2430 50% 50% / cover no-repeat; will-change: transform; backface-visibility: hidden;
+}
+/* motion blur: two faint copies of the frame trail it at speed */
+.drop-frame::before, .drop-frame::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: inherit; opacity: var(--drop-ghost-o, 0);
+}
+.drop-frame::before { transform: translateY(var(--drop-ghost, 0px)); }
+.drop-frame::after { transform: translateY(calc(var(--drop-ghost, 0px) * -1)); }
+.drop-frame.is-blank { background-image: linear-gradient(135deg, var(--wc-a, #2d7dc4), var(--wc-b, #14548e) 60%, var(--wc-c, #0d3f6f)); }
+.drop-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.drop-fname {
+  position: absolute; z-index: 2; left: 8px; bottom: 8px; max-width: calc(100% - 16px);
+  padding: 3px 9px; border-radius: 10px; background: rgba(0, 0, 0, .66); color: #fff;
+  font-size: 12px; font-weight: bold; text-shadow: 0 1px 0 rgba(0, 0, 0, .6);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transform-origin: 0 100%; transition: transform .3s cubic-bezier(.3, 1.4, .5, 1), background-color .3s;
+}
+.drop-frame.is-hit .drop-fname { transform: scale(1.5); background: rgba(10, 30, 60, .82); }
+/* the glass: a reel is a drum, darker at its top and bottom, with a glint */
+.drop-shade {
+  position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0) 17%, rgba(0, 0, 0, 0) 83%, rgba(0, 0, 0, .55));
+  transition: opacity .35s ease-out;
+}
+.drop.is-landed .drop-shade { opacity: .35; }
+.drop-glass {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  background: linear-gradient(112deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 34%);
+}
+/* the paylines: the map that stops between them is yours */
+.drop-pay {
+  position: absolute; z-index: 5; top: 50%; width: 0; height: 0; margin-top: -10px;
+  border: 10px solid transparent; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .7));
+  transition: transform .2s cubic-bezier(.3, 1.4, .5, 1);
+}
+.drop-pay-l { left: 0; border-left: 12px solid var(--gold); }
+.drop-pay-r { right: 0; border-right: 12px solid var(--gold); }
+.drop.is-clack .drop-pay-l { transform: translateX(3px) scale(1.25); }
+.drop.is-clack .drop-pay-r { transform: translateX(-3px) scale(1.25); }
+.drop-flash { position: absolute; inset: 0; z-index: 6; pointer-events: none; background: #fff; opacity: 0; }
+.drop.is-clack .drop-flash { animation: drop-flash .42s ease-out; }
+@keyframes drop-flash { 0% { opacity: .5; } 100% { opacity: 0; } }
+.drop.is-clack .drop-window { animation: drop-thunk .3s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes drop-thunk { 30% { transform: translateY(2px) scale(.994); } }
+/* chips on the window, as on the cards */
+.drop-chip {
+  position: absolute; z-index: 5; display: inline-flex; align-items: center; gap: 5px; max-width: calc(50% - 14px);
+  font-size: 10px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.drop-live { top: 7px; left: 7px; padding: 2px 8px; border-radius: 10px; background: rgba(0, 0, 0, .66); color: #fff; }
+.drop-live .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--gold); animation: drop-blink .5s steps(2) infinite; }
+.drop.has-facts .drop-live .dot { background: var(--dot-on); animation: none; }
+.drop.is-failed .drop-live .dot { background: #e0473b; animation: none; }
+@keyframes drop-blink { 50% { opacity: .2; } }
+.drop-count {
+  top: 7px; right: 7px; padding: 2px 6px; border-radius: 2px; background: rgba(255, 255, 255, .88); color: #1b3d5f;
+  font-size: 9px; text-transform: uppercase; letter-spacing: .4px;
+}
+.drop.is-failed .drop-window { filter: grayscale(.8) brightness(.75); }
+
+/* one light per map; the one on the line is lit, the one it stops on burns */
+.drop-pips { display: flex; justify-content: center; gap: 4px; margin: 8px 0 0; }
+.drop-pips i {
+  flex: 0 1 8px; height: 8px; min-width: 4px; border-radius: 50%; background: var(--dot-off);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .25); transition: background-color .08s, transform .25s, box-shadow .25s;
+}
+.drop-pips i.on { background: var(--gold); box-shadow: 0 0 5px var(--gold); }
+.drop-pips i.hit { background: var(--dot-on); box-shadow: 0 0 8px var(--dot-on); transform: scale(1.5); }
+.drop-pips:empty { display: none; }
+
+/* the facts */
+.drop-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 9px 0 0; }
+.drop-fact {
+  min-width: 0; margin: 0; padding: 5px 8px 6px; border-radius: 3px;
+  background: var(--panel-alt); border: 1px solid var(--line-soft);
+}
+.drop-fact dt { font-size: 9px; font-weight: bold; text-transform: uppercase; letter-spacing: .5px; color: var(--ink-label); }
+.drop-fact dd { margin: 2px 0 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.drop-fact dd b {
+  min-height: 16px; font-size: 13px; color: var(--ink-strong);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.drop-fact dd small { min-height: 13px; font-size: 10px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* waiting: a shimmer where the words will be */
+.drop-fact dd b:empty::before {
+  content: ""; display: block; width: 72%; height: 12px; margin-top: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--sunken) 0%, var(--line-soft) 50%, var(--sunken) 100%) 0 0 / 200% 100%;
+  animation: drop-shimmer 1s linear infinite;
+}
+@keyframes drop-shimmer { to { background-position: -200% 0; } }
+.drop.has-facts .drop-fact:not(.drop-fact-map) dd,
+.drop.has-map .drop-fact-map dd { animation: drop-pop .34s cubic-bezier(.3, 1.4, .5, 1) both; }
+.drop.has-facts .drop-fact:nth-child(3) dd { animation-delay: .05s; }
+.drop.has-facts .drop-fact:nth-child(4) dd { animation-delay: .1s; }
+@keyframes drop-pop { from { opacity: 0; transform: translateY(5px); } }
+.drop.has-map .drop-fact-map { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.drop-meter { display: block; height: 4px; margin-top: 2px; border-radius: 2px; overflow: hidden; background: var(--sunken); min-height: 0 !important; }
+.drop-meter i { display: block; width: 0; height: 100%; background: linear-gradient(#7ed07e, #3f9d47); transition: width .6s ease-out; }
+
+/* the foot: what is happening, the countdown to the drop, and the buttons */
+.drop-foot { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+.drop-status { flex: 1 1 auto; min-width: 0; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drop.is-failed .drop-status { color: var(--bad-ink); white-space: normal; font-weight: bold; }
+.drop-bar { flex: 0 0 110px; height: 7px; border-radius: 4px; overflow: hidden; background: var(--sunken); border: 1px solid var(--line-soft); }
+.drop-bar i { display: block; width: 34%; height: 100%; background: linear-gradient(#7bb8ea, #2c7fc0); animation: drop-indet 1s ease-in-out infinite alternate; }
+@keyframes drop-indet { from { transform: translateX(-10%); } to { transform: translateX(205%); } }
+.drop.is-landed .drop-bar i { animation: none; transform: none; background: linear-gradient(#7ed07e, #3f9d47); }
+.drop.is-failed .drop-bar { visibility: hidden; }
+.drop-actions { display: flex; gap: 6px; flex: none; }
+.drop-actions .btn { min-width: 78px; text-align: center; }
+
+/* coming and going */
+.drop.is-in .drop-plate { animation: drop-plate-in .3s cubic-bezier(.2, .9, .25, 1) both; }
+.drop.is-in .drop-cab::before { animation: drop-fade .26s .1s both; }
+.drop.is-in .drop-cab::after { animation: drop-fade .26s .1s both, drop-chase .42s steps(2) infinite; }
+.drop.is-in .drop-head,
+.drop.is-in .drop-pips,
+.drop.is-in .drop-facts,
+.drop.is-in .drop-foot { animation: drop-rise .34s .08s cubic-bezier(.2, .9, .25, 1) both; }
+.drop.is-in .drop-facts { animation-delay: .12s; }
+.drop.is-in .drop-foot { animation-delay: .16s; }
+@keyframes drop-plate-in { from { opacity: 0; transform: scale(.965); } }
+@keyframes drop-fade { from { opacity: 0; } }
+@keyframes drop-rise { from { opacity: 0; transform: translateY(8px); } }
+.drop.is-landed.is-in .drop-cab::after { animation: drop-bulbs .22s steps(2) 4; }
+.drop.is-failed.is-in .drop-cab::after { animation: none; }
+.drop.is-closing .drop-scrim { opacity: 0; }
+.drop.is-closing .drop-plate,
+.drop.is-closing .drop-cab::before,
+.drop.is-closing .drop-cab::after,
+.drop.is-closing :is(.drop-head, .drop-pips, .drop-facts, .drop-foot) { opacity: 0; transition: opacity .16s ease-in; animation: none; }
+/* the drop: the stage falls away and the window dives into the map, onto
+   the Game View's own dark ground */
+.drop.is-exit .drop-scrim { background-color: var(--drop-exit); opacity: 1; }
+.drop.is-exit .drop-plate,
+.drop.is-exit .drop-cab::before,
+.drop.is-exit .drop-cab::after,
+.drop.is-exit :is(.drop-head, .drop-pips, .drop-facts, .drop-foot) { opacity: 0; transition: opacity .18s ease-in; animation: none; }
+.drop.is-exit .drop-window { transform: scale(1.06); opacity: 0; transition: transform .3s cubic-bezier(.5, 0, .75, 0), opacity .26s .06s ease-in; }
+/* the preview it rose out of stays empty while it is up */
+.drop-lifted { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-cab::after, .drop.is-in .drop-cab::after, .drop.is-landed .drop-cab::after { animation: none; }
+  .drop.is-in :is(.drop-plate, .drop-head, .drop-pips, .drop-facts, .drop-foot),
+  .drop.is-in .drop-cab::before { animation: drop-fade .2s both; }
+  .drop.is-clack .drop-window, .drop.is-exit .drop-window { animation: none; transform: none; }
+  .drop-bar i { animation: none; transform: none; width: 0; }
+  .drop-live .dot { animation: none; }
+  .drop-fact dd b:empty::before { animation: none; }
+  .drop-frame.is-hit .drop-fname { transition: none; }
+}
+@media (max-width: 640px) {
+  .drop { padding: 8px; --drop-w: calc(100vw - 16px); }
+  .drop-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .drop-foot { flex-wrap: wrap; }
+  .drop-status { flex-basis: 100%; }
+  .drop-bar { flex: 1 1 auto; }
+}
+
+/* the profile's Now playing poster and its favourite worlds: places to join
+   from (the join shuffle rises out of the picture) */
+.p-now { margin-top: 8px; }
+.p-now-shot {
+  position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden;
+  border: 1px solid var(--preview-edge); border-radius: 4px; background: var(--preview-bg);
+}
+.p-now-shot :is(img, canvas) { width: 100%; height: 100%; display: block; object-fit: cover; }
+.p-now-live {
+  position: absolute; top: 6px; left: 6px; display: flex; align-items: center; gap: 5px;
+  padding: 2px 7px; border-radius: 10px; background: rgba(0, 0, 0, .62); color: #fff; font-size: 10px; font-weight: bold;
+}
+.p-now-genre {
+  position: absolute; top: 6px; right: 6px; padding: 2px 6px; border-radius: 2px; background: rgba(255, 255, 255, .85);
+  color: #1b3d5f; font-size: 9px; font-weight: bold; text-transform: uppercase; letter-spacing: .4px;
+}
+.p-now-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; text-align: left; }
+.p-now-what { min-width: 0; }
+.p-now-what a { font-size: 12px; font-weight: bold; }
+.p-fav-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px dotted var(--line-dot); }
+.p-fav-row:last-child { border-bottom: 0; }
+.p-fav-shot {
+  flex: 0 0 72px; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--preview-edge); border-radius: 3px;
+  background: linear-gradient(135deg, var(--wc-a, #2d7dc4), var(--wc-b, #14548e));
+}
+.p-fav-shot img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.p-fav-what { flex: 1 1 auto; min-width: 0; }
+.p-fav-what a { font-weight: bold; }

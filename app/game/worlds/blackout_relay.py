@@ -100,6 +100,10 @@ class BlackoutRelay(CaptureTheFlag):
         forced = os.environ.get("BLOCKHAVEN_RELAY_MAP", "")
         if forced in self.areas:
             return forced
+        # a join that has already shown the player this map (the shuffle)
+        asked = self.host.first_area() if hasattr(self.host, "first_area") else ""
+        if asked in self.areas:
+            return asked
         return self.rng.choice(self.area_order) if self.area_order else ""
 
     @property
