@@ -159,7 +159,7 @@
       fog: { color: '#2a1a3a', start: 60, end: 460, max: 0.42 }
     },
     curio: {
-      ground: '#5a5a62', patches: ['#4e4e56', '#66666e'], night: true,
+      ground: '#5a5a62', patches: ['#4e4e56', '#66666e'], night: true, exposure: 1.3,
       layers: [
         { kind: 'townhouse', dist: [6, 16], count: 4, wings: true, opt: { floors: 3, wall: '#5a3a30', lit: 0.6 } },
         { kind: 'townhouse', dist: [18, 50], count: 10, k: 1, opt: { floors: 3, wall: '#6a4a3a', lit: 0.5 }, space: 8 },

@@ -10,7 +10,11 @@
   // shots by hand: the liner's bridge stand-in is a deck away from the rest,
   // and the deck reads from abeam, the funnels going off behind
   var SHOTS = {
-    liner: { skip: [2], centre: [-62, 31, 3], camera: { az: -40, elev: 28, swing: 16, fit: true, margin: 0.1 } }
+    liner: { skip: [2], centre: [-62, 31, 3], camera: { az: -40, elev: 28, swing: 16, fit: true, margin: 0.1 } },
+    // the stage from the front of the stalls, close enough to read faces
+    opera: { camera: { elev: 24, fit: true, swing: 10, margin: 0.05 } },
+    // the terrace: free to swing round for the lake and away from the wall
+    villa: { camera: { elev: 26, fit: true, swing: 34, margin: 0.08 } }
   };
 
   Shoot.Direct.whodunit = function (S, shot, opts) {

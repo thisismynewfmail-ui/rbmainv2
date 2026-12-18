@@ -17,7 +17,13 @@
     // the faces and the charge read
     card: { centre: [6, 0.5, 15], skip: [0, 1], front: 8,
             slots: [{ at: [-2, 0.5, 10.5], yaw: 1.5 }, { at: [-6, 0.5, 14], yaw: 1.4 }, { at: [-1, 0.5, 23], yaw: 1.7 }],
-            camera: { az: 48, elevExact: 27, fit: true, margin: 0.08 } }
+            camera: { az: 48, elevExact: 27, fit: true, margin: 0.08 } },
+    // the abbey's gate at low tide: the pair on the causeway, the infected
+    // coming up off the sands at them, the abbey rising behind
+    mount: { centre: [0, 2, -60], camera: { az: 235, elevExact: 22, fit: true, swing: 20, margin: 0.08 } },
+    // the Cathedral Room: the team at the Pillar's foot, the pillar in its
+    // colours behind them, the tour coming out of the stalagmites
+    caverns: { camera: { az: -135, elevExact: 18, fit: true, swing: 24, margin: 0.08 } }
   };
 
   Shoot.Direct.last_light = function (S, shot, opts) {

@@ -1064,6 +1064,8 @@
         dof: { focus: focusD, aperture: opts.preview ? 0 : (S.look.aperture === undefined ? 3.2 : S.look.aperture),
                maxCoc: opts.preview ? 0 : 6, nearKeep: 0.9 }
       }, L.cfg, S.look.cfg || {});
+      // an interior lit by its own lamps reads darker than the sky says
+      if (rc && rc.exposure) cfg.grade = Object.assign({}, cfg.grade, { exposure: cfg.grade.exposure * rc.exposure });
       studio.render(cfg);
       var c2 = document.createElement('canvas');
       c2.width = W; c2.height = H;

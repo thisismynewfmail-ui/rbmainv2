@@ -7,6 +7,19 @@
   var GOLD_SKY = { top: '#3a5f9a', horizon: '#f2b06a', sun: [0.62, 0.32, -0.45], clouds: 0.3, tint: '#ffd8a0' };
   var WEST = ['cactus', 'barrel', 'crates', 'hay', 'tumbleweed', 'rock', 'wagon', 'bush'];
 
+  /* The set's canyon rocks are single boxes; out here they become buttes,
+     banded and capped on their own talus, where the boxes stood. */
+  function buttes(K, B, S, at) {
+    var P = S.env.parts, ROCK = { '#9a5a3a': 1, '#7a442c': 1, '#a8603e': 1 }, bases = [];
+    for (var i = P.length - 1; i >= 0; i--) {
+      var q = P[i];
+      if (q.set || q.t !== 'box' || !ROCK[q.c] || q.s[0] < 12) continue;
+      if (q.p[1] < q.s[1] * 0.6) bases.push(q);
+      P.splice(i, 1);
+    }
+    bases.forEach(function (q) { K.butte(B, q.p[0], at.y, q.p[2], q.s[0] * 1.25, q.s[1] / 0.7 * 0.8, q.s[2] * 1.35, at.r, q.c); });
+  }
+
   SR.rail_rivals = {
     // the card: two lines meeting at the junction in a red canyon town
     card: {
@@ -19,7 +32,7 @@
         { kind: 'mesa', dist: [220, 320], count: 6, k: 2.4, col: '#b0583a', space: 40 },
         { kind: 'mesa', dist: [380, 560], count: 6, k: 3.2, col: '#9a4a36', space: 50 }
       ],
-      dress: WEST, density: 1.1, crowd: 3, weather: 'dust', birds: 4,
+      dress: WEST, density: 1.1, crowd: 3, weather: 'dust', birds: 4, sig: buttes,
       sky: GOLD_SKY, fog: { color: '#e8a878', start: 70, end: 480, max: 0.55 }
     },
     dustbowl: {
@@ -32,7 +45,7 @@
         { kind: 'mesa', dist: [200, 300], count: 6, k: 2.4, col: '#a0522d', space: 40 },
         { kind: 'mesa', dist: [360, 540], count: 7, k: 3.2, col: '#8a4430', space: 50 }
       ],
-      dress: WEST, density: 1.1, weather: 'dust', birds: 3,
+      dress: WEST, density: 1.1, weather: 'dust', birds: 3, sig: buttes,
       sky: GOLD_SKY, fog: { color: '#e0a070', start: 70, end: 520, max: 0.45 }
     },
     silverpine: {

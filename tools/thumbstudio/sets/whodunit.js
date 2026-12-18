@@ -88,7 +88,7 @@
     opera: {
       // inside the house: the set is the auditorium itself (stage, stalls,
       // gilt boxes, the red walls) -- shot from the stalls, no weather
-      ground: false, night: true, expansive: false, layers: [], dress: [],
+      ground: false, night: true, expansive: false, layers: [], dress: [], exposure: 1.45,
       sig: function (K, B, S, at) { noShafts(S); },
       sky: { top: '#0a0e22', horizon: '#3e4262', sun: [0.2, 0.7, 0.5], clouds: 0.2, tint: '#ffe0c0' },
       fog: { color: '#2a0e14', start: 60, end: 300, max: 0.3 }

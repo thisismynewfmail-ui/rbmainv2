@@ -28,7 +28,13 @@
      fog     {color, start, end, max}
      weather 'rain' | 'snow' | 'embers' | 'fireflies' | 'dust' | 'leaves' | 'sparkle'
      night   lit windows and lamps in the backdrop
-     sig     function (K, B, S, at) for the hand-built signature pieces */
+     sig     function (K, B, S, at) for the hand-built signature pieces
+     abyss   {col, y}: open sky far below a course hung in the sky
+     clouds, cloudY, cloudSpread, cloudK, cloudCol, balloons, birds, moon,
+     stars   the sky's own things
+     centre  where the action is; expansive: false for a tight interior;
+     keepCamera to shoot from the set's own camera; exposure to lift an
+     interior lit only by its own lamps (see tools/thumbstudio/README.md) */
 (function (global) {
   'use strict';
   var K = global.SetKit, R = global.Rig;
@@ -271,17 +277,20 @@
     if (rc.water) {
       K.water(parts, c[0], rc.water.y !== undefined ? rc.water.y : gy - 0.6, c[2], 2400, 2400, rc.water.col || '#2a7ab8', rc.water);
     }
-    if (rc.ground !== false && !rc.sky) {
+    // the land, out to the horizon -- unless the map is at sea (its water
+    // carries out instead) or hung in the sky (ground: false).  A hair under
+    // the set's own floor, so the two never fight
+    if (rc.ground !== false && !rc.water) {
       var col = rc.ground || base.col || '#5aa84f';
-      parts.push({ t: 'box', p: [c[0], gy - 0.55, c[2]], s: [2400, 1, 2400], c: col, st: rc.studs === false ? 0 : (base.st ? 1 : 0), set: 1,
+      parts.push({ t: 'box', p: [c[0], gy - 0.62, c[2]], s: [2400, 1, 2400], c: col, st: rc.studs === false ? 0 : (base.st ? 1 : 0), set: 1,
                    gy: gy });
       // patches and paths break the plain of it up
       var B = new K.Builder(parts);
       (rc.patches || [K.shade(col, -0.1), K.shade(col, 0.08)]).forEach(function (pc, i) {
         for (var n = 0; n < 10; n++) {
           var a = r() * Math.PI * 2, d = 30 + r() * 260;
-          B.at(c[0] + Math.sin(a) * d, gy - 0.02, c[2] + Math.cos(a) * d, r() * 3, 1);
-          B.add('cyl', 0, 0, 0, 20 + r() * 50, 0.06, 14 + r() * 30, pc);
+          B.at(c[0] + Math.sin(a) * d, gy - 0.07, c[2] + Math.cos(a) * d, r() * 3, 1);
+          B.add('cyl', 0, 0, 0, 20 + r() * 50, 0.04, 14 + r() * 30, pc);
         }
       });
     }

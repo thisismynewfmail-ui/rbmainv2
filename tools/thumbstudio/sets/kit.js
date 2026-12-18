@@ -220,6 +220,24 @@
     }
     B.box(0, h, 0, w * 0.82, 0.6, d * 0.82, shade(col, 0.1));
   };
+  /* a butte: a tall block of banded rock on a talus of its own rubble,
+     stepping in toward its caprock, a broken pinnacle off one shoulder
+     (w, h, d in studs, standing on y) */
+  K.butte = function (B, x, y, z, w, h, d, r, col) {
+    col = col || '#9a5a3a';
+    B.at(x, y, z, (r() - 0.5) * 0.5, 1);
+    B.add('cone', 0, h * 0.11, 0, w * 1.45, h * 0.22, d * 1.45, shade(col, -0.08));
+    var bands = 7, y0 = 0;
+    for (var i = 0; i < bands; i++) {
+      var t = i / (bands - 1), hh = h * 0.9 / bands;
+      var inset = 1 - t * 0.16 - (i % 2) * 0.035;
+      B.box((r() - 0.5) * w * 0.05, y0, (r() - 0.5) * d * 0.05, w * inset, hh + 0.08, d * inset, i % 2 ? col : shade(col, -0.13));
+      y0 += hh;
+    }
+    B.box(0, y0, 0, w * 0.86, h * 0.05, d * 0.86, shade(col, 0.1));
+    B.box(w * 0.55, 0, d * 0.2, w * 0.22, h * 0.55, d * 0.26, shade(col, -0.05));
+    B.box(w * 0.55, h * 0.55, d * 0.2, w * 0.17, h * 0.08, d * 0.2, shade(col, 0.06));
+  };
   K.dune = function (B, x, y, z, k, col) {
     B.at(x, y, z, 0, k);
     B.add('sph', 0, -1, 0, 40, 6, 22, col || '#d8b878');

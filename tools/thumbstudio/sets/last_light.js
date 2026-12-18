@@ -226,7 +226,21 @@
       fog: { color: '#a8c0c8', start: 30, end: 300, max: 0.5 }
     },
     caverns: {
-      ground: '#3a3a3e', patches: ['#2e2e32', '#46464a'], night: true, studs: false, keepCamera: true,
+      ground: '#3a3a3e', patches: ['#2e2e32', '#46464a'], night: true, studs: false,
+      sig: function (K, B, S, at) {
+        // the light show's beams, long cones of colour, would cross the
+        // whole frame; the pillar keeps its colours, a little quieter
+        var P = S.env.parts;
+        for (var i = P.length - 1; i >= 0; i--) {
+          var q = P[i];
+          if (q.set) continue;
+          if (q.m === 'neon' && q.a !== undefined && q.a < 0.3 && ((q.t === 'cone' && Math.abs(q.s[1]) > 20) || (q.t === 'sph' && q.s[0] >= 20))) P.splice(i, 1);
+        }
+        // the colours on the pillar as bands of light round it instead
+        [[12, '#c83aff'], [19, '#3a8aff'], [26, '#ff3a9a'], [33, '#c83aff']].forEach(function (b) {
+          B.add('cyl', 40, b[0], 200, 23.4, 0.9, 23.4, b[1], { m: 'neon', glow: 0.6 });
+        });
+      },
       layers: [
         { kind: 'cliff', dist: [6, 16], count: 4, wings: true, k: 1.2, opt: { col: '#3a3a40', h: 34 } },
         { kind: 'crystals', dist: [10, 30], count: 10, k: 1.8, opt: { col: '#b06aff' }, space: 5 },
