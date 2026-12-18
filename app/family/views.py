@@ -256,10 +256,11 @@ def _safe_next(value: str, fallback: str) -> str:
 
 def _landing_worlds():
     from ..models import worlds
+    from .community import map_count
     out = []
     for world in worlds.all_worlds():
         guide = rules.world_guide(world)
-        out.append({"id": world["id"], "name": world["name"],
+        out.append({"id": world["id"], "name": world["name"], "maps": map_count(world),
                     "thumb": world.get("thumb", ""),
                     "thumb_script": world.get("thumb_script") or "",
                     "pic": worlds.thumb_small(world["id"]),

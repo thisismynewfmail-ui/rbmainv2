@@ -1063,16 +1063,28 @@ def test_community():
     after2 = community._snapshot(False)
     check(after2["families"] == after["families"] + 1 and after2["kids"] == after["kids"] + 1,
           "community: families and kids with a dashboard are counted")
+    # the maps meter: every map of every open world, one by one (a world
+    # with no separate areas is one map), the worlds beneath
+    from app.models import worlds as worlds_model
+    open_worlds = worlds_model.all_worlds()
+    every = sum(max(1, len(w.get("areas") or [])) for w in open_worlds)
+    check(after2["maps"] == every and after2["worlds"] == len(open_worlds) and every > len(open_worlds),
+          "community: the maps meter counts every map of every world (%d maps in %d worlds)"
+          % (after2["maps"], after2["worlds"]))
     db.execute("DELETE FROM family_alerts WHERE kind IN ('blocked_in','blocked_out')")
     snap = dict(after2, stopped=0, noogers=40, online=2, rounds=25)
     original = community.snapshot
     community.snapshot = lambda: snap
     try:
         tiles = community.for_landing()["tiles"]
-        check(all(t["value"] > 0 for t in tiles) and [t["key"] for t in tiles] == ["noogers", "online", "rounds"],
-              "community: three meters -- noogers, online right now, rounds played -- and no zero")
+        check(all(t["value"] > 0 for t in tiles) and [t["key"] for t in tiles] == ["noogers", "online", "rounds", "maps"],
+              "community: four meters -- noogers, online right now, rounds played, maps to explore -- and no zero")
+        maps_tile = tiles[-1]
+        check(maps_tile["value"] == every and maps_tile["sub"] == "across %d worlds" % len(open_worlds),
+              "community: the maps meter reads every map, across how many worlds (%s, %s)"
+              % (maps_tile["text"], maps_tile["sub"]))
         snap.update(online=0)
-        check([t["key"] for t in community.for_landing()["tiles"]] == ["noogers", "rounds"],
+        check([t["key"] for t in community.for_landing()["tiles"]] == ["noogers", "rounds", "maps"],
               "community: a meter at zero is left out")
         snap.update(online=1, noogers=5, families=1)
         check(community.for_landing()["line"] == [],
@@ -1083,11 +1095,21 @@ def test_community():
               "community: the one-liner reads online and noogers, with thousands marked")
     finally:
         community.snapshot = original
-    for path, cookie, cls in (("/parent_signup_l", "bh_ui=classic", "lp-comm-tile"),
-                              ("/parent_signup_l_m", "", "ml-comm-tile")):
+    for path, cookie, cls, hero in (("/parent_signup_l", "bh_ui=classic", "lp-comm-tile", "lp-hm-tile"),
+                                    ("/parent_signup_l_m", "", "ml-comm-tile", "ml-hm-tile")):
         page = call(path, cookie).body.decode("utf-8")
         check('id="community"' in page and cls in page and "data-count-to=" in page,
               "community: %s shows the live numbers" % path)
+        # the same meters again under the hero, before the page goes on
+        check(hero in page and page.index(hero) < page.index('id="why"')
+              and page.count(hero) == page.count(cls),
+              "community: %s repeats the meters under the hero" % path)
+        check(" class=\"%s" % ("lp-liveline" if cls.startswith("lp") else "ml-liveline") not in page,
+              "community: %s drops the hero's one-liner while the meters say it" % path)
+        check("<b>%d maps</b> to explore across %d worlds" % (every, len(open_worlds)) in page,
+              "community: %s counts every map in the worlds area" % path)
+        check(all('world-maps">%d map' % max(1, len(w.get("areas") or [])) in page for w in open_worlds),
+              "community: %s gives every world its own map count" % path)
 
 
 GROUPS = [("shield", test_shield), ("accounts", test_accounts), ("social", test_social),
