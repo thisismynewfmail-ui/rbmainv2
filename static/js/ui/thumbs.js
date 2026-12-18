@@ -1290,6 +1290,12 @@
              zombie: zombie, horde: horde, survivor: survivor };
   }
   Thumbs.worldKit = worldKit;
+  /* For tools/thumbstudio, which renders the worlds' and maps' pictures
+     offline: a diorama's parts, and its shot and its sky. */
+  Thumbs.worldScene = worldScene;
+  Thumbs.worldShot = function (kind) {
+    return { camera: WORLD_CAMERAS[kind] || DEFAULT_CAMERA, sky: WORLD_SKIES[kind] || WORLD_SKIES.ctf };
+  };
 
   /* A portrait of one of the infected, for the world page's bestiary. */
   Thumbs.renderZombie = function (canvas, kind) {

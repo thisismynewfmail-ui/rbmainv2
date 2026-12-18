@@ -125,16 +125,28 @@ class GameHost:
         self.ensure_instance()
 
     # ------------------------------------------------------------ instances
-    def ensure_instance(self, inst_id: Optional[int] = None) -> GameInstance:
+    def ensure_instance(self, inst_id: Optional[int] = None, area: str = "") -> GameInstance:
+        """Open a round.  ``area`` is the map it opens on, when a join asked
+        for one (the map the join shuffle landed on); otherwise the world
+        picks, as it always has."""
         with self.lock:
             if inst_id is None or self.find_instance(inst_id) is not None:
                 inst_id = self.next_instance_id
                 while self.find_instance(inst_id) is not None:
                     inst_id += 1
-            instance = self.cls(self, self.world, inst_id, self.map)
+            self._first_area = area or ""
+            try:
+                instance = self.cls(self, self.world, inst_id, self.map)
+            finally:
+                self._first_area = ""
             self.next_instance_id = max(self.next_instance_id, inst_id + 1)
             self.instances.append(instance)
             return instance
+
+    def first_area(self) -> str:
+        """The map the round being opened right now should start on, if a
+        join asked for one ("" to let the world pick)."""
+        return getattr(self, "_first_area", "") or ""
 
     def find_instance(self, inst_id: int) -> Optional[GameInstance]:
         for instance in self.instances:
@@ -142,7 +154,8 @@ class GameHost:
                 return instance
         return None
 
-    def pick_instance(self, prefer: Optional[int] = None, pin: bool = False) -> GameInstance:
+    def pick_instance(self, prefer: Optional[int] = None, pin: bool = False,
+                      area: str = "") -> GameInstance:
         """The round a joining player goes into: the one they asked for if it
         has room (or bots to make room), else the first with room, else a new
         one.  ``pin`` -- an admin joining a particular round from the
@@ -163,8 +176,9 @@ class GameHost:
                     if pin:
                         return instance
                 else:
-                    # the web server chose this number for a fresh round
-                    return self.ensure_instance(prefer)
+                    # the web server chose this number for a fresh round (and,
+                    # from the join shuffle, the map to open it on)
+                    return self.ensure_instance(prefer, area=area)
             for instance in self.instances:
                 if not instance.is_full():
                     return instance
@@ -620,7 +634,8 @@ class GameHost:
         uid = int(ticket.get("uid", 0))
         if uid > 0:
             self.drop_user(uid, "You opened this game in another window.")
-        instance = self.pick_instance(prefer, pin=bool(ticket.get("pin")) and bool(ticket.get("admin")))
+        instance = self.pick_instance(prefer, pin=bool(ticket.get("pin")) and bool(ticket.get("admin")),
+                                      area=str(ticket.get("area") or ""))
         player = instance.add_player(
             int(ticket.get("uid", 0)), str(ticket.get("name", "Player")),
             expand_avatar(ticket.get("avatar") or {}), ws,

@@ -23,6 +23,12 @@ templating.register_global("season", None)
 templating.register_global("nav_pet", False)
 # ...and the family play-time strip, which only a child account sees.
 templating.register_global("family_kid", None)
+# A world's rendered pictures (tools/thumbstudio): its card, at full size and
+# card size, and its maps' -- "" for one not rendered (the page draws the live
+# diorama instead).
+from ..models import worlds as _worlds  # noqa: E402
+templating.register_global("thumb_url", _worlds.thumb_url)
+templating.register_global("thumb_small", _worlds.thumb_small)
 
 
 def flash_redirect(location: str, message: str = "", kind: str = "ok") -> Response:

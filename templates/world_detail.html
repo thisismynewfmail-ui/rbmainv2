@@ -1,14 +1,16 @@
 {% include "partials/head.html" %}
 <div class="row wd-row">
   <div class="col">
-    <div class="panel wd-hero">
+    <div class="panel wd-hero" data-play-box>
       <div class="panel-head">{{ world.name }}</div>
       <div class="panel-body">
-        <div class="wd-shot" style="aspect-ratio:16/9;border:1px solid var(--preview-edge);border-radius:4px;overflow:hidden;margin-bottom:10px;--wc-vt:wc-{{ world.id }}">
-          <canvas class="world-shot" width="960" height="540" style="width:100%;height:100%;display:block"
+        {% set wd_pic = thumb_url(world.id) %}
+        <div class="wd-shot" data-play-shot="{{ world.id }}" style="aspect-ratio:16/9;border:1px solid var(--preview-edge);border-radius:4px;overflow:hidden;margin-bottom:10px;--wc-vt:wc-{{ world.id }}">
+          {% if wd_pic %}<img class="world-pic" src="{{ wd_pic }}" width="1280" height="720" alt="{{ world.name }}: a round in play" decoding="async" style="width:100%;height:100%;display:block;object-fit:cover">
+          {% else %}<canvas class="world-shot" width="960" height="540" style="width:100%;height:100%;display:block"
                   data-world="{{ world.thumb }}" data-colors="{{ to_json(world.colors) }}"
                   data-world-script="{{ world.get('thumb_script') or '' }}"
-                  data-name="{{ world.name }}" data-big="1"></canvas>
+                  data-name="{{ world.name }}" data-big="1"></canvas>{% endif %}
           <span class="m-only wd-livechip"><span class="dot {{ 'game' if status.players else 'off' }}"></span><span data-live-players="{{ world.id }}">{{ status.players }}</span> playing</span>
         </div>
         <div class="spread wd-title">
@@ -17,7 +19,7 @@
             <div class="muted">by <b>{{ world.creator }}</b> &bull; {{ world.genre }}</div>
           </div>
           <div class="right">
-            <a class="btn go big no-mobile m-shine" href="/{{ world.id }}"><span class="wc-play" aria-hidden="true">&#9658;</span> Load</a>
+            <a class="btn go big no-mobile m-shine" href="/{{ world.id }}" data-play="{{ world.id }}" data-play-name="{{ world.name }}" data-play-genre="{{ world.genre }}"><span class="wc-play" aria-hidden="true">&#9658;</span> Load</a>
             <span class="pill only-mobile">Desktop only for now</span>
           </div>
         </div>
@@ -54,10 +56,11 @@
         <div class="ll-places">
           {% for area in world.areas %}
           <div class="ll-place">
-            <div class="ll-shot"><canvas class="world-shot" width="512" height="288"
+            {% set area_pic = thumb_url(world.id, area.id) %}
+            <div class="ll-shot">{% if area_pic %}<img class="world-pic" src="{{ area_pic }}" width="960" height="540" alt="" decoding="async" loading="lazy">{% else %}<canvas class="world-shot" width="512" height="288"
                  data-world="{{ area.get('thumb') or ('ll_' + area.id) }}"
                  data-world-script="{{ area.get('script') or world.get('thumb_script') or '' }}"
-                 data-name="{{ area.name }}"></canvas></div>
+                 data-name="{{ area.name }}"></canvas>{% endif %}</div>
             <b>{{ area.name }}</b>
             <p class="tiny muted">{{ area.blurb }}</p>
           </div>
@@ -114,7 +117,7 @@
           <tr>
             <td>#{{ inst.id }}</td><td>{{ inst.count }}/{{ inst.max }}</td>
             <td>{{ inst.get('summary') or inst.phase }}</td><td>{{ inst.round }}</td>
-            <td class="right"><a class="btn small go no-mobile" href="/{{ world.id }}?instance={{ inst.id }}">Join</a></td>
+            <td class="right"><a class="btn small go no-mobile" href="/{{ world.id }}?instance={{ inst.id }}" data-play="{{ world.id }}" data-play-instance="{{ inst.id }}" data-play-name="{{ world.name }}" data-play-genre="{{ world.genre }}">Join</a></td>
           </tr>
           {% endfor %}
           {% if not status.instance_list %}

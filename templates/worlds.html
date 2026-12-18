@@ -59,7 +59,7 @@
               <td>#{{ inst.id }}</td>
               <td>{{ inst.count }}/{{ inst.max }}</td>
               <td>{{ inst.get('summary') or inst.phase }}</td>
-              <td class="right"><a class="btn small go no-mobile" href="/{{ row.world.id }}?instance={{ inst.id }}">Join</a></td>
+              <td class="right"><a class="btn small go no-mobile" href="/{{ row.world.id }}?instance={{ inst.id }}" data-play="{{ row.world.id }}" data-play-instance="{{ inst.id }}" data-play-name="{{ row.world.name }}" data-play-genre="{{ row.world.genre }}">Join</a></td>
             </tr>
             {% endfor %}
             {% if not row.status.instance_list %}

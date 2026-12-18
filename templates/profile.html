@@ -37,6 +37,31 @@
             <span class="pill">Activity hidden</span>
           {% endif %}
         </div>
+        {# The round they are in, as a world card's poster: Join drops you into
+           the same server (the join shuffle lands on the map it is on). #}
+        {% if now_playing %}
+        {% set npw = now_playing.world %}
+        {% set npc = list(npw.get('colors') or []) + ['#5b8cff', '#8b6cff', '#ffc845'] %}
+        {% set np_pic = thumb_url(npw.id) %}
+        <div class="p-now" data-play-box style="--wc-a:{{ npc[0] }};--wc-b:{{ npc[1] }};--wc-c:{{ npc[2] }}">
+          <a class="p-now-shot" href="/worlds/{{ npw.id }}" data-play-shot="{{ npw.id }}" tabindex="-1" aria-hidden="true">
+            {% if np_pic %}<img class="world-pic" src="{{ thumb_small(npw.id) or np_pic }}" width="640" height="360" alt="" decoding="async">
+            {% else %}<canvas class="world-shot" width="640" height="360" data-world="{{ npw.thumb }}"
+                    data-world-script="{{ npw.get('thumb_script') or '' }}" data-colors="{{ to_json(npw.colors) }}"
+                    data-name="{{ npw.name }}"></canvas>{% endif %}
+            <span class="p-now-live"><span class="dot game"></span>Server #{{ now_playing.instance }}</span>
+            <span class="p-now-genre">{{ npw.genre }}</span>
+          </a>
+          <div class="p-now-row">
+            <div class="p-now-what"><a href="/worlds/{{ npw.id }}">{{ npw.name }}</a>
+              <div class="tiny muted">{{ 'You are' if is_self else profile.username + ' is' }} in this round</div></div>
+            {% if user and not is_self %}
+            <a class="btn go no-mobile" href="/{{ npw.id }}?instance={{ now_playing.instance }}" data-play="{{ npw.id }}" data-play-instance="{{ now_playing.instance }}"
+               data-play-name="{{ npw.name }}" data-play-genre="{{ npw.genre }}"><span class="wc-play" aria-hidden="true">&#9658;</span> Join</a>
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
         <div style="margin-top:8px" class="stack pc-actions">
           {% if is_self %}
             <a class="btn block primary" href="/profile-editor"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-pencil"/></svg><span class="m-hide" aria-hidden="true">&#9998; </span>Edit profile</a>
@@ -290,8 +315,14 @@
       <div class="panel-head gold" role="heading" aria-level="2">Favourite worlds</div>
       <div class="panel-body">
         {% for w in favourites %}
-        <div style="padding:4px 0"><a href="/worlds/{{ w.id }}">{{ w.name }}</a>
-          <div class="tiny muted">{{ w.genre }}</div></div>
+        {% set fc = list(w.get('colors') or []) + ['#5b8cff', '#8b6cff', '#ffc845'] %}
+        {% set fav_pic = thumb_small(w.id) or thumb_url(w.id) %}
+        <div class="p-fav-row" data-play-box style="--wc-a:{{ fc[0] }};--wc-b:{{ fc[1] }};--wc-c:{{ fc[2] }}">
+          <a class="p-fav-shot" href="/worlds/{{ w.id }}" data-play-shot="{{ w.id }}" tabindex="-1" aria-hidden="true">{% if fav_pic %}<img src="{{ fav_pic }}" width="640" height="360" alt="" decoding="async" loading="lazy">{% endif %}</a>
+          <div class="p-fav-what"><a href="/worlds/{{ w.id }}">{{ w.name }}</a>
+            <div class="tiny muted">{{ w.genre }}</div></div>
+          {% if user %}<a class="btn small go no-mobile" href="/{{ w.id }}" data-play="{{ w.id }}" data-play-name="{{ w.name }}" data-play-genre="{{ w.genre }}">Load</a>{% endif %}
+        </div>
         {% endfor %}
       </div>
     </div>

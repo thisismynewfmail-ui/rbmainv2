@@ -591,6 +591,95 @@ def is_arena(world_id: str) -> bool:
 HIDDEN_WORLDS = frozenset(w["id"] for w in WORLDS if w.get("hidden"))
 
 
+#: Rendered pictures (tools/thumbstudio): static/img/thumbs/<world>/card.webp
+#: is a world's own card, and static/img/thumbs/<world>/<area>.webp each of
+#: its maps.  World cards show the card; Load spins through the maps and
+#: lands on the one the server is putting the player into.
+THUMB_ROOT = "/static/img/thumbs"
+
+
+def thumb_url(world_id: str, area_id: str = "") -> str:
+    """The versioned URL of a world's (or one of its maps') rendered
+    picture, or "" when it has not been rendered (the page then draws the
+    live diorama instead)."""
+    from ..http.templating import asset
+    path = "%s/%s/%s.webp" % (THUMB_ROOT, world_id, area_id or "card")
+    stamped = asset(path)
+    return stamped if stamped != path else ""
+
+
+def thumb_small(world_id: str) -> str:
+    """The card's picture at card size (640 wide), or ""."""
+    return thumb_url(world_id, "card-640")
+
+
+_SHEETS: Dict[str, Any] = {}
+
+
+def reel_sheet(world_id: str) -> Optional[Dict[str, Any]]:
+    """The world's reel sheet -- one picture holding the card and every
+    map, stacked, for the join shuffle to spin through -- with which frame
+    is which (``reel.json`` beside it, written with it by
+    tools/thumbstudio).  None when there is none."""
+    import json
+    import os
+
+    from .. import config
+    from ..http.templating import asset
+    base = os.path.join(str(config.STATIC_DIR), "img", "thumbs", world_id)
+    meta = os.path.join(base, "reel.json")
+    try:
+        stat = os.stat(meta)
+    except OSError:
+        return None
+    key = (stat.st_mtime_ns, stat.st_size)
+    hit = _SHEETS.get(world_id)
+    if hit and hit[0] == key:
+        return hit[1]
+    try:
+        with open(meta, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        frames = [str(f) for f in data.get("frames", [])]
+    except (OSError, ValueError, AttributeError):
+        return None
+    url = asset("%s/%s/reel.webp" % (THUMB_ROOT, world_id))
+    out = None
+    if frames and "?" in url:
+        out = {"url": url, "n": len(frames), "index": {f: i for i, f in enumerate(frames)}}
+    _SHEETS[world_id] = (key, out)
+    return out
+
+
+def area_kind(world: Dict[str, Any], area: Dict[str, Any]) -> str:
+    """The live diorama a map falls back to (static/js/ui/thumbs.js)."""
+    return area.get("thumb") or ("ll_" + area["id"])
+
+
+def reel(world: Dict[str, Any]) -> Dict[str, Any]:
+    """What the join shuffle spins through: the world's card and every map
+    it plays, each with its picture (or its diorama to draw instead) and
+    its frame on the reel sheet (-1: not on it)."""
+    sheet = reel_sheet(world["id"])
+    index = sheet["index"] if sheet else {}
+    return {
+        "world": world["id"],
+        "name": world["name"],
+        "genre": world.get("genre", ""),
+        "colors": list(world.get("colors") or [])[:3],
+        "card": thumb_url(world["id"]),
+        "kind": world.get("thumb", ""),
+        "script": world.get("thumb_script") or "",
+        "sheet": ({"url": sheet["url"], "n": sheet["n"], "card": index.get("card", -1)}
+                  if sheet else None),
+        "maps": [{"id": a["id"], "name": a["name"],
+                  "img": thumb_url(world["id"], a["id"]),
+                  "kind": area_kind(world, a),
+                  "script": a.get("script") or world.get("thumb_script") or "",
+                  "sheet": index.get(a["id"], -1)}
+                 for a in (world.get("areas") or [])],
+    }
+
+
 def get(world_id: str) -> Optional[Dict[str, Any]]:
     """A world that is open to play, or None (unknown or hidden)."""
     if world_id in HIDDEN_WORLDS:

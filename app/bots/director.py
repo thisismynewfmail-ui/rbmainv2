@@ -993,12 +993,16 @@ class Director:
                           if not p.get("bot")]
                 bots = [int(p.get("user_id", 0)) for p in entry.get("players", [])
                         if p.get("bot")]
+                state = entry.get("state") if isinstance(entry.get("state"), dict) else {}
                 hosted[iid] = {"count": int(entry.get("count", len(humans) + len(bots))),
                                "max": int(entry.get("max", 16)),
                                "humans": len(humans), "bots": len(bots),
                                "human_ids": humans, "phase": entry.get("phase", ""),
                                "round": entry.get("round", 1),
-                               "closing": bool(entry.get("closing"))}
+                               "closing": bool(entry.get("closing")),
+                               # the map it is on, for the join shuffle
+                               "area": str(state.get("area") or ""),
+                               "summary": str(entry.get("summary") or "")}
                 for uid in bots:
                     present[uid] = iid
             self.hosted[world] = hosted
@@ -1168,6 +1172,13 @@ class Director:
     def _fresh_id(self, world: str) -> int:
         return self._allocate_id(world)
 
+    def hosted_info(self, world: str, iid: int) -> Optional[Dict[str, Any]]:
+        """A copy of what the director knows about a live round (its count,
+        round, phase and map), or None if it is not one it knows as live."""
+        with self.lock:
+            entry = self.hosted.get(world, {}).get(int(iid))
+            return dict(entry) if entry is not None else None
+
     def _yield_seat(self, world: str, iid: int, now: int) -> None:
         """A full live instance a person wants into: one bot heads off."""
         for uid, where in list(self.live[world].items()):
@@ -1225,7 +1236,11 @@ class Director:
         self.dormant[world].pop(iid, None)
         self.hosted[world][iid] = {"count": len(bots), "max": dorm.max, "humans": 0,
                                    "bots": len(bots), "human_ids": [],
-                                   "phase": dorm.phase, "round": dorm.round}
+                                   "phase": dorm.phase, "round": dorm.round,
+                                   # where it woke up (an arena round between
+                                   # areas may have moved on as it woke)
+                                   "area": str(state.get("area") or getattr(dorm, "area", "") or ""),
+                                   "summary": dorm.describe().get("summary", "")}
         for payload in bots:
             self.expect[int(payload["uid"])] = (world, iid, now + 20)
             self.live[world][int(payload["uid"])] = iid

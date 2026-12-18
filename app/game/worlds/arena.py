@@ -102,6 +102,10 @@ class ArenaWorld(GameInstance):
         forced = os.environ.get("BLOCKHAVEN_FIRST_AREA", "")
         if forced in self.area_order:
             self.area_id = forced
+        # a join that has already shown the player this map (the shuffle)
+        asked = self.host.first_area() if hasattr(self.host, "first_area") else ""
+        if asked in self.area_order and forced not in self.area_order:
+            self.area_id = asked
         self.area_round = 0
         self.wins: Dict[str, int] = {}
         self._next_area_id: Optional[str] = None

@@ -40,6 +40,13 @@ def profile(req: Request, username: str = ""):
     show_server = visible("server")
     show_online = visible("online")
     playing = game_registry.player_world(pid) if show_server else ""
+    # the round they are in, for the Now playing box (and its Join)
+    now_playing = None
+    if playing:
+        place = game_registry.player_place(pid)
+        place_world = worlds.get(place[0]) if place else None
+        if place_world is not None:
+            now_playing = {"world": place_world, "instance": int(place[1])}
 
     # Pinned items are a deliberate exception to the inventory privacy
     # setting: pinning something is the owner saying "show this off", so the
@@ -71,6 +78,7 @@ def profile(req: Request, username: str = ""):
         online=users.is_online(profile_user) and show_online,
         show_online=show_online,
         playing=playing,
+        now_playing=now_playing,
         friend_status=friend_status,
         following=follows.is_following(viewer, pid) if viewer else False,
         follow_counts=follows.counts(pid),

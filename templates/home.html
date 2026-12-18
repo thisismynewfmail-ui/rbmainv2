@@ -30,7 +30,7 @@
         <a class="m-only h-noog" href="/inventory" title="Your Noogets"><span class="coin" aria-hidden="true"></span><b class="m-num" data-m-count>{{ fmt_num(user.credits) }}</b><span class="h-noog-label">Noogets</span></a>
         <div style="margin-top:8px" class="spread h-actions">
           {% if worlds %}{% set h_next = max(worlds, key=lambda r: r.last_played) %}
-          <a class="btn primary m-only no-mobile h-play m-shine" href="/{{ h_next.world.id }}"><svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.2 5.6v12.8a.8.8 0 0 0 1.2.7l10.1-6.4a.8.8 0 0 0 0-1.4L9.4 4.9a.8.8 0 0 0-1.2.7z"/></svg><span>{{ 'Jump back into' if h_next.last_played else 'Play' }} <b>{{ h_next.world.name }}</b></span></a>
+          <a class="btn primary m-only no-mobile h-play m-shine" href="/{{ h_next.world.id }}" data-play="{{ h_next.world.id }}" data-play-name="{{ h_next.world.name }}" data-play-genre="{{ h_next.world.genre }}"><svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.2 5.6v12.8a.8.8 0 0 0 1.2.7l10.1-6.4a.8.8 0 0 0 0-1.4L9.4 4.9a.8.8 0 0 0-1.2.7z"/></svg><span>{{ 'Jump back into' if h_next.last_played else 'Play' }} <b>{{ h_next.world.name }}</b></span></a>
           {% endif %}
           <a class="btn small m-only only-mobile" href="/worlds"><svg class="m-ico" aria-hidden="true" focusable="false"><use href="#m-i-globe"/></svg>Worlds</a>
           <a class="btn small" href="/avatar"><svg class="m-ico m-only" aria-hidden="true" focusable="false"><use href="#m-i-shirt"/></svg>Edit avatar</a>

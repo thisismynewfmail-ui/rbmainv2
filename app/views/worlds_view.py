@@ -1,6 +1,8 @@
 """World browser, world detail pages and the in-browser Game View."""
 from __future__ import annotations
 
+import re
+
 from .. import config, db, security
 from ..game import admin_tools
 from ..game import registry as game_registry
@@ -75,9 +77,18 @@ def _game_view(req: Request, world_id: str):
                   # before the first frame rather than a fetch behind it
                   controls=users.controls_of(req.user),
                   instance=req.query.get("instance", ""),
+                  # the join shuffle's signed plan (checked again by the join)
+                  plan=_plan_param(req.query.get("plan", "")),
                   # the admin dashboard's Instances tab joins a round exactly
                   # (pinned): admins only, and nothing on the site links it
                   pin=bool(req.user["is_admin"]) and req.query.get("pin") == "1")
+
+
+def _plan_param(raw: str) -> str:
+    """A plan token as it came in the Game View's URL, if it looks like one
+    (it is only trusted once the join has checked its signature)."""
+    raw = str(raw or "")
+    return raw if 0 < len(raw) <= 2048 and re.fullmatch(r"[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+", raw) else ""
 
 
 def register_world_routes() -> None:
@@ -95,6 +106,82 @@ def register_world_routes() -> None:
                    name="play_%s" % world_id)
 
 
+#: How long a join plan (the map the shuffle landed on) holds good.
+PLAN_TTL = 180
+
+
+@router.get("/api/worlds/<world_id>/maps")
+def world_maps(req: Request, world_id: str = ""):
+    """The pictures the join shuffle spins through, so a card can load them
+    while the pointer is still on its way to the Load button."""
+    world = worlds.get(world_id)
+    if world is None:
+        return api_error("Unknown world.", 404)
+    return api_ok(reel=worlds.reel(world))
+
+
+@router.post("/api/game/destination")
+@login_required
+def join_destination(req: Request):
+    """Where Load is about to put this player: the instance, the map it is
+    on and how the round there stands -- plus a signed plan the Game View
+    hands back to ``/api/game/join``, so the join lands exactly where the
+    shuffle did (a fresh round is opened on the map it showed)."""
+    data = req.data()
+    world_id = str(data.get("world_id", ""))
+    world = worlds.get(world_id)
+    if world is None:
+        return api_error("Unknown world.", 404)
+    if game_registry.backend_for(world_id) is None:
+        return api_error("That world's server is still starting up. Try again "
+                         "in a moment.", 503)
+    uid = int(req.user["id"])
+    if not db.rate_limit("dest:%d" % uid, 40, 300):
+        return api_error("You are joining servers too quickly.")
+    from ..family import guard as family_guard
+    refused = family_guard.check_join(uid, world_id)
+    if refused:
+        return api_error(refused, 403)
+    requested = str(data.get("instance", "") or "")
+    dest = game_registry.destination(world_id, int(requested) if requested.isdigit() else None, uid)
+    if dest is None:
+        return api_error("Unknown world.", 404)
+    area = next((a for a in (world.get("areas") or []) if a["id"] == dest["area"]), None)
+    plan = security.sign({"plan": 1, "uid": uid, "world": world_id,
+                          "inst": int(dest["instance"]), "area": dest["area"],
+                          "fresh": bool(dest["fresh"])}, PLAN_TTL)
+    return api_ok(plan=plan, instance=int(dest["instance"]), fresh=bool(dest["fresh"]),
+                  area={"id": area["id"], "name": area["name"], "blurb": area.get("blurb", ""),
+                        "img": worlds.thumb_url(world_id, area["id"]),
+                        "kind": worlds.area_kind(world, area),
+                        "script": area.get("script") or world.get("thumb_script") or ""}
+                  if area else None,
+                  round={"count": dest["count"], "max": dest["max"], "round": dest["round"],
+                         "phase": dest["phase"], "summary": dest["summary"],
+                         "wave": dest["wave"], "captures": dest["captures"],
+                         "area_round": dest["area_round"],
+                         "rounds_per_area": dest["rounds_per_area"]},
+                  world={"id": world_id, "name": world["name"], "genre": world.get("genre", ""),
+                         "round_label": world.get("round_label", ""),
+                         "teams": int(world.get("team_count", 2) or 0),
+                         "max_players": int(world.get("max_players") or 0)},
+                  reel=worlds.reel(world),
+                  go="/%s?instance=%d&plan=%s" % (world_id, int(dest["instance"]), plan))
+
+
+def _join_plan(raw: str, uid: int, world_id: str):
+    """A plan from ``/api/game/destination``, if it is this player's, for
+    this world, and still good."""
+    plan = security.unsign(raw) if raw else None
+    if not plan or plan.get("plan") != 1:
+        return None
+    if int(plan.get("uid", 0) or 0) != uid or plan.get("world") != world_id:
+        return None
+    if int(plan.get("inst", 0) or 0) <= 0:
+        return None
+    return plan
+
+
 @router.post("/api/game/join")
 @login_required
 def join_ticket(req: Request):
@@ -110,6 +197,11 @@ def join_ticket(req: Request):
     uid = int(req.user["id"])
     if not db.rate_limit("join:%d" % uid, 40, 300):
         return api_error("You are joining servers too quickly.")
+    # the map the join shuffle landed on (a fresh round is opened on it)
+    plan = _join_plan(str(data.get("plan", "") or ""), uid, world_id)
+    plan_area = str(plan.get("area") or "") if plan else ""
+    if plan_area not in [a["id"] for a in (world.get("areas") or [])]:
+        plan_area = ""
     # A child account's family rules (app/family): play-time limit, quiet
     # hours, worlds their parent has switched off, a paused account.
     from ..family import guard as family_guard
@@ -143,14 +235,21 @@ def join_ticket(req: Request):
         # Instances tab is seated in it even when it is full
         "pin": bool(req.user["is_admin"]) and bool(data.get("pin"))
         and str(data.get("instance", "") or "").isdigit(),
+        # the map the shuffle showed: the host opens a fresh round on it
+        # (a round that is already running stays where it is)
+        "area": plan_area,
     }, config.GAME_TICKET_TTL)
     instance = str(data.get("instance", "") or "")
+    if plan:
+        instance = str(int(plan["inst"]))
     # Where to seat them.  With bots about, the director picks: another
     # real player's round first, then a sleeping bot round (woken now,
     # mid-game, before the socket opens), then a fresh one.
     from ..bots import director as bot_director
     director = bot_director.running()
-    if director is not None:
+    # a fresh round the shuffle already numbered is the host's to open; the
+    # director is not asked again (it does not know the number yet)
+    if director is not None and not (plan and plan.get("fresh")):
         try:
             chosen = director.place_human(world_id, int(instance) if instance.isdigit()
                                           else None, uid)
@@ -158,7 +257,10 @@ def join_ticket(req: Request):
             import traceback
             traceback.print_exc()
             chosen = None
-        if chosen:
+        # with a plan, the round it named is the one: the director has only
+        # made room in it (a round gone back to sleep since is opened afresh
+        # on the plan's map rather than swapped for a different one)
+        if chosen and not plan:
             instance = str(int(chosen))
     ws_path = "/ws/game/%s?ticket=%s" % (world_id, ticket)
     if instance.isdigit():

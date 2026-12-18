@@ -18,3 +18,8 @@ certs/*
 # Parallel builders work in git worktrees of their own under here; each is a
 # separate checkout, merged back by branch, never committed as files.
 .claude/worktrees/
+
+# The thumbnail studio's working files: the exported catalogue and its raw
+# renders (the packed pictures are static/img/thumbs, which are committed).
+tools/thumbstudio/build/
+tools/thumbstudio/out/
