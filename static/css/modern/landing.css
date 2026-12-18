@@ -2078,3 +2078,91 @@ html[data-ui="modern"] .ml-comm-note {
   html[data-ui="modern"] .ml-livedot::after,
   html[data-ui="modern"] .ml-comm-tile.is-live::after { animation: none; }
 }
+
+/* ============================================ the live meters, under the header
+   The community band's numbers again, at the foot of the hero: glass tiles
+   over the night sky, one row of equal columns (--n), each in its meter's own
+   colour, the numbers counting up as the page opens; "online right now"
+   breathes.  The hero stacks its two rows (the copy and island, then these)
+   and keeps them centred in the first screen. */
+html[data-ui="modern"] .ml-hero { flex-direction: column; justify-content: center; }
+html[data-ui="modern"] .ml-hero-meters { position: relative; z-index: 2; margin-top: clamp(22px, 3.2vh, 40px); }
+/* (with the meters in it, the hero gives a little of its air to them, so a
+   laptop's first screen reaches them) */
+@media (min-width: 1024px) {
+  html[data-ui="modern"] .ml-hero:has(.ml-hero-meters) { padding-top: 108px; padding-bottom: 92px; }
+  html[data-ui="modern"] .ml-hero:has(.ml-hero-meters) .ml-stagecap { margin-top: 18px; }
+  html[data-ui="modern"] .ml-hero:has(.ml-hero-meters) .ml-orb { width: min(100%, 560px, calc(100svh - 340px)); min-width: min(100%, 420px); }
+}
+html[data-ui="modern"] .ml-hm {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 14px;
+}
+html[data-ui="modern"] .ml-hm-tile {
+  position: relative; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px 18px 16px 16px; overflow: hidden;
+  border-radius: var(--m-r-lg); border: 1px solid color-mix(in srgb, var(--acc, var(--m-primary)) 24%, var(--m-line));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--m-surface-2) 72%, transparent), color-mix(in srgb, var(--m-surface) 52%, transparent));
+  -webkit-backdrop-filter: blur(14px) saturate(140%); backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: var(--m-inner-hi), var(--m-shadow-2); container-type: inline-size;
+  transition: transform var(--m-dur-3) var(--m-ease-spring), border-color var(--m-dur-2) var(--m-ease);
+  animation: ml-up 800ms var(--m-ease-out) both; animation-delay: calc(1100ms + var(--i, 0) * 90ms);
+}
+html[data-ui="modern"] .ml-hm-tile::before {
+  content: ""; position: absolute; right: -36px; top: -46px; width: 120px; height: 120px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--acc, var(--m-primary)) 30%, transparent), transparent 70%);
+  pointer-events: none;
+}
+html[data-ui="modern"] .ml-hm-tile:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--acc, var(--m-primary)) 50%, var(--m-line)); }
+html[data-ui="modern"] .ml-hm-tile[data-k="noogers"] { --acc: var(--m-primary); }
+html[data-ui="modern"] .ml-hm-tile[data-k="online"] { --acc: var(--m-mint); }
+html[data-ui="modern"] .ml-hm-tile[data-k="rounds"] { --acc: var(--m-amber); }
+html[data-ui="modern"] .ml-hm-tile[data-k="maps"],
+html[data-ui="modern"] .ml-comm-tile[data-k="maps"] { --acc: var(--m-violet); }
+html[data-ui="modern"] .ml-hm-ic {
+  position: relative; flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px;
+  background: color-mix(in srgb, var(--acc, var(--m-primary)) 18%, transparent);
+  color: color-mix(in srgb, var(--acc, var(--m-primary)) 72%, var(--m-ink));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc, var(--m-primary)) 34%, transparent);
+}
+html[data-ui="modern"] .ml-hm-ic .f-ic { width: 20px; height: 20px; stroke: currentColor; }
+html[data-ui="modern"] .ml-hm-t { position: relative; display: grid; gap: 2px; min-width: 0; }
+html[data-ui="modern"] .ml-hm-n {
+  color: var(--m-ink); font: 800 30px/1 var(--m-font-display); font-size: clamp(22px, 13cqi, 34px); letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+html[data-ui="modern"] .ml-hm-l { color: var(--m-ink); font: 700 13.5px/1.25 var(--m-font); }
+html[data-ui="modern"] .ml-hm-s { color: var(--m-ink-3); font: 500 12px/1.35 var(--m-font); }
+html[data-ui="modern"] .ml-hm-tile.is-live::after {
+  content: ""; position: absolute; top: 14px; right: 14px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--m-mint); box-shadow: 0 0 0 4px color-mix(in srgb, var(--m-mint) 20%, transparent), 0 0 12px var(--m-mint);
+  animation: ml-live-breathe 2.2s var(--m-ease-in-out) infinite;
+}
+html[data-ui="modern"] .ml-hm-note {
+  display: flex; align-items: center; gap: 10px; margin: 12px 0 0 2px;
+  color: var(--m-ink-3); font: 550 12.5px/1.4 var(--m-font);
+  animation: ml-up 800ms var(--m-ease-out) 1500ms both;
+}
+html[data-ui="modern"] .ml-world-maps { color: color-mix(in srgb, var(--m-ink) 82%, transparent); font-weight: 700; }
+html[data-ui="modern"] .ml-fun .ml-sub b { color: var(--m-ink); font-weight: 750; }
+/* tablets: two columns (an odd one out spans both), centred under the copy */
+@media (max-width: 1023px) {
+  html[data-ui="modern"] .ml-hero-meters { margin-top: 36px; }
+  html[data-ui="modern"] .ml-hm { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 680px; margin: 0 auto; text-align: left; }
+  html[data-ui="modern"] .ml-hm-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  html[data-ui="modern"] .ml-hm-note { justify-content: center; }
+}
+/* phones: still two columns, the icon above the number */
+@media (max-width: 600px) {
+  html[data-ui="modern"] .ml-hero-meters { margin-top: 28px; }
+  html[data-ui="modern"] .ml-hm { gap: 10px; }
+  html[data-ui="modern"] .ml-hm-tile { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 14px 13px; }
+  html[data-ui="modern"] .ml-hm-ic { width: 36px; height: 36px; border-radius: 11px; }
+  html[data-ui="modern"] .ml-hm-ic .f-ic { width: 18px; height: 18px; }
+  html[data-ui="modern"] .ml-hm-n { font-size: 26px; font-size: clamp(22px, 16cqi, 30px); }
+  html[data-ui="modern"] .ml-hm-s { font-size: 11.5px; }
+  html[data-ui="modern"] .ml-hm-tile:last-child:nth-child(odd) { flex-direction: row; align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui="modern"] .ml-hm-tile, html[data-ui="modern"] .ml-hm-note { animation: none; opacity: 1; transform: none; }
+  html[data-ui="modern"] .ml-hm-tile.is-live::after { animation: none; }
+}

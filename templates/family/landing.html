@@ -56,8 +56,9 @@
         <a class="f-btn f-btn-sun f-btn-xl lp-shine" href="{{ signup_href }}" data-cta="hero">{{ go_label }}</a>
         <a class="lp-textlink" href="#why">Why parents are switching <svg class="f-ic sm"><use href="#i-down"/></svg></a>
       </div>
-      {% if community.line %}
-      {# live, from app/family/community.py #}
+      {% if community.line and not community.tiles %}
+      {# live, from app/family/community.py (the meters under the hero say
+         the same and more, so this shows only when they have nothing) #}
       <p class="lp-liveline"><i class="lp-livedot" aria-hidden="true"></i>{% for part in community.line %}<span><b>{{ part.text }}</b> {{ part.label }}</span>{% endfor %}</p>
       {% endif %}
       {% if paid %}
@@ -84,6 +85,25 @@
       <p class="lp-stagecap"><span class="lp-live"><i></i>Live</span> Messages from strangers bounce off the shield.</p>
     </div>
   </div>
+  {% if community.tiles %}
+  {# the live meters, under the header: the community band's numbers (further
+     down the page) brought up to where every visitor sees them #}
+  <div class="wrap lp-hero-meters">
+    <ul class="lp-hm" role="list" aria-label="{{ brand }} right now, counted live" style="--n:{{ len(community.tiles) }}">
+      {% for t in community.tiles %}
+      <li class="lp-hm-tile{{ ' is-live' if t.live else '' }}" data-k="{{ t.key }}" style="--i:{{ loop.index0 }}">
+        <span class="lp-hm-ic" aria-hidden="true"><svg class="f-ic"><use href="#i-{{ t.icon }}"/></svg></span>
+        <span class="lp-hm-t">
+          <b class="lp-hm-n" data-count-to="{{ t.value }}">{{ t.text }}</b>
+          <span class="lp-hm-l">{{ t.label }}</span>
+          <small class="lp-hm-s">{{ t.sub }}</small>
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="lp-hm-note"><i class="lp-livedot" aria-hidden="true"></i> Live from {{ brand }} &mdash; updated every minute.</p>
+  </div>
+  {% endif %}
   <div class="lp-skyline" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 </section>
 
@@ -351,7 +371,8 @@
     <header class="lp-head center">
       <p class="lp-eyebrow purple"><svg class="f-ic sm"><use href="#i-gamepad"/></svg> For them</p>
       <h2 id="fun-title" class="f-reveal">The part they&rsquo;ll love.</h2>
-      <p class="lp-head-sub f-reveal" style="--d:.08s">A character that&rsquo;s all theirs, {{ len(worlds) }} worlds to explore, badges to earn and pets to adopt.</p>
+      {% set map_total = community.maps or len(worlds) %}
+      <p class="lp-head-sub f-reveal" style="--d:.08s">A character that&rsquo;s all theirs, <b>{{ map_total }} maps</b> to explore across {{ len(worlds) }} worlds, badges to earn and pets to adopt.</p>
     </header>
     <div class="lp-fun-grid">
       <div class="lp-stage-card f-reveal">
@@ -365,7 +386,7 @@
         {% for w in worlds %}
         <li class="lp-world f-reveal" style="--d:{{ round(loop.index0 * 0.05, 2) }}s">
           <span class="lp-world-shot">{% if w.pic %}<img src="{{ w.pic }}" width="640" height="360" alt="" decoding="async" loading="lazy">{% else %}<canvas class="world-shot" width="192" height="128" data-world="{{ w.thumb }}" data-world-script="{{ w.thumb_script }}" data-colors="{{ to_json(w.colors) }}" data-name="{{ w.name }}"></canvas>{% endif %}</span>
-          <span class="lp-world-text"><b>{{ w.name }}</b><small>{{ w.kind }}</small></span>
+          <span class="lp-world-text"><b>{{ w.name }}</b><small>{{ w.kind }}</small><small class="lp-world-maps">{{ w.maps }} map{{ '' if w.maps == 1 else 's' }}</small></span>
           <span class="f-chip {{ 'good' if w.intensity == 'gentle' else ('grape' if w.intensity == 'intense' else 'blue') }}">{{ w.intensity_label }}</span>
         </li>
         {% endfor %}

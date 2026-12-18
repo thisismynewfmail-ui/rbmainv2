@@ -14,6 +14,9 @@ running bot director), at most a minute old.  What counts:
     decided and the messages Safe Chat stopped come from the family tables,
     so they are people either way
 
+  * the maps are every area of every open world, counted one by one (a
+    world with no separate areas is one map), the worlds beneath them
+
 Nothing is rounded up or estimated, and a number that is zero is simply
 left out.
 """
@@ -95,9 +98,22 @@ def _snapshot(bots: bool) -> Dict[str, Any]:
         "approvals": _count("SELECT COUNT(*) FROM family_approvals WHERE status<>'waiting'"),
         "rounds": _count(rounds_sql),
         "worlds": len(worlds.all_worlds()),
+        "maps": total_maps(),
         "bots_counted": bots,
         "at": now,
     }
+
+
+def map_count(world: Dict[str, Any]) -> int:
+    """How many maps a world plays: every one of its areas (a world that
+    opened with one place and no areas counts as one)."""
+    return max(1, len(world.get("areas") or []))
+
+
+def total_maps() -> int:
+    """Every map of every open world, counted one by one."""
+    from ..models import worlds
+    return sum(map_count(w) for w in worlds.all_worlds())
 
 
 def snapshot() -> Dict[str, Any]:
@@ -111,16 +127,19 @@ def _fmt(n: int) -> str:
 
 
 def for_landing(brand: str = "") -> Dict[str, Any]:
-    """What the landing pages show: three tiles -- noogers, online right now
-    and rounds played, a zero never shown -- and the hero's one-liner."""
+    """What the landing pages show, under the hero and again in the
+    community band: noogers, online right now, rounds played and the maps
+    there are to play -- a zero never shown -- and the hero's one-liner."""
     s = snapshot()
     brand = brand or "the site"
-    # the three the landing pages show: how many play, who is on right now,
-    # and how much they have played (the other counts stay in snapshot())
+    # how many play, who is on right now, how much they have played, and
+    # every map there is to play in (each world's maps counted one by one,
+    # the worlds beneath); the other counts stay in snapshot()
     catalogue = [
         ("noogers", "noogers", "players with an account", "users"),
         ("online", "online right now", "a live count, a minute old at most", "pulse"),
         ("rounds", "rounds played", "and counting", "sparkle"),
+        ("maps", "maps to explore", "", "globe"),
     ]
     tiles: List[Dict[str, Any]] = []
     for key, label, sub, icon in catalogue:
@@ -129,10 +148,14 @@ def for_landing(brand: str = "") -> Dict[str, Any]:
             continue
         if key == "noogers" and s.get("new_week"):
             sub = "%s joined this week" % _fmt(s["new_week"])
+        if key == "maps":
+            n = int(s.get("worlds") or 0)
+            sub = "across %s world%s" % (_fmt(n), "" if n == 1 else "s")
         tiles.append({"key": key, "value": value, "text": _fmt(value), "label": label,
                       "sub": sub, "icon": icon, "live": key == "online"})
     line = [{"key": k, "value": int(s.get(k) or 0), "text": _fmt(s.get(k) or 0),
              "label": {"online": "online now", "noogers": "noogers"}[k]}
             for k in ("online", "noogers") if int(s.get(k) or 0) >= LINE_MIN[k]]
     return {"tiles": tiles, "line": line, "at": s["at"], "brand": brand,
+            "maps": int(s.get("maps") or 0), "worlds": int(s.get("worlds") or 0),
             "bots_counted": bool(s.get("bots_counted"))}
