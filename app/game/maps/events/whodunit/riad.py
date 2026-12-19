@@ -678,7 +678,7 @@ def _rigs(b: ArenaArea, wicks: Sequence) -> None:
     rig(b, "riad_snake", 16.0, BASE, 64.6, math.pi)
     rig(b, "riad_storyteller", 0.0, BASE, 50.0, 0.0, n=6)
     rig(b, "riad_gnawa", -40.0, BASE, 56.0, 0.0, n=4)
-    rig(b, "riad_juice", 24.0, BASE, 46.2, math.pi)
+    rig(b, "riad_juice", 24.0, BASE, 45.2, 0.0)            # the seller at his cart's edge, facing it
     rig(b, "riad_carpets", 0.0, 0.0, 0.0, 0.0, pts=[(STREET[0] + 0.4, 7.6, z) for z in (-24.0, -8.0, 16.0)], face=math.pi / 2.0)
     rig(b, "riad_carpets", 0.0, 0.0, 0.0, 0.0, pts=[(STREET[1] - 0.4, 7.6, z) for z in (-30.0, 4.0, 24.0)], face=-math.pi / 2.0,
         seed=3)
@@ -698,16 +698,21 @@ def _rigs(b: ArenaArea, wicks: Sequence) -> None:
     rig(b, "riad_muezzin", mx, UPPER + 48.0, (MINARET[2] + MINARET[3]) / 2.0, 0.0)
     rig(b, "riad_pool", (POOL[0] + POOL[1]) / 2.0, 0.66, 0.0, 0.0, l=POOL[1] - POOL[0])
     # ---- the house's people, the souk's, the candles, the smoke, the birds
-    rig(b, "wd_npc", 26.0, GF, -16.9, math.pi, act="stir", look="maid", shirt="#2a7a6a", seed=1)
-    rig(b, "wd_npc", -25.0, GF, -6.0, math.pi, act="sweep", look="worker", seed=2)
-    rig(b, "wd_npc", 26.0, GF, 27.6, 0.0, act="sit", look="porter", shirt="#e8e0c8", seed=3)
-    rig(b, "wd_npc", -45.6, BASE, -16.0, -math.pi / 2.0, act="read", look="worker", seed=4)
-    rig(b, "wd_npc", -60.4, BASE, 6.0, math.pi / 2.0, act="wave", look="worker", shirt="#3a5a8a", seed=5)
-    rig(b, "wd_npc", 0.0, ROOF, HX - T - 2.8, math.pi, act="stir", look="waiter", seed=6)
-    rig(b, "wd_npc", 22.0, F1, -27.6, math.pi, act="read", look="waiter", seed=7)
-    rig(b, "wd_walker", 0.0, BASE, 36.0, 0.0, look="porter", shirt="#c82a2a", speed=3.0, pause=4.0, seed=1,
+    # (the cook at the tagines on the kitchen's range, the porter on his
+    # bench in the skifa, a stallholder in his stall and one calling from
+    # behind his counter, the barman at the Club Sirocco's back bar, the
+    # wireless operator at his set)
+    rig(b, "wd_npc", 26.0, GF, -16.9, math.pi, act="stir", look="maid", top=3.6, seed=1)
+    rig(b, "wd_npc", -25.0, GF, -6.0, math.pi, act="sweep", look="souk", seed=2)
+    rig(b, "wd_npc", 26.0, GF, 30.14, math.pi, act="sit", look="souk", seat=1.4, hold="mug", seed=3)
+    rig(b, "wd_npc", -45.6, BASE, -16.0, -math.pi / 2.0, act="read", look="souk", hold="newspaper", seed=4)
+    rig(b, "wd_npc", -56.6, BASE, 3.4, -math.pi / 2.0, act="wave", look="souk", seed=5)
+    rig(b, "wd_npc", 0.0, ROOF, HX - T - 3.45, 0.0, act="shake", look="barman", top=3.4, seed=6)
+    rig(b, "wd_npc", 20.0, F1, -27.0, math.pi, act="work", style="write", look="none", hat="headset", seat=1.8, top=3.0,
+        bench=1, seed=7)
+    rig(b, "wd_walker", 0.0, BASE, 36.0, 0.0, look="porter", carry="suitcase", speed=3.0, pause=4.0, seed=1,
         path=[(-30.0, BASE, 36.0), (30.0, BASE, 36.0), (30.0, BASE, 60.0)])
-    rig(b, "wd_walker", -54.0, BASE, 0.0, 0.0, look="worker", carry="tray", speed=3.4, pause=3.0, seed=2,
+    rig(b, "wd_walker", -54.0, BASE, 0.0, 0.0, look="souk", carry="tray", speed=3.4, pause=3.0, seed=2,
         path=[(-54.0, BASE, -36.0), (-54.0, BASE, 36.0)])
     rig(b, "wd_candles", 0.0, 0.0, 0.0, 0.0, pts=list(wicks))
     for x, y, z, seed in ((-14.0, 4.6, 62.0, 1), (-8.0, 4.0, 62.0, 2), (29.0, ROOF + 1.0, -19.0, 3),

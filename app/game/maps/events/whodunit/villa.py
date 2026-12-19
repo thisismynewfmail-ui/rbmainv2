@@ -735,7 +735,7 @@ def _rigs(b: ArenaArea) -> None:
     rig(b, "villa_rowboat", -40.0, WATER_Y, 80.0, 0.0)
     rig(b, "villa_seaplane", 0.0, WATER_Y, 120.0, 0.0, span=320.0)
     rig(b, "villa_sculptor", -22.0, F1, -18.6, math.pi, block=at(-22.0, F1 + 3.2, -22.0))
-    rig(b, "villa_pianist", -24.0, F1, -42.6, 0.0)
+    rig(b, "villa_pianist", -24.0, F1, -41.85, 0.0)                 # on the bench's front, the keys at hand
     rig(b, "villa_dinner", -52.0, GF, -14.0, 0.0)
     rig(b, "villa_fireflies", 0.0, LOW + 3.0, 18.0, 0.0, n=40, rx=70.0, rz=8.0)
     rig(b, "villa_fireflies", 0.0, F1 + 3.0, -64.0, 0.0, n=30, rx=70.0, rz=12.0, seed=3)
@@ -746,13 +746,15 @@ def _rigs(b: ArenaArea) -> None:
     # ---- the house's own help, the birds, the candles, the smoke
     rig(b, "wd_walker", 6.0, GF, 0.0, 0.0, look="waiter", carry="tray", speed=4.5, pause=3.0,
         path=[(-30.0, GF, 0.6), (-46.0, GF, 0.6), (-46.0, GF, -12.0)])
-    rig(b, "wd_walker", -20.0, LOW, 18.0, 0.0, look="worker", speed=3.0, pause=5.0, seed=3,
+    rig(b, "wd_walker", -20.0, LOW, 18.0, 0.0, look="gardener", speed=3.0, pause=5.0, seed=3,
         path=[(-20.0, LOW, 16.0), (-20.0, LOW, 24.0), (20.0, LOW, 24.0)])
     rig(b, "wd_walker", 12.0, GF, -40.0, 0.0, look="maid", carry="tray", speed=4.0, pause=2.0, seed=5,
         path=[(12.0, GF, -40.0), (4.0, GF, -40.0), (4.0, GF, -31.0)])
-    rig(b, "wd_npc", 24.0, GF, -4.6, 0.0, act="play", thing="violin", look="waiter", seed=2)
-    rig(b, "wd_npc", 13.0, GF, -42.4, math.pi, act="stir", look="chef", seed=4)
-    rig(b, "wd_npc", 17.0, GF, -32.6, math.pi, act="chop", look="chef", seed=6)
+    # (a violinist playing to the dinner party on the terrace; the cooks at
+    # the range and the kitchen table)
+    rig(b, "wd_npc", -49.0, GF, -4.0, -2.85, act="play", thing="violin", look="musician", seed=2)
+    rig(b, "wd_npc", 13.0, GF, -42.95, math.pi, act="stir", look="chef", top=3.2, pot=1, seed=4)
+    rig(b, "wd_npc", 17.0, GF, -33.15, math.pi, act="chop", look="chef", top=3.0, seed=6)
     rig(b, "wd_birds", 0.0, 40.0, 20.0, 0.0, n=8, r=40.0, colour="#2a2a30", speed=0.5)
     rig(b, "wd_birds", -10.0, F1 + 20.0, -60.0, 0.0, n=5, r=18.0, bats=True, seed=4)
     rig(b, "wd_candles", 0.0, GF + TABLE_TOP, 0.0, 0.0,

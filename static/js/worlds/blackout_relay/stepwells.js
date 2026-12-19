@@ -238,39 +238,30 @@
       return best;
     };
 
-    /* A townsperson, blocky like everybody: ``f`` at their feet.  ``o``:
-       shirt, pants, skin, hat (turban colour), armL/armR/legL/legR (swing
-       about the shoulder / hip), sit (0..1), lie (draw lying on the back). */
-    var person = function (pen, f, o) {
-      o = o || {};
-      var skin = o.skin || '#f5cd30', shirt = o.shirt || '#f2f2f2', pants = o.pants || '#f2ecd8';
-      var sit = o.sit || 0;
-      var hip = 2.2 - sit * 1.1;
-      for (var s = -1; s <= 1; s += 2) {
-        var swing = s < 0 ? (o.legL || 0) : (o.legR || 0);
-        var leg = child(f, [s * 0.42, hip, 0], swing - sit * 1.45, 0, 0);
-        pen.part(leg, 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], pants);
-      }
-      var torso = child(f, [0, hip, 0], o.lean || 0, o.turn || 0, 0);
-      pen.part(torso, 'rbox', [0, 1.1, 0], [1.75, 2.2, 0.95], shirt);
-      for (var a = -1; a <= 1; a += 2) {
-        var sw = a < 0 ? (o.armL || 0) : (o.armR || 0);
-        var arm = child(torso, [a * 1.2, 2.0, 0], sw, 0, a * (o.spread || 0.06));
-        pen.part(arm, 'box', [0, -0.85, 0], [0.62, 2.0, 0.62], o.sleeve || shirt);
-        pen.part(arm, 'box', [0, -1.95, 0], [0.56, 0.4, 0.56], skin);
-      }
-      var head = child(torso, [0, 2.75, 0], o.nod || 0, o.look || 0, 0);
-      pen.part(head, 'rhead', [0, 0, 0], [1.25, 1.25, 1.25], skin);
-      if (pen.near) {
-        pen.part(head, 'box', [-0.25, 0.12, 0.6], [0.14, 0.18, 0.06], '#1b1b1b');
-        pen.part(head, 'box', [0.25, 0.12, 0.6], [0.14, 0.18, 0.06], '#1b1b1b');
-        if (o.moustache) pen.part(head, 'box', [0, -0.22, 0.62], [0.7, 0.14, 0.06], '#2a2a2a');
-      }
-      if (o.hat) {
-        pen.part(head, 'sph', [0, 0.62, -0.05], [1.5, 0.9, 1.45], o.hat);
-        if (pen.near) pen.part(head, 'box', [0.45, 0.62, -0.55], [0.3, 0.5, 0.5], o.hat, { rz: 0.4 });
-      }
-      return { torso: torso, head: head };
+    /* The town's people -- the kite flyers on the roofs and the kite
+       ground, the two in the duel, the snake charmer, the old man on his
+       charpai, the chaiwala, the caravan's driver -- are the shared
+       mannequins (static/js/game/mannequin.js, through RelayFolk in
+       blackout_relay_rigs.js), in turbans and caps. */
+    var folk = function () { return global.Mannequin && global.RelayFolk ? global.RelayFolk : null; };
+    var person = function (pen, f, o, fine) { var F = folk(); return F ? F.person(pen, f, o, fine) : null; };
+    var turban = function (o, c) {
+      var F = folk();
+      o.hat = F ? F.HATS.turban : 'bandana';
+      o.hatColour = c;
+      return o;
+    };
+    /* A kite flyer: stood facing their kite, the string up in the right
+       hand (a tug now and then), the spool held in the left. */
+    var flyer = function (pen, f, kitePos, tug, o) {
+      var F = folk(), M = global.Mannequin;
+      if (!F) return null;
+      var kp = F.inFrame(f, kitePos);
+      kp[1] -= tug * 12;
+      o.aimR = F.trunk(kp, o);
+      o.aimL = [0.35, 0.95 + tug * 0.2, 1.05];
+      o.holdL = F.PROPS.spool;
+      return person(pen, f, o);
     };
 
     /* A fighter kite: a diamond on a bowed spine, a little tail flap. */
@@ -323,33 +314,41 @@
     // ------------------------------------------- one kite and its flyer
     Rigs.register('stepwells_kites', function (spec, ctx) {
       var n = spec.n || 1, seed = spec.seed || 0, kid = !!spec.kid;
+      // a few kids on the kite ground stand apart in a loose group; a flyer
+      // on a roof stands where the map put them
+      var SPOTS = [[-3.5, -2.0], [2.6, -2.6], [0.2, 2.6]];
       var flyers = [];
       for (var i = 0; i < n; i++) {
-        flyers.push({ dx: (hash(seed + i * 4.1) - 0.5) * 10, dz: (hash(seed + i * 7.7) - 0.5) * 8,
+        var sp = n > 1 ? SPOTS[i % SPOTS.length] : [0, 0];
+        flyers.push({ dx: sp[0], dz: sp[1],
                       c: KITE_COLOURS[Math.floor(hash(seed * 3 + i) * KITE_COLOURS.length)],
                       t: KITE_COLOURS[Math.floor(hash(seed * 5 + i * 2) * KITE_COLOURS.length)],
-                      shirt: ['#e83a3a', '#2a8ad8', '#f2c21e', '#2ab84a', '#ff7ab8'][Math.floor(hash(seed + i) * 5)],
+                      hat: ['#e83a3a', '#2a8ad8', '#f2c21e', '#2ab84a', '#ff7ab8'][Math.floor(hash(seed + i) * 5)],
                       ph: hash(seed * 1.3 + i) * 30, high: 34 + hash(seed + i * 2.2) * 22 });
       }
       var me = { radius: 90, at: spec.p, kind: 'stepwells_kites' };
       me.draw = function (pen, t) {
+        var M = global.Mannequin;
         for (var i = 0; i < flyers.length; i++) {
           var fl = flyers[i];
           var base = [spec.p[0] + fl.dx, spec.p[1], spec.p[2] + fl.dz];
           var tug = Math.sin(t * 3 + fl.ph) > 0.6 ? 1 : 0;
-          var f = Rigs.frame(base, 0.9 + i, kid ? 0.72 : 1);
-          person(pen, f, { shirt: fl.shirt, pants: kid ? '#2a4a8a' : '#f2ecd8', armR: -2.4 - tug * 0.4,
-                           armL: -1.6 + tug * 0.3, hat: kid ? null : '#e8302a', nod: -0.5,
-                           legL: 0.1, legR: -0.1 });
-          var hand = point(f, [0.9, 5.6, 1.0]);
           var kx = base[0] + 22 + wander(t * 0.45 + fl.ph, i) * 12;
           var ky = base[1] + fl.high + wander(t * 0.7 + fl.ph, i + 3) * 7 + tug * 2;
           var kz = base[2] + 18 + wander(t * 0.38 + fl.ph, i + 6) * 12;
+          var yaw = Math.atan2(kx - base[0], kz - base[2]) + Math.sin(t * 0.31 + fl.ph) * 0.15;
+          var f = Rigs.frame(base, yaw, 1);
+          var hand = point(f, [-0.9, 5.6, 1.0]);
+          if (M) {
+            var o = M.merge(M.idle(t, fl.ph), { t: t, nod: -0.4, lean: -0.04 - tug * 0.06 });
+            if (kid) { o.scale = 0.74; o.hat = 'cap'; o.hatColour = fl.hat; o.backwards = i % 2 === 1; }
+            else turban(o, fl.hat);
+            var fr = flyer(pen, f, [kx, ky, kz], tug, o);
+            if (fr) hand = fr.hand.r.p;
+          }
           var kf = kite(pen, [kx, ky, kz], 0.9, -0.5 + Math.sin(t * 2.1 + fl.ph) * 0.3,
                         Math.sin(t * 2.7 + fl.ph) * 0.7, fl.c, 1.3, fl.t);
           sagLine(pen, hand, point(kf, [0, -0.4, 0]), 3.5, '#f8f4ec', 5);
-          // the spool (the firki) in the other hand
-          if (pen.near) pen.part(f, 'cyl', [-0.9, 3.4, 0.9], [0.9, 1.0, 0.9], '#e8c040', { rz: Math.PI / 2 });
         }
       };
       return me;
@@ -380,8 +379,19 @@
           var age = t - me.cut[team];
           var anchor = anchors[team];
           var fl = Rigs.frame(anchor, team === 'red' ? 1.2 : -1.2, 1);
-          person(pen, fl, { shirt: col, pants: '#f2ecd8', armR: -2.5, armL: -1.4, hat: neon, moustache: true });
-          var hand = point(fl, [0.9, 5.6, 1.0]);
+          // the flyer, in a turban of the team's colour, playing the string
+          // toward the fight -- winding in hard once the kite is cut
+          var hand = point(fl, [-0.9, 5.6, 1.0]);
+          var M = global.Mannequin;
+          if (M) {
+            var cutNow = age >= 0 && age < 16;
+            var aimAt = cutNow ? point(fl, [0, 8 + Math.sin(t * 9) * 1.5, 10]) :
+              [spec.p[0], spec.p[1] + 44 + Math.sin(t * 0.9) * 3, spec.p[2] + Math.sin(t * 0.7) * 4];
+            var o = turban(M.merge(M.idle(t, team === 'red' ? 2 : 5), { t: t, nod: -0.35 }), neon);
+            if (cutNow && age < 12) { o.twist = Math.sin(t * 9) * 0.25; o.lean = -0.1; }
+            var fr = flyer(pen, fl, aimAt, 0, o);
+            if (fr) hand = fr.hand.r.p;
+          }
           if (age >= 0 && age < 16) {
             // cut: the kite tumbles off down the wind, a string trailing;
             // the flyer winds in the slack, then sends up a new one
@@ -592,7 +602,19 @@
           var at = [spec.p[0] + x, spec.p[1] + Math.sin(x * 0.01 + seed) * 4, spec.p[2]];
           var f = Rigs.frame(at, Math.PI / 2, 1.6);
           camel(pen, f, t + i, i, 0, false, i % 2 ? '#c83a3a' : '#2a6ad8');
-          if (i === 0) person(pen, Rigs.frame([at[0] + 3, at[1], at[2]], Math.PI / 2, 1.6), { shirt: '#f2f2f2', hat: '#ff7a2a', legL: Math.sin(t * 5) * 0.5, legR: -Math.sin(t * 5) * 0.5 });
+          if (i === 0 && global.Mannequin) {
+            // the driver in his turban walking ahead of the first camel at
+            // its pace, the lead rope up to its head
+            var M = global.Mannequin;
+            var df = Rigs.frame([at[0] + 6.5, at[1], at[2] - 3.4], Math.PI / 2, 1.6);
+            var walked = t * 3 + seed * 97;
+            var o = turban(M.merge(M.walk(walked / (3.8 * 1.6) * TAU, 0.5), { t: t }), '#ff7a2a');
+            var nose = point(f, [0, 8.4, 4.4]);
+            var F = folk();
+            if (F) o.aimL = F.trunk(F.inFrame(df, nose), o);
+            var fr = person(pen, df, o, pen.away(at) < 200);
+            if (fr) pen.rod(fr.hand.l.p, nose, 0.12, '#6a4a2a');
+          }
         }
       };
       return me;
@@ -618,11 +640,24 @@
       };
       me.draw = function (pen, t) {
         var f = Rigs.frame(spec.p, spec.yaw || 0, 1);
-        // the charmer, cross-legged, cheeks puffed on his gourd
-        person(pen, f, { shirt: '#f2f2f2', pants: '#f2f2f2', sit: 1, hat: '#e8302a', armL: -1.2, armR: -1.2,
-                         spread: 0.45, moustache: true, nod: Math.sin(t * 2.6) * 0.08 });
-        pen.part(f, 'sph', [0, 3.3, 1.3], [0.8, 0.9, 0.8], '#c8a04a');
-        pen.part(f, 'cyl', [0, 3.2, 2.0], [0.25, 1.2, 0.25], '#8a5a2a', { rx: Math.PI / 2 });
+        // the charmer sat on the ground in his turban, legs out round the
+        // basket, both hands on the gourd at his mouth, swaying to the tune
+        var M = global.Mannequin, F = folk();
+        if (F) {
+          var sway2 = Math.sin(t * 1.6) * 0.1;
+          var o = turban({ sit: 'ground', seat: 0, spread: 0.35, lean: 0.08, sway: sway2, nod: 0.05 + Math.sin(t * 2.6) * 0.06, t: t }, '#e8302a');
+          var mouth = [0, 3.0, 0.95];
+          o.aimL = F.trunk([mouth[0] + 0.32, mouth[1] - 0.25, mouth[2] + 0.55], o);
+          o.aimR = F.trunk([mouth[0] - 0.32, mouth[1] - 0.3, mouth[2] + 0.5], o);
+          var fr = person(pen, f, o);
+          if (fr) {
+            // the pungi: the gourd at the lips, the pipes on out
+            var g = child(fr.head, [0, 0.28, 0.7], 0.35, 0, 0);
+            pen.part(g, 'sph', [0, -0.1, 0.35], [0.8, 0.9, 0.8], '#c8a04a');
+            pen.part(g, 'cyl', [-0.12, -0.3, 1.05], [0.18, 1.0, 0.18], '#8a5a2a', { rx: Math.PI / 2 + 0.3 });
+            pen.part(g, 'cyl', [0.12, -0.3, 1.05], [0.18, 1.0, 0.18], '#8a5a2a', { rx: Math.PI / 2 + 0.3 });
+          }
+        }
         // the basket and the cobra coming up out of it
         var bf = Rigs.frame(basket, 0, 1);
         pen.part(bf, 'cyl', [0, 0.7, 0], [2.4, 1.4, 2.4], '#c8a05a', { dec: 'wicker', dw: 1 });
@@ -730,13 +765,26 @@
       me.draw = function (pen, t) {
         var f = Rigs.frame(spec.p, spec.yaw || 0, 1);
         var lie = 1 - me.up;
-        var body = child(f, [0, 0.2, -1.2 * lie], -Math.PI / 2 * lie, 0, 0);
-        person(pen, body, { shirt: '#f2f2f2', pants: '#f2f2f2', sit: me.up, hat: '#ffffff', moustache: true,
-                            armL: me.up ? -0.4 + Math.sin(t * 6) * 0.3 * me.up : 0.1,
-                            armR: me.up ? -2.2 * me.up : 0.1, look: Math.sin(t * 2.4) * 0.8 * me.up });
+        // flat on his back along the bed in his white turban, hands on his
+        // chest; at a shot, bolt upright with a fist up, glaring round
+        var M = global.Mannequin, F = folk();
+        var head = point(f, [0, 0.6, -2.4]);
+        if (F) {
+          var up = me.up;
+          var o = turban({ sit: 'ground', seat: 0, lean: -(Math.PI / 2 - 0.06) * lie - 0.05 * up + Math.sin(t * 0.8) * 0.02 * lie,
+                           nod: 0.15 * lie, turn: Math.sin(t * 2.4) * 0.8 * up, t: t }, '#f4f2ea');
+          if (up > 0.5) {
+            o.la = -2.5 + Math.sin(t * 6) * 0.3; o.lx = 0.25;
+            o.aimR = [-1.1, -1.3, -0.6];
+          } else {
+            o.aimL = [0.35, 1.15, 0.85]; o.aimR = [-0.4, 0.95, 0.9];
+          }
+          var fr = person(pen, child(f, [0, 0, 0.9], 0, 0, 0), o);
+          if (fr) head = point(fr.top, [0, 0.2, 0]);
+        }
         if (lie > 0.8) {
           var zz = (t * 0.6) % 1;
-          var at = point(f, [0.6, 2.6 + zz * 3, 1.8 + zz]);
+          var at = [head[0] + zz * 0.8, head[1] + 0.8 + zz * 3, head[2]];
           pen.part(Rigs.frame(at, 0, 0.5 + zz), 'box', [0, 0, 0], [1.0, 0.18, 0.1], '#ffffff', { a: 1 - zz });
           pen.part(Rigs.frame(at, 0, 0.5 + zz), 'box', [0, -0.8, 0], [1.0, 0.18, 0.1], '#ffffff', { a: 1 - zz });
           pen.part(Rigs.frame(at, 0, 0.5 + zz), 'box', [0, -0.4, 0], [1.1, 0.16, 0.1], '#ffffff', { a: 1 - zz, rz: 0.7 });
@@ -800,12 +848,22 @@
       me.draw = function (pen, t) {
         var f = Rigs.frame(spec.p, spec.yaw || 0, 1);
         var pour = Math.max(0, Math.sin(t * 0.9));
-        person(pen, f, { shirt: '#e8e0c8', pants: '#3a3a3a', armR: -2.6 * pour - 0.4, armL: -0.9, hat: '#3a6ad8', moustache: true });
+        // the chaiwala in his turban pouring from arm's length: the pot
+        // going up high in the left hand, the glass held low in the right,
+        // the tea falling in a long stream between
         var high = point(f, [1.2, 4.2 + pour * 2.6, 0.9]), low = point(f, [-1.0, 2.2, 1.2]);
-        pen.part(Rigs.frame(high, 0, 1), 'cyl', [0, 0, 0], [0.7, 0.9, 0.7], '#c8c8c8', { m: 'metal' });
-        pen.part(Rigs.frame(low, 0, 1), 'cyl', [0, 0, 0], [0.7, 0.9, 0.7], '#c8c8c8', { m: 'metal' });
+        var M = global.Mannequin, F = folk();
+        var pot = function (pn, h) { pn.part(h, 'cyl', [0, 0.25, 0.25], [0.7, 0.9, 0.7], '#c8c8c8', { m: 'metal' }); };
+        var glass = function (pn, h) { pn.part(h, 'cyl', [0, 0.2, 0.25], [0.5, 0.7, 0.5], '#c8c8c8', { m: 'metal' }); };
+        if (F) {
+          var o = turban(M.merge(M.idle(t, 3), { t: t, nod: 0.15 - pour * 0.2, hold: glass, holdL: pot }), '#3a6ad8');
+          o.aimL = [0.75, 1.5 + pour * 2.3, 1.2 - pour * 0.6];
+          o.aimR = [-0.55, 0.6, 1.25];
+          var fr = person(pen, f, o);
+          if (fr) { high = point(fr.hand.l, [0, 0.5, 0.35]); low = point(fr.hand.r, [0, 0.55, 0.25]); }
+        }
         if (pour > 0.3) pen.rod(high, low, 0.18, '#c88a4a', { a: 0.9 });
-        var stove = point(f, [0, 2.4, 2.4]);
+        var stove = point(f, [0, 2.4, 3.3]);
         pen.part(Rigs.frame(stove, 0, 1), 'cyl', [0, 0.6, 0], [1.4, 1.2, 1.4], '#6a6a6a', { m: 'metal' });
         for (var i = 0; i < 4; i++) {
           var ph = (t * 0.5 + i / 4) % 1;

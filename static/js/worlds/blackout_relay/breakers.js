@@ -111,14 +111,12 @@
       return v && v.eye && dist(v.eye, p) < r;
     };
     var smooth = function (x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-    var worker = function (pen, f, shirt, walk, t, hat) {
-      var sw = walk ? Math.sin(t * 6) * 0.45 : 0;
-      pen.part(child(f, [-0.42, 2.2, 0], sw, 0, 0), 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], '#3a4a6a');
-      pen.part(child(f, [0.42, 2.2, 0], -sw, 0, 0), 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], '#3a4a6a');
-      pen.part(f, 'rbox', [0, 3.3, 0], [1.75, 2.2, 0.95], shirt);
-      pen.part(f, 'rhead', [0, 5.0, 0], [1.25, 1.25, 1.25], '#c8946a');
-      pen.part(f, 'hemi', [0, 5.6, 0], [1.5, 0.8, 1.5], hat || '#e8b83a');
-    };
+    /* The yard's people -- the cutters at their torches, the workers
+       carrying gas bottles about -- are the shared mannequins
+       (static/js/game/mannequin.js, through RelayFolk in
+       blackout_relay_rigs.js), in hard hats. */
+    var folk = function () { return global.Mannequin && global.RelayFolk ? global.RelayFolk : null; };
+    var person = function (pen, f, o, fine) { var F = folk(); return F ? F.person(pen, f, o, fine) : null; };
     var sparks = function (pen, at, t, n, spread, seed) {
       for (var i = 0; i < n; i++) {
         var ph = (t * 2.4 + hash(i * 1.7 + seed)) % 1;
@@ -272,28 +270,41 @@
     });
 
     // ------------------------------------------------------- the work
+    /* A cutter knelt at the steel with his torch, the visor down: the
+       flame on the work ``work`` up from where he kneels and two ahead of
+       him, sparks showering off it; his gas bottles stood behind him. */
     Rigs.register('breakers_torch', function (spec, ctx) {
       var me = { radius: 140, at: spec.p, kind: 'breakers_torch', heard: -10 };
+      var work = spec.work === undefined ? 1.4 : spec.work;
       me.update = function (dt, t) {
         if (t - me.heard > 2.5 && near(ctx, spec.p, 30) && ctx.sound) { me.heard = t; ctx.sound('br_breakers_torch', spec.p, 0.9); }
       };
       me.draw = function (pen, t) {
-        var f = Rigs.frame([spec.p[0], spec.p[1] - 3, spec.p[2]], spec.yaw || 0, 1);
-        var crouch = child(f, [0, -0.8, 0], 0.3, 0, 0);
-        worker(pen, crouch, '#4a6a8a', false, t, '#e8b83a');
-        pen.part(crouch, 'box', [0, 5.0, 0.55], [1.1, 0.7, 0.2], '#2a2a2a');
-        var arm = child(crouch, [0.9, 4.1, 0.2], -1.3 + Math.sin(t * 1.2) * 0.1, 0, 0.2);
-        pen.part(arm, 'box', [0, -0.8, 0], [0.45, 1.6, 0.45], '#4a6a8a');
-        var tip = point(arm, [0, -2.6, 0.4]);
-        pen.rod(point(arm, [0, -1.6, 0]), tip, 0.2, '#8a8f96');
+        var f = Rigs.frame(spec.p, spec.yaw || 0, 1);
+        pen.part(f, 'cyl', [-1.7, 1.4, -1.3], [1.0, 2.8, 1.0], '#3a6a3a');
+        pen.part(f, 'cyl', [-2.8, 1.4, -1.3], [1.0, 2.8, 1.0], '#c83a2a');
+        var drift = Math.sin(t * 1.2 + spec.p[0]) * 0.25;
+        var tipAt = point(f, [-0.2 + drift, work, 2.0]);
+        var F = folk(), M = global.Mannequin;
+        if (F) {
+          var o = F.kneel(M.merge(M.idle(t, spec.p[0] * 0.1), { hat: F.HATS.welder, hatColour: '#e8b83a', t: t,
+                                                                lean: 0.25 + Math.max(0, 1.4 - work) * 0.25, nod: 0.35 }));
+          o.hold = F.PROPS.torch;
+          // the torch held in both hands, its nozzle on the flame
+          var grip = [-0.25 + drift, work + 0.75, 1.15];
+          o.aimR = F.trunk(grip, o);
+          o.aimL = F.trunk([grip[0] + 0.45, grip[1] + 0.1, grip[2] - 0.15], o);
+          var fr = person(pen, f, o);
+          if (fr) pen.rod(point(fr.hand.r, [0, 0, 0.3]), tipAt, 0.2, '#8a8f96');
+          // the hose back to the bottles
+          if (fr && pen.near) pen.rod(point(fr.hand.r, [0, -0.1, 0]), point(f, [-2.2, 0.2, -1.3]), 0.12, '#2a2a2a');
+        }
         var on = Math.sin(t * 0.4) > -0.6;
         if (on) {
-          pen.part(Rigs.frame(tip, 0, 1), 'sph', [0, 0, 0], [0.5, 0.5, 0.5], '#c8e8ff', { m: 'neon' });
-          pen.part(Rigs.frame(tip, 0, 1), 'sph', [0, 0, 0], [2.4, 2.4, 2.4], '#ffb060', { m: 'neon', a: 0.25 + 0.15 * Math.sin(t * 30) });
-          if (pen.near) sparks(pen, tip, t, 16, 3.2, spec.p[0] * 0.1);
+          pen.part(Rigs.frame(tipAt, 0, 1), 'sph', [0, 0, 0], [0.5, 0.5, 0.5], '#c8e8ff', { m: 'neon' });
+          pen.part(Rigs.frame(tipAt, 0, 1), 'sph', [0, 0, 0], [2.4, 2.4, 2.4], '#ffb060', { m: 'neon', a: 0.25 + 0.15 * Math.sin(t * 30) });
+          if (pen.near) sparks(pen, tipAt, t, 16, 3.2, spec.p[0] * 0.1);
         }
-        pen.part(f, 'cyl', [-1.6, 1.4, -0.6], [1.0, 2.8, 1.0], '#3a6a3a');
-        pen.part(f, 'cyl', [-2.6, 1.4, -0.6], [1.0, 2.8, 1.0], '#c83a2a');
       };
       return me;
     });
@@ -317,15 +328,36 @@
           pen.part(piece, 'box', [0, 0, 0], [3.2, 3.2, 0.62], '#9a5a32');
         }
         pen.part(f, 'box', [-1.8, 4.8, 2.68], [3.4, 3.4, 0.05], '#2a1a10', { a: 0.8 * cut });
-        var man = child(f, [2.4, 0, 0.6], 0, -0.4, 0);
-        worker(pen, man, '#c87a3a', false, t, '#f2f2f2');
+        // the cutter stood at the plate in his hard hat and visor, the torch
+        // in both hands following the cut round the square, a step back
+        // once the piece has dropped
+        var man = child(f, [1.6, 0, 0.75], 0, -0.3, 0);
+        var F = folk(), M = global.Mannequin;
+        var tip = null;
         if (k < 30) {
           var along = cut * 13.6;
           var seg = Math.floor(along / 3.4), u = (along % 3.4) / 3.4;
           var pts = [[-0.1, 6.5], [-3.5, 6.5], [-3.5, 3.1], [-0.1, 3.1], [-0.1, 6.5]];
           var a = pts[Math.min(3, seg)], b = pts[Math.min(4, seg + 1)];
-          var tip = point(f, [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 2.6]);
-          pen.rod(point(man, [0.9, 3.6, 0.6]), tip, 0.2, '#8a8f96');
+          tip = point(f, [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 2.6]);
+        }
+        if (F) {
+          var o = M.merge(M.idle(t, seed + 2), { hat: F.HATS.welder, hatColour: '#f2f2f2', kit: [{ k: 'apron', c: '#6a4a2a' }],
+                                                  hold: F.PROPS.torch, t: t });
+          if (tip) {
+            var tl = F.inFrame(man, tip);
+            var d = Math.hypot(tl[0], tl[2]) || 1;
+            var grip = [tl[0] - tl[0] / d * 1.2, tl[1] - 0.3, tl[2] - tl[2] / d * 1.2];
+            o.aimR = F.trunk(grip, o);
+            o.aimL = F.trunk([grip[0] + 0.4, grip[1] - 0.1, grip[2] - 0.2], o);
+            o.lean = 0.1;
+          } else {
+            o.ra = -0.3; o.nod = 0.25;
+          }
+          var fr = person(pen, man, o);
+          if (fr && tip) pen.rod(point(fr.hand.r, [0, 0, 0.3]), tip, 0.2, '#8a8f96');
+        }
+        if (tip) {
           pen.part(Rigs.frame(tip, 0, 1), 'sph', [0, 0, 0], [0.5, 0.5, 0.5], '#c8e8ff', { m: 'neon' });
           if (pen.near) sparks(pen, tip, t, 12, 2.6, seed);
         }
@@ -386,27 +418,45 @@
       return me;
     });
 
+    /* Workers in hard hats and hi-vis vests carrying gas bottles across
+       the yard on their shoulders, or going back empty-handed for the next:
+       out along one side of their way and back along the other, so nobody
+       walks through anybody, the stride matched to the ground. */
     Rigs.register('breakers_workers', function (spec) {
       var x0 = spec.x0, x1 = spec.x1, n = spec.n || 3, seed = spec.seed || 0;
-      var span = Math.abs(x1 - x0), dir = x1 > x0 ? 1 : -1;
-      var me = { radius: span / 2 + 40, at: [(x0 + x1) / 2, spec.p[1], spec.p[2]], kind: 'breakers_workers' };
-      var SHIRTS = ['#4a6a8a', '#c87a3a', '#3a6a3a', '#8a3a3a', '#6a5a8a'];
+      var lo = Math.min(x0, x1), hi = Math.max(x0, x1), R = 1.8;
+      var me = { radius: (hi - lo) / 2 + 40, at: [(lo + hi) / 2, spec.p[1], spec.p[2]], kind: 'breakers_workers' };
+      var VESTS = ['#f2a83a', '#e8f03a', '#f2a83a', '#e8f03a', '#ff6a2a'];
+      var straight = hi - lo - 2 * R, L = 2 * straight + Math.PI * 2 * R, V = 2.4;
+      function where(d) {
+        d = ((d % L) + L) % L;
+        var z = spec.p[2];
+        if (d < straight) return [lo + R + d, z + R, Math.PI / 2];
+        d -= straight;
+        if (d < Math.PI * R) { var th = d / R; return [hi - R + Math.sin(th) * R, z + Math.cos(th) * R, Math.PI / 2 + th]; }
+        d -= Math.PI * R;
+        if (d < straight) return [hi - R - d, z - R, -Math.PI / 2];
+        d -= straight;
+        var th2 = d / R;
+        return [lo + R - Math.sin(th2) * R, z - Math.cos(th2) * R, -Math.PI / 2 + th2];
+      }
       me.draw = function (pen, t) {
+        var F = folk(), M = global.Mannequin;
+        if (!F) return;
         for (var i = 0; i < n; i++) {
-          var h = hash(i * 3.3 + seed);
-          var v = 1.6 + h * 1.4;
-          var L = span * 2;
-          var s = ((t * v + h * L) % L + L) % L;
-          var going = s < span, u = going ? s / span : 2 - s / span;
-          var at = [x0 + dir * span * u, spec.p[1], spec.p[2] + (hash(i * 7.7 + seed) - 0.5) * (spec.dz || 16)];
+          var d = t * V + (i / n + hash(i * 3.3 + seed) * 0.08) * L;
+          var w = where(d);
+          var at = [w[0], spec.p[1], w[1]];
           if (pen.away(at) > 160) continue;
-          var f = Rigs.frame(at, (going ? dir : -dir) > 0 ? Math.PI / 2 : -Math.PI / 2, 1);
-          worker(pen, f, SHIRTS[i % SHIRTS.length], true, t * (v / 2.5) + i, i % 2 ? '#e8b83a' : '#f2f2f2');
-          if (i % 2 === 0) {
-            pen.part(f, 'cyl', [0.9, 5.6, 0], [0.9, 3.6, 0.9], ['#3a6a3a', '#c83a2a', '#e8b83a'][i % 3], { rx: Math.PI / 2 - 0.2 });
-          } else {
-            pen.part(child(f, [0.9, 4.1, 0], -0.4, 0, 0), 'box', [0, -0.8, 0], [0.45, 1.6, 0.45], SHIRTS[i % SHIRTS.length]);
-          }
+          var o = M.merge(M.walk(d / 3.8 * TAU, 0.5), { hat: 'hardhat', hatColour: i % 2 ? '#e8b83a' : '#f2f2f2',
+                                                         kit: [{ k: 'vest', c: VESTS[i % VESTS.length] }], t: t });
+          // the bottle carriers take it out one way and come back empty,
+          // the front end of the bottle held up in the right hand
+          var into = ((d % L) + L) % L;
+          var carrying = i % 2 === 0 && into < straight + Math.PI * R;
+          if (carrying) { o.aimR = [-1.0, 2.5, 1.65]; o.twist = (o.twist || 0) * 0.5; }
+          var fr = person(pen, Rigs.frame(at, w[2], 1), o, pen.away(at) < 70);
+          if (carrying) F.wear(pen, fr, 'cylinder', ['#3a6a3a', '#c83a2a', '#e8b83a'][i % 3]);
         }
       };
       return me;

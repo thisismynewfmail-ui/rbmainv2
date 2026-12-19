@@ -739,48 +739,36 @@
     };
 
     // ---- the health inspector (Le Grand Chef)
-    var insp = { at: null, shown: null, yaw: 0, mode: 0, room: '' };
-    /* A blocky man in a trench coat and a hat, his clipboard up; ``mode``
-       1 is writing (the magnifying glass out, a question over his head). */
+    var insp = { at: null, shown: null, yaw: 0, mode: 0, room: '', walked: 0 };
+    /* The inspector: one of the map's mannequins (static/js/game/mannequin.js,
+       through PPRigs.person) in a bowler, a tie and his lanyard, his
+       clipboard on his arm; ``mode`` 1 is writing (stopped, the magnifying
+       glass up at his eye, a question over his head).  His stride is the
+       ground he has covered, so his feet keep to his pace. */
     function drawInspector(renderer, time) {
-      var s = insp.shown;
-      if (!s) return;
-      var yaw = insp.yaw, cs = Math.cos(yaw), sn = Math.sin(yaw);
-      function at(lx, ly, lz) { return [s[0] + lx * cs + lz * sn, s[1] + ly, s[2] - lx * sn + lz * cs]; }
-      function box(lx, ly, lz, sx, sy, sz, colour, kind, o) {
-        var p = at(lx, ly, lz);
-        renderer.pushRaw(kind || 'box', p[0], p[1], p[2], (o && o.rx) || 0, yaw + ((o && o.ry) || 0), 0, sx, sy, sz,
-                         rgb(colour), 1, 0, (o && o.m) || 0, 0, null);
+      var s = insp.shown, R = global.Rigs, M = global.Mannequin, PP = global.PPRigs;
+      if (!s || !R || !M || !PP || !PP.person) return;
+      var pen = new R.Pen(renderer), f = R.frame(s, insp.yaw, 1);
+      var writing = insp.mode === 1;
+      var o = writing ? M.idle(time, 3) : PP.stride(insp.walked, 0.45);
+      o = M.merge(o, { t: time, hat: 'bowler', hatColour: '#5a3a24', band: '#2a1a10', kit: [{ k: 'tie', c: '#3a2a1a' }, 'lanyard'],
+                       holdL: 'clipboard', aimL: PP.handAt(1, 0.45, 1.6) });
+      if (writing) {
+        o.aimR = [-0.3, 2.7, 1.2]; o.hold = 'loupe'; o.nod = 0.25; o.turn = Math.sin(time * 0.9) * 0.3;
+      } else {
+        o.nod = 0.15; o.turn = Math.sin(time * 0.7) * 0.35;
       }
-      var walk = insp.mode !== 1, sw = walk ? Math.sin(time * 9) * 0.5 : 0;
-      var coat = '#b89a6a', trouser = '#3a3a42', skin = '#f5cd30';
-      box(-0.5, 1.0, sw * 0.4, 0.95, 2.0, 0.95, trouser);
-      box(0.5, 1.0, -sw * 0.4, 0.95, 2.0, 0.95, trouser);
-      box(0, 2.9, 0, 2.2, 2.6, 1.2, coat);
-      box(0, 1.8, 0, 2.3, 0.9, 1.3, coat);
-      box(0, 3.3, 0.62, 0.5, 1.4, 0.06, '#8a6a3a');
-      box(-1.55, 3.0, walk ? -sw * 0.5 : 0.4, 0.9, 2.0, 0.9, coat);
-      box(1.55, 3.4, 0.6, 0.9, 1.4, 0.9, coat);
-      box(1.3, 3.6, 1.2, 1.2, 1.6, 0.12, '#e8e4d8');
-      box(1.3, 3.6, 1.27, 1.0, 1.3, 0.02, '#c83a2a');
-      box(0, 4.85, 0, 1.2, 1.2, 1.2, skin, 'cyl');
-      box(-0.22, 5.0, 0.6, 0.14, 0.18, 0.04, '#1a1a1a');
-      box(0.22, 5.0, 0.6, 0.14, 0.18, 0.04, '#1a1a1a');
-      box(0, 4.7, 0.62, 0.7, 0.16, 0.06, '#3a2a1a');
-      box(0, 5.55, 0, 1.9, 0.12, 1.9, '#5a3a24', 'cyl');
-      box(0, 5.95, 0, 1.2, 0.7, 1.2, '#5a3a24', 'cyl');
-      if (insp.mode === 1) {
-        // the magnifying glass up at his eye, a question mark over him
-        box(-1.3, 4.9, 1.1, 0.9, 0.9, 0.12, '#cfe8ff', 'cyl', { rx: Math.PI / 2, m: 3 });
-        box(-1.3, 4.2, 1.1, 0.16, 0.8, 0.16, '#5a3a24');
-        var q = at(0, 7.6 + Math.abs(Math.sin(time * 5)) * 0.3, 0);
+      PP.person(pen, f, o);
+      if (writing) {
+        // a question mark over him
+        var q = [s[0], s[1] + 7.0 + Math.abs(Math.sin(time * 5)) * 0.3, s[2]];
         renderer.pushRaw('box', q[0], q[1], q[2], 0, time, 0, 0.3, 0.9, 0.3, rgb('#ffffff'), 1, 0, 2, 0, null);
         renderer.pushRaw('box', q[0], q[1] - 0.8, q[2], 0, 0, 0, 0.3, 0.3, 0.3, rgb('#ffffff'), 1, 0, 2, 0, null);
       }
     }
 
     TWISTS.inspector = {
-      reset: function () { insp = { at: null, shown: null, yaw: 0, mode: 0, room: '' }; },
+      reset: function () { insp = { at: null, shown: null, yaw: 0, mode: 0, room: '', walked: 0 }; },
       warn: function (msg) {
         this.banner('THE HEALTH INSPECTOR!', 'He is touring ' + esc((msg.tour || []).join(', ')), 'area', 3600);
         this.sound2d('pp_doorbell', 0.9);
@@ -820,9 +808,11 @@
       draw: function (renderer, dt, time) {
         if (!insp.at) return;
         var k = Math.min(1, dt * 8);
-        insp.shown[0] += (insp.at[0] - insp.shown[0]) * k;
+        var dx = (insp.at[0] - insp.shown[0]) * k, dz = (insp.at[2] - insp.shown[2]) * k;
+        insp.shown[0] += dx;
         insp.shown[1] += (insp.at[1] - insp.shown[1]) * k;
-        insp.shown[2] += (insp.at[2] - insp.shown[2]) * k;
+        insp.shown[2] += dz;
+        insp.walked += Math.hypot(dx, dz);
         drawInspector(renderer, time);
       }
     };
@@ -857,11 +847,18 @@
       box(0, 1.6, 8.6, 6.8, 1.0, 0.5, chrome, { m: 1 });
       box(-2.4, 2.6, 8.46, 1.0, 0.8, 0.1, '#fff4c8', { m: 2 });
       box(2.4, 2.6, 8.46, 1.0, 0.8, 0.1, '#fff4c8', { m: 2 });
-      // two of the crew in the cab, helmets on
-      [-1.4, 1.4].forEach(function (x) {
-        box(x, 5.4, 6.4, 1.1, 1.1, 1.1, '#f5cd30', { kind: 'cyl' });
-        box(x, 6.2, 6.4, 1.5, 0.5, 1.7, '#1a1a1a', { kind: 'sph' });
-      });
+      // two of the crew in the cab, helmets on: mannequins (through
+      // PPRigs.person) sat facing the road, hands up on the dash
+      var R = global.Rigs, PP = global.PPRigs;
+      if (R && PP && PP.person) {
+        var pen = new R.Pen(renderer);
+        [-1.4, 1.4].forEach(function (x, i) {
+          var cp = at(x, 1.4, 6.0);
+          PP.person(pen, R.frame([cp[0], cp[1] - 1.0, cp[2]], yaw, 1),
+                    { sit: 'chair', seat: 1.0, hat: 'fire', hatColour: i ? '#f2c230' : '#1c1c20', t: time, ll: 0, rl: 0,
+                      aimL: PP.handAt(1, 0.5, 1.3), aimR: PP.handAt(-1, -0.5, 1.3), turn: Math.sin(time * 0.6 + i * 2) * 0.3 });
+        });
+      }
       // the ladder on top, the hose bed, the panels' chrome
       box(-1.6, 5.7, -2.0, 0.24, 0.3, 13.0, chrome, { m: 1 });
       box(1.6, 5.7, -2.0, 0.24, 0.3, 13.0, chrome, { m: 1 });

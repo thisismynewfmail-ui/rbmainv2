@@ -119,9 +119,16 @@
       return false;
     }
 
-    /* A blocky knight on a blocky horse, ``f`` at the horse's feet facing
-       +z; ``gallop`` the stride phase, ``lance`` lowered 0..1. */
-    function knight(pen, f, t, gallop, colour, lance, unhorsed) {
+    /* A knight on a blocky horse, ``f`` at the horse's feet facing +z;
+       ``gallop`` the stride phase, ``lance`` lowered 0..1.  The knight is
+       one of the maps' mannequins (static/js/game/mannequin.js, through
+       LastLightFolk in last_light_rigs.js): a great helm crested in his
+       colour (look.c), his surcoat, a kite shield on the left arm and the
+       lance in the right hand -- held up, or couched under the arm and laid
+       across the horse's neck at the man coming the other way on his left.
+       He sits a saddle, his legs down round the horse's broad barrel. */
+    function knight(pen, f, t, gallop, look, lance, unhorsed) {
+      var colour = look.c;
       var bob = Math.abs(Math.sin(gallop)) * 0.5;
       var body = child(f, [0, 3.6 + bob, 0], Math.sin(gallop * 2) * 0.05, 0, 0);
       pen.part(body, 'box', [0, 0, 0], [3.0, 2.6, 7.0], colour);
@@ -135,16 +142,31 @@
         pen.part(child(body, [lx, -1.2, lz], swing, 0, 0), 'box', [0, -1.4, 0], [0.7, 2.8, 0.7], '#5a3a22');
       }
       pen.part(body, 'box', [0, 0.4, -3.8], [0.4, 0.4, 2.0], '#3a2a1a', { rx: 0.6 + Math.sin(t * 6) * 0.2 });
+      // the saddle (empty, with its stirrups hanging, once he is down)
+      pen.part(body, 'box', [0, 1.48, -0.4], [1.9, 0.36, 2.4], '#4a2e18');
       if (unhorsed > 0) return;
-      var rider = child(body, [0, 1.3, -0.4], 0, 0, 0);
-      pen.part(rider, 'box', [0, 1.4, 0], [1.8, 2.4, 1.2], '#a8acb4', { m: 'metal' });
-      pen.part(rider, 'box', [0, 3.2, 0], [1.4, 1.4, 1.4], '#8a8e96', { m: 'metal' });
-      pen.part(rider, 'box', [0, 3.2, 0.72], [1.0, 0.2, 0.1], '#1a1a1e');
-      pen.part(rider, 'sph', [0, 4.2, 0], [0.6, 0.8, 0.6], colour);
-      pen.part(rider, 'box', [-1.1, 1.6, 0.4], [0.3, 2.2, 1.8], colour);
-      var lf = child(rider, [0.9, 1.8, 0.2], -0.35 + lance * 0.35 + 0.0, -0.05 * lance, 0);
-      pen.part(lf, 'box', [0, 0, 4.5], [0.4, 0.4, 10.0], WHITE);
-      pen.part(lf, 'box', [0, 0, 1.0], [1.0, 1.0, 0.6], colour);
+      var M = global.Mannequin, F = global.LastLightFolk;
+      if (!M || !F) return;
+      var o = { sit: 'astride', spread: 1.0, ll: 0.1, rl: 0.1, t: t, bob: -bob * 0.25,
+                lean: 0.08 + lance * 0.12, nod: -0.06 - lance * 0.1, hat: F.HATS.helm, band: look.plume || colour,
+                aimL: [0.45, 0.25, 1.55], aimR: [-0.8, 0.4 - lance * 0.1, 1.35 + lance * 0.15] };
+      // the lance: up, or laid across to the left at the other rider
+      o.hold = function (pen2, h) {
+        var g = child(h, [0, 0, 0], -1.25 + lance * 1.3, lance * 0.13, 0);
+        pen2.part(g, 'box', [0, 0, 3.75], [0.36, 0.36, 10.5], WHITE);
+        pen2.part(g, 'box', [0, 0, 8.3], [0.4, 0.4, 0.8], colour);
+        pen2.part(g, 'cone', [0, 0, 0.6], [1.1, 0.9, 1.1], colour, { rx: Math.PI / 2 });
+      };
+      var fr = F.person(pen, child(body, [0, 1.66, -0.4], 0, 0, 0), o);
+      if (!fr) return;
+      F.wear.tabard(pen, fr, colour, look.cross);
+      // the kite shield on the left forearm, its face out to the side
+      var sh = child(fr.arm.l, [0.62, -1.25, 0.1], 0, Math.PI / 2, 0);
+      M.place(pen, sh, 'shield', [0, 0, 0], [1.7, 2.1, 1.2], colour, null);
+      if (look.cross && pen.near) {
+        pen.part(sh, 'box', [0, 0.1, 0.1], [0.2, 1.4, 0.05], look.cross);
+        pen.part(sh, 'box', [0, 0.35, 0.1], [1.0, 0.2, 0.05], look.cross);
+      }
     }
 
     /* The maypole: ribbons from the crown to a ring of dancers' anchors,
@@ -181,15 +203,16 @@
     /* The joust: two knights at the ends of the tilt, one in red, one in
        blue (his surcoat has gone black at the edges: the Black Knight).
        They charge, lances drop, the lances meet and splinter, they ride
-       through, wheel and walk back to their ends, and go again. */
+       through, wheel and walk back to their ends, and go again.  Each rides
+       with the tilt on his left, so his lance crosses his horse's neck at
+       the other; when the Black Knight is unhorsed he lands on his back in
+       the sand on his own side of it, legs going.  The gallop's stride is
+       wound on as it goes, so it never jumps as the pace changes. */
+    var LOOKS = [{ c: RED, cross: WHITE, plume: WHITE }, { c: '#2a2a3a', cross: '#5a5a6a', plume: '#2a2a3a' }];
     Rigs.register('renfaire_joust', function (spec) {
       var x0 = spec.x0, x1 = spec.x1, y = spec.p[1], z = spec.p[2], lane = spec.lane || 5;
       var CYC = 26, CHARGE = 5;
-      var st = { heard: -1, clang: -1 };
-      function pos(u) {
-        // 0..1 along the run from its own end (the charge), then the walk back
-        return u;
-      }
+      var st = { heard: -1, clang: -1, gallop: [0, 0], last: null };
       return {
         radius: (x1 - x0) / 2 + 40,
         update: function (dt, t, ctx) {
@@ -205,34 +228,48 @@
         },
         draw: function (pen, t) {
           var cyc = Math.floor(t / CYC), u = t - cyc * CYC;
+          var dt = st.last === null ? 0 : clamp(t - st.last, 0, 0.1);
+          if (st.last === null) st.gallop = [t * 2, t * 2 + 1];
+          st.last = t;
           var mid = (x0 + x1) / 2;
           for (var s = 0; s < 2; s++) {
             var sign = s ? -1 : 1, start = s ? x1 : x0, end = s ? x0 + 20 : x1 - 20;
-            var x, yaw, gallop, lance = 0, unhorsed = 0;
-            if (u < 1) { x = start; yaw = sign > 0 ? Math.PI / 2 : -Math.PI / 2; gallop = t * 2; }
+            var x, yaw, rate, lance = 0, unhorsed = 0;
+            if (u < 1) { x = start; yaw = sign > 0 ? Math.PI / 2 : -Math.PI / 2; rate = 2; }
             else if (u < 1 + CHARGE) {
               var k = (u - 1) / CHARGE, e = k * k * (3 - 2 * k);
               x = start + (end - start) * e;
               yaw = sign > 0 ? Math.PI / 2 : -Math.PI / 2;
-              gallop = t * 9;
+              rate = 9;
               lance = Math.min(1, k * 3);
             } else if (u < 1 + CHARGE + 3) {
               x = end; yaw = (sign > 0 ? Math.PI / 2 : -Math.PI / 2) + (u - 1 - CHARGE) / 3 * Math.PI;
-              gallop = t * 4;
+              rate = 4;
             } else {
               var k2 = (u - 4 - CHARGE) / (CYC - 4 - CHARGE);
               x = end + (start - end) * k2;
               yaw = sign > 0 ? -Math.PI / 2 : Math.PI / 2;
-              gallop = t * 3;
+              rate = 3;
             }
+            st.gallop[s] += rate * dt;
             if (s === 1 && hash(cyc) < 0.35 && u > 1 + CHARGE / 2 && u < 1 + CHARGE + 3) unhorsed = 1;
-            var zz = z + (s ? lane : -lane);
-            knight(pen, frame([x, y, zz], yaw), t, gallop, s ? '#2a2a3a' : RED, lance, unhorsed);
+            // the tilt on each rider's left: the red to its north, the black to its south
+            var zz = z + (s ? -lane : lane);
+            knight(pen, frame([x, y, zz], yaw), t, st.gallop[s], LOOKS[s], lance, unhorsed);
             if (unhorsed) {
-              // the Black Knight on his back in the sand
-              var fx = frame([mid - 4 + (u - 1 - CHARGE / 2) * 2, y + 0.8, zz + 3], 0.4);
-              pen.part(fx, 'box', [0, 0, 0], [5.4, 1.4, 1.8], '#a8acb4', { m: 'metal' });
-              pen.part(fx, 'box', [3.2, 0.2, 0], [1.4, 1.4, 1.4], '#8a8e96', { m: 'metal' });
+              // the Black Knight on his back in the sand, sliding to a stop
+              var M = global.Mannequin, F = global.LastLightFolk;
+              var since = u - 1 - CHARGE / 2, slide = Math.min(since, 1.2);
+              var down = frame([mid - 4 - slide * 3.5, y, zz - 2.6], -Math.PI / 2 + 0.4);
+              if (M && F) {
+                var kick = Math.sin(t * 5), wave = Math.sin(t * 3.3);
+                var o = { t: t, hat: F.HATS.helm, band: LOOKS[1].plume, nod: 0.3 + Math.sin(t * 1.7) * 0.1,
+                          ll: -0.35 - Math.max(0, kick) * 0.6, lk: Math.max(0, kick) * 0.9,
+                          rl: -0.35 - Math.max(0, -kick) * 0.6, rk: Math.max(0, -kick) * 0.9,
+                          la: -0.3 + wave * 0.3, lx: 1.1, ra: -0.3 - wave * 0.3, rx: 1.1, spread: 0.18 };
+                var fr = F.person(pen, child(down, [0, 0.62, 0], -Math.PI / 2, 0, 0), o);
+                if (fr) F.wear.tabard(pen, fr, LOOKS[1].c, LOOKS[1].cross);
+              }
             }
           }
           // the splinters where the lances meet
@@ -652,8 +689,10 @@
       return global.Fauna.Flock(spec, ctx, { kind: 'crow', mode: 'soar', n: spec.n || 8, r: spec.r || 40 });
     });
 
-    /* A juggler on the market cross that nobody booked: pale, in motley,
-       three balls up and round -- he fades when anybody gets close. */
+    /* A juggler on the market cross that nobody booked: a mannequin
+       (through LastLightFolk) in the cap and bells, pale and see-through --
+       three balls up and round, the hands going under them -- who fades
+       when anybody gets close. */
     Rigs.register('renfaire_jester', function (spec) {
       var p = spec.p, st = { show: 1, heard: 0 };
       return {
@@ -665,16 +704,21 @@
         draw: function (pen, t) {
           if (st.show < 0.03) return;
           var a = 0.35 * st.show, f = frame(p, Math.sin(t * 0.3) * 0.5);
-          pen.part(f, 'box', [-0.6, 1.4, 0], [0.9, 2.8, 0.9], '#c42b2a', { m: 'neon', a: a });
-          pen.part(f, 'box', [0.6, 1.4, 0], [0.9, 2.8, 0.9], '#e8b83a', { m: 'neon', a: a });
-          pen.part(f, 'box', [0, 3.9, 0], [2.2, 2.2, 1.0], '#e8b83a', { m: 'neon', a: a });
-          pen.part(f, 'box', [0, 5.6, 0], [1.3, 1.3, 1.3], '#e8f0ff', { m: 'neon', a: a });
-          pen.part(f, 'cone', [-0.7, 6.8, 0], [0.6, 1.6, 0.6], '#c42b2a', { m: 'neon', a: a, rz: 0.6 });
-          pen.part(f, 'cone', [0.7, 6.8, 0], [0.6, 1.6, 0.6], '#2a5ab8', { m: 'neon', a: a, rz: -0.6 });
+          var F = global.LastLightFolk, M = global.Mannequin;
+          if (F && M) {
+            // the hands each going round under the balls, half a turn apart
+            var w = t * 1.3 * TAU;
+            var o = M.merge(M.idle(t, 3), { t: t, hat: F.HATS.jester, ll: 0, rl: 0, nod: -0.32,
+                                            aimR: [-0.62 + Math.cos(w) * 0.25, 0.75 + Math.sin(w) * 0.3, 1.55],
+                                            aimL: [0.62 - Math.cos(w) * 0.25, 0.75 - Math.sin(w) * 0.3, 1.55],
+                                            bob: Math.abs(Math.sin(w)) * 0.03 });
+            F.person(F.ghost(pen, a), f, o);
+          }
+          // three balls in a cascade, from hand to hand over the head
           for (var k = 0; k < 3; k++) {
             var ph = (t * 1.3 + k / 3) % 1;
-            var bx = Math.cos(ph * TAU) * 1.4, by = 6.0 + Math.sin(ph * Math.PI) * 4;
-            pen.part(f, 'sph', [bx, by, 0.8], [0.6, 0.6, 0.6], ['#ff3a3a', '#3aff7a', '#3a8aff'][k], { m: 'neon', a: 0.8 * st.show });
+            var bx = Math.cos(ph * TAU) * 1.0, by = 3.0 + Math.sin(ph * Math.PI) * 3.2;
+            pen.part(f, 'sph', [bx, by, 1.55], [0.5, 0.5, 0.5], ['#ff3a3a', '#3aff7a', '#3a8aff'][k], { m: 'neon', a: 0.8 * st.show });
           }
         }
       };
@@ -1203,9 +1247,12 @@
       };
     });
 
-    /* The Black Knight on the footbridge: his arms are on the boards; he
-       hops from foot to foot, barring the way -- and hops at anybody who
-       comes onto the bridge. */
+    /* The Black Knight on the footbridge (a mannequin, through
+       LastLightFolk, in a black great helm and surcoat): his arms are on the
+       boards -- only the stumps left at his shoulders -- and he hops from
+       foot to foot, barring the way; he hops at anybody who comes onto the
+       bridge, the slit of his helm burning.  The arms lie where they fell:
+       one on the bridge (arm_p), one in the grass past it (arm2_p). */
     Rigs.register('renfaire_black_knight', function (spec) {
       var p = spec.p, yaw = spec.yaw || 0, st = { anger: 0, heard: 0 };
       var BLACK = '#1e1e24';
@@ -1217,18 +1264,28 @@
           if (near && t - st.heard > 5 && ctx.sound) { st.heard = t; ctx.sound('ll_renfaire_clash', p, 0.5); }
         },
         draw: function (pen, t) {
-          var rate = 2 + st.anger * 4;
-          var hop = Math.abs(Math.sin(t * rate)) * (0.3 + st.anger * 0.9);
-          var f = frame([p[0], p[1] + hop, p[2]], yaw + Math.sin(t * 1.3) * 0.3 * st.anger);
-          pen.part(f, 'box', [-0.5, 1.3, 0], [0.8, 2.6, 0.9], BLACK, { m: 'metal' });
-          pen.part(child(f, [0.5, 2.6, 0], -0.5 * Math.max(0, Math.sin(t * rate)), 0, 0), 'box', [0, -1.3, 0],
-                   [0.8, 2.6, 0.9], BLACK, { m: 'metal' });
-          pen.part(f, 'box', [0, 3.9, 0], [2.0, 2.6, 1.2], BLACK, { m: 'metal' });
-          pen.part(f, 'box', [0, 3.4, 0.62], [1.8, 2.6, 0.05], '#2e2e34');
-          for (var s = -1; s <= 1; s += 2) pen.part(f, 'box', [s * 1.2, 4.7, 0], [0.5, 0.6, 0.7], '#8a1a1a');
-          pen.part(f, 'box', [0, 6.0, 0], [1.4, 1.6, 1.4], BLACK, { m: 'metal' });
-          pen.part(f, 'box', [0, 6.1, 0.71], [1.0, 0.16, 0.04], '#c42b2a', { m: 'neon', a: 0.35 + st.anger * 0.65 });
-          pen.part(f, 'box', [0, 7.0, -0.2], [0.2, 0.6, 1.0], BLACK);
+          var M = global.Mannequin, F = global.LastLightFolk;
+          if (!M || !F) return;
+          var B = M.body();
+          // the arms where they fell, each lying along the way it dropped
+          [[spec.arm_p, 0], [spec.arm2_p, Math.PI / 2 + 0.2]].forEach(function (a) {
+            if (!a[0]) return;
+            var g = child(frame(a[0], a[1]), [0, B.arm.size[2] / 2, 0], 0, 0, Math.PI / 2);
+            pen.part(g, 'rlimb', [0, 0, 0], B.arm.size, M.SKIN);
+          });
+          var rate = 2 + st.anger * 4, ph = Math.sin(t * rate);
+          var hop = Math.abs(ph) * (0.3 + st.anger * 0.9);
+          var f = frame(p, yaw + Math.sin(t * 1.3) * 0.3 * st.anger);
+          // up off one foot, the other tucked up under him, then the other
+          var upL = Math.max(0, ph), upR = Math.max(0, -ph);
+          var o = { t: t, bob: hop, hat: F.HATS.helm, hatColour: BLACK, band: null,
+                    ll: -0.55 * upL, lk: 1.0 * upL, rl: -0.55 * upR, rk: 1.0 * upR,
+                    lean: 0.04 + st.anger * 0.08, nod: -0.05, sway: ph * 0.05 };
+          var fr = F.person(F.armless(pen), f, o);
+          if (!fr) return;
+          F.wear.stumps(pen, fr);
+          F.wear.tabard(pen, fr, BLACK, '#2e2e34');
+          pen.part(fr.top, 'box', [0, -0.5, 0.84], [1.24, 0.11, 0.03], '#c42b2a', { m: 'neon', a: 0.35 + st.anger * 0.65 });
         }
       };
     });

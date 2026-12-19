@@ -605,12 +605,13 @@ def _plaza(b: ArenaArea, land: Land) -> None:
         _keep(rect(x - 10.0, x + 10.0, z - 10.0, z + 10.0))
     fx, fz = -24.0, -10.0
     fy = land.height(fx, fz)
-    b.box([fx, fy + 0.5, fz], [3.0, 1.0, 2.0], "#3a1a3a")
+    # her table out from the booth's back, with room for her behind it
+    b.box([fx, fy + 0.5, fz + 0.8], [3.0, 1.0, 1.6], "#3a1a3a")
     b.box([fx, fy + 3.2, fz - 1.4], [4.0, 6.4, 0.3], "#5a2a5a")
     b.box([fx, fy + 6.6, fz], [4.6, 0.4, 3.6], "#7a2a6a", collide=False)
     b.box([fx, fy + 5.6, fz - 1.2], [3.0, 0.9, 0.1], "#3a1a3a", collide=False, r=[0.0, 0.002, 0.0],
           decal=sign_decal("FORTUNES", "#3a1a3a", "#ffd23a", 3.0 / 0.9))
-    RIGS["fortune"] = (fx, fy + 1.4, fz)
+    RIGS["fortune"] = (fx, fy + 1.4, fz + 0.8)
     _keep(rect(fx - 3.0, fx + 3.0, fz - 3.0, fz + 3.0))
     RIGS["folk"].append(((-24.0, TOWN, 14.0), (24.0, TOWN, -14.0), "shoppers"))
     # festival arches over each line, either side of the crossing
@@ -652,8 +653,10 @@ def _dumpling(b: ArenaArea, land: Land) -> None:
     # tables out front with diners
     for tx in (x0 + 6.0, x1 - 6.0):
         tz = z1 + 8.0
-        b.cyl([tx, y + 1.1, tz], [3.0, 0.2, 3.0], "#d8c8a8")
-        b.cyl([tx, y + 0.5, tz], [0.5, 1.0, 0.5], "#4a3a30")
+        # high tables to go with the bar stools round them, so the diners'
+        # knees go under
+        b.cyl([tx, y + 1.95, tz], [3.0, 0.2, 3.0], "#d8c8a8")
+        b.cyl([tx, y + 0.925, tz], [0.5, 1.85, 0.5], "#4a3a30")
         for k in range(3):
             a = k * 2.0944
             b.cyl([tx + math.sin(a) * 2.4, y + 0.4, tz + math.cos(a) * 2.4], [0.9, 0.8, 0.9], LACQUER_DARK)
@@ -688,7 +691,8 @@ def _opera(b: ArenaArea, land: Land) -> None:
         for bx in (x0 + 6.0, x1 - 6.0):
             b.box([bx, y + 0.33, bz], [0.5, 0.66, 0.8], WOOD_DARK)
         if k % 2 == 0:
-            RIGS["folk"].append(((x0 + 7.0, y + 0.95, bz), (x1 - 7.0, y + 0.95, bz), "audience"))
+            RIGS["folk"].append(((x0 + 7.0, y + 0.95, bz), (x1 - 7.0, y + 0.95, bz), "audience",
+                                 {"stage_p": RIGS["opera"]}))
     _keep(rect(x0 - 3.0, x1 + 3.0, z0 - 24.0, z1 + 3.0))
 
 
@@ -717,8 +721,9 @@ def _teahouse(b: ArenaArea, land: Land) -> None:
     _lantern_line((x1 + 0.6, up + 5.0, z0 - 0.4), (x1 + 0.6, up + 5.0, z1 + 0.4), 8)
     mx = (x0 + x1) / 2.0
     RIGS["folk"].append(((mx - 3.0, y + 0.5, 0.0), (mx + 3.0, y + 0.5, 0.0), "mahjong"))
-    b.box([mx, y + 0.85, 0.0], [3.2, 0.2, 3.2], "#2a6a3a")
-    b.box([mx, y + 0.375, 0.0], [0.6, 0.75, 0.6], WOOD_DARK)
+    # the table stands over the players' knees
+    b.box([mx, y + 1.65, 0.0], [3.2, 0.2, 3.2], "#2a6a3a")
+    b.box([mx, y + 0.775, 0.0], [0.6, 1.55, 0.6], WOOD_DARK)
     for k in range(4):
         a = k * math.pi / 2.0
         b.cyl([mx + math.sin(a) * 2.2, y + 0.25, math.cos(a) * 2.2], [0.9, 0.5, 0.9], LACQUER_DARK)
@@ -753,7 +758,7 @@ def _stalls(b: ArenaArea, land: Land, rng: random.Random) -> None:
                 b.box([cx - 2.0 + j * 2.0, y + 1.3, cz + face * 0.2], [1.2, 0.4, 0.9],
                       ("#e8c858", "#d84a3a", "#f2f2e8", "#7ac84a", "#e88a3a")[(k + j) % 5], collide=False)
             if k % 3 == 0:
-                RIGS["woks"].append((cx + 1.8, y + 1.2, cz - face * 0.3, 0.0, -face * 2.0))
+                RIGS["woks"].append((cx + 1.8, y + 1.2, cz - face * 0.3, 0.0, -face * 2.0, y))
             if k % 3 == 1:
                 RIGS["steam"].append((cx, y + 1.6, cz, k))
             if k % 4 == 2:
@@ -799,7 +804,8 @@ def _arcade(b: ArenaArea, land: Land) -> None:
         b.box([x0 + 12.0, y + 1.0, cz], [3.0, 2.0, 3.0], "#e8e4ec")
         b.box([x0 + 12.0, y + 3.4, cz], [3.0, 2.8, 3.0], "#c8e8ff", alpha=0.4, collide=False)
         RIGS.setdefault("claws", []).append((x0 + 12.0, y + 4.6, cz))
-    RIGS["folk"].append(((x0 + 8.0, y, -6.0), (x0 + 8.0, y, 6.0), "gamers"))
+    RIGS["folk"].append(((x0 + 8.0, y, -6.0), (x0 + 8.0, y, 6.0), "gamers",
+                         {"spots": [(x0 + 9.85, y, cz, round(math.pi / 2.0, 4)) for cz in (-12.0, 0.0, 12.0)]}))
     _keep(rect(x0 - 4.0, x1 + 3.0, z0 - 3.0, z1 + 3.0))
 
 
@@ -1049,7 +1055,7 @@ def _alley(b: ArenaArea, land: Land, rng: random.Random) -> None:
             for sx in (x + 3.0, x + 6.0, x + 9.0):
                 b.cyl([sx, y + 0.4, cz - side * 1.6], [0.9, 0.8, 0.9], LACQUER_DARK)
             if k % 2 == 0:
-                RIGS["woks"].append((x + 6.0, y + 1.3, cz, 0.0, side * 2.0))
+                RIGS["woks"].append((x + 6.0, y + 1.3, cz, 0.0, side * 2.0, y))
                 RIGS["folk"].append(((x + 3.0, y + 0.8, cz - side * 1.6), (x + 9.0, y + 0.8, cz - side * 1.6),
                                      "eaters", {"face": round(0.0 if side > 0 else math.pi, 4)}))
             else:
@@ -1252,8 +1258,9 @@ def _rigs(b: ArenaArea, land: Land) -> None:
         b.rig("nm_lanterns", a[0], a[1], a[2], q=list(q), n=n)
     for k, (x, y, z, seed) in enumerate(RIGS["steam"]):
         b.rig("nm_steam", x, y, z, seed=seed)
-    for k, (x, y, z, cx, cz) in enumerate(RIGS["woks"]):
-        b.rig("nm_wok", x, y, z, seed=k, cook=[cx, cz])
+    for k, (x, y, z, cx, cz, floor) in enumerate(RIGS["woks"]):
+        # the cook stands on the ground behind the counter, (cx, cz) off
+        b.rig("nm_wok", x, y, z, seed=k, cook=[cx, cz], floor=floor)
     # the small things by the hundred go in a rig apiece: lamps and lit
     # eaves, the air-conditioners dripping, the washing on its poles
     b.rig("nm_glows", 0.0, TOWN, 0.0, pts=[[round(v, 2) for v in b.at(x, y, z)] + [kind]
@@ -1280,7 +1287,7 @@ def _rigs(b: ArenaArea, land: Land) -> None:
         b.rig("nm_bell", x, y, z)
     if RIGS.get("fortune"):
         x, y, z = RIGS["fortune"]
-        b.rig("nm_fortune", x, y, z)
+        b.rig("nm_fortune", x, y, z, back=1.42)
     if RIGS.get("billboard"):
         x, y, z = RIGS["billboard"]
         b.rig("nm_screen", x, y, z)
@@ -1309,4 +1316,8 @@ def _rigs(b: ArenaArea, land: Land) -> None:
                                                     if abs(z) <= HALF[1] - 8.0])
     for k, row in enumerate(RIGS["folk"]):
         a, q, role = row[:3]
-        b.rig("nm_folk", a[0], a[1], a[2], q=list(q), role=role, seed=k, **(row[3] if len(row) > 3 else {}))
+        extra = dict(row[3]) if len(row) > 3 else {}
+        if extra.get("spots"):
+            # where each of them stands, and which way they face
+            extra["spots"] = [b.at(x, y, z) + [face] for x, y, z, face in extra["spots"]]
+        b.rig("nm_folk", a[0], a[1], a[2], q=list(q), role=role, seed=k, **extra)

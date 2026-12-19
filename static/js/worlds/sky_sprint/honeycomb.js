@@ -55,33 +55,57 @@
     };
 
     // --------------------------------------------------------- the meadow
+    /* The beekeeper (one of the maps' mannequins: static/js/game/
+       mannequin.js, through SkySprintFolk) in his veiled hat, smoker in
+       hand: he works it at the hive's door, and when somebody comes by he
+       turns round, gives them a puff of it and a wave. */
     Rigs.register('honeycomb_beekeeper', function (spec) {
-      var puffing = 0;
+      var puffing = 0, who = null, hive = spec.hive_p || [spec.p[0] - 2, spec.p[1] + 0.5, spec.p[2] + 4];
+      var home = Math.atan2(hive[0] - spec.p[0], hive[2] - spec.p[2]), yaw = home, last = null;
+      function wrap(a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; }
+      // the smoker: its can, the bellows behind it, the spout on its lid
+      function smoker(pen, h, o) {
+        var sq = o.squeeze || 0;
+        pen.part(h, 'cyl', [0, 0.15, 0.42], [0.7, 1.0, 0.7], '#c8ccd8', { m: 'metal' });
+        pen.part(h, 'cone', [0, 0.85, 0.5], [0.7, 0.5, 0.7], '#c8ccd8', { m: 'metal', rx: 0.35 });
+        pen.part(h, 'cyl', [0, 1.12, 0.62], [0.2, 0.3, 0.2], '#8a8e98', { m: 'metal', rx: 0.6 });
+        pen.part(child(h, [0, 0.1, -0.05], -0.12 - sq * 0.18, 0, 0), 'box', [0, 0.1, -0.22], [0.55, 0.85, 0.22], '#8a5a2a');
+      }
       return {
         radius: 50,
-        update: function (dt, t, c) { puffing = Rigs.approach(puffing, near(c, spec.p, 16, 10) ? 1 : 0, 2, dt); },
+        update: function (dt, t, c) {
+          who = near(c, spec.p, 16, 10);
+          puffing = Rigs.approach(puffing, who ? 1 : 0, 2, dt);
+        },
         draw: function (pen, t) {
-          var f = frame(spec.p, spec.yaw || 0, 1.1);
-          pen.part(f, 'box', [-0.5, 1.0, 0], [0.9, 2.0, 0.9], '#f4f0e0');
-          pen.part(f, 'box', [0.5, 1.0, 0], [0.9, 2.0, 0.9], '#f4f0e0');
-          pen.part(f, 'box', [0, 3.0, 0], [2.1, 2.1, 1.1], '#f4f0e0');
-          pen.part(f, 'box', [0, 4.6, 0], [1.2, 1.2, 1.2], '#f5cd30');
-          pen.part(f, 'cyl', [0, 5.4, 0], [2.8, 0.2, 2.8], '#e8e0c8');
-          pen.part(f, 'cyl', [0, 5.8, 0], [1.4, 0.8, 1.4], '#e8e0c8');
-          pen.part(f, 'cyl', [0, 4.7, 0], [2.2, 1.8, 2.2], '#3a3a3a', { a: 0.35 });
-          var wave = Math.sin(t * 5) * 0.4 * puffing;
-          var arm = child(f, [1.5, 3.8, 0], -1.0 - wave, 0, -0.2);
-          pen.part(arm, 'box', [0, -0.9, 0], [0.9, 2.0, 0.9], '#f4f0e0');
-          var smoker = child(arm, [0, -2.1, 0.2], 1.0, 0, 0);
-          pen.part(smoker, 'cyl', [0, 0, 0], [0.8, 1.2, 0.8], '#c8ccd8', { m: 'metal' });
-          pen.part(smoker, 'cone', [0, 0.9, 0], [0.8, 0.6, 0.8], '#c8ccd8', { m: 'metal' });
-          var spout = point(smoker, [0, 1.3, 0]);
+          var M = global.Mannequin, F = global.SkySprintFolk;
+          if (!M || !F) return;
+          var dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
+          last = t;
+          // round to whoever it is, back to the hive once they have gone
+          var want = who ? Math.atan2(who.pos[0] - spec.p[0], who.pos[2] - spec.p[2]) : home;
+          yaw = yaw + wrap(want - yaw) * (1 - Math.exp(-2.5 * dt));
+          var f = frame(spec.p, yaw, 1);
+          var pump = Math.max(0, Math.sin(t * (2.2 + puffing * 3)));
+          var o = M.merge(M.idle(t, 4), { t: t, hat: F.HATS.veil, hold: smoker, squeeze: pump, tip: -0.1 });
+          // the smoker at the hive's door, or held out at the visitor
+          o.aimR = [-0.75 + puffing * 0.35, 0.55 + puffing * 0.95 + pump * 0.08, 1.7];
+          o.nod = 0.22 * (1 - puffing);
+          if (puffing > 0.3) {
+            var wv = M.wave(t, 1);
+            o.la = -2.65 * puffing; o.lx = wv.lx;
+          } else {
+            o.aimL = [0.9, 0.5, 1.3];
+          }
+          var fr = F.person(pen, f, o);
+          if (!fr) return;
+          var spout = point(fr.hand.r, [0, 1.3, 0.8]);
           for (var s = 0; s < 5; s++) {
             var u = (t * (0.4 + puffing * 0.6) + s / 5) % 1;
-            pen.part(frame([spout[0] + Math.sin(t + s) * u, spout[1] + u * 5, spout[2] + Math.cos(t * 0.7 + s) * u], 0, 1),
+            var fx = Math.sin(yaw) * u * (1 + puffing * 2), fz = Math.cos(yaw) * u * (1 + puffing * 2);
+            pen.part(frame([spout[0] + fx + Math.sin(t + s) * u, spout[1] + u * 4, spout[2] + fz + Math.cos(t * 0.7 + s) * u], 0, 1),
                      'sph', [0, 0, 0], [0.6 + u * 2, 0.6 + u * 2, 0.6 + u * 2], '#e8e8ec', { a: 0.4 * (1 - u), m: 'glass' });
           }
-          pen.part(child(f, [-1.5, 3.8, 0], -0.2, 0, 0.2), 'box', [0, -0.9, 0], [0.9, 2.0, 0.9], '#f4f0e0');
         }
       };
     });

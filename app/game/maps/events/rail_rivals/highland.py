@@ -1417,17 +1417,24 @@ def _rigs(b: ArenaArea, land: Land) -> None:
         cz = (area[2] + area[3]) / 2.0
         b.rig("rr_clothesline", cx, PADS["cottage%d" % k] + 4.8, cz, w=8.0)
     folk = list(RIGS["folk"])
-    folk += [(-14.0, TOWN, -24.0, "villager", 2.2), (-11.6, TOWN, -25.2, "villager", -0.9),
+    # two villagers having a blether, a comfortable three apart and facing
+    folk += [(-14.0, TOWN, -24.0, "villager", 2.03), (-11.3, TOWN, -25.3, "villager", -1.11),
              (PUB[0] - 3.0, PADS["pub"], PUB[2] + 2.0, "drinker", -math.pi / 2.0),
              (PUB[0] - 3.4, PADS["pub"], PUB[2] + 4.6, "drinker", -2.0),
-             (2.6, 1.9 + 0.24, QUAY[3] - 3.0, "fisher", 0.0),
+             # sat right on the quay's edge, his feet over the water
+             (2.6, 1.9 + 0.24, QUAY[3] - 0.55, "fisher", 0.0),
              (6.0, PADS["kirk"], TOWER[3] + 2.2, "minister", 0.3)]
     for k in range(8):
         a = k * 0.8
         x, z = 122.0 + math.cos(a) * 30.0, math.sin(a) * 30.0
         if abs(z) < 34.0 and not (STAGE[0] - 2.0 < x < STAGE[1] + 2.0 and abs(z) < 12.0):
             folk.append((x, land.height(x, z), z, "spectator", math.atan2(122.0 - x, -z)))
+    walkers = {}
     for x, z, face in ((-60.0, -150.0, 0.3), (160.0, -110.0, -2.4), (330.0, 30.0, 1.4)):
         folk.append((x, land.height(x, z), z, "walker", face))
+        # the ground along the walker's 24 units of path, so the feet stay on it
+        walkers[(x, z)] = [land.height(x + math.sin(face) * 24.0 * k / 8.0, z + math.cos(face) * 24.0 * k / 8.0)
+                           for k in range(9)]
     for k, (x, y, z, role, face) in enumerate(folk):
-        b.rig("hl_folk", x, y, z, role=role, face=face, seed=k)
+        extra = {"ys": walkers[(x, z)]} if role == "walker" else {}
+        b.rig("hl_folk", x, y, z, role=role, face=face, seed=k, **extra)

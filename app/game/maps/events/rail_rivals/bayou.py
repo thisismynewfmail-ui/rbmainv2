@@ -611,7 +611,13 @@ def _dance_hall(b: ArenaArea, land: Land) -> None:
     wall_sign(b, 0.0, y + 9.0, z1 + 0.36, 26.0, 2.2, sign_decal("FAIS DO-DO", "#2a1a3a", "#ff6ad8", 26.0 / 2.2), "z+",
               "#2a1a3a")
     RIGS["neon"].append((0.0, y + 9.0, z1 + 0.75, 26.0, 2.2, "#ff6ad8"))
-    RIGS["band"] = ((-14.0, y, z1 + 3.2), (14.0, y, z1 + 3.2))
+    # the band on the gallery east of the door, between the posts and
+    # clear of the strings of lights, each turned a little toward the
+    # dancers in the street (spot: x, y, z, the way they face, who)
+    zb = z1 + 2.6
+    RIGS["band"] = ((-14.0, y, z1 + 3.2), (14.0, y, z1 + 3.2),
+                    [(bx, y, zb, round(math.atan2(-bx * 0.45, 11.4), 3), who)
+                     for bx, who in ((7.4, "guitar"), (10.4, "fiddle"), (13.4, "accordion"), (16.4, "triangle"))])
     RIGS["lights"].append(((x0 + 0.4, y + 6.2, z1 + 4.4), (x1 - 0.4, y + 6.2, z1 + 4.4)))
     RIGS["folk"].append(((-20.0, y, z1 + 14.0), (20.0, y, z1 + 14.0), "dancers"))
     flight(b, "x", x1 + 2.0 + 14.0, x1 + 2.0, z0 + 2.0, z0 + 6.0, y, y + 10.0 + 1.2, "#6a5a4a", fill=y)
@@ -1117,8 +1123,9 @@ def _rigs(b: ArenaArea, land: Land) -> None:
         b.box([x, y + 1.6, z], [2.4, 3.2, 2.4], "#f2f0ea")
         b.box([x, y + 3.4, z], [3.0, 0.4, 3.0], RED)
     if RIGS.get("band"):
-        a, q = RIGS["band"]
-        b.rig("bayou_band", a[0], a[1], a[2], q=list(q))
+        a, q, spots = RIGS["band"]
+        b.rig("bayou_band", a[0], a[1], a[2], q=list(q),
+              spots=[b.at(x, y, z) + [face, who] for x, y, z, face, who in spots])
     if RIGS.get("paddle"):
         x, y, z = RIGS["paddle"]
         b.rig("bayou_paddle", x, y, z, r=5.0, w=12.0)

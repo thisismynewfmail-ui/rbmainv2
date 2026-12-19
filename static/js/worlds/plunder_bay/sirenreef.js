@@ -49,6 +49,9 @@
       return best;
     };
     var water = function (ctx) { return ctx && ctx.water ? ctx.water() : -1; };
+    var smoothstep = function (k) { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+    /* Somebody: one of the map's mannequins, or nobody without them. */
+    var FOLKS = { person: function (pen, f, o) { var M = global.Mannequin; return M && o ? M.draw(pen, f, o) : null; } };
 
     var SKIN = ['#f0c8a8', '#c88a5a', '#e8b890', '#a8704a'];
     var HAIR = ['#d8402a', '#e8b830', '#2e9a6a', '#1a1a22'];
@@ -446,37 +449,44 @@
       };
     });
 
-    /* A sailor lashed to the mast on the Pulpit -- he asked to hear them.
-       Quiet, he looks about; when the sirens sing he fights the ropes,
-       straining towards the nearest of them, shouting. */
+    /* The sailor lashed to the Pulpit's mast (``mast_p``), his back to it,
+       his wrists bound behind it -- he asked to hear the song.  When it
+       starts he fights the ropes: straining against them, wrenching one way
+       and the other, his head turned out to sea where they sing. */
     Rigs.register('sirenreef_sailor', function (spec, ctx) {
+      var mast = spec.mast_p || [spec.p[0], spec.p[1], spec.p[2] + 1.0];
+      var face = spec.yaw || 0, look = 0, last = null;
+      // he stands with his back against it: the mast's radius and his half depth
+      var at = [mast[0] + Math.sin(face) * 1.15, spec.p[1], mast[2] + Math.cos(face) * 1.15];
       return {
         radius: 40,
-        blocks: true,
         draw: function (pen, t) {
+          var M = global.Mannequin;
+          var dt = last === null ? 0 : clamp(t - last, 0, 0.1);
+          last = t;
           var on = singing(ctx);
-          var strain = on ? 0.35 + Math.abs(Math.sin(t * 5)) * 0.25 : 0;
-          var f = frame(spec.p, (spec.yaw || 0) + (on ? Math.sin(t * 3) * 0.3 : Math.sin(t * 0.4) * 0.5), 1);
-          var body = child(f, [0, 0, 0], strain, 0, on ? Math.sin(t * 6) * 0.08 : 0);
-          // legs, the striped shirt, the beard, the cap
-          pen.part(f, 'box', [-0.32, 1.1, 0], [0.55, 2.2, 0.6], '#2a4a8a');
-          pen.part(f, 'box', [0.32, 1.1, 0], [0.55, 2.2, 0.6], '#2a4a8a');
-          pen.part(body, 'box', [0, 3.0, 0], [1.4, 1.8, 0.8], '#f0ece0');
-          for (var s = 0; s < 3; s++) pen.part(body, 'box', [0, 2.45 + s * 0.55, 0], [1.42, 0.2, 0.82], '#c8302a');
-          var hf = child(body, [0, 4.0, 0], on ? -0.3 : 0, on ? Math.sin(t * 4) * 0.3 : Math.sin(t * 0.5) * 0.6, 0);
-          pen.part(hf, 'box', [0, 0.55, 0], [0.95, 1.0, 0.95], '#f2c890');
-          pen.part(hf, 'box', [0, 0.25, 0.4], [0.9, 0.55, 0.3], '#8a5a2a');
-          pen.part(hf, 'box', [0, 1.15, 0], [1.0, 0.3, 1.0], '#2a2a3a');
-          pen.part(hf, 'box', [0, 0.32, 0.56], [0.3, on ? 0.25 : 0.06, 0.04], '#3a1a10');
-          pen.part(hf, 'box', [-0.2, 0.68, 0.48], [0.12, 0.12, 0.04], '#1a1a1a');
-          pen.part(hf, 'box', [0.2, 0.68, 0.48], [0.12, 0.12, 0.04], '#1a1a1a');
-          // arms bound behind him, wrenching at the ropes
-          [-1, 1].forEach(function (e) {
-            pen.part(child(body, [e * 0.85, 3.6, 0], 0.5 + (on ? Math.sin(t * 7 + e) * 0.3 : 0), 0, e * 0.15), 'box', [0, -0.7, -0.3], [0.36, 1.4, 0.36], '#f0ece0');
-          });
-          // the ropes round him and the mast behind him
-          [1.4, 2.6, 3.6].forEach(function (y) {
-            pen.part(f, 'box', [0, y, -0.55], [1.7, 0.18, 0.4], '#c8a878');
+          var strain = on ? 0.08 + Math.abs(Math.sin(t * 5)) * 0.1 : 0;
+          var f = frame(at, face, 1);
+          if (M) {
+            look += ((on ? Math.sin(t * 1.7) * 0.9 : Math.sin(t * 0.4) * 0.5) - look) * Math.min(1, dt * 3);
+            var o = { t: t, hat: global.PBFolk ? global.PBFolk.HATS.sou : 'bandana', hatColour: '#e0b830',
+                      kit: [{ k: 'neckerchief', c: '#c8302a' }],
+                      lean: strain, twist: on ? Math.sin(t * 3) * 0.28 : Math.sin(t * 0.3) * 0.05,
+                      sway: on ? Math.sin(t * 6) * 0.06 : 0, turn: look, nod: on ? -0.25 : 0.05,
+                      // his wrists behind the mast, bound, wrenching at it
+                      aimL: [0.78, 0.62 + (on ? Math.sin(t * 7) * 0.15 : 0), -1.25],
+                      aimR: [-0.78, 0.62 + (on ? Math.sin(t * 7 + 1) * 0.15 : 0), -1.25],
+                      ll: on ? Math.sin(t * 4) * 0.08 : 0, rl: on ? -Math.sin(t * 4) * 0.08 : 0 };
+            FOLKS.person(pen, f, o);
+          }
+          // the ropes round him and the mast, at his thighs, his middle, his chest
+          // (the one at his chest round his arms too), and back round the mast
+          [1.4, 2.6, 3.5].forEach(function (y, i) {
+            var w = [2.16, 2.28, 3.7][i], front = 0.62 + (i === 1 ? strain * 0.6 : 0);
+            pen.part(f, 'box', [0, y, front], [w, 0.18, 0.12], '#c8a878');
+            pen.part(f, 'box', [w / 2, y, (front - 1.8) / 2], [0.12, 0.18, front + 1.8], '#c8a878');
+            pen.part(f, 'box', [-w / 2, y, (front - 1.8) / 2], [0.12, 0.18, front + 1.8], '#c8a878');
+            pen.part(f, 'box', [0, y, -1.8], [w, 0.18, 0.12], '#c8a878');
           });
         }
       };
@@ -597,38 +607,67 @@
       };
     });
 
-    /* A pearl diver working the beds by her raft: diving, surfacing with a
-       basket, diving again -- and when the sirens sing she swims for her
-       raft and sits there with her hands over her ears. */
+    /* A pearl diver working the beds by her raft: swimming out on the top
+       of the water, taking a breath and going down to the bed, coming up
+       with her basket and swimming about again -- and when the sirens sing
+       she swims for her raft, sits on its edge with her feet in the water
+       and clamps her hands over her head till it stops. */
     Rigs.register('sirenreef_diver', function (spec, ctx) {
-      var seed = spec.seed || 0, safe = 0;
+      var seed = spec.seed || 0, safe = 0, heading = 0, lastP = null, swum = 0;
+      var raft = spec.raft_p || [spec.p[0], spec.p[1], spec.p[2]];
+      var dir = spec.p[0] > raft[0] ? 1 : -1;                     // from the raft toward the lagoon
+      var home = [spec.p[0] + dir * 4, spec.p[2]];                // where she works, clear of the raft
+      var seat = [raft[0] + dir * 1.75, raft[1], raft[2] - 0.9];   // on the raft's lagoon edge
+      var bed = spec.bed === undefined ? -2.6 : spec.bed;
+      var SWIMMER = { hat: 'bandana', hatColour: '#2a2a2e', t: 0 };
       return {
         radius: 40,
-        blocks: true,
         update: function (dt) { safe = singing(ctx) ? Math.min(1, safe + dt * 0.5) : Math.max(0, safe - dt * 0.3); },
         draw: function (pen, t) {
-          if (!pen.near) return;
+          var M = global.Mannequin;
+          if (!pen.near || !M) return;
           var w0 = water(ctx);
-          var raft = spec.raft_p || [spec.p[0], spec.p[1], spec.p[2]];
-          var cyc = ((t * 0.08 + seed) % 1), under = cyc > 0.55 && cyc < 0.85;
-          var swim = [spec.p[0] + Math.sin(t * 0.2 + seed) * 3, w0 - 0.9, spec.p[2] + Math.cos(t * 0.17 + seed) * 3];
-          var sit = [raft[0], raft[1], raft[2]];
-          var p = [lerp(swim[0], sit[0], safe), lerp(swim[1], sit[1], safe), lerp(swim[2], sit[2], safe)];
-          if (safe < 0.5 && under) return;
-          var yaw = safe > 0.5 ? (spec.yaw || 0) : t * 0.2 + seed;
-          var f = frame(p, yaw, 1);
-          var skin = '#a8704a';
-          pen.part(f, 'box', [0, 0.9, 0], [1.1, 1.4, 0.7], '#e8e0d0');
-          var hf = child(f, [0, 1.6, 0], safe > 0.5 ? 0.3 : 0, 0, 0);
-          pen.part(hf, 'box', [0, 0.45, 0], [0.8, 0.85, 0.8], skin);
-          pen.part(hf, 'box', [0, 0.85, -0.05], [0.9, 0.3, 0.9], '#1a1a1a');
-          pen.part(hf, 'box', [-0.18, 0.5, 0.41], [0.14, 0.12, 0.04], '#1a1a1a');
-          pen.part(hf, 'box', [0.18, 0.5, 0.41], [0.14, 0.12, 0.04], '#1a1a1a');
-          [-1, 1].forEach(function (e) {
-            var arm = safe > 0.5 ? child(f, [e * 0.6, 1.5, 0], -2.4, 0, e * 0.9) : child(f, [e * 0.6, 1.5, 0], -1.2 + Math.sin(t * 3 + e) * 0.6, 0, e * 0.3);
-            pen.part(arm, 'box', [0, -0.5, 0], [0.28, 1.0, 0.28], skin);
-          });
-          if (safe < 0.5 && cyc > 0.85) pen.part(f, 'box', [0.9, 1.4, 0.3], [0.9, 0.7, 0.9], '#a88a5a');
+          var o = M.merge(SWIMMER, { t: t });
+          if (safe > 0.9) {
+            // sat on the edge, feet in the water, hands clamped over her head
+            var sf = frame([seat[0], seat[1] - 0.5, seat[2]], dir > 0 ? Math.PI / 2 : -Math.PI / 2, 1);
+            o = M.merge(o, { sit: 'chair', seat: 0.5, lean: 0.25, nod: 0.45, aimL: [0.35, 3.95, 0.25], aimR: [-0.35, 3.95, 0.25],
+                             ll: 0.1 + Math.sin(t * 1.3) * 0.08, rl: 0.1 - Math.sin(t * 1.3) * 0.08 });
+            FOLKS.person(pen, sf, o);
+            return;
+          }
+          var cyc = ((t * 0.08 + seed) % 1 + 1) % 1;
+          var swim = [home[0] + Math.sin(t * 0.2 + seed) * 3, home[1] + Math.cos(t * 0.17 + seed) * 3];
+          var toward = safe > 0 ? [seat[0] + dir * 3.4, seat[2]] : swim;
+          var p = [swim[0] + (toward[0] - swim[0]) * Math.min(1, safe * 1.25), swim[1] + (toward[1] - swim[1]) * Math.min(1, safe * 1.25)];
+          if (lastP) {
+            var dx = p[0] - lastP[0], dz = p[1] - lastP[1], d = Math.hypot(dx, dz);
+            if (d > 1e-4) { heading += ((Math.atan2(dx, dz) - heading + 3 * Math.PI) % TAU - Math.PI) * Math.min(1, d * 2); swum += d; }
+          }
+          lastP = p;
+          if (safe > 0) heading += ((Math.atan2(-dir, 0) - heading + 3 * Math.PI) % TAU - Math.PI) * Math.min(1, safe * 0.2);
+          // down: from 0.55 to 0.85 of her round she is on the bed; she
+          // ducks under before it and comes up with the basket after
+          var under = cyc > 0.55 && cyc < 0.85 && safe <= 0;
+          var dive = safe > 0 ? 0 : (cyc < 0.5 ? 0 : (cyc < 0.55 ? (cyc - 0.5) / 0.05 : (cyc < 0.85 ? 1 : (cyc < 0.9 ? 1 - (cyc - 0.85) / 0.05 : 0))));
+          var depth = smoothstep(dive);
+          var y = lerp(w0 - 0.12, bed + 0.6, depth);
+          var s = frame([p[0], y, p[1]], heading, 1);
+          // lying on the water face down, head forward: her feet behind
+          var body = child(s, [0, 0, -2.8], Math.PI / 2 + depth * 0.25, 0, 0);
+          var stroke = (swum / 2.2) % 1, sw = Math.sin(stroke * TAU);
+          var reach = under ? 0.5 + 0.5 * Math.sin(t * 2) : 0;
+          o = M.merge(o, { nod: -0.85, spread: 0.12 + Math.max(0, sw) * 0.15,
+                           ll: sw * 0.15, rl: -sw * 0.15, lk: Math.max(0, -sw) * 0.5, rk: Math.max(0, -sw) * 0.5,
+                           la: under ? -2.4 + reach * 0.4 : -Math.PI + Math.max(0, sw) * 0.85,
+                           ra: under ? -2.4 + reach * 0.4 : -Math.PI + Math.max(0, sw) * 0.85,
+                           lx: under ? 0.3 : 0.1 + Math.max(0, sw) * 1.2, rx: under ? 0.3 : 0.1 + Math.max(0, sw) * 1.2 });
+          if (cyc > 0.85 && safe <= 0) {
+            // back up with what she found
+            o.holdL = function (pen2, hf) { pen2.part(hf, 'box', [0, -0.35, 0.1], [0.9, 0.7, 0.9], '#a88a5a'); };
+            o.la = -1.9; o.lx = 0.2;
+          }
+          FOLKS.person(pen, body, o);
         }
       };
     });

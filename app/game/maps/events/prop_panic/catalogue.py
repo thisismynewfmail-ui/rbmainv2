@@ -63,7 +63,6 @@ PURPLE = "#8a4ad0"
 ORANGE = "#f08a2a"
 PINK = "#f07aa8"
 TEAL = "#2ab0a0"
-SKIN = "#f5cd30"
 
 
 # ------------------------------------------------------------ the drawing

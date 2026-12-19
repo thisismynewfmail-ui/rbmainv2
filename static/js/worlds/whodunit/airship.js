@@ -190,10 +190,12 @@
   var Rigs = global.Rigs, W = global.WdRig;
   if (Rigs && W) {
     var frame = Rigs.frame, child = Rigs.child, hash = Rigs.hash;
-    var figure = W.figure, dist = W.dist;
+    var person = W.person, dist = W.dist, mix = W.mix, pose = W.pose, grip = W.grip;
+    var HATS = W.HATS, WEAR = W.WEAR, PROPS = W.PROPS, clamp = W.clamp;
     var Z0 = frame([0, 0, 0], 0, 1);           // the world itself, for parts placed in it
-    var OFFICER = { shirt: NAVY, pants: NAVY, tie: '#1a1a1a', hat: '#1a2238' };
-    var MECHANIC = { shirt: '#5a5e66', pants: '#3a3e44', hat: '#3a3a40' };
+    // the crew: the officers in their peaked caps, the mechanics in theirs
+    var OFFICER = { hat: 'peaked', hatColour: '#1e2a4a', band: '#141a2a', kit: [{ k: 'tie', c: '#1a1a1a' }] };
+    var MECHANIC = { hat: HATS.flatcap, hatColour: '#3a3e44', kit: [{ k: 'neckerchief', c: '#c8302a' }] };
     function viewerAt(ctx) {
       var v = ctx.viewer ? ctx.viewer() : null;
       return v && v.eye ? v.eye : null;
@@ -249,10 +251,16 @@
             pen.part(f, 'cyl', [-1.5 + (k % 3) * 1.5, 0.4 + up, -0.7 + Math.floor(k / 3) * 1.4], [0.7, 0.8, 0.7], '#8a8e96', { m: 'metal' });
           }
           pen.part(f, 'cyl', [1.2, 1.6, 0], [0.6, 3.2, 0.6], '#2a2a30', { m: 'metal' });
-          var m = child(f, [3.6, -4.4, -side * 2.6], 0, -Math.PI / 2, 0);
+          // the mechanic on the car's floor at the diesel's end, minding it
+          // with his wrench -- and grabbing for the rail overhead when the
+          // ship lurches
+          var m = child(f, [3.45, -4.4, -side * 0.9], 0, -Math.PI / 2, 0);
           var hold = st.kick > 0.2;
-          figure(pen, m, MECHANIC, hold ? { la: 2.8, ra: 2.6, lean: -0.1 } :
-                 { la: 0.9 + Math.sin(t * 1.3) * 0.2, ra: 0.4 + Math.max(0, Math.sin(t * 0.7)) * 1.2, nod: 0.3 });
+          var work = Math.max(0, Math.sin(t * 0.7));
+          person(pen, m, mix(MECHANIC, hold ? { la: -2.85, ra: -2.75, lx: 0.12, rx: 0.12, lean: -0.08, nod: -0.25, t: t } :
+                 mix(pose('idle', t, side + 2), { lean: 0.12, nod: 0.32 + work * 0.1, t: t,
+                     aimL: grip(1, 0.45, 0.75 + Math.sin(t * 1.3) * 0.05, 0.12),
+                     aimR: grip(-1, -0.35 + work * 0.2, 0.55 + work * 0.7, 0.12), hold: PROPS.wrench, tip: 0.2 })));
           if (pen.near && ctx.sound && t - played > 3.2 && viewerNear(ctx, spec.p, 26)) {
             played = t; ctx.sound('wd_airship_drone', spec.p, 0.5);
           }
@@ -345,10 +353,13 @@
           for (var s = -1; s <= 1; s += 2) pen.part(b, 'box', [s * 4.2, 0.1, 0.6], [0.18, 1.7, 0.18], '#5a3a24');
           pen.part(b, 'box', [0, 0.6, -3.2], [0.2, 1.6, 1.4], '#c83a2a');
           pen.part(b, 'box', [0, 0.1, -3.3], [4.2, 0.2, 1.2], '#e8d8a8');
-          pen.part(b, 'sph', [0, 1.2, -0.4], [0.9, 0.9, 0.9], '#f5cd30');
+          // the pilot in the cockpit (a mannequin to the plane's scale): his
+          // flying helmet and his scarf streaming; he waves as he passes
           var near = viewerNear(ctx, [x, y, z], 90);
-          var wave = near ? 2.6 + Math.sin(t * 8) * 0.3 : 0.3;
-          pen.part(child(b, [0.5, 1.3, -0.4], -wave, 0, -0.3), 'box', [0, 0.5, 0], [0.3, 1.0, 0.3], '#5a3a24');
+          var po = { sit: 'chair', seat: 0, scale: 0.62, t: t, hat: HATS.aviator, wear: [WEAR.windscarf('#f2f0ea')],
+                     aimR: [-0.35, 0.75, 1.3], nod: -0.05, turn: near ? -0.5 : Math.sin(t * 0.4) * 0.3 };
+          if (near) { po.la = -2.65; po.lx = 0.3 + Math.sin(t * 8) * 0.35; } else { po.aimL = [0.6, 0.6, 1.2]; }
+          person(pen, child(b, [0, -0.83, -0.4], 0, 0, 0), po);
           var prop = child(b, [0, 0, 3.6], 0, 0, t * 30);
           pen.part(prop, 'box', [0, 0, 0], [5.0, 0.3, 0.1], '#3a2a1a', { a: 0.5 });
           pen.part(b, 'cyl', [0, 0, 3.6], [5.2, 0.04, 5.2], '#d8d8e0', { rx: Math.PI / 2, a: 0.12 });
@@ -463,9 +474,15 @@
           }
           pen.part(f, 'box', [0, 0, 0.5], [0.3, 0.3, 1.0], '#c89a3a', { m: 'metal' });
           if (spec.crew) {
-            var man = child(f, [0, -3.6, -1.8], 0, 0, 0);
-            figure(pen, man, OFFICER, { la: 1.35 + Math.sin(turn) * 0.15, ra: 1.35 - Math.sin(turn) * 0.15, lx: -0.25, rx: -0.25,
-                                        lean: (st.kick || 0) * 0.1 });
+            // the officer behind it, both hands on the rim (they go round
+            // with it as far as they can, and slip when it spins)
+            var hub = spec.hub || 3.6;
+            var man = child(f, [0, -hub, -1.8], 0, 0, 0);
+            var g = clamp(turn * 0.35, -0.22, 0.22);
+            var rimL = 1.02 - g, rimR = 1.02 + g, hy = hub - 2.0;
+            person(pen, man, mix(OFFICER, pose('idle', t, 4), {
+              t: t, lean: (st.kick || 0) * 0.1, twist: -g * 0.4, nod: 0.05,
+              aimL: [Math.sin(rimL) * R, hy + Math.cos(rimL) * R, 1.8], aimR: [-Math.sin(rimR) * R, hy + Math.cos(rimR) * R, 1.8] }));
           }
         }
       };
@@ -510,11 +527,13 @@
           pen.part(f, 'box', [1.8, 4.5, 0.2], [0.1, 1.9, 0.1], '#8a8e96');
           pen.part(f, 'box', [0, 3.9, 1.8], [2.4, 0.9, 0.1], '#d8dce4', { m: 'metal' });
           // the pianist on the bench, playing (the lurches throw his hands)
-          var man = child(f, [0, -0.5, 3.9], 0, Math.PI, 0);
+          var man = child(f, [0, 0, 3.9], 0, Math.PI, 0);
           var k = st.kick || 0;
-          figure(pen, man, { shirt: '#f2f0ea', pants: '#1a1a1a', tie: '#1a1a1a', vest: '#1a1a1a', hair: '#2a2a2a' },
-                 { ll: 1.5, rl: 1.5, la: 1.15 + Math.sin(t * 9) * 0.12 + k * 0.8, ra: 1.15 + Math.cos(t * 11) * 0.12 + k * 0.6,
-                   nod: 0.2 + Math.sin(t * 2) * 0.08 });
+          person(pen, man, {
+            t: t, sit: 'chair', seat: 1.8, wear: [WEAR.bowtie('#1a1a1e'), WEAR.waistcoat('#1a1a1e')],
+            lean: 0.1, nod: 0.28 + Math.sin(t * 2) * 0.08, sway: Math.sin(t * 0.8) * 0.05,
+            aimL: grip(1, 0.42 + Math.sin(t * 1.3) * 0.25, 1.06 + Math.max(0, Math.sin(t * 9)) * 0.12 + k * 1.1, 0.1),
+            aimR: grip(-1, -0.42 + Math.sin(t * 0.9) * 0.25, 1.06 + Math.max(0, Math.cos(t * 11)) * 0.12 + k * 0.9, 0.1) });
           // the notes
           for (var n = 0; n < 4; n++) {
             var u = ((t * 0.5 + n * 0.25) % 1);
@@ -583,10 +602,17 @@
         draw: function (pen, t) {
           var f = frame(spec.p, 0, 1);
           var tap = Math.sin(t * 18) > 0.3 && Math.sin(t * 2.3) > -0.2 ? 0.25 : 0;
-          var man = child(f, [0, -0.5, -2.0], 0, 0, 0);
-          figure(pen, man, { shirt: '#f2f0ea', pants: NAVY, tie: NAVY, hair: '#5a3a24' },
-                 { ll: 1.5, rl: 1.5, la: 1.2, ra: 1.25 + tap, nod: 0.25 });
-          pen.part(man, 'box', [0, 5.95, 0], [2.0, 0.25, 0.4], '#2a2a30');
+          // the operator at his table in his headphones, his hand on the key
+          var man = child(f, [0, 0, -2.0], 0, 0, 0);
+          // (on a tall stool of his own, his feet on its ring)
+          pen.part(man, 'cyl', [0, 1.5, -0.1], [1.4, 0.2, 1.4], '#3a3a40', { m: 'metal' });
+          pen.part(man, 'cyl', [0, 0.75, -0.1], [0.24, 1.5, 0.24], '#5a5e66', { m: 'metal' });
+          pen.part(man, 'cyl', [0, 0.04, -0.1], [1.2, 0.08, 1.2], '#3a3a40', { m: 'metal' });
+          pen.part(man, 'torus', [0, 1.02, 0.2], [1.5, 0.1, 1.5], '#8a8e96', { m: 'metal' });
+          person(pen, man, { t: t, sit: 'chair', seat: 1.6, hat: HATS.headset, kit: [{ k: 'tie', c: NAVY }],
+                             lean: 0.1, nod: 0.3 + Math.sin(t * 0.5) * 0.05,
+                             aimL: grip(1, 0.6, 0.82 + Math.max(0, Math.sin(t * 0.37)) * 0.25, 0.1),
+                             aimR: grip(-1, -0.4, 0.82 + tap * 0.4, 0.1) });
           for (var k = 0; k < 3; k++) {
             for (var v = 0; v < 3; v++) {
               var on = Math.sin(t * (3 + k) + v * 2) > 0 ? 1 : 0.3;
@@ -640,10 +666,15 @@
         radius: 25,
         draw: function (pen, t) {
           var f = frame(spec.p, spec.yaw || 0, 1);
+          // on his stool at the cutting table, stitching the patch spread on
+          // it: the left hand holding it flat, the right drawing the needle
+          // up and out to the length of the thread
           var pull = Math.max(0, Math.sin(t * 2.2));
-          figure(pen, child(f, [0, -0.6, 0], 0, 0, 0), { shirt: '#8a5a6a', pants: '#3a3a4a', hair: '#c8c0b0', apron: '#e8e0cc' },
-                 { la: 1.1, ra: 1.0 + pull * 0.9, rx: pull * 0.4, nod: 0.4, ll: 1.5, rl: 1.5 });
+          var fr = person(pen, f, { t: t, sit: 'chair', seat: 1.55, hat: 'beanie', hatColour: '#5a4a3a',
+                                    kit: [{ k: 'apron', c: '#8a6a44' }], nod: 0.45, lean: 0.14,
+                                    aimL: grip(1, 0.3, 1.02, 0.14), aimR: grip(-1, -0.2 - pull * 0.6, 1.02 + pull * 0.8, 0.14) });
           pen.part(f, 'box', [0, 1.3, 0], [2.0, 0.5, 1.6], '#6a5a44');
+          if (fr && pen.near) pen.rod(Rigs.point(fr.hand.l, [-0.3, -0.1, 0.2]), fr.hand.r.p, 0.03, '#f2ead8');
         }
       };
     });
@@ -661,8 +692,12 @@
         draw: function (pen, t) {
           var f = frame(spec.p, spec.yaw || 0, 1);
           if (hide < 0.6) {
-            figure(pen, child(f, [0, -1.0 - hide * 2.0, 0], 0, 0, 0), { shirt: '#6a7a5a', pants: '#4a3a2a', hat: '#3a3a3a' },
-                   { ll: 1.5, rl: 1.5, la: 0.4, ra: 0.6 + Math.max(0, Math.sin(t * 0.6)) * 0.8, nod: Math.sin(t * 0.3) * 0.3 });
+            // sat on the ledge with his knees up, in his cap, a crust in his
+            // hand; he ducks down under the blanket
+            person(pen, child(f, [0, -hide * 2.4, -0.3], 0, 0, 0), {
+              t: t, sit: 'ground', seat: 0.35, hat: HATS.flatcap, hatColour: '#4a4038', kit: [{ k: 'scarf', c: '#6a7a5a' }],
+              lk: 0, rk: 0, nod: Math.sin(t * 0.3) * 0.3 + hide * 0.6, turn: Math.sin(t * 0.21) * 0.5,
+              aimL: [0.6, 0.55, 1.4], aimR: [-0.55, 0.6 + Math.max(0, Math.sin(t * 0.6)) * 1.5, 1.2] });
           }
           pen.part(f, 'box', [0, 0.4 + (1 - hide) * 0.2, 0.2], [3.2, 0.8 + hide * 1.6, 2.4], '#8a5a4a');
           // the cat, washing
@@ -787,12 +822,14 @@
         draw: function (pen, t) {
           var crouch = rough(ctx);
           var f = frame(spec.p, (spec.yaw || 0) + Math.sin(t * 0.25) * 1.2, 1);
-          var g = child(f, [0, crouch ? -1.2 : 0, 0], 0, 0, 0);
-          figure(pen, g, { shirt: '#3a4a5a', pants: '#2a2a3a', hat: '#2a2a3a', sleeve: '#3a4a5a' },
-                 crouch ? { la: 2.8, ra: 2.8, ll: 1.0, rl: 1.0, lean: 0.4 } : { la: 2.3, ra: 2.3, lx: -0.2, rx: -0.2, nod: -0.15 });
-          if (!crouch) pen.part(g, 'box', [0, 5.6, 0.9], [1.0, 0.45, 0.6], '#1a1a1a');
-          // his coat's tails in the wind
-          pen.part(g, 'box', [0, 2.2, -0.75 - Math.abs(Math.sin(t * 5)) * 0.3], [1.8, 1.6, 0.2], '#3a4a5a');
+          // in his watch cap, his scarf streaming in the slipstream: the
+          // glasses up at the sky, or down in a crouch with a hand on the
+          // platform when the air is rough
+          var look = { t: t, hat: 'beanie', hatColour: '#2a3a4a', wear: [WEAR.windscarf('#c8302a')] };
+          person(pen, f, mix(look, crouch ?
+            { ll: -1.05, rl: -1.05, lk: 1.05, rk: 1.05, bob: -0.46, lean: 0.45, nod: -0.4, spread: 0.12,
+              aimL: [0.9, -0.3, 1.2], aimR: [-0.9, -0.3, 1.2] } :
+            mix(pose('idle', t, 7), { aimL: [0.18, 2.8, 1.3], aimR: [-0.18, 2.8, 1.3], hold: 'binoculars', nod: -0.2 })));
         }
       };
     });

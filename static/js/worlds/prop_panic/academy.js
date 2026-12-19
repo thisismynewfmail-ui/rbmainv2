@@ -187,10 +187,13 @@
     });
 
     // ------------------------------------------------ living portraits
+    /* The sitters: little mannequins (static/js/game/mannequin.js) standing
+       in their frames, told apart by their headgear -- a wizard's hat, a
+       crown, a witch's hat, a bonnet. */
     var SITTERS = [
-      { shirt: '#5a2a7a', skin: '#e8c8a0', hat: 'wizard' }, { shirt: '#2a4a9a', skin: '#d8a878', hat: 'crown' },
-      { shirt: '#8a2a2a', skin: '#f0d0b0', hat: 'none' }, { shirt: '#2a6a3a', skin: '#c89070', hat: 'witch' },
-      { shirt: '#3a2a1a', skin: '#e8c8a0', hat: 'wizard' }, { shirt: '#6a4a1a', skin: '#f0c8a0', hat: 'bonnet' }
+      { hat: 'wizard', hatColour: '#5a2a7a', band: GOLD }, { hat: 'crown' },
+      { hat: 'beret', hatColour: '#8a2a2a', kit: [{ k: 'scarf', c: '#8a2a2a' }] }, { hat: 'witch' },
+      { hat: 'wizard', hatColour: '#3a2a1a', band: '#8a6a3a', wear: ['specs'] }, { hat: 'bonnet', hatColour: '#f4f0e8', band: '#6a4a1a' }
     ];
     Rigs.register('academy_portrait', function (spec, ctx) {
       var who = SITTERS[(spec.who || 0) % SITTERS.length];
@@ -213,25 +216,18 @@
           away = approach(away, spec.who === 2 && cyc > 70 ? 1 : 0, 1.0, dt);
         },
         draw: function (pen, t) {
+          var M = global.Mannequin;
+          if (away > 0.95 || !M) return;
+          // standing in the picture (its canvas 3.6 by 4.6 behind), just
+          // proud of the paint; walking out of the side of the frame to visit
           var f = frame(spec.p, spec.yaw || 0, 0.55);
-          var g = child(f, [away * 7, 0, 0.1], 0, 0, 0);
-          if (away > 0.95) return;
+          var g = child(f, [away * 7, -3.1, 0.62], 0, away > 0.02 ? Math.PI / 2 * Math.min(1, away * 6) : 0, 0);
           var n = nearest(ctx, spec.p, 14);
           var wave = n && Math.sin(t * 0.7 + seed) > 0.3;
-          PP.figure && PP.figure(pen, child(g, [0, -3.2, 0], 0, 0, 0), {
-            shirt: who.shirt, skin: who.skin, legs: who.shirt, look: look, nod: nod,
-            arms: [wave ? -2.4 + Math.sin(t * 8) * 0.4 : -0.1, -0.1],
-            hat: function (p2, head) {
-              if (who.hat === 'wizard' || who.hat === 'witch') {
-                p2.part(head, 'cyl', [0, 1.25, 0], [1.9, 0.12, 1.9], who.hat === 'witch' ? '#1a1a1a' : '#3a2a6a');
-                p2.part(head, 'cone', [0, 2.1, 0], [1.1, 1.8, 1.1], who.hat === 'witch' ? '#1a1a1a' : '#3a2a6a');
-              } else if (who.hat === 'crown') {
-                p2.part(head, 'cyl', [0, 1.35, 0], [1.2, 0.4, 1.2], GOLD, { m: 'metal' });
-              } else if (who.hat === 'bonnet') {
-                p2.part(head, 'sph', [0, 1.0, -0.2], [1.5, 1.2, 1.4], '#f4f0e8');
-              }
-            }
-          });
+          var o = M.merge(away > 0.02 ? PP.stride(away * 7, 0.4) : M.idle(t, seed), who, { t: t, turn: look, nod: nod });
+          if (wave && away < 0.02) { var wv = M.wave(t, -1); o.ra = wv.ra; o.rx = wv.rx; }
+          else if (away < 0.02) { o.aimL = [0.35, 0.95, 1.0]; o.aimR = [-0.35, 0.95, 1.0]; }
+          PP.person(pen, g, o);
         }
       };
     });
@@ -508,7 +504,17 @@
             var g = child(f, [0, 0, 0], 0, 0, roll);
             pen.part(g, 'box', [0, 0, 0], [0.3, 0.3, 6.0], '#8a6a44');
             pen.part(g, 'cone', [0, 0, -3.6], [1.4, 1.6, 1.4], '#c8a050', { rx: -Math.PI / 2 });
-            if (PP.figure) PP.figure(pen, child(g, [0, -1.2, 0.4], 0, 0, 0), { sit: true, shirt: HOUSES[i % 4], legs: '#2a2a32', arms: [-1.4, -1.4], scale: 0.8 });
+            // the rider astride the handle, leaning in over it, both hands on
+            // it ahead, the house scarf on
+            var M = global.Mannequin;
+            if (M) {
+              var rf = child(g, [0, 0.15, -0.9], 0, 0, 0);
+              var ro = { sit: 'astride', seat: 0, scale: 0.78, t: t, lean: 0.35, nod: -0.25, kit: [{ k: 'scarf', c: HOUSES[i % 4] }],
+                         hat: i % 2 ? 'wizard' : null, hatColour: '#2a2a3a', band: HOUSES[i % 4] };
+              ro.aimL = PP.reach(rf, ro, Rigs.point(g, [0.1, 0.1, 1.1]));
+              ro.aimR = PP.reach(rf, ro, Rigs.point(g, [-0.1, 0.1, 0.75]));
+              PP.person(pen, rf, ro);
+            }
           }
         }
       };

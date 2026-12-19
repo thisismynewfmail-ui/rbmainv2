@@ -37,6 +37,8 @@
     };
     var players = function (ctx) { return ctx && ctx.players ? ctx.players() : []; };
     var tideOn = function (ctx) { var tw = ctx && ctx.twist ? ctx.twist() : null; return !!(tw && tw.on && tw.kind === 'crabs'); };
+    /* Somebody: one of the map's mannequins, or nobody without them. */
+    var FOLKS = { person: function (pen, f, o) { var M = global.Mannequin; return M && o ? M.draw(pen, f, o) : null; } };
 
     var crabBody = function (pen, f, t, k, colour, claws) {
       pen.part(f, 'box', [0, 0.45, 0], [1.4, 0.6, 1.1], colour);
@@ -222,37 +224,55 @@
       };
     });
 
-    /* A crab ranger in his green and his slouch hat, walking the road with
-       his STOP sign on a stick; when the migration comes he stands in the
-       road facing it and waves the sign for all he is worth. */
+    /* A crab ranger in his slouch hat and neckerchief, strolling the road
+       with his STOP sign up on its stick (one of the map's mannequins:
+       static/js/game/mannequin.js); when the migration comes he hurries to
+       the middle of the road, stands in it facing them, the other hand up,
+       and waves the sign for all he is worth. */
+    var RANGER = { hat: 'akubra', hatColour: '#6a5a3a', band: '#3a4a2a',
+                   kit: [{ k: 'neckerchief', c: '#3a6a3a' }, { k: 'satchel', c: '#5a4a2a' }] };
     Rigs.register('crabcay_ranger', function (spec, ctx) {
       var W = spec.w || 40, seed = spec.seed || 0, blew = -10;
+      var x = null, yaw = Math.PI / 2, walked = 0, last = null;
       return {
         radius: W / 2 + 40,
-        blocks: true,
         update: function (dt, t) {
           if (tideOn(ctx) && t - blew > 3 && near(ctx, spec.p, 70) && ctx.sound) { blew = t; ctx.sound('crabcay_whistle', spec.p, 0.6); }
         },
         draw: function (pen, t) {
+          var M = global.Mannequin;
+          if (!M) return;
+          var dt = last === null ? 0 : clamp(t - last, 0, 0.1);
+          last = t;
           var tide = tideOn(ctx);
+          // his beat, up and down the road; or the middle of it, at a run
           var u = (t * 0.04 + seed) % 2, k = u < 1 ? u : 2 - u;
-          var x = tide ? spec.p[0] : spec.p[0] + (k - 0.5) * W;
-          var yaw = tide ? Math.PI : (u < 1 ? Math.PI / 2 : -Math.PI / 2);
+          var want = tide ? spec.p[0] : spec.p[0] + (k - 0.5) * W;
+          if (x === null) x = want;
+          var gap = want - x, go = Math.min(Math.abs(gap), (tide ? 6.5 : 2.6) * dt);
+          if (Math.abs(gap) > 0.01) { x += gap > 0 ? go : -go; walked += go; }
+          var moving = dt > 0 && go / dt > 0.3;
+          var wantYaw = moving ? (gap > 0 ? Math.PI / 2 : -Math.PI / 2) : (tide ? Math.PI : yaw);
+          var dy = wantYaw - yaw;
+          while (dy > Math.PI) dy -= TAU;
+          while (dy < -Math.PI) dy += TAU;
+          yaw += dy * Math.min(1, dt * 7);
           var f = frame([x, spec.p[1], spec.p[2]], yaw, 1);
-          var step = tide ? 0 : Math.sin(t * 7) * 0.5;
-          pen.part(child(f, [-0.5, 2, 0], step, 0, 0), 'box', [0, -1, 0], [0.9, 2, 1], '#3a4a2a');
-          pen.part(child(f, [0.5, 2, 0], -step, 0, 0), 'box', [0, -1, 0], [0.9, 2, 1], '#3a4a2a');
-          pen.part(f, 'box', [0, 3.0, 0], [2.0, 2.0, 1.0], '#4a6a3a');
-          pen.part(f, 'box', [0, 4.6, 0], [1.2, 1.2, 1.2], '#f5cd30');
-          pen.part(f, 'box', [0, 5.3, 0], [2.6, 0.2, 2.6], '#6a5a3a');
-          pen.part(f, 'box', [0, 5.6, 0], [1.3, 0.5, 1.3], '#6a5a3a');
-          var wave = tide ? Math.sin(t * 9) * 0.7 : 0.1;
-          var arm = child(f, [1.4, 3.8, 0], -2.6 + wave * 0.3, 0, wave);
-          pen.part(arm, 'box', [0, -0.9, 0], [0.6, 1.8, 0.6], '#f5cd30');
-          pen.part(arm, 'box', [0, -3.4, 0], [0.2, 3.4, 0.2], '#c8c0a8');
-          pen.part(arm, 'cyl', [0, -5.4, 0], [1.6, 0.15, 1.6], '#d8301e', { rx: Math.PI / 2 });
-          pen.part(arm, 'box', [0, -5.4, 0.1], [1.0, 0.3, 0.05], '#f4f0e8');
-          pen.part(child(f, [-1.4, 3.8, 0], step * 0.6, 0, 0), 'box', [0, -0.9, 0], [0.6, 1.8, 0.6], '#f5cd30');
+          var running = tide && moving;
+          var o = M.merge(M.idle(t, seed + 2), RANGER, { t: t });
+          if (moving) o = M.merge(o, running ? M.run(walked / 5.15 * TAU, 0.7) : M.walk(walked / 3.8 * TAU, 0.5));
+          var wave = tide && !moving ? Math.sin(t * 9) : 0;
+          // the sign up on its stick in his right hand; frantic, it goes side
+          // to side, the other hand up to stop them
+          o.ra = -2.75 + Math.abs(wave) * 0.15; o.rx = 0.12 + wave * 0.45;
+          if (tide && !moving) { o.aimL = [1.0, 2.35, 1.75]; o.nod = 0.1; o.lean = -0.05; }
+          var fr = FOLKS.person(pen, f, o);
+          if (fr) {
+            var arm = fr.arm.r;
+            pen.part(arm, 'box', [0, -3.5, 0], [0.2, 3.2, 0.2], '#c8c0a8');
+            pen.part(arm, 'box', [0, -5.4, 0], [1.4, 1.4, 0.13], '#d8301e');
+            pen.part(arm, 'box', [0, -5.4, 0.08], [1.0, 0.3, 0.05], '#f4f0e8');
+          }
         }
       };
     });

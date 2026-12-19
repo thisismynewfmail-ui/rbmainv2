@@ -208,6 +208,20 @@
     var approach = Rigs.approach;
     var dist = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
 
+    /* Race day's people -- the pit crews, the marshals, the crowd in the
+       grandstands, the winners on the podium, the waiters, the paparazzi,
+       the scooter riders, somebody sunbathing on a yacht -- are the shared
+       mannequins (static/js/game/mannequin.js, through RelayFolk in
+       blackout_relay_rigs.js): nobody is drawn without them. */
+    var folk = function () { return global.Mannequin && global.RelayFolk ? global.RelayFolk : null; };
+    var person = function (pen, f, o, fine) { var F = folk(); return F ? F.person(pen, f, o, fine) : null; };
+    var smooth = function (x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    // a pit crew's wheel gun, pointing on from the hands
+    var wheelGun = function (pen, h) {
+      pen.part(h, 'box', [0, -0.1, 0.35], [0.5, 0.55, 0.9], '#2a2a2e');
+      pen.part(h, 'cyl', [0, 0.0, 0.95], [0.32, 0.5, 0.32], '#ffd23a', { rx: Math.PI / 2, m: 'metal' });
+    };
+
     /* A racing car in a livery, nose along its frame's +z. */
     var racer = function (pen, f, livery, t, near) {
       var a = livery[0], b = livery[1];
@@ -313,10 +327,18 @@
     });
 
     // -------------------------------------------------------- pit crew
+    /* The pit crew round their car (the solid one parked in the box): a
+       gunner knelt at each wheel, a jack at the nose and the tail, the
+       lollipop held out in front -- standing easy between stops, then two
+       seconds of everybody down on the car, the guns rattling, the lollipop
+       red, and up again. */
     Rigs.register('corniche_crew', function (spec, ctx) {
       var team = spec.team || 'red', col = team === 'red' ? RED : BLUE;
       var me = { radius: 40, at: spec.p, kind: 'corniche_crew', gunAt: -10 };
-      var crew = [[-3.4, -3.2], [-3.4, 3.2], [3.4, -3.2], [3.4, 3.2], [0, 6.6], [0, -6.6]];
+      // in the frame: the car runs along x, its wheels at (+-3.4, +-2.1);
+      // each crew member is [x, z, facing, job]
+      var crew = [[-3.4, -4.0, 0, 'gun'], [3.4, -4.0, 0, 'gun'], [-3.4, 4.0, Math.PI, 'gun'], [3.4, 4.0, Math.PI, 'gun'],
+                  [7.6, 0, -Math.PI / 2, 'jack'], [-7.8, 0, Math.PI / 2, 'jack'], [-7.0, 4.6, 2.15, 'pop']];
       me.update = function (dt, t) {
         var cyc = (t + (team === 'red' ? 0 : 5)) % 12;
         if (cyc < 0.1 && t - me.gunAt > 6) {
@@ -328,27 +350,54 @@
       me.draw = function (pen, t) {
         var cyc = (t + (team === 'red' ? 0 : 5)) % 12;
         var busy = cyc < 2.2;
-        var f = Rigs.frame(spec.p, spec.yaw || 0, 1);
+        var down = smooth(Math.min(cyc / 0.25, (2.5 - cyc) / 0.3));
+        var f = Rigs.frame(spec.p, (spec.yaw || 0) - Math.PI / 2, 1);
+        var F = folk(), M = global.Mannequin;
+        if (!F) return;
         for (var i = 0; i < crew.length; i++) {
-          var c = crew[i];
-          var lean = busy ? 0.4 + Math.sin(t * 20 + i) * 0.1 : 0.05;
-          var crouch = busy && i < 4 ? 1.1 : 0;
-          var m = child(f, [c[1], -crouch * 0.6, c[0] * 1.15], 0, i < 4 ? (c[0] > 0 ? Math.PI : 0) : Math.PI / 2, 0);
-          var body = child(m, [0, 0, 0], lean, 0, 0);
-          pen.part(body, 'box', [0, 1.1, 0], [1.4, 2.2, 0.9], '#2a2a32');
-          pen.part(body, 'rbox', [0, 3.2, 0], [1.6, 2.0, 1.0], col);
-          pen.part(body, 'rhead', [0, 4.7, 0], [1.2, 1.2, 1.2], '#e8e8ec');
-          pen.part(body, 'box', [0, 4.7, 0.5], [0.9, 0.4, 0.2], '#1a1a1e');
-          if (busy && i < 4) pen.part(body, 'box', [0, 2.6, 1.0], [0.4, 0.4, 1.6], '#ffd23a', { m: 'metal' });
+          var c = crew[i], job = c[3];
+          var m = child(f, [c[0], -0.3, c[1]], 0, c[2], 0);
+          var o = M.merge(M.idle(t, i + (team === 'red' ? 0 : 9)), { hat: F.HATS.helmet, hatColour: col, band: '#1a1a1e', t: t });
+          if (job === 'gun') {
+            var rattle = busy ? Math.sin(t * 40 + i) * 0.04 : 0;
+            if (down > 0.01) {
+              var kn = F.kneel({});
+              o.lk = kn.lk * down; o.rk = kn.rk * down; o.bob = kn.bob * down;
+              o.ll = 0; o.rl = 0;
+            }
+            o.lean = 0.8 * down + 0.05;
+            o.hold = wheelGun;
+            var hub = [0, 1.3 + (1 - down) * 1.2, 1.5 - (1 - down) * 0.4];
+            o.aimR = F.trunk([hub[0] - 0.3, hub[1] + rattle, hub[2]], o);
+            o.aimL = F.trunk([hub[0] + 0.35, hub[1] + 0.15, hub[2] - 0.1], o);
+          } else if (job === 'jack') {
+            // the jack's long handle in both hands, leaning back on it to lift
+            o.lean = -0.15 * down + 0.05;
+            var bar = [0, 2.2 - down * 0.5, 1.4];
+            o.aimL = F.trunk([0.5, bar[1], bar[2]], o);
+            o.aimR = F.trunk([-0.5, bar[1], bar[2]], o);
+            var jf = child(m, [0, 0, 0], 0, 0, 0);
+            pen.rod(point(jf, [0, bar[1], bar[2] + 0.2]), point(jf, [0, 0.5, 3.4]), 0.22, '#3a3a3a', { m: 'metal' });
+            pen.part(jf, 'box', [0, 0.25, 3.5], [1.2, 0.5, 0.8], '#ffd23a');
+          } else {
+            // the lollipop held out over the lane: red while they work
+            o.aimR = [-0.9, 2.4, 1.2];
+            o.hold = function (pn, h) {
+              pn.part(h, 'cyl', [0, 1.4, 0.15], [0.12, 3.4, 0.12], '#3a3a3a');
+              pn.part(h, 'cyl', [0, 3.2, 0.15], [1.6, 0.15, 1.6], busy ? '#e83a2a' : '#2ab84a', { rx: Math.PI / 2 });
+            };
+            o.turn = busy ? -0.3 : Math.sin(t * 0.4) * 0.4;
+          }
+          person(pen, m, o);
         }
-        // the lollipop
-        pen.part(f, 'box', [0, 3, 8.6], [0.15, 4.4, 0.15], '#3a3a3a');
-        pen.part(f, 'cyl', [0, 5.4, 8.6], [1.6, 0.15, 1.6], busy ? '#e83a2a' : '#2ab84a', { rx: Math.PI / 2 });
       };
       return me;
     });
 
     // ---------------------------------------------- marshal and his flags
+    /* The marshal at his post in his orange vest and white cap, the flag up
+       and going: yellow, waved; chequered when the clock is running out;
+       green behind the safety car. */
     Rigs.register('corniche_marshal', function (spec, ctx) {
       var me = { radius: 40, at: spec.p, kind: 'corniche_marshal' };
       me.draw = function (pen, t) {
@@ -356,24 +405,15 @@
         var flag = '#ffd23a', chequer = false;
         if (st && st.sudden) flag = '#2ab84a';
         else if (st && typeof st.time_left === 'number' && st.time_left < 15) chequer = true;
+        var F = folk(), M = global.Mannequin;
+        if (!F) return;
         var f = Rigs.frame(spec.p, spec.yaw || 0, 1);
         var wave = Math.sin(t * 6);
-        pen.part(f, 'box', [-0.42, 1.1, 0], [0.78, 2.2, 0.82], '#f2f2f2');
-        pen.part(f, 'box', [0.42, 1.1, 0], [0.78, 2.2, 0.82], '#f2f2f2');
-        pen.part(f, 'rbox', [0, 3.3, 0], [1.75, 2.2, 0.95], '#ff8a2a');
-        pen.part(f, 'rhead', [0, 5.0, 0], [1.25, 1.25, 1.25], '#f5cd30');
-        pen.part(f, 'box', [0, 5.6, 0], [1.4, 0.4, 1.4], '#f2f2f2');
-        var arm = child(f, [1.2, 4.2, 0], 0, 0, -2.4 + wave * 0.5);
-        pen.part(arm, 'box', [0, -0.9, 0], [0.6, 2.0, 0.6], '#ff8a2a');
-        pen.part(arm, 'box', [0, -3.0, 0], [0.12, 3.0, 0.12], '#4a4a4a');
-        var cloth = child(arm, [0, -4.2, 0], 0, 0, Math.sin(t * 9) * 0.3);
-        if (chequer) {
-          for (var i = 0; i < 4; i++) for (var j = 0; j < 3; j++) {
-            pen.part(cloth, 'box', [0.25, -0.5 + j * 0.8 - 0.4, -1.2 + i * 0.8], [0.06, 0.8, 0.8], (i + j) % 2 ? '#111111' : '#f8f8f8');
-          }
-        } else {
-          pen.part(cloth, 'box', [0.25, -0.5, 0], [0.06, 2.2, 3.0], flag);
-        }
+        var o = M.merge(M.idle(t, 7), { hat: 'cap', hatColour: '#f2f2f2', band: '#d8d8d8',
+                                         kit: [{ k: 'vest', c: '#ff8a2a' }], ra: -2.45 + wave * 0.35, rx: 0.25 + wave * 0.25,
+                                         hold: F.PROPS.flag, flagC: flag, chequer: chequer, t: t, seed: 1,
+                                         lean: -0.04, sway: wave * 0.03, turn: Math.sin(t * 0.3) * 0.5 });
+        person(pen, f, o);
       };
       return me;
     });
@@ -404,38 +444,70 @@
     });
 
     // ------------------------------------------------------ the stand
+    /* The grandstand: a crowd stood along each tier looking out over the
+       straight, caps and sun hats, a flag here and there -- clapping and
+       chatting, doing the wave (arms up and a hop as it reaches them), and
+       all on their toes cheering for a capture.  Not every place is taken.
+       The rows further from you drop their small details, and from across
+       the map only one in three is drawn. */
+    var FANS = [['cap', '#e83a2a'], ['sunhat', '#e8d49a'], ['cap', '#2a6ad8'], ['bucket', '#f2f0e8'],
+                ['visor', '#f2f2ee'], ['cap', '#ffd23a'], ['boater', '#e8d49a'], ['cap', '#1a1a1a']];
+    var FLAGS = ['#e83a2a', '#2a6ad8', '#ffd23a', '#2ab84a', '#f2f2f2'];
     Rigs.register('corniche_crowd', function (spec, ctx) {
-      var rows = spec.rows || 6, x0 = spec.x0, x1 = spec.x1, front = spec.front;
+      var rows = spec.rows || 6, x0 = spec.x0, x1 = spec.x1;
+      var front = spec.front_p ? spec.front_p[2] : spec.front;
       var me = { radius: Math.abs(x1 - x0) / 2 + 40, at: spec.p, kind: 'corniche_crowd', cheer: -100 };
-      var shirts = ['#e83a2a', '#2a6ad8', '#ffd23a', '#f2f2f2', '#2ab84a', '#ff8a2a', '#c43a8a'];
       me.event = function (kind) {
         if (kind === 'flag_capture' || kind === 'flag_take') {
           me.cheer = Rigs.clock();
           if (ctx.sound) ctx.sound('br_corniche_cheer', spec.p, 3);
         }
       };
+      // the places, worked out once: three and a half apart along a tier,
+      // about a third of them empty
+      var dirZ = front < spec.p[2] ? -1 : 1;
+      var seats = [], n = Math.floor(Math.abs(x1 - x0) / 3.6);
+      for (var r = 0; r < rows; r++) {
+        for (var i = 0; i < n; i++) {
+          var k = r * 97 + i;
+          if (Rigs.hash(k * 1.31 + spec.p[0] * 0.01) < 0.35) continue;
+          var u = (i + 0.5) / n + (Rigs.hash(k * 2.7) - 0.5) * 0.25 / n;
+          seats.push({ u: u, r: r, k: k, x: x0 + (x1 - x0) * u, z: front - dirZ * (2 + r * 4) + (Rigs.hash(k * 3.9) - 0.5) * 0.6,
+                       y: spec.p[1] + 2 * (r + 1), hat: FANS[Math.floor(Rigs.hash(k * 5.3) * FANS.length)],
+                       flag: Rigs.hash(k * 7.1) < 0.18 ? FLAGS[Math.floor(Rigs.hash(k * 8.3) * FLAGS.length)] : null,
+                       sunnies: Rigs.hash(k * 9.7) < 0.3 });
+        }
+      }
       me.draw = function (pen, t) {
-        var n = Math.floor(Math.abs(x1 - x0) / 3.2);
+        var M = global.Mannequin;
+        if (!folk()) return;
         var cheering = t - me.cheer < 6;
-        var dirZ = front < spec.p[2] ? -1 : 1;
-        for (var r = 0; r < rows; r++) {
-          for (var i = 0; i < n; i++) {
-            if (!pen.near && (i + r) % 2) continue;
-            var u = i / (n - 1);
-            var x = x0 + (x1 - x0) * u;
-            var z = front - dirZ * (2 + r * 4);
-            var y = spec.p[1] + 2 * (r + 1);
-            var waveK = Math.sin((u * 6 - t * 1.4) * 1.0);
-            var up = cheering ? Math.abs(Math.sin(t * 8 + i)) : Math.max(0, waveK) * Math.max(0, waveK);
-            var f = Rigs.frame([x, y, z], dirZ > 0 ? 0 : Math.PI, 1);
-            var c = shirts[(i * 7 + r * 3) % shirts.length];
-            pen.part(f, 'box', [0, 1.4 + up * 1.2, 0], [1.4, 2.2, 0.8], c);
-            pen.part(f, 'box', [0, 3.0 + up * 1.2, 0], [1.0, 1.0, 1.0], '#f5cd30');
-            if (up > 0.5) {
-              pen.part(f, 'box', [-0.9, 3.6 + up * 1.2, 0], [0.4, 1.8, 0.4], c);
-              pen.part(f, 'box', [0.9, 3.6 + up * 1.2, 0], [0.4, 1.8, 0.4], c);
-            }
+        var yaw = dirZ > 0 ? 0 : Math.PI;
+        for (var j = 0; j < seats.length; j++) {
+          var st = seats[j];
+          var at = [st.x, st.y, st.z];
+          var away = pen.away(at);
+          if (away > 160 && j % 3) continue;
+          var o;
+          var waveK = Math.sin(st.u * 6 - t * 1.4);
+          if (cheering) {
+            o = M.cheer(t, st.k);
+          } else if (waveK > 0.55) {
+            // the wave going through: up, arms high, a hop
+            var w = (waveK - 0.55) / 0.45;
+            o = M.merge(M.idle(t, st.k), { la: -2.8 * w, ra: -2.8 * w, lx: 0.3 * w, rx: 0.3 * w, bob: Math.sin(w * Math.PI) * 0.5, nod: -0.2 * w });
+          } else if (Rigs.hash(st.k * 4.4) < 0.5) {
+            o = M.merge(M.idle(t, st.k), M.clap(t * 0.8, st.k));
+          } else {
+            o = M.merge(M.idle(t, st.k), M.talk(t, st.k, st.k % 2 ? 1 : -1));
           }
+          o.hat = st.hat[0]; o.hatColour = st.hat[1]; o.t = t; o.seed = st.k;
+          if (st.sunnies) o.kit = ['sunnies'];
+          if (st.flag) {
+            o.hold = 'flag'; o.holdColour = st.flag;
+            if (!cheering && waveK <= 0.55) { o.ra = -1.6 + Math.sin(t * 3 + st.k) * 0.4; o.rx = 0.2; o.aimR = null; }
+          }
+          person(pen, Rigs.frame(at, yaw, 1), o, away < 70);
         }
       };
       return me;
@@ -486,13 +558,22 @@
           pen.part(Rigs.frame([cx + Math.sin(t * 3 + c) * 1.2, spec.p[1] + 22 - fall, cz], t * 4 + c, 1), 'box', [0, 0, 0],
                    [0.5, 0.05, 0.35], c % 3 === 0 ? '#ffd23a' : (c % 3 === 1 ? col : '#ffffff'), { rx: t * 3 + c });
         }
-        // the winners on the steps, arms up
+        // the winners on the steps in their caps, the one on top in the
+        // scorers' colour: arms up, jumping, and the champagne going
+        var M = global.Mannequin;
+        if (!folk()) return;
+        var F = folk();
         for (var w = -1; w <= 1; w++) {
-          var f = Rigs.frame([spec.p[0] + w * 6, spec.p[1] + (w === 0 ? 2 : 1), spec.p[2]], Math.PI, 1);
-          pen.part(f, 'rbox', [0, 1.6, 0], [1.6, 3.2, 1.0], w === 0 ? col : '#f2f2f2');
-          pen.part(f, 'rhead', [0, 3.8, 0], [1.2, 1.2, 1.2], '#f5cd30');
-          pen.part(f, 'box', [-0.9, 4.0, 0], [0.4, 2.0, 0.4], w === 0 ? col : '#f2f2f2', { rz: 0.4 });
-          pen.part(f, 'box', [0.9, 4.0, 0], [0.4, 2.0, 0.4], w === 0 ? col : '#f2f2f2', { rz: -0.4 });
+          // (stood behind the trophy, at the back of the steps)
+          var f = Rigs.frame([spec.p[0] + w * 6, spec.p[1] + (w === 0 ? 2 : 1), spec.p[2] + 1.8], Math.PI - w * 0.25, 1);
+          var o = M.merge(M.cheer(t, w + 5), { hat: 'cap', hatColour: w === 0 ? col : '#f2f2f2', t: t });
+          if (w === 0) {
+            // the magnum up and spraying over the crowd
+            o.aimR = [-0.7, 3.6, 1.2];
+            o.hold = F.PROPS.bottle; o.spray = true; o.tip = 0.4;
+            o.bob = (o.bob || 0) * 0.5;
+          }
+          person(pen, f, o);
         }
       };
       return me;
@@ -608,9 +689,17 @@
           pen.part(child(f, [0, 12 - k * 1.3, -L * 0.1 - 0.4 - k * 1.6], Math.sin(t * 4 + k) * 0.2, 0, 0), 'box', [0, 0, 0], [0.05, 0.8, 1.0],
                    ['#e83a2a', '#ffd23a', '#2a6ad8', '#2ab84a', '#ffffff', '#ff8a2a'][k]);
         }
-        // somebody sunbathing on the foredeck, somebody waving
+        // somebody sunbathing on the foredeck in sunglasses, flat out on a
+        // towel, who now and then lifts a hand to wave at the boats going by
         pen.part(f, 'box', [0, 0.25, L * 0.32], [1.6, 0.5, 3.4], '#ff5a8a');
-        pen.part(f, 'box', [0, 0.65, L * 0.32 + 1.6], [0.9, 0.6, 0.9], '#f5cd30');
+        var M = global.Mannequin;
+        if (folk()) {
+          var wv = (t + spec.p[0] * 0.1) % 17 < 2.5;
+          var o = { sit: 'ground', seat: 0, lean: -Math.PI / 2 + 0.06, kit: ['sunnies'], la: 0.05, ra: 0.05,
+                    lx: 0.12, rx: 0.12, nod: 0.12, t: t };
+          if (wv) { o.aimL = [0.9, 1.8 + Math.sin(t * 7) * 0.5, 2.2]; o.nod = 0.4; }
+          person(pen, child(f, [0, 0.5, L * 0.32 - 0.8], 0, Math.PI, 0), o);
+        }
       };
       return me;
     });
@@ -671,42 +760,47 @@
     });
 
     // ----------------------------------------------------- town folk
-    var townie = function (pen, f, shirt, legs, walk, t, skin) {
-      var sw = walk ? Math.sin(t * 7) * 0.5 : 0;
-      pen.part(child(f, [-0.42, 2.2, 0], sw, 0, 0), 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], legs);
-      pen.part(child(f, [0.42, 2.2, 0], -sw, 0, 0), 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], legs);
-      pen.part(f, 'rbox', [0, 3.3, 0], [1.75, 2.2, 0.95], shirt);
-      pen.part(f, 'rhead', [0, 5.0, 0], [1.25, 1.25, 1.25], skin || '#f5cd30');
+    // a napkin over the waiter's free hand
+    var napkin = function (pen, h) {
+      pen.part(h, 'box', [0, -0.35, 0.1], [0.5, 0.8, 0.08], '#f8f8f4');
     };
-
+    /* A waiter in a long white apron and a bow tie, the tray up on one
+       hand and a napkin over the other, walking the terrace and back with a
+       stop at each end; down on his knees with an arm over his head when
+       shots go off near him. */
     Rigs.register('corniche_waiter', function (spec, ctx) {
       var x0 = spec.x0, x1 = spec.x1, span = Math.abs(x1 - x0);
       var me = { radius: span / 2 + 30, at: spec.p, kind: 'corniche_waiter', duck: -10 };
       me.event = function (kind, msg) {
         if (kind === 'shot' && msg && msg.from && dist(msg.from, spec.p) < 50) me.duck = Rigs.clock();
       };
+      var SPEED = 5;
       me.draw = function (pen, t) {
-        var walkT = span / 5, period = walkT + 3;
-        var k = (t + spec.p[0] * 0.01 + 50) % (2 * period);
-        var u, walking, back;
-        if (k < walkT) { u = k / walkT; walking = true; back = false; }
-        else if (k < period) { u = 1; walking = false; back = false; }
-        else if (k < period + walkT) { u = 1 - (k - period) / walkT; walking = true; back = true; }
-        else { u = 0; walking = false; back = true; }
+        var walkT = span / SPEED, period = walkT + 3;
+        var tt = t + spec.p[0] * 0.01 + 50;
+        var k = tt % (2 * period), laps = Math.floor(tt / (2 * period));
+        var u, walking, back, walked;
+        if (k < walkT) { u = k / walkT; walking = true; back = false; walked = k * SPEED; }
+        else if (k < period) { u = 1; walking = false; back = false; walked = span; }
+        else if (k < period + walkT) { u = 1 - (k - period) / walkT; walking = true; back = true; walked = span + (k - period) * SPEED; }
+        else { u = 0; walking = false; back = true; walked = 2 * span; }
+        walked += laps * 2 * span;
         var x = x0 + (x1 - x0) * u;
         var heading = (x1 > x0) !== back ? Math.PI / 2 : -Math.PI / 2;
+        var M = global.Mannequin, F = folk();
+        if (!F) return;
         var ducking = t - me.duck < 2.5;
-        var f = Rigs.frame([x, spec.p[1] - (ducking ? 1.0 : 0), spec.p[2]], heading, 1);
-        townie(pen, f, '#f8f8f4', '#1a1a1e', walking && !ducking, t);
-        pen.part(f, 'box', [0, 4.2, 0.5], [0.6, 0.3, 0.1], '#1a1a1e');
-        pen.part(f, 'box', [0, 2.3, 0.5], [1.6, 1.8, 0.1], '#f2f2f2');
-        var arm = child(f, [1.1, 4.1, 0], ducking ? -2.6 : -1.4, 0, -0.15);
-        pen.part(arm, 'box', [0, -0.9, 0], [0.5, 1.9, 0.5], '#f8f8f4');
-        var tray = point(arm, [0, -2.0, 0]);
-        var tf = Rigs.frame([tray[0], tray[1] + 0.2, tray[2]], 0, 1);
-        pen.part(tf, 'cyl', [0, 0, 0], [2.2, 0.12, 2.2], '#c8ccd2', { m: 'metal' });
-        pen.part(tf, 'cyl', [0.5, 0.45, 0.2], [0.35, 0.8, 0.35], '#ffe8a0', { a: 0.8 });
-        pen.part(tf, 'cyl', [-0.5, 0.45, -0.2], [0.35, 0.8, 0.35], '#ff6a8a', { a: 0.8 });
+        var o = walking && !ducking ? M.walk(walked / 3.8 * TAU, 0.5) : M.idle(t, spec.p[0]);
+        o = M.merge(o, { kit: [{ k: 'apron', c: '#f8f8f4' }], hold: F.PROPS.tray, holdL: napkin, t: t });
+        o.aimR = [-1.05, 2.35, 1.2];
+        o.la = walking && !ducking ? (o.la || 0) * 0.5 - 0.5 : -0.5; o.lx = 0.15;
+        if (ducking) {
+          o = F.kneel(M.merge(o, { lean: 0.55, nod: 0.3 }));
+          o.aimL = [0.25, 3.25, 0.7];
+          o.aimR = [-1.0, 1.2, 1.3];
+        }
+        var fr = person(pen, Rigs.frame([x, spec.p[1], spec.p[2]], heading, 1), o);
+        F.wear(pen, fr, 'bowtie', '#1a1a1e');
       };
       return me;
     });
@@ -736,25 +830,31 @@
           if (v && dist(v.eye, spec.p) < 60 && ctx.sound) ctx.sound('br_corniche_click', spec.p, 1.0);
         }
       };
+      /* A photographer in dark glasses and a cap, the camera at his chest
+         -- up to his eye and firing at whoever carries a flag, and hopping
+         about firing at everything for a capture. */
       me.draw = function (pen, t) {
+        var M = global.Mannequin, F = folk();
+        if (!F) return;
         var wild = t - me.wild < 5;
         var hop = wild ? Math.abs(Math.sin(t * 9)) * 0.8 : 0;
         var f = Rigs.frame([spec.p[0], spec.p[1] + hop, spec.p[2]], me.yaw, 1);
-        townie(pen, f, '#2a2a30', '#3a3a4a', false, t, '#e8b890');
-        pen.part(f, 'box', [0, 5.2, 0.6], [1.1, 0.3, 0.1], '#0a0a0a');                  // dark glasses
-        pen.part(f, 'box', [0, 5.8, 0], [1.4, 0.4, 1.4], '#3a2a1a');                    // the cap
-        pen.part(f, 'box', [0, 5.7, 0.7], [1.0, 0.12, 0.6], '#3a2a1a');
-        var up = me.target || wild ? -1.5 : -0.4;
-        for (var s = -1; s <= 1; s += 2) {
-          pen.part(child(f, [s * 1.1, 4.1, 0], up, 0, -s * 0.35), 'box', [0, -0.9, 0], [0.5, 1.9, 0.5], '#2a2a30');
+        var up = me.target || wild;
+        var o = M.merge(M.idle(t, 3), { hat: 'cap', hatColour: '#3a2a1a', kit: ['sunnies', { k: 'satchel', c: '#2a2a30' }],
+                                         hold: 'camera', t: t });
+        if (up) {
+          o.aimR = [-0.2, 2.72, 1.4]; o.aimL = [0.2, 2.72, 1.4];
+          if (me.target) {
+            var tp = F.inFrame(f, me.target);
+            o.nod = -Math.max(-0.5, Math.min(0.5, Math.atan2(tp[1] - 4.6, Math.max(2, Math.hypot(tp[0], tp[2])))));
+          }
+        } else {
+          o.aimR = [-0.35, 1.25, 1.0];
         }
-        var cam = point(f, [0, me.target || wild ? 5.0 : 3.2, me.target || wild ? 1.6 : 1.0]);
-        var cf = Rigs.frame(cam, me.yaw, 1);
-        pen.part(cf, 'box', [0, 0, 0], [1.4, 0.9, 0.8], '#1a1a1e');
-        pen.part(cf, 'cyl', [0, 0, 0.8], [0.7, 0.9, 0.7], '#2a2a2e', { rx: Math.PI / 2 });
-        pen.part(cf, 'box', [0, 0.7, -0.1], [0.6, 0.4, 0.4], '#d8d8d8');
-        if (t - me.shot < 0.08) {
-          pen.part(cf, 'sph', [0, 0.7, 0.4], [3.2, 3.2, 3.2], '#ffffff', { m: 'neon', a: 0.85 });
+        if (wild) o.twist = Math.sin(t * 5) * 0.5;
+        var fr = person(pen, f, o);
+        if (fr && t - me.shot < 0.08) {
+          pen.part(Rigs.frame(point(fr.hand.r, [0.3, 0.45, 0.6]), 0, 1), 'sph', [0, 0, 0], [3.2, 3.2, 3.2], '#ffffff', { m: 'neon', a: 0.85 });
         }
       };
       return me;
@@ -787,10 +887,19 @@
         for (var w = -1; w <= 1; w += 2) {
           pen.part(child(f, [0, 0.55, w * 1.5], t * 20, 0, 0), 'cyl', [0, 0, 0], [1.1, 0.4, 1.1], '#1a1a1e', { rz: Math.PI / 2 });
         }
-        var r = child(f, [0, 1.2, -0.2], 0, 0, 0);
-        pen.part(r, 'box', [0, 1.0, 0], [1.3, 1.0, 1.4], '#2a3a5a');
-        pen.part(r, 'rbox', [0, 2.6, 0.2], [1.5, 2.0, 0.9], seed % 2 ? '#f2f2f2' : '#ff8a8a');
-        pen.part(r, 'sph', [0, 4.1, 0.2], [1.3, 1.3, 1.3], seed % 2 ? '#e83a2a' : '#f2f2f2');
+        // the rider sat up on the saddle, feet on the boards, hands on the
+        // bars, in an open helmet
+        var M = global.Mannequin, F = folk();
+        if (F) {
+          var seat = 2.0, z0 = -0.25;
+          var ft = F.leg(1.29 - (seat + 0.51), 0.95 - z0);
+          var o = { sit: 'chair', seat: seat, ll: ft.s + Math.PI / 2, rl: ft.s + Math.PI / 2, lk: ft.k - Math.PI / 2,
+                    rk: ft.k - Math.PI / 2, lean: 0.3, spread: 0.08, hat: F.HATS.helmet, hatColour: seed % 2 ? '#e83a2a' : '#f2f2f2',
+                    visor: true, turn: Math.sin(t * 0.5 + seed) * 0.3, t: t };
+          o.aimL = F.trunk([0.8, 2.9, 1.5 - z0], o);
+          o.aimR = F.trunk([-0.8, 2.9, 1.5 - z0], o);
+          person(pen, child(f, [0, 0, z0], 0, 0, 0), o);
+        }
         pen.part(f, 'box', [0, 2.2, -2.0], [1.2, 0.8, 1.0], '#a8784a');
         pen.part(f, 'box', [0.2, 2.9, -2.0], [0.3, 0.3, 2.2], '#e8b870', { rx: 0.6 });
       };

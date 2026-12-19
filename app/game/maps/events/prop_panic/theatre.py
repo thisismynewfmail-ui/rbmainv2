@@ -756,9 +756,11 @@ def _rigs(b: ArenaArea) -> None:
         carry="flat")
     rig(b, "theatre_dresser", -14.0, UP, -71.6, yaw=math.pi, job="sew")
     rig(b, "theatre_dresser", 9.0, UP, -74.0, yaw=0.0, job="pin")
-    rig(b, "theatre_dresser", -2.0, UP, -87.0, yaw=0.0, job="brush")
-    rig(b, "theatre_dresser", -49.6, STAGE, -86.0, yaw=math.pi / 2.0, job="sit")
-    rig(b, "theatre_dresser", -26.0, STAGE, -86.0, yaw=-math.pi / 2.0, job="sit")
+    rig(b, "theatre_dresser", -5.0, UP, -84.4, yaw=0.0, job="brush")      # at the costume rail (z -82)
+    # actors making up, each sat facing a dressing-table mirror (the first on
+    # the room's own chair, its seat 2.16 up; the second on a stool of her own)
+    rig(b, "theatre_dresser", -49.0, STAGE, -86.0, yaw=math.pi / 2.0, job="sit", seat=2.16)
+    rig(b, "theatre_dresser", -24.6, STAGE, -86.0, yaw=math.pi / 2.0, job="sit", seat=2.0, chair=1)
     rig(b, "theatre_patrons", 0.0, FOYER, 0.0, people_xz=[[50.0, 62.5, 0.4], [51.5, 69.0, 2.8], [44.0, 66.0, 1.6],
                                                          [-36.0, 58.0, 3.0], [-24.0, 60.0, -1.2], [20.0, 74.0, 2.2],
                                                          [-6.0, 56.0, 0.0], [8.0, 58.0, 3.4]],
@@ -766,7 +768,7 @@ def _rigs(b: ArenaArea) -> None:
     rig(b, "theatre_patrons", 0.0, GALLERY, 0.0, people_xz=[[-66.0, 67.0, 3.14], [-59.0, 67.0, 3.14], [-46.0, 66.0, 1.2],
                                                            [-52.0, 58.0, 0.2]], barman_xz=[[-63.0, 75.6, math.pi]])
     rig(b, "theatre_patrons", 0.0, GALLERY, 0.0, people_xz=[[48.0, 70.0, 1.6], [58.0, 60.0, -2.6], [46.0, 60.0, 0.8]],
-        pianist_xz=[[59.0, 66.0, -math.pi / 2.0]])
+        pianist_xz=[[51.2, 66.0, math.pi / 2.0]])     # at the salon piano's keys (they face -x)
     rig(b, "theatre_patrons", 0.0, GALLERY, 0.0, people_xz=[[-30.0, 53.0, 3.1], [26.0, 52.5, 2.9], [-56.0, 52.5, 3.3],
                                                            [60.0, 53.0, 0.2]])
     rig(b, "theatre_boxoffice", -60.5, FOYER, 70.0, yaw=math.pi / 2.0,

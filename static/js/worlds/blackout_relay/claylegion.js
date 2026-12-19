@@ -132,12 +132,18 @@
       }
       return best;
     };
-    var person = function (pen, f, shirt, legs, skin, walk, t) {
-      var sw = walk ? Math.sin(t * 6) * 0.45 : 0;
-      pen.part(child(f, [-0.42, 2.2, 0], sw, 0, 0), 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], legs);
-      pen.part(child(f, [0.42, 2.2, 0], -sw, 0, 0), 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], legs);
-      pen.part(f, 'rbox', [0, 3.3, 0], [1.75, 2.2, 0.95], shirt);
-      pen.part(f, 'rhead', [0, 5.0, 0], [1.25, 1.25, 1.25], skin || '#f5cd30');
+    /* The hall's people -- the archaeologists in the trenches, the tour
+       guide and her group, the restorer -- are the shared mannequins
+       (static/js/game/mannequin.js, through RelayFolk in
+       blackout_relay_rigs.js); the soldiers are clay and stay clay. */
+    var folk = function () { return global.Mannequin && global.RelayFolk ? global.RelayFolk : null; };
+    var person = function (pen, f, o) { var F = folk(); return F ? F.person(pen, f, o) : null; };
+    var smooth = function (x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    var turnTo = function (a, b, k) {
+      var d = b - a;
+      while (d > Math.PI) d -= TAU;
+      while (d < -Math.PI) d += TAU;
+      return a + d * k;
     };
     var clayHead = function (pen, f, c, glow) {
       pen.part(f, 'box', [0, 0, 0], [1.1, 1.1, 1.1], c);
@@ -272,65 +278,155 @@
       me.update = function (dt, t) {
         if (t - me.heard > 2.2 && near(ctx, spec.p, 25) && ctx.sound) { me.heard = t; ctx.sound('br_claylegion_brush', spec.p, 1.0); }
       };
+      /* Knelt in the trench: the brushers bent right over the floor,
+         working at it with a trowel, now and then up on their knees to look;
+         the last of three shaking a sieve, the dust falling through.  Hats
+         against the skylights' sun; a bucket each. */
+      var HATS = [['bucket', '#f2f2f2'], ['hardhat', '#e8b820'], ['akubra', '#c8a860']];
       me.draw = function (pen, t) {
+        var F = folk(), M = global.Mannequin;
         for (var i = 0; i < n; i++) {
           var at = [spec.p[0] + (i - (n - 1) / 2) * 4.2, spec.p[1], spec.p[2] + (i % 2 ? 2.0 : -2.0)];
           var f = Rigs.frame(at, i * 2.1, 1);
           var sieve = i === n - 1 && n > 2;
-          // kneeling: shins on the ground, the body leaning in
-          pen.part(f, 'box', [0, 0.5, 0.2], [1.6, 1.0, 2.2], '#4a5a3a');
-          var body = child(f, [0, 1.0, 0], sieve ? 0 : 0.5, 0, 0);
-          pen.part(body, 'rbox', [0, 1.1, 0], [1.75, 2.2, 0.95], ['#d8c0a0', '#6a8ab8', '#e8e0d0'][i % 3]);
-          pen.part(body, 'rhead', [0, 2.8, 0], [1.25, 1.25, 1.25], '#f5cd30');
-          pen.part(body, 'cyl', [0, 3.5, 0], [1.8, 0.3, 1.8], ['#f2f2f2', '#e8b820', '#c8a860'][i % 3]);
+          pen.part(f, 'cyl', [1.6, 0.6, 1.0], [1.0, 1.2, 1.0], '#2a6ad8');
+          if (!F) continue;
+          var hat = HATS[i % 3];
+          var o = M.merge(M.idle(t, i * 3 + spec.p[0] * 0.1), { hat: hat[0], hatColour: hat[1], t: t });
           if (sieve) {
             var sh = Math.sin(t * 14) * 0.3;
-            pen.part(child(body, [0, 1.6, 1.4], 0, 0, 0), 'cyl', [sh, 0, 0], [2.4, 0.4, 2.4], '#8a6a42');
-            if (Math.sin(t * 3) > 0) pen.part(Rigs.frame([at[0] + sh, at[1] + 1.2, at[2] + 1.4], 0, 1), 'sph', [0, 0, 0], [1.6, 0.6, 1.6], '#d8b880', { a: 0.4 });
+            o = F.kneel(M.merge(o, { lean: 0.25 }));
+            var rim = [sh, 2.4, 1.5];
+            o.aimL = F.trunk([rim[0] + 1.05, rim[1], rim[2]], o);
+            o.aimR = F.trunk([rim[0] - 1.05, rim[1], rim[2]], o);
+            person(pen, f, o);
+            pen.part(f, 'cyl', rim, [2.2, 0.35, 2.2], '#8a6a42');
+            if (pen.near) pen.part(f, 'cyl', [rim[0], rim[1] + 0.05, rim[2]], [1.9, 0.3, 1.9], '#5a4a32', { a: 0.6 });
+            if (Math.sin(t * 3) > 0) pen.part(Rigs.frame(Rigs.point(f, [sh, 1.2, 1.5]), 0, 1), 'sph', [0, 0, 0], [1.6, 0.6, 1.6], '#d8b880', { a: 0.4 });
           } else {
-            var arm = child(body, [0.9, 1.8, 0.4], -1.0 + Math.sin(t * 7 + i) * 0.3, 0, 0);
-            pen.part(arm, 'box', [0, -0.8, 0], [0.45, 1.6, 0.45], '#d8c0a0');
-            pen.part(arm, 'box', [0, -1.8, 0], [0.5, 0.5, 0.2], '#c8a060');
+            var look = smooth(Math.sin(t * 0.19 + i * 2.3) * 3 - 2.2);
+            o = F.kneel(M.merge(o, { lean: 1.05 - look * 0.75, nod: -0.25 + look * 0.45, hold: F.PROPS.trowel }));
+            var work = Math.sin(t * 7 + i) * 0.3 * (1 - look);
+            o.aimR = F.trunk([-0.45 + work, 0.25 + look * 1.6, 2.0 - look * 0.6], o);
+            o.aimL = F.trunk([0.85, 0.25 + look * 1.1, 1.6 - look * 0.4], o);
+            o.tip = -0.3;
+            person(pen, f, o);
           }
-          pen.part(f, 'cyl', [1.6, 0.6, 1.0], [1.0, 1.2, 1.0], '#2a6ad8');
         }
       };
       return me;
     });
 
+    /* A tour along the visitors' walk: the guide out in front in her red
+       cap with her yellow flag held up, the group behind her in a loose
+       knot -- sun hats and caps, backpacks, cameras.  They stroll from one
+       end of the walk to the other and stop there to look down at the
+       legion (cameras up, flashes going) while she talks; then she walks
+       round the wall side of them to the front again and leads them back. */
+    var TOURISTS = [
+      { at: [-3.9, 1.7], hat: 'sunhat', c: '#e8d49a', kit: ['sunnies'], act: 'photo' },
+      { at: [-3.4, -1.8], hat: 'cap', c: '#2a6ad8', kit: ['backpack'], act: 'look' },
+      { at: [-0.3, 0.2], hat: 'bucket', c: '#f2f0e8', kit: [], act: 'photo' },
+      { at: [2.9, 1.9], hat: 'visor', c: '#f2f2ee', kit: [{ k: 'backpack', c: '#c84a3a' }], act: 'point' },
+      { at: [3.3, -1.6], hat: 'sunhat', c: '#d8c0e8', kit: ['sunnies'], act: 'photo' },
+      { at: [-6.8, 0.3], hat: 'cap', c: '#2ab84a', kit: [], act: 'look' }
+    ];
     Rigs.register('claylegion_guide', function (spec, ctx) {
-      var x0 = spec.x0, x1 = spec.x1, n = spec.n || 5, span = Math.abs(x1 - x0);
-      var me = { radius: span / 2 + 40, at: [(x0 + x1) / 2, spec.p[1], spec.p[2]], kind: 'claylegion_guide', blew: -10, clicks: {} };
-      var shirts = ['#e83a2a', '#2a8ad8', '#f2d36a', '#2ab84a', '#f2f2f2', '#c43a8a'];
-      function pos(t, back) {
-        var L = span * 2;
-        var s = ((t * 3.0 - back) % L + L) % L;
-        var going = s < span;
-        var u = going ? s / span : 2 - s / span;
-        return { x: x0 + (x1 - x0) * u, dir: going === (x1 > x0) ? 1 : -1 };
+      var xa = spec.x0, xb = spec.x1, n = Math.min(spec.n || 5, TOURISTS.length);
+      var zc = spec.p[2], wall = zc > 0 ? 1 : -1;       // the wall side, away from the pit
+      var dir0 = xb > xa ? 1 : -1;
+      var A = xa + dir0 * 8, L = Math.abs(xb - xa) - 16;
+      var SPEED = 3.0, W = L / SPEED, P = 14, PERIOD = 2 * (W + P);
+      var me = { radius: Math.abs(xb - xa) / 2 + 40, at: [(xa + xb) / 2, spec.p[1], zc], kind: 'claylegion_guide',
+                 blew: -10, yaws: [] };
+      /* Where the tour is at t: the middle of the group, which way it is
+         going, how far it has walked (for the stride), and whether (and
+         how long) it has been stopped. */
+      function where(t) {
+        var laps = Math.floor(t / PERIOD), k = t - laps * PERIOD;
+        var walked = laps * 2 * L, out;
+        if (k < W) out = { x: A + dir0 * SPEED * k, dir: dir0, stop: -1, walked: walked + SPEED * k };
+        else if (k < W + P) out = { x: A + dir0 * L, dir: dir0, stop: k - W, walked: walked + L };
+        else if (k < 2 * W + P) out = { x: A + dir0 * (L - SPEED * (k - W - P)), dir: -dir0, stop: -1, walked: walked + L + SPEED * (k - W - P) };
+        else out = { x: A, dir: -dir0, stop: k - 2 * W - P, walked: walked + 2 * L };
+        return out;
       }
       me.update = function (dt, t) {
-        var g = pos(t, 0);
-        var at = [g.x, spec.p[1], spec.p[2]];
+        var g = where(t);
+        var at = [g.x, spec.p[1], zc];
         if (t - me.blew > 14 && near(ctx, at, 50) && ctx.sound) { me.blew = t; ctx.sound('br_claylegion_whistle', at, 0.8); }
       };
       me.draw = function (pen, t) {
-        for (var i = 0; i <= n; i++) {
-          var g = pos(t, i === 0 ? 0 : 3 + i * 2.6);
-          var at = [g.x, spec.p[1], spec.p[2] + (i === 0 ? 0 : (i % 2 ? 1.6 : -1.6))];
-          var f = Rigs.frame(at, g.dir > 0 ? Math.PI / 2 : -Math.PI / 2, 1);
-          person(pen, f, i === 0 ? '#c43a2a' : shirts[i % shirts.length], i === 0 ? '#1a1a2a' : '#3a4a6a', '#f5cd30', true, t + i);
-          if (i === 0) {
-            var arm = child(f, [0.9, 4.1, 0], 0, 0, -2.6);
-            pen.part(arm, 'box', [0, -0.8, 0], [0.45, 1.6, 0.45], '#c43a2a');
-            pen.part(arm, 'box', [0, -2.4, 0], [0.08, 2.0, 0.08], '#3a3a3a');
-            pen.part(child(arm, [0, -3.3, 0.5], 0, Math.sin(t * 4) * 0.3, 0), 'box', [0, 0, 0], [0.05, 0.8, 1.1], '#ffd23a');
+        var F = folk(), M = global.Mannequin;
+        if (!F) return;
+        var g = where(t);
+        var going = g.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        var pit = wall > 0 ? Math.PI : 0;
+        var stopped = g.stop >= 0;
+        // ---- the group
+        for (var i = 0; i < n; i++) {
+          var tr = TOURISTS[i];
+          var at = [g.x + tr.at[0], spec.p[1], zc + tr.at[1] * wall];
+          if (pen.away(at) > 220) continue;
+          // stopped: turn to the pit a second after arriving, and back to the
+          // way they are going in the last two seconds
+          var face = going, look = 0;
+          if (stopped) {
+            var turnIn = smooth((g.stop - 0.8 - i * 0.15) / 1.0), turnOut = smooth((g.stop - (P - 2.2)) / 1.4);
+            face = turnTo(turnTo(going, pit, turnIn), -going, turnOut);
+            look = turnIn * (1 - turnOut);
+          }
+          var o;
+          if (!stopped) {
+            o = M.merge(M.walk(g.walked / 3.8 * TAU + i * 0.4, 0.5), { turn: Math.sin(t * 0.4 + i * 1.7) * 0.35 });
           } else {
-            pen.part(f, 'box', [0, 4.2, 0.6], [0.6, 0.4, 0.3], '#1a1a1a');
-            var ph = (t * 0.7 + i * 1.7) % 6;
-            if (ph < 0.08) pen.part(f, 'sph', [0, 4.3, 0.9], [1.2, 1.2, 1.2], '#ffffff', { m: 'neon', a: 0.9 });
+            o = M.idle(t, i + 2);
+          }
+          o = M.merge(o, { hat: tr.hat, hatColour: tr.c, kit: tr.kit, t: t });
+          if (tr.act === 'photo') {
+            o.hold = 'camera';
+            if (look > 0.5) {
+              var up = smooth(Math.sin(t * 0.5 + i * 2.0) * 2.5 + 1.2);
+              o.aimR = [-0.2 - (1 - up) * 1.15, 2.72 - (1 - up) * 2.3, 1.4 - (1 - up) * 0.5];
+              if (up > 0.5) o.aimL = [0.2, 2.72, 1.4];
+              o.nod = up > 0.5 ? 0.25 : 0.4;
+            }
+          } else if (tr.act === 'point' && look > 0.5) {
+            var pt = Math.sin(t * 0.45 + i);
+            if (pt > 0) o.aimL = [1.5, 1.6 + pt * 0.6, 2.2];
+            o.nod = 0.35;
+            o.turn = Math.sin(t * 0.3 + i) * 0.5;
+          } else if (look > 0.5) {
+            o.nod = 0.35;
+            o.turn = Math.sin(t * 0.25 + i * 3.1) * 0.6;
+          }
+          var fr = person(pen, Rigs.frame(at, face, 1), o);
+          if (fr && tr.act === 'photo' && look > 0.5 && Math.sin(t * 1.7 + i * 2.9) > 0.985) {
+            pen.part(Rigs.frame(point(fr.hand.r, [0.3, 0.1, 0.8]), 0, 1), 'sph', [0, 0, 0], [1.2, 1.2, 1.2], '#ffffff', { m: 'neon', a: 0.9 });
           }
         }
+        // ---- the guide: out in front walking; stopped, she talks to them
+        // with her back to the rail, then walks round them on the wall
+        // side to the new front
+        var gx, gz = zc, gyaw = going, walking = !stopped, gw = g.walked;
+        if (!stopped) {
+          gx = g.x + g.dir * 6.5;
+        } else {
+          var u = smooth((g.stop - (P - 6.5)) / 4.5);
+          var from = g.x + g.dir * 6.5, to = g.x - g.dir * 6.5;
+          gx = from + (to - from) * u;
+          gz = zc + wall * 4.4 * Math.sin(u * Math.PI);
+          walking = u > 0.01 && u < 0.99;
+          gw = g.walked + u * 15;
+          var toGroup = Math.atan2(g.x - gx, zc - gz);
+          var u2 = Math.min(1, u + 0.03);
+          var x2 = from + (to - from) * u2, z2 = zc + wall * 4.4 * Math.sin(u2 * Math.PI);
+          gyaw = walking ? Math.atan2(x2 - gx, z2 - gz) : (u < 0.5 ? toGroup : -going);
+        }
+        var go = walking ? M.walk(gw / 3.8 * TAU, 0.5) : M.merge(M.idle(t, 1), M.talk(t, 1, -1));
+        go = M.merge(go, { hat: 'cap', hatColour: '#c43a2a', kit: [{ k: 'lanyard', c: '#c43a2a' }], holdL: 'flag',
+                           holdColourL: '#ffd23a', la: -2.55, lx: 0.22, t: t, seed: 4 });
+        person(pen, Rigs.frame([gx, spec.p[1], gz], gyaw, 1), go);
       };
       return me;
     });
@@ -496,14 +592,17 @@
       return me;
     });
 
+    /* The restorer at the bench in her apron and magnifying glasses, a
+       soldier's head in one hand coming down onto his neck and the glue
+       brush in the other, bent over the work under the lamp. */
     Rigs.register('claylegion_restorer', function (spec) {
       var me = { radius: 40, at: spec.p, kind: 'claylegion_restorer' };
+      var brush = function (pen, h) {
+        pen.part(h, 'box', [0, 0.05, 0.3], [0.1, 0.1, 0.6], '#8a5a2a', { rx: -0.6 });
+        pen.part(h, 'box', [0, 0.25, 0.6], [0.14, 0.14, 0.18], '#e8d8a0', { rx: -0.6 });
+      };
       me.draw = function (pen, t) {
         var f = Rigs.frame(spec.p, spec.yaw || 0, 1);
-        person(pen, f, '#f2f0ea', '#3a3a4a', '#f5cd30', false, t);
-        pen.part(f, 'box', [0, 3.4, 0.5], [1.7, 2.0, 0.1], '#e8e8e8');
-        var arm = child(f, [0.9, 4.1, 0.2], -1.3 + Math.sin(t * 1.5) * 0.15, 0, 0);
-        pen.part(arm, 'box', [0, -0.8, 0], [0.45, 1.6, 0.45], '#f2f0ea');
         // the soldier on the bench, his head coming down to his neck
         var lift = Math.max(0, Math.sin(t * 0.5)) * 0.8;
         pen.part(f, 'box', [0, 3.8, 2.6], [1.8, 1.6, 1.4], CLAY[0]);
@@ -511,6 +610,16 @@
         pen.part(f, 'box', [1.6, 4.4, 2.6], [0.2, 1.6, 0.2], '#3a3a3a');
         pen.part(f, 'cone', [1.6, 5.2, 2.4], [1.0, 0.8, 1.0], '#3a3a3a', { rx: 0.6 });
         pen.part(f, 'sph', [1.6, 4.9, 2.6], [0.4, 0.4, 0.4], '#fff2c0', { m: 'neon' });
+        var F = folk(), M = global.Mannequin;
+        if (!F) return;
+        var stand = child(f, [0, 0, 0.75], 0, 0, 0);
+        var o = M.merge(M.idle(t, 6), { lean: 0.32, nod: -0.1, turn: 0, kit: [{ k: 'apron', c: '#f2f0ea' },
+                                         { k: 'sunnies', c: '#a8c8d8' }], hold: brush, t: t });
+        // the left hand under the head, the right dabbing glue on the neck
+        o.aimL = F.trunk([0.55, 5.0 + lift, 1.85], o);
+        var dab = Math.sin(t * 3.1) * 0.12;
+        o.aimR = F.trunk([-0.35 + dab, 4.55, 1.75], o);
+        person(pen, stand, o);
       };
       return me;
     });

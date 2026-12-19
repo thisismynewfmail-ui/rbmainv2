@@ -32,9 +32,11 @@
   // ================================================================== rigs
   var Rigs = global.Rigs;
   if (Rigs) {
-    var frame = Rigs.frame, child = Rigs.child;
+    var frame = Rigs.frame, child = Rigs.child, point = Rigs.point;
     var players = function (ctx) { return ctx && ctx.players ? ctx.players() : []; };
     var shower = function (ctx) { var tw = ctx && ctx.twist ? ctx.twist() : null; return !!(tw && tw.on && tw.kind === 'meteors'); };
+    /* Somebody: one of the map's mannequins, or nobody without them. */
+    var FOLKS = { person: function (pen, f, o) { var M = global.Mannequin; return M && o ? M.draw(pen, f, o) : null; } };
     var nearest = function (ctx, p, r) {
       var best = null, bd = r || 1e9;
       players(ctx).forEach(function (pl) {
@@ -346,34 +348,56 @@
       };
     });
 
-    /* An astronomer at the henge with a little telescope on its legs,
-       looking up, writing it down -- and pointing when the stars fall. */
+    /* An astronomer at the henge, in her tall star-tipped hat, beside her
+       little telescope on its legs: looking up at the sky, now and then
+       putting her eye to the scope, writing down what she saw in her book --
+       and when the stars fall, pointing up at them. */
     Rigs.register('starfall_astronomer', function (spec, ctx) {
+      var look = 0, last = null;
       return {
         radius: 30,
-        blocks: true,
         draw: function (pen, t) {
           if (!pen.near) return;
-          var on = shower(ctx);
-          var f = frame(spec.p, spec.yaw || 0, 1);
-          pen.part(f, 'box', [-0.3, 1.0, 0], [0.5, 2.0, 0.6], '#2a2a4a');
-          pen.part(f, 'box', [0.3, 1.0, 0], [0.5, 2.0, 0.6], '#2a2a4a');
-          pen.part(f, 'box', [0, 2.8, 0], [1.4, 1.8, 0.9], '#3a3a7a');
-          pen.part(f, 'box', [0, 2.2, 0.47], [1.2, 0.12, 0.04], '#e8c840', { m: 'metal' });
-          var hf = child(f, [0, 3.7, 0], on ? -0.6 : -0.3, on ? Math.sin(t * 2) * 0.5 : 0, 0);
-          pen.part(hf, 'box', [0, 0.5, 0], [0.9, 0.95, 0.9], '#e8c8a0');
-          pen.part(hf, 'cone', [0, 1.5, 0], [1.4, 1.6, 1.4], '#3a3a7a');
-          pen.part(hf, 'box', [0, 1.4, 0], [0.3, 0.3, 0.3], '#ffe27a', { m: 'neon' });
-          pen.part(hf, 'box', [-0.2, 0.55, 0.46], [0.18, 0.18, 0.04], '#9ad8ff', { m: 'metal' });
-          pen.part(hf, 'box', [0.2, 0.55, 0.46], [0.18, 0.18, 0.04], '#9ad8ff', { m: 'metal' });
-          var arm = child(f, [0.75, 3.4, 0], on ? -2.6 : -0.6 + Math.sin(t * 1.3) * 0.2, 0, on ? 0.3 : 0);
-          pen.part(arm, 'box', [0, -0.6, 0], [0.32, 1.2, 0.32], '#3a3a7a');
-          if (!on) pen.part(arm, 'box', [0, -1.2, 0.2], [0.5, 0.6, 0.1], '#f0e6c8');
-          var sc = child(f, [-1.4, 0, 0.8], 0, 0, 0);
+          var on = shower(ctx), f = frame(spec.p, spec.yaw || 0, 1);
+          var dt = last === null ? 0 : clamp(t - last, 0, 0.1);
+          last = t;
+          // her telescope on its tripod at her right, pointed up at the sky
+          var sc = child(f, [-1.9, 0, 0.9], 0, 0, 0);
           [[-0.4, -0.3], [0.4, -0.3], [0, 0.4]].forEach(function (l) {
             pen.part(sc, 'box', [l[0], 1.2, l[1]], [0.1, 2.4, 0.1], '#5a3a1a', { rx: l[1] * 0.3, rz: -l[0] * 0.3 });
           });
-          pen.part(child(sc, [0, 2.5, 0], -0.7, 0, 0), 'cyl', [0, 0, 0.6], [0.5, 2.0, 0.5], '#c8a040', { m: 'metal', rx: Math.PI / 2 });
+          var tube = child(sc, [0, 2.5, 0], -0.7, 0, 0);
+          pen.part(tube, 'box', [0, 0, 0.6], [0.44, 0.44, 2.0], '#c8a040', { m: 'metal' });
+          var M = global.Mannequin, F = global.PBFolk;
+          if (!M) return;
+          var cyc = (t * 0.07) % 1;
+          var atScope = !on && cyc > 0.62 && cyc < 0.82, writing = !on && cyc > 0.3 && cyc < 0.55;
+          look += ((on ? Math.sin(t * 2) * 0.5 : (atScope ? -0.75 : Math.sin(t * 0.13) * 0.3)) - look) * Math.min(1, dt * 2.5);
+          var o = M.merge(M.idle(t, 7), { t: t, hat: F ? F.HATS.pointed : 'beanie', hatColour: '#3a3a7a',
+                                         kit: [{ k: 'scarf', c: '#e8c840' }], turn: look });
+          var book = function (pen2, hf) {
+            pen2.part(hf, 'box', [-0.2, 0.12, 0.2], [0.8, 0.08, 0.6], '#f0e6c8', { rz: -0.15 });
+            pen2.part(hf, 'box', [-0.2, 0.08, 0.2], [0.84, 0.06, 0.64], '#5a2a2a', { rz: -0.15 });
+          };
+          if (on) {
+            // pointing up at them, the book down at her side
+            o.nod = -0.55; o.ra = -2.6 + Math.sin(t * 3) * 0.12; o.rx = 0.25;
+            o.holdL = function (pen2, hf) { pen2.part(hf, 'box', [0, -0.3, 0.12], [0.08, 0.8, 0.6], '#5a2a2a'); };
+          } else if (atScope) {
+            // bent to the eyepiece at her right
+            o.twist = -0.55; o.lean = 0.3; o.nod = 0.1; o.turn = -0.2;
+            o.aimR = F ? F.toTrunk(F.trunk(f, o), point(tube, [0, 0, -0.4])) : [-0.8, 1.6, 1.2];
+          } else {
+            o.nod = writing ? 0.45 : -0.5 + Math.sin(t * 0.4) * 0.08;
+            // the book open in her left hand, the pencil in her right
+            o.aimL = [0.45, 0.95, 1.55];
+            o.holdL = book;
+            if (writing) {
+              o.aimR = [0.05 + Math.sin(t * 5) * 0.1, 1.05, 1.62];
+              o.hold = function (pen2, hf) { pen2.part(hf, 'box', [0, 0.1, 0.2], [0.06, 0.06, 0.55], '#3a2a1a', { rx: 0.6 }); };
+            }
+          }
+          FOLKS.person(pen, f, o);
         }
       };
     });

@@ -1516,11 +1516,12 @@ def _rigs(b: ArenaArea) -> None:
     rig(b, "airship_pennant", -146.0, 92.0, 0.0, 0.0)
     # ---- the bridge: the helm, the elevator wheel, the telegraphs; the
     # captain at the windows
-    rig(b, "airship_wheel", nose - 2.4, CF + 3.6, 0.0, -math.pi / 2.0, crew=1, look="officer")
-    rig(b, "airship_wheel", x1 - 3.0, CF + 3.2, -7.6, math.pi, crew=1, look="officer")
+    # (the helmsman behind his wheel looks ahead out of the nose; the
+    # elevator man at his, out to port)
+    rig(b, "airship_wheel", nose - 2.4, CF + 3.6, 0.0, math.pi / 2.0, crew=1, hub=3.6)
+    rig(b, "airship_wheel", x1 - 3.0, CF + 3.2, -7.6, math.pi, crew=1, hub=3.2)
     rig(b, "airship_telegraph", x1 - 7.0, CF + 4.7, 7.8, 0.0, n=4, dx=1.3)
-    rig(b, "wd_npc", x1 - 1.0, CF, 4.6, math.pi / 2.0, act="stand", shirt=NAVY, pants=NAVY, tie="#1a1a1a",
-        hat="#1a2238", seed=3)
+    rig(b, "wd_npc", x1 - 1.0, CF, 4.6, math.pi / 2.0, act="watch", look="captain", seed=3)
     # ---- the passengers' decks
     rig(b, "airship_piano", -46.3, AF, 6.2, math.pi / 2.0)
     for x, z, y in ((-42.0, 9.0, AC), (-29.0, -9.0, AC), (-44.0, 9.0, BC), (-27.4, 8.0, BC), (-10.0, 0.0, AC)):
@@ -1530,13 +1531,12 @@ def _rigs(b: ArenaArea) -> None:
         path=[(-36.0, AF, -9.0), (-23.6, AF, -9.0), (-23.6, AF, -11.0), (-36.0, AF, -11.0)])
     rig(b, "wd_walker", -46.0, AF, 20.2, 0.0, look="waiter", carry="tray", speed=6.0, pause=4.0, seed=2,
         path=[(-46.0, AF, 20.2), (24.0, AF, 20.2), (-46.0, AF, 20.2)])
-    rig(b, "wd_walker", -48.0, BF, -1.0, 0.0, look="porter", speed=5.0, pause=3.0, seed=5,
+    rig(b, "wd_walker", -48.0, BF, -1.0, 0.0, look="porter", carry="suitcase", speed=5.0, pause=3.0, seed=5,
         path=[(-48.0, BF, -1.0), (-23.0, BF, -1.0), (-48.0, BF, -1.0)])
-    rig(b, "wd_npc", -42.6, BF, -10.6, math.pi, act="chop", look="chef", seed=1)
-    rig(b, "wd_npc", -27.4, BF, 12.9, math.pi, act="stir", look="waiter", seed=4)
-    rig(b, "wd_npc", -26.0, AF, 24.4, 0.0, act="wave", shirt="#c86a8a", pants="#3a2a4a", hair="#e8c060", seed=6)
-    rig(b, "wd_npc", 10.0, AF, -24.4, math.pi, act="stand", shirt="#3a5a3a", pants="#2a2a2a", hat="#5a4a3a",
-        seed=8)
+    rig(b, "wd_npc", -36.8, BF, -9.95, math.pi, act="chop", look="chef", seed=1)        # at the worktop
+    rig(b, "wd_npc", -27.4, BF, 12.9, math.pi, act="shake", look="waiter", top=3.4, seed=4)
+    rig(b, "wd_npc", -26.0, AF, 24.4, 0.0, act="wave", look="lady", seed=6)
+    rig(b, "wd_npc", 10.0, AF, -24.4, math.pi, act="photo", look="gent", seed=8)
     rig(b, "wd_npc", 0.6, BF, 12.7, math.pi, act="stand", look="skeleton", seed=9)
     rig(b, "wd_smoke", -45.3, BF + 2.5, 7.0, 0.0, n=6, rise=6.0, spread=0.8, size=1.0, colour="#c8c0b8", a=0.35)
     rig(b, "wd_smoke", -48.2, BF + 3.6, -12.6, 0.0, n=7, rise=7.0, spread=1.0, size=1.4, colour="#f0f0f0", a=0.3,

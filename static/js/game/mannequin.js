@@ -16,7 +16,7 @@
    view, and a drinker's schooner comes up to where a mouth would be.
 
      Mannequin.draw(pen, f, o) -> {pelvis, trunk, head, top, arm: {l, r},
-                                   hand: {l, r}}
+                                   hand: {l, r}, foot: {l, r}}
 
    ``f`` is a rigs frame (static/js/game/rigs.js) with the feet at its
    origin and the figure facing its +z.  Everything in ``o`` is optional:
@@ -44,8 +44,8 @@
                hatColour, band   its colours (each hat has its own)
                kit          small things worn: 'sunnies', 'neckerchief',
                             'scarf', 'apron', 'backpack', 'swag', 'satchel',
-                            'vest', 'lanyard', 'tie', 'armband' -- a name, or
-                            {k: name, c: colour}
+                            'vest', 'lanyard', 'tie', 'armband' -- a name,
+                            {k: name, c: colour}, or fn(pen, body, frames, o)
                hold, holdL  a prop in the right (left) hand: a name
                             (Mannequin.PROPS) or fn(pen, hand, o, side), with
                             holdColour / holdColourL; ``hand`` is a level frame
@@ -151,6 +151,7 @@
   var STAND_IN = { hemi: 'sph', capcrown: 'sph', brim: 'cyl', ring: 'cyl', flare: 'cyl', cask: 'cyl',
                    cowbrim: 'cyl', visor: 'box', peak: 'box', bell: 'cyl', tricorn: 'cyl', disc: 'cyl' };
   function place(pen, f, t, at, k, c, anchor, o) {
+    if (typeof k === 'number') k = [k, k, k];
     var S = global.Shapes;
     var nat = S && S.native && S.native[t], cen = S && S.centre && S.centre[t];
     if (!nat) {
@@ -653,6 +654,7 @@
 
     // ---- the legs, from the hips; a bent knee shows the shin on its own
     var legs = [[1, ll, lk], [-1, rl, rk]];
+    var feet = {};
     var spread = num(o.spread, sit === 'ground' ? 0.05 : spreadSit);
     for (var i = 0; i < 2; i++) {
       var side = legs[i][0], swing = legs[i][1], knee = legs[i][2];
@@ -671,6 +673,7 @@
         footAt = child(L, [0, -(len - B.foot.size[1] / 2), 0], seated ? 0 : -swing, 0, 0);
       }
       if (near || seated) pen.part(footAt, 'rbox', [0, 0, B.foot.z], B.foot.size, LEGS);
+      feet[side > 0 ? 'l' : 'r'] = footAt;
     }
     if (seated) {
       // seated, the thighs hang from the hip joints at the waist, so the
@@ -694,7 +697,7 @@
     if (inst) inst.draw(pen, T, o);
 
     // ---- the arms, from the shoulders
-    var frames = { pelvis: P, trunk: T, head: H, top: top, arm: {}, hand: {} };
+    var frames = { pelvis: P, trunk: T, head: H, top: top, arm: {}, hand: {}, foot: feet };
     var arms = [[1, o.aimL, num(o.la, 0), num(o.lx, 0.07), 'l', o.holdL, num(o.tipL, 0)],
                 [-1, o.aimR, num(o.ra, 0), num(o.rx, 0.07), 'r', o.hold, num(o.tip, 0)]];
     for (var a = 0; a < 2; a++) {
@@ -722,6 +725,7 @@
     // ---- what they wear
     var kit = o.kit || [];
     for (var k = 0; k < kit.length; k++) {
+      if (typeof kit[k] === 'function') { kit[k](pen, B, frames, o); continue; }
       var item = typeof kit[k] === 'string' ? { k: kit[k] } : kit[k];
       if (!near && item.k !== 'vest' && item.k !== 'apron' && item.k !== 'backpack') continue;
       if (KIT[item.k]) KIT[item.k](pen, B, frames, item.c);

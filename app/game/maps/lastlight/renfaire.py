@@ -1570,9 +1570,8 @@ def _brook(b: Area, s: Surfaces) -> None:
     b.box([bx0 - 4.0, 2.4, z0 - 6.0], [0.6, 4.8, 0.6], TIMBER)
     wall_sign(b, bx0 - 4.0, 5.6, z0 - 6.0 - 0.65, 6.0, 1.6, sign_decal("NONE SHALL PASS", WHITE, "#1b1b1b", 3.75),
               "z-", WHITE)
-    # the knight's arms, where they fell
-    b.box([bx0 + 2.0, 1.2 + 0.3, z1 - 2.4], [2.6, 0.6, 0.6], "#a8acb4", material="metal")
-    b.box([bx1 + 2.2, 0.3, z1 + 3.0], [0.6, 0.6, 2.6], "#a8acb4", material="metal")
+    # (the knight's arms, where they fell, are drawn with him: the
+    # renfaire_black_knight rig, arm_p and arm2_p)
 
 
 def _barrow(b: Area, s: Surfaces) -> None:
@@ -1854,7 +1853,11 @@ def _rigs(b: Area) -> None:
                   [108.0, 0.0, -194.0], [158.0, 0.2, -148.0]])
     b.rig("renfaire_scarecrow", 158.0, 0.8, -154.0, 0.0)
     b.rig("renfaire_gibbet", -130.5, 16.2, 108.0, 0.0)
-    b.rig("renfaire_black_knight", -166.0, 1.2, 143.0, math.pi)
+    # the Black Knight on his bridge, his arms where they fell: one on the
+    # boards, one in the grass past the bridge's end
+    bx0, bx1, z1 = -170.0, -162.0, BROOK[3]
+    b.rig("renfaire_black_knight", -166.0, 1.2, 143.0, math.pi, arm_p=(bx0 + 1.6, 1.2, z1 - 2.4),
+          arm2_p=(bx1 + 2.2, 0.0, z1 + 3.0))
     b.rig("renfaire_rabbit", -128.0, 0.0, 243.0, 0.0, area=[-138.0, -118.0, 236.0, 246.0])
     b.rig("renfaire_spit", -52.0, 5.2, 64.0, 0.0)
     b.rig("renfaire_ponies", 62.0, 0.25, -160.0, 0.0, r=7.0, n=3)

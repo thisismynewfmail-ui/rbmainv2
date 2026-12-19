@@ -495,16 +495,20 @@
 
     /* The last waltz: couples of the dead dancing round the grand saloon's
        floor, pale and see-through -- only between waves, and only while
-       nobody is near enough to watch. */
+       nobody is near enough to watch.  Each is a mannequin drawn as a ghost
+       (LastLightFolk, last_light_rigs.js): the gentleman in a bow tie, the
+       lady in a feathered fascinator, face to face in the closed hold -- his
+       right hand at her back, her left on his shoulder, the other hands
+       joined and held out -- turning round each other, rising and falling
+       on the three beats of the bar, as each couple goes round the room. */
+    var HOLD = {
+      // (in the dancer's own trunk; the partner 1.2 ahead, facing back)
+      him: { aimR: [-0.55, 1.4, 1.73], aimL: [3.2, 2.38, 0.6] },
+      her: { aimL: [1.2, 2.4, 2.0], aimR: [-3.2, 2.38, 0.6] }
+    };
     Rigs.register('riverboat_waltz', function (spec) {
-      var c = spec.p, n = spec.n || 4, R = spec.r || 8;
+      var c = spec.p, n = spec.n || 4, R = spec.r || 8, D = 0.6;
       var st = { show: 0 };
-      function figure(pen, f, col, a, gown) {
-        pen.part(f, 'box', [0, 1.3, 0], [gown ? 2.2 : 1.2, 2.6, gown ? 1.6 : 0.8], col, { a: a, m: 'neon' });
-        pen.part(f, 'box', [0, 3.6, 0], [1.6, 2.0, 0.9], col, { a: a, m: 'neon' });
-        pen.part(f, 'box', [0, 5.2, 0], [1.1, 1.1, 1.1], col, { a: a, m: 'neon' });
-        pen.part(f, 'box', [0.7, 4.2, 0.7], [0.4, 0.4, 1.4], col, { a: a * 0.8, m: 'neon' });
-      }
       return {
         radius: R + 20,
         update: function (dt, t, ctx) {
@@ -514,16 +518,27 @@
         },
         draw: function (pen, t) {
           if (st.show < 0.02) return;
-          var a = 0.28 * st.show;
+          var M = global.Mannequin, F = global.LastLightFolk;
+          if (!M || !F) return;
+          var ghost = F.ghost(pen, 0.3 * st.show);
           for (var i = 0; i < n; i++) {
             var orbit = t * 0.25 + i / n * TAU;
             var cx = c[0] + Math.cos(orbit) * R, cz = c[2] + Math.sin(orbit) * R * 0.55;
             var spin = t * 1.6 + i;
+            // one, two, three: down on the one, up through the two and three
+            var beat = (spin / Math.PI * 1.5) % 3;
+            var rise = beat < 1 ? -0.06 * Math.sin(beat * Math.PI) : 0.09 * Math.sin((beat - 1) / 2 * Math.PI);
+            var step = M.walk(spin * D / 3.8 * TAU, 0.22);
             for (var s = 0; s < 2; s++) {
               var ang = spin + s * Math.PI;
-              var f = frame([cx + Math.cos(ang) * 0.9, c[1] + Math.abs(Math.sin(t * 3.1 + i)) * 0.2,
-                             cz + Math.sin(ang) * 0.9], -ang + Math.PI / 2 + s * Math.PI);
-              figure(pen, f, s ? '#bfefff' : '#e8f8ff', a, s === 1);
+              var at = [cx + Math.cos(ang) * D, c[1], cz + Math.sin(ang) * D];
+              // facing the middle of the couple, and so each other
+              var f = frame(at, Math.atan2(-Math.cos(ang), -Math.sin(ang)));
+              var o = M.merge(step, s ? HOLD.her : HOLD.him, { t: t, bob: step.bob + rise, la: 0, ra: 0, sway: 0, twist: 0,
+                                                              lean: s ? -0.06 : 0.02, turn: 0.5, nod: s ? -0.12 : -0.05 });
+              if (s) { o.ll = step.rl; o.rl = step.ll; o.hat = F.HATS.fascinator; o.band = '#f2ece0'; }
+              var fr = F.person(ghost, f, o);
+              if (fr && !s) F.wear.bowtie(ghost, fr);
             }
           }
         }

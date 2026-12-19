@@ -30,9 +30,6 @@
   var TAU = Math.PI * 2;
   var CREAM = '#f4ecd8', CORAL = '#f0705a', TURQ = '#2ac8c0', MUSTARD = '#f2c230', CHROME = '#d8dce2';
   var NEONS = ['#ff4ad8', '#4af0ff', '#7aff4a', '#ffd23a', '#ff8a3a'];
-  var SKINS = ['#f0d0b0', '#e8c8a0', '#c89070', '#8a5a3a', '#d8a878', '#f5cd30'];
-  var SHIRTS = [['#d8302a', '#2a2a3a'], ['#2ac8c0', '#f4ecd8'], ['#f2c230', '#3a2a5a'], ['#f07aa8', '#2a2a3a'],
-                ['#5a8ad8', '#f4ecd8'], ['#7ad87a', '#3a2a1a']];
 
   // =============================================================== sounds
   var GA = global.GameAudio;
@@ -94,11 +91,15 @@
     function sound(ctx, name, p, vol, far) {
       if (ctx && ctx.sound && heard(ctx, p, far || 90)) ctx.sound(name, p, vol || 1);
     }
-    function person(pen, f, k, o) {
-      var s = SHIRTS[k % SHIRTS.length];
-      return PP.figure ? PP.figure(pen, f, { shirt: s[0], legs: s[1], skin: SKINS[k % SKINS.length], walk: o.walk,
-                                             arms: o.arms, sit: o.sit, hat: o.hat }) : null;
-    }
+    /* Somebody in a scene: one of the map's mannequins (PPRigs.person,
+       static/js/game/mannequin.js), in the hat and kit of what they do. */
+    function person(pen, f, o) { return PP.person ? PP.person(pen, f, o) : null; }
+    function MQ() { return global.Mannequin; }
+    function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+    function smooth(k) { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }
+    // each lane's bowler: a cap, a visor, a sweatband...
+    var BOWLERS = [{ hat: 'cap', hatColour: '#d8302a' }, { hat: 'visor', hatColour: '#2ac8c0' }, { hat: 'headband', hatColour: '#f2c230' },
+                   { hat: 'cap', hatColour: '#f07aa8', backwards: true }, { hat: 'bucket', hatColour: '#5a8ad8' }, { kit: ['sunnies'] }];
     function pins(pen, x, y, z, fall, t, glow) {
       var rack = [[0, 0], [-0.9, -1.3], [0.9, -1.3], [-1.8, -2.6], [0, -2.6], [1.8, -2.6], [-2.7, -3.9], [-0.9, -3.9], [0.9, -3.9], [2.7, -3.9]];
       for (var i = 0; i < rack.length; i++) {
@@ -113,27 +114,79 @@
 
     // ------------------------------------------------ the bowlers
     var PROP_LANES = { 0: 1, 3: 1, 6: 1, 9: 1 };
+    /* One frame of a bowler's turn (``k`` seconds into the 13): the
+       four-step approach from the ball return with the ball swung back and
+       through, the slide and the release at the foul line (2.4 s), the
+       follow-through, watching it go down, a cheer at the strike, then the
+       walk back to the ball return for the next one. */
+    function bowler(pen, x, y, z0, k, t, lane, colour, cosmic, s) {
+      var M = MQ();
+      if (!M) return;
+      // each pair's ball return is between its two lanes: both bowlers stand
+      // on its side of their lane
+      var back = s ? 1 : -1, bx = x - back * 1.4;
+      var ret = [x - back * 3.6, y, z0 + 4.0], z, yaw = Math.PI, o;
+      var look = BOWLERS[lane % BOWLERS.length], ball = null;
+      if (k < 2.4) {
+        z = 5 - k * 2.2;
+        o = PP.stride(k * 2.2, 0.45);
+        var sw = k < 0.6 ? 0 : (k < 1.4 ? smooth((k - 0.6) / 0.8) * 1.05 : 1.05 - smooth((k - 1.4) / 1.0) * 1.75);
+        if (k < 0.6) { o.aimR = PP.handAt(-1, -0.3, 1.45); o.aimL = PP.handAt(1, 0.1, 1.5); }
+        else { o.ra = sw; o.rx = 0.08; o.la = -0.5 * smooth((k - 1.0) / 1.0); o.lx = 0.5 * smooth((k - 1.0) / 1.0); }
+        var slide = smooth((k - 1.7) / 0.7);
+        if (slide > 0) {
+          o.ll = -0.55 * slide; o.lk = 0.9 * slide; o.rl = 0.7 * slide; o.rk = 0;
+          o.bob = (o.bob || 0) * (1 - slide) - 0.32 * slide; o.lean = 0.05 + 0.38 * slide; o.nod = -0.2 * slide;
+        }
+        ball = true;
+      } else if (k < 8.2) {
+        z = -0.3;
+        var rec = smooth((k - 2.6) / 1.0);
+        o = M.merge(M.idle(t, lane), { ll: -0.55 * (1 - rec), lk: 0.9 * (1 - rec), rl: 0.7 * (1 - rec), bob: -0.32 * (1 - rec),
+                                       lean: 0.43 * (1 - rec), ra: -1.9 + rec * 1.7, rx: 0.1, la: -0.5 * (1 - rec), lx: 0.5 * (1 - rec) });
+        if (k > 5.8 && k < 7.6) o = M.merge(o, k < 6.6 ? M.cheer(t, lane) : { ra: -2.4 + Math.sin(t * 9) * 0.3, rx: 0.2, bob: 0 });
+        else o.nod = -0.08;
+      } else if (k < 11.6) {
+        // back to the return, turning round on the way
+        var u = clamp((k - 8.6) / 3.0, 0, 1);
+        z = -0.3 + u * 5.3;
+        yaw = k < 8.6 ? Math.PI - smooth((k - 8.2) / 0.4) * Math.PI : 0;
+        o = k < 8.6 ? M.merge(M.idle(t, lane), M.walk((k - 8.2) * 9, 0.16)) : PP.stride(u * 5.3, 0.42);
+      } else {
+        // the next ball off the return, and round to face the lane again
+        z = 5;
+        var face = Math.atan2(ret[0] - bx, ret[2] - (z0 + z));
+        var tk = k - 11.6;
+        yaw = tk < 0.4 ? face * smooth(tk / 0.4) : (tk < 1.0 ? face : face + (Math.PI - face) * smooth((tk - 1.0) / 0.4));
+        o = M.merge(M.idle(t, lane), (tk < 0.4 || tk > 1.0) ? M.walk(tk * 9, 0.16) : null);
+        if (tk > 0.3 && tk < 1.0) { o.aimR = PP.handAt(-1, -0.5, 0.6); o.lean = 0.25; o.nod = 0.3; }
+        ball = tk > 0.7;
+        if (ball && tk >= 1.0) { o.aimR = PP.handAt(-1, -0.3, 1.45); o.aimL = PP.handAt(1, 0.1, 1.5); }
+      }
+      o = M.merge(o, look, { t: t, wear: ['wristbands'] });
+      if (ball) { o.hold = 'bowlingball'; o.holdColour = colour; o.glow = cosmic; }
+      person(pen, frame([bx, y, z0 + z], yaw, 1), o);
+    }
     Rigs.register('lanes_bowlers', function (spec, ctx) {
       var CYC = 13, said = [-1, -1];
       return {
         radius: 70,
         draw: function (pen, t) {
-          var cosmic = twistOn(ctx), top = spec.top || -52;
+          // (``top`` and the run-up are along the lanes from the rig's own
+          // place: the area's z, not the world's)
+          var cosmic = twistOn(ctx), z0 = spec.p[2], top = z0 + (spec.top || -52);
           for (var s = 0; s < 2; s++) {
             var lane = spec.pair * 2 + s, x = spec.p[0] + (s ? 5 : -5), y = spec.p[1];
             var k = ((t + lane * 3.7) % CYC + CYC) % CYC;
             // the run-up and release (0-2.4), the ball (2.4-5.6), the pins (5.6-8), the sweep and reset
             var bz, by = y + 0.8, fall = 0;
-            var stepZ = k < 2.4 ? 5 - k * 2.2 : -0.3;
-            var f = frame([x + 1.4, y, stepZ], Math.PI, 1);
-            var swing = k < 2.4 ? Math.sin(k / 2.4 * Math.PI * 1.5) * 1.6 : -0.4;
-            person(pen, f, lane, { walk: k < 2.4 ? k * 9 : 0, arms: [0.2, swing] });
+            bowler(pen, x, y, z0, k, t, lane, NEONS[lane % 5], cosmic, s);
             if (k >= 2.4 && k < 5.6) {
               var u = (k - 2.4) / 3.2;
-              bz = -1 + (top + 2 + 1) * u;
+              bz = z0 - 1 + (top - z0 + 2 + 1) * u;
               pen.part(frame([x + Math.sin(u * 3) * 1.4, by, bz], 0, 1), 'sph', [0, 0, 0], [1.6, 1.6, 1.6],
                        NEONS[lane % 5], cosmic ? { m: 'neon' } : { m: 'metal' });
-              if (u < 0.05 && said[s] !== Math.floor(t / CYC)) { said[s] = Math.floor(t / CYC); sound(ctx, 'pp_ln_roll', [x, y, -20], 0.6, 70); }
+              if (u < 0.05 && said[s] !== Math.floor(t / CYC)) { said[s] = Math.floor(t / CYC); sound(ctx, 'pp_ln_roll', [x, y, z0 - 20], 0.6, 70); }
             }
             if (k >= 5.6 && k < 8) fall = (k - 5.6) / 0.8;
             if (k >= 5.6 && k < 5.75) sound(ctx, 'pp_ln_strike', [x, y, top], 0.8, 90);
@@ -262,18 +315,38 @@
         radius: 60,
         draw: function (pen, t) {
           if (!pen.near) return;
+          var M = MQ();
+          if (!M) return;
+          // the cook at the grill (it is in front of him), flipping burgers
+          // high off the spatula
           var cp = spec.cook_p, flip = (t % 3) / 3;
-          person(pen, frame(cp, Math.PI, 1), 2, { arms: [-1.4 - Math.sin(flip * Math.PI) * 0.8, -0.8],
-            hat: function (pen2, hd) { pen2.part(hd, 'cyl', [0, 1.5, 0], [1.3, 1.2, 1.3], '#f4f4f4'); } });
-          pen.part(frame([cp[0] - 0.8, cp[1] + 3.6 + Math.sin(flip * Math.PI) * 2.2, cp[2] - 1.6], flip * 9, 1), 'cyl', [0, 0, 0], [0.9, 0.25, 0.9], '#5a3a24');
+          var cf = child(frame(cp, Math.PI, 1), [0, 0, 1.0], 0, 0, 0);
+          var air = flip < 0.45 ? Math.sin(flip / 0.45 * Math.PI) * 2.2 : 0;
+          var co = M.merge(M.idle(t, 2), { t: t, hat: 'paper', kit: ['apron'], hold: 'spatula', nod: 0.25 - air * 0.1 });
+          co.aimR = PP.handAt(-1, -0.55, 1.35 + (flip < 0.12 ? 0.4 : 0));
+          co.aimL = PP.handAt(1, 0.85, 1.2);
+          var fr = person(pen, cf, co);
+          if (fr) pen.part(child(fr.hand.r, [0, 0.12 + air, 1.3], flip < 0.45 ? flip / 0.45 * TAU : 0, 0, 0), 'cyl', [0, 0, 0], [0.9, 0.25, 0.9], '#5a3a24');
           if (path.length) {
+            // the waitress on roller skates round the floor, a milkshake up
+            // on her tray; gliding, a push now and then
             var at = along(path, t * 5.5);
             var g = frame(at.p, at.yaw, 1);
-            person(pen, child(g, [0, 0, 0], 0, 0, Math.sin(t * 3) * 0.08), 3, { arms: [-1.5, 0.4 + Math.sin(t * 3) * 0.4],
-              hat: function (pen2, hd) { pen2.part(hd, 'box', [0, 1.3, 0.2], [1.3, 0.4, 0.2], '#f4f4f4'); pen2.part(hd, 'sph', [0, 1.2, -0.4], [1.3, 0.9, 0.8], '#c84a2a'); } });
-            for (var w = 0; w < 2; w++) pen.part(g, 'box', [w ? 0.5 : -0.5, 0.15, 0], [0.5, 0.3, 1.4], '#f07aa8');
-            pen.part(g, 'cyl', [-0.6, 3.4, 1.5], [1.6, 0.12, 1.6], CHROME, { m: 'metal' });
-            pen.part(g, 'cyl', [-0.6, 3.55, 1.5], [0.5, 1.2, 0.5], '#f8c8d8');
+            var push = Math.sin(t * 3);
+            var wo = { t: t, hat: 'waitress', kit: [{ k: 'apron', c: '#f8c8d8' }], lean: 0.14, sway: push * 0.06, twist: -push * 0.08,
+                       ll: Math.max(0, push) * 0.35, rl: Math.max(0, -push) * 0.35, spread: 0.08,
+                       aimR: [-1.2, 3.7, 0.6], hold: function (pn, h) {
+                         pn.part(h, 'cyl', [0, 0.12, 0.2], [1.6, 0.12, 1.6], CHROME, { m: 'metal' });
+                         pn.part(h, 'cyl', [0, 0.75, 0.2], [0.5, 1.2, 0.5], '#f8c8d8');
+                       }, la: 0.3, lx: 0.4 };
+            person(pen, g, wo);
+            // the skates under her feet
+            [[0.52, wo.ll], [-0.52, wo.rl]].forEach(function (L) {
+              var sk = child(g, [L[0], 2.0, 0], L[1], 0, 0);
+              pen.part(sk, 'box', [0, -1.96, 0.1], [0.62, 0.3, 1.4], '#f07aa8');
+              pen.part(sk, 'cyl', [0, -2.12, 0.55], [0.3, 0.2, 0.3], '#f4f4f4', { rz: Math.PI / 2 });
+              pen.part(sk, 'cyl', [0, -2.12, -0.35], [0.3, 0.2, 0.3], '#f4f4f4', { rz: Math.PI / 2 });
+            });
           }
         }
       };
@@ -314,19 +387,37 @@
         radius: 70,
         draw: function (pen, t) {
           if (!pen.near) return;
+          var M = MQ();
+          if (!M) return;
+          // the crooner on the stage at the microphone on its stand, one hand
+          // on it, the other out to the room, swaying
           var cp = spec.crooner_p, sway = Math.sin(t * 1.4) * 0.15;
-          var cf = child(frame(cp, Math.PI + sway, 1), [0, 0, 0], 0, 0, sway * 0.5);
-          if (PP.figure) PP.figure(pen, cf, { shirt: '#1a1a1a', legs: '#1a1a1a', skin: SKINS[0], arms: [-1.9, -0.5 + Math.sin(t * 1.4) * 0.6],
-                                             hat: function (pen2, hd) { pen2.part(hd, 'box', [0, 1.3, -0.1], [1.3, 0.3, 1.3], '#2a1a0a'); } });
-          pen.part(cf, 'box', [0, 3.4, 0.55], [0.5, 0.4, 0.1], '#d8302a');
-          var bp = spec.bar_p;
-          person(pen, frame(bp, Math.PI, 1), 4, { arms: [-1.6 + Math.sin(t * 12) * 0.4, -1.6 - Math.sin(t * 12) * 0.4] });
+          var cf = frame(cp, Math.PI + sway, 1);
+          var co = M.merge(M.idle(t, 1), { t: t, wear: ['bowtie'], sway: sway * 0.5, nod: Math.sin(t * 1.4) * 0.08 - 0.05,
+                                          tilt: Math.sin(t * 0.7) * 0.12 });
+          co.aimR = PP.reach(cf, co, [cp[0], cp[1] + 4.75, cp[2] - 1.5]);
+          var reachOut = Math.max(0, Math.sin(t * 0.6));
+          co.la = -0.5 - reachOut * 1.2; co.lx = 0.25 + reachOut * 0.5;
+          person(pen, cf, co);
+          // the bartender behind the bar, shaking a cocktail up by his shoulder
+          var bp = spec.bar_p, bf = child(frame(bp, Math.PI, 1), [0, 0, 0.9], 0, 0, 0);
+          var sh = Math.sin(t * 12) * 0.22;
+          person(pen, bf, M.merge(M.idle(t, 4), { t: t, wear: ['bowtie', { k: 'waistapron', c: '#2a2a30' }], hold: 'shaker',
+                                                  aimR: [-0.95, 2.75 + sh, 0.85], aimL: [-0.35, 3.0 + sh, 0.95] }));
+          // and a game of pool on the near table: the player at its end,
+          // bent over the cue, the cue ball off up the cloth into the rack
           var pp = spec.pool_p, shot = (t % 7) / 7;
-          var pf = frame([pp[0] + 3.4, pp[1], pp[2] - 1.0], -Math.PI / 2, 1);
-          person(pen, pf, 1, { arms: [-1.3 + (shot > 0.6 && shot < 0.7 ? 0.4 : 0), -1.3] });
-          pen.part(frame([pp[0] + 2.6 - (shot > 0.6 && shot < 0.7 ? 1.2 : 0), pp[1] + 3.6, pp[2] - 1.0], Math.PI / 2, 1), 'box', [0, 0, 0], [0.12, 0.12, 5.5], '#c8a060', { rx: 0.15 });
+          var poke = shot > 0.6 && shot < 0.7 ? 1 : 0;
+          var stroke = shot < 0.6 ? Math.sin(t * 3) * 0.3 : poke * 0.5;
+          var ptop = pp[1] + 3.0, pf = frame([pp[0] + 6.0, pp[1], pp[2]], -Math.PI / 2, 1);
+          var po = M.merge({ t: t, hat: 'cap', hatColour: '#f2c230', backwards: true, lean: 0.62, nod: -0.45, rl: 0.25, ll: -0.1 });
+          var tip = [pp[0] + 3.4 - stroke, ptop + 0.35, pp[2]], butt = [pp[0] + 6.7 - stroke, ptop + 0.95, pp[2]];
+          po.aimL = PP.reach(pf, po, [pp[0] + 4.3, ptop + 0.4, pp[2]]);
+          po.aimR = PP.reach(pf, po, [butt[0] - 0.3, butt[1] - 0.05, pp[2] + 0.3]);
+          person(pen, pf, po);
+          pen.rod(butt, tip, 0.12, '#c8a060');
           var bx = shot > 0.65 ? Math.min(1, (shot - 0.65) * 4) : 0;
-          pen.part(frame([pp[0] + 1.6 - bx * 6, pp[1] + 3.3, pp[2] - 1.0], 0, 1), 'sph', [0, 0, 0], [0.45, 0.45, 0.45], '#f4f4f4');
+          pen.part(frame([pp[0] + 3.0 - bx * 4.4, ptop + 0.23, pp[2]], 0, 1), 'sph', [0, 0, 0], [0.45, 0.45, 0.45], '#f4f4f4');
           for (var n = 0; n < 3; n++) {
             var v = ((t * 0.35 + n / 3) % 1);
             pen.part(frame([cp[0] - 1.5 - v * 2, cp[1] + 6 + v * 3, cp[2] - v], 0, 1), 'sph', [0, 0, 0], [0.5, 0.4, 0.2], NEONS[n], { m: 'neon', a: 1 - v });
@@ -389,10 +480,27 @@
         radius: 50,
         draw: function (pen, t) {
           if (!pen.near) return;
+          var M = MQ();
           var hp = spec.hole_p, k = (t % 8) / 8, yaw = Math.atan2(hp[0] - spec.p[0], hp[2] - spec.p[2]);
-          var f = frame(spec.p, yaw + Math.PI / 2, 1);
-          var sw = k < 0.3 ? -0.4 + Math.sin(k / 0.3 * Math.PI) * 0.6 : -0.4;
-          person(pen, f, Math.floor(spec.p[0]) & 3, { arms: [sw - 0.6, sw - 0.6] });
+          // stood side-on to the putt, the ball (at spec.p) in front of his
+          // feet and the hole to his left; the putter back and through, his
+          // head turning to follow the ball
+          var face = yaw - Math.PI / 2;
+          var gp = [spec.p[0] - Math.sin(face) * 1.5, spec.p[1], spec.p[2] - Math.cos(face) * 1.5];
+          var f = frame(gp, face, 1);
+          var sw = k < 0.3 ? -Math.sin(k / 0.3 * Math.PI) * 0.45 + (k > 0.15 ? Math.sin((k - 0.15) / 0.15 * Math.PI) * 0.7 : 0) : 0.25;
+          if (M) {
+            var o = { t: t, hat: Math.floor(spec.p[0]) & 1 ? 'visor' : 'cap', hatColour: Math.floor(spec.p[0]) & 1 ? '#f4f4f4' : '#2ac8c0',
+                      kit: ['sunnies'], lean: 0.3, nod: 0.35, spread: 0.12 };
+            if (k > 0.32) { o.turn = 0.9; o.nod = 0.15; }
+            o.aimL = PP.handAt(1, 0.12 + sw * 0.9, 0.85); o.aimR = PP.handAt(-1, -0.12 + sw * 0.9, 0.7);
+            o.hold = function (pn, h) {
+              var g = child(h, [0, 0, 0], 0.38, 0, -sw * 0.4);
+              pn.part(g, 'box', [0, -1.3, 0.1], [0.08, 2.6, 0.08], '#c8ccd2', { m: 'metal' });
+              pn.part(g, 'box', [0.15, -2.6, 0.1], [0.5, 0.16, 0.22], '#3a3a40', { m: 'metal' });
+            };
+            person(pen, f, o);
+          }
           var u = k < 0.3 ? 0 : Math.min(1, (k - 0.3) / 0.5), miss = Math.floor(t / 8) % 3 === 0;
           var bx = spec.p[0] + (hp[0] - spec.p[0]) * u + (miss ? Math.sin(u * 3) * 1.4 : 0);
           var bz = spec.p[2] + (hp[2] - spec.p[2]) * u;
@@ -435,16 +543,17 @@
           var k = t % 60;
           if (k >= 12 || t - gone < 30) return;
           var fade = Math.min(1, k / 1.5, (12 - k) / 1.5) * 0.55;
-          var stepZ = k < 3 ? 5 - k * 1.8 : -0.4;
+          var stepZ = spec.p[2] + 1 + (k < 3 ? 5 - k * 1.8 : -0.4);
           var f = frame([spec.p[0] + 1.4, spec.p[1] + 0.2, stepZ], Math.PI, 1);
           var tip = k > 9 ? 1 : 0;
-          if (PP.figure) PP.figure(pen, f, { shirt: '#bfe8ff', legs: '#bfe8ff', skin: '#e8f8ff', walk: k < 3 ? k * 9 : 0,
+          // (a ghost, not a person: the old blocky body, pale)
+          if (PP.blocky) PP.blocky(pen, f, { shirt: '#bfe8ff', legs: '#bfe8ff', skin: '#e8f8ff', walk: k < 3 ? k * 9 : 0,
             arms: [tip ? -2.4 : 0.2, k < 3 ? Math.sin(k / 3 * Math.PI * 1.5) * 1.6 : -0.4],
             hat: function (pen2, hd) { pen2.part(hd, 'cyl', [0, 1.4 + tip * 0.4, 0], [1.6, 0.8, 1.6], '#bfe8ff', { a: fade }); } });
           if (k >= 3 && k < 6.5) {
             var u = (k - 3) / 3.5;
-            pen.part(frame([spec.p[0], spec.p[1] + 0.8, -1 - 50 * u], 0, 1), 'sph', [0, 0, 0], [1.6, 1.6, 1.6], '#bfe8ff', { m: 'neon', a: 0.7 });
-            if (u > 0.97 && said !== Math.floor(t / 60)) { said = Math.floor(t / 60); sound(ctx, 'pp_ln_strike', [spec.p[0], 1, -50], 1, 120); }
+            pen.part(frame([spec.p[0], spec.p[1] + 0.8, spec.p[2] + 1 - 1 - 50 * u], 0, 1), 'sph', [0, 0, 0], [1.6, 1.6, 1.6], '#bfe8ff', { m: 'neon', a: 0.7 });
+            if (u > 0.97 && said !== Math.floor(t / 60)) { said = Math.floor(t / 60); sound(ctx, 'pp_ln_strike', [spec.p[0], 1, spec.p[2] - 50], 1, 120); }
           }
         }
       };

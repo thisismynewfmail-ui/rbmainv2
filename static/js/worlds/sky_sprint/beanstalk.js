@@ -242,8 +242,15 @@
     });
 
     // ----------------------------------------------------------- the hall
+    /* The giant: one of the maps' mannequins (static/js/game/mannequin.js,
+       through SkySprintFolk) nine times the size of anybody else, in his
+       nightcap, asleep in his great chair -- sat back, chin on his chest,
+       hands on his knees, snoring.  In the twist he wakes, sits forward over
+       the end of his table and bangs on it with his fist; when somebody wins
+       he grumbles and turns over.  The chair's seat is as high as his knees,
+       so his feet are on the floor. */
     Rigs.register('beanstalk_giant', function (spec) {
-      var grumble = -99, stir = 0;
+      var grumble = -99, stir = 0, G = 9.0, SEAT = 0.5 * G;
       return {
         radius: 160,
         event: function (kind, msg, c) {
@@ -255,48 +262,41 @@
         update: function (dt, t, c) { stir = Rigs.approach(stir, twistOn(c) ? 1 : 0, 1.2, dt); },
         draw: function (pen, t, c) {
           var f = frame(spec.p, spec.yaw || 0, 1);
-          var breathe = Math.sin(t * 0.8) * (1 - stir) * 0.4, since = Rigs.clock() - grumble;
+          var breathe = Math.sin(t * 0.8) * (1 - stir), since = Rigs.clock() - grumble;
           var turn = since < 4 ? Math.sin(since / 4 * Math.PI) * 0.35 : 0;
           // his great chair
-          pen.part(f, 'box', [0, 6, -2], [22, 12, 16], '#7a4a22');
-          pen.part(f, 'box', [0, 26, -10.5], [24, 32, 3], '#7a4a22');
-          pen.part(f, 'box', [0, 42.5, -10.5], [26, 2, 3.6], '#5a3418');
-          // his legs, boots, body, arms on the table, head
-          for (var s = -1; s <= 1; s += 2) {
-            pen.part(f, 'box', [s * 4.5, 13.5, 4], [7, 4, 16], '#3a5a9a');
-            pen.part(f, 'box', [s * 4.5, 6, 11], [6.5, 12, 6.5], '#3a5a9a');
-            pen.part(f, 'box', [s * 4.5, 1.5, 12.5], [7.5, 3, 10], '#5a3418');
-          }
-          var body = child(f, [0, 15.5, -2], -0.15 * stir + breathe * 0.02, turn, 0);
-          pen.part(body, 'box', [0, 11, 0], [18, 22, 11], '#c8502a');
-          pen.part(body, 'box', [0, 2.6, 0], [18.4, 2.2, 11.4], '#5a3418');
-          pen.part(body, 'box', [0, 2.6, 5.8], [3, 2.6, 0.4], GOLD, { m: 'metal' });
+          pen.part(f, 'box', [0, SEAT / 2, -2], [22, SEAT, 16], '#7a4a22');
+          pen.part(f, 'box', [0, SEAT + 15.75, -10.5], [24, 31.5, 3], '#7a4a22');
+          pen.part(f, 'box', [0, SEAT + 32.3, -10.5], [26, 2, 3.6], '#5a3418');
+          var M = global.Mannequin, F = global.SkySprintFolk;
+          if (!M || !F) return;
+          // sat with his knees at the front of the seat, his back to the chair
+          var me = child(f, [0, 0, 6 - G], 0, 0, 0);
           var bang = stir > 0.5 ? Math.max(0, Math.sin(t * 6)) : 0;
-          for (var a = -1; a <= 1; a += 2) {
-            var arm = child(body, [a * 11, 19, 0], -1.1 - stir * 0.5 - (a > 0 ? bang * 0.6 : 0), 0, a * 0.15);
-            pen.part(arm, 'box', [0, -7, 0], [5.5, 14, 5.5], '#c8502a');
-            pen.part(arm, 'box', [0, -15, 0], [5, 4, 5], '#f0c8a0');
+          var o = { sit: 'chair', seat: SEAT / G, scale: G, t: t, ll: 0, rl: 0,
+                    lean: -0.1 + stir * 0.52 + breathe * 0.015, twist: turn, sway: turn * 0.3,
+                    nod: 0.5 * (1 - stir) - 0.12 * stir + breathe * 0.03, tilt: 0.22 * (1 - stir), turn: turn * 1.5,
+                    hat: F.HATS.nightcap, hatColour: '#c8502a' };
+          if (stir > 0.05) {
+            // over the end of his table (its top 10.5 up, its end 12 ahead),
+            // the left hand flat on it and the right fist banging
+            var r = F.trunk([-4.2 / G, (10.5 + 0.6 + bang * 2.2) / G, (16.5 - 6 + G) / G], o);
+            var l = F.trunk([4.6 / G, 10.9 / G, (16 - 6 + G) / G], o);
+            var rest = F.trunk([-0.75, SEAT / G + 0.62, 0.95], o), restL = F.trunk([0.75, SEAT / G + 0.62, 0.95], o);
+            o.aimR = [rest[0] + (r[0] - rest[0]) * stir, rest[1] + (r[1] - rest[1]) * stir, rest[2] + (r[2] - rest[2]) * stir];
+            o.aimL = [restL[0] + (l[0] - restL[0]) * stir, restL[1] + (l[1] - restL[1]) * stir, restL[2] + (l[2] - restL[2]) * stir];
+          } else {
+            // his hands on his knees
+            o.aimR = F.trunk([-0.75, SEAT / G + 0.62, 0.95], o);
+            o.aimL = F.trunk([0.75, SEAT / G + 0.62, 0.95], o);
           }
-          var head = child(body, [0, 22, 0.5], stir * 0.2 - 0.25 * (1 - stir) + breathe * 0.04, 0, (1 - stir) * 0.2);
-          pen.part(head, 'box', [0, 6, 0], [12, 12, 11], '#f0c8a0');
-          pen.part(head, 'box', [0, 12.6, -0.5], [12.6, 2.4, 11.6], '#6a3a1a');
-          pen.part(head, 'box', [0, 1.6, 4.8], [11, 4, 2.4], '#6a3a1a');
-          pen.part(head, 'box', [0, 5.6, 6.0], [2.2, 3, 1.6], '#e8a880');
-          for (var e = -1; e <= 1; e += 2) {
-            if (stir > 0.4) {
-              pen.part(head, 'box', [e * 2.8, 7.6, 5.55], [2.4, 2.0, 0.2], '#ffffff');
-              pen.part(head, 'box', [e * 2.8, 7.6, 5.7], [1.0, 1.2, 0.2], '#ff3a1a', { m: 'neon' });
-              pen.part(head, 'box', [e * 2.8, 9.4, 5.6], [3.0, 0.6, 0.4], '#4a2a10', { rz: e * 0.4 });
-            } else {
-              pen.part(head, 'box', [e * 2.8, 7.4, 5.55], [2.6, 0.4, 0.2], '#4a2a10');
-            }
-          }
-          pen.part(head, 'box', [0, 3.6, 5.6], [stir > 0.4 ? 5 : 3, stir > 0.4 ? 2.2 : 0.6, 0.3], '#5a1a1a');
+          var fr = F.person(pen, me, o);
           // snoring: Z's drifting up off him while he sleeps
-          if (stir < 0.3) {
+          if (fr && stir < 0.3) {
+            var top = Rigs.point(fr.head, [0.9, 1.4, 0.7]);
             for (var z = 0; z < 3; z++) {
               var u = (t * 0.3 + z / 3) % 1;
-              var zp = [spec.p[0] - 4 + u * 3, spec.p[1] + 52 + u * 14, spec.p[2] + 4 + Math.sin(u * 6) * 2];
+              var zp = [top[0] + u * 3, top[1] + 2 + u * 14, top[2] + Math.sin(u * 6) * 2];
               var zf = frame(zp, spec.yaw || 0, 1 + u * 1.5);
               pen.part(zf, 'box', [0, 0.8, 0], [1.6, 0.3, 0.2], '#ffffff', { a: 1 - u });
               pen.part(zf, 'box', [0, 0, 0], [0.3, 1.8, 0.2], '#ffffff', { a: 1 - u, rz: 0.7 });

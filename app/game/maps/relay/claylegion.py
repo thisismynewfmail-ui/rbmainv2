@@ -439,7 +439,8 @@ def _pit(b, h: Half) -> None:
         hbox(h, x - 2.6, x + 2.6, 2.4, 5.0, z - 1.2, z + 1.2, GLASS, alpha=0.35, material="glass")
         h.box(x, 3.2, z, 1.2, 1.6, 1.0, CLAY[int(x) % 4])
     b.rig("claylegion_diggers", h.x(170.0), -PIT_D, 62.0, n=2)
-    b.rig("claylegion_diggers", h.x(96.0), -PIT_D, -62.0, n=3)
+    # (the south dig is past the end of that trench's file of soldiers)
+    b.rig("claylegion_diggers", h.x(145.0), -PIT_D, -62.0, n=3)
 
 
 def _warriors(b, h: Half) -> None:
@@ -645,8 +646,10 @@ def _rigs(b: kit.RelayArea) -> None:
         for z in (-60.0, 60.0):
             b.rig("claylegion_banner", x, HALL_WALL + 8.0, z, len=14.0, seed=x + z)
     for h in halves(b):
-        b.rig("claylegion_guide", h.x(120.0), 0.0, 93.0, x0=h.x(70.0), x1=h.x(190.0), n=6)
-        b.rig("claylegion_guide", h.x(150.0), 0.0, -93.0, x0=h.x(190.0), x1=h.x(70.0), n=5)
+        # the tours walk the visitors' floor between the pit's railing and
+        # the wall, clear of the viewing stands (north x 72-96, south 164-190)
+        b.rig("claylegion_guide", h.x(144.0), 0.0, 93.0, x0=h.x(100.0), x1=h.x(188.0), n=6)
+        b.rig("claylegion_guide", h.x(115.0), 0.0, -93.0, x0=h.x(158.0), x1=h.x(72.0), n=5)
         b.rig("claylegion_lanterns", h.x(248.0), 0.0, 58.0, points=[
             b.at(h.x(248.0), 17.0, z) for z in (-70.0, -58.0, -46.0, 46.0, 58.0, 70.0)])
         for zz in (-112.0, 112.0):

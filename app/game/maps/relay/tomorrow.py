@@ -1107,8 +1107,10 @@ def _rigs(b: kit.RelayArea) -> None:
         b.box([h.x(96.0), 11.0, 80.0], [0.6, 22.0, 0.6], CHROME, material="metal")
         b.rig("tomorrow_crowd", h.x(140.0), 0.0, 0.0, x0=h.x(70.0), x1=h.x(206.0), n=10,
               seed=h.sx)
-        b.rig("tomorrow_crowd", h.x(150.0), PLAZA_Y, -60.0, x0=h.x(104.0), x1=h.x(230.0), n=6,
-              seed=h.sx * 3)
+        # (on the plaza they stroll round the fountain: a straight walk there
+        # went through the pool and the ticket booths)
+        fx, fz, fr = FOUNTAIN
+        b.rig("tomorrow_crowd", h.x(fx), PLAZA_Y, fz, ring=fr + 3.5, n=6, seed=h.sx * 3)
         b.rig("tomorrow_balloons", h.x(94.0), PLAZA_Y, 30.0, n=6)
         b.rig("tomorrow_balloons", h.x(214.0), PLAZA_Y, -74.0, n=5)
 

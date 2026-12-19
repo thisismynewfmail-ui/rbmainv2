@@ -957,7 +957,7 @@ def _outside(b: ArenaArea, rng: random.Random) -> None:
 def _rigs(b: ArenaArea, wicks: Sequence, chapel: Sequence, graves: Sequence) -> None:
     at = b.at
     rig(b, "hacienda_fountain", 0.0, GF + 6.6, 0.0, 0.0, basin=GF + 1.6)
-    rig(b, "hacienda_mariachi", -18.2, GF, 0.0, math.pi / 2.0, n=5, gap=2.6)
+    rig(b, "hacienda_mariachi", -18.2, GF, 0.0, math.pi / 2.0, n=5, gap=4.0)
     rig(b, "hacienda_catrina", 0.0, GF, -17.4, 0.0, path=[(-12.0, GF, -17.4), (12.0, GF, -17.4)], seed=1)
     rig(b, "hacienda_catrina", 0.0, BASE, -40.0, 0.0,
         path=[(-10.0, BASE, -36.0), (10.0, BASE, -36.0), (10.0, BASE, -44.0), (-10.0, BASE, -44.0)], seed=2,
@@ -1005,17 +1005,21 @@ def _rigs(b: ArenaArea, wicks: Sequence, chapel: Sequence, graves: Sequence) -> 
                              [(46.0, 11.0, -8.0), (74.0, 11.0, 20.0)])):
         rig(b, "hacienda_papel", 0.0, 0.0, 0.0, 0.0, pts=pts, seed=i)
     # ---- the house's people, the candles, the smoke, the bats
-    rig(b, "wd_npc", 26.0, GF, -16.9, math.pi, act="chop", look="maid", shirt="#c83a5a", seed=1)
-    rig(b, "wd_npc", 60.0, 0.0, -34.4, math.pi, act="stir", look="worker", seed=2)
-    rig(b, "wd_npc", -9.0, GF, -27.4, math.pi, act="play", thing="piano", look="maid", shirt="#2a2a3a", seed=3)
-    rig(b, "wd_npc", 0.0, GF + 1.0, -71.6, math.pi, act="pray", look="waiter", seed=4)
-    rig(b, "wd_npc", 24.6, GF, 25.0, -math.pi / 2.0, act="read", look="porter", shirt="#5a3a24", seed=5)
-    rig(b, "wd_npc", 27.5, ROOF, -29.4, 0.0, act="sit", look="waiter", seed=6)
+    # (each placed against what they are busy at: the kitchen table, a
+    # still's furnace door, the sala's upright, the altar, the store's
+    # counter; up on the azotea, a guitar on the mirador's bench)
+    rig(b, "wd_npc", 26.0, GF, -12.15, math.pi, act="chop", look="maid", top=3.2, seed=1)
+    rig(b, "wd_npc", 60.0, 0.0, -34.2, math.pi, act="stoke", look="campesino", seed=2)
+    rig(b, "wd_npc", -9.0, GF, -27.4, math.pi, act="play", thing="piano", look="maid", seat=1.4, top=3.0, bench=1,
+        keys=1.5, seed=3)
+    rig(b, "wd_npc", 0.0, GF + 1.0, -71.0, math.pi, act="pray", look="mourner", seed=4)
+    rig(b, "wd_npc", 23.2, GF, 25.0, -math.pi / 2.0, act="read", look="storekeeper", seed=5)
+    rig(b, "wd_npc", 27.5, ROOF, -27.2, 0.0, act="play", thing="guitar", look="campesino", seat=1.8, seed=6)
     rig(b, "wd_walker", 0.0, GF, 17.6, 0.0, look="maid", carry="tray", speed=4.0, pause=3.0, seed=1,
         path=[(-17.6, GF, 17.6), (17.6, GF, 17.6), (17.6, GF, 11.6)])
-    rig(b, "wd_walker", -38.0, BASE, 0.0, 0.0, look="worker", speed=3.0, pause=5.0, seed=2,
+    rig(b, "wd_walker", -38.0, BASE, 0.0, 0.0, look="campesino", speed=3.0, pause=5.0, seed=2,
         path=[(-38.0, BASE, -24.0), (-38.0, BASE, 20.0), (-40.0, BASE, 34.0)])
-    rig(b, "wd_walker", 40.0, BASE, 0.0, 0.0, look="worker", speed=3.2, pause=4.0, seed=3,
+    rig(b, "wd_walker", 40.0, BASE, 0.0, 0.0, look="campesino", speed=3.2, pause=4.0, seed=3,
         path=[(40.0, BASE, -20.0), (40.0, BASE, 20.0), (56.0, BASE, 24.0)])
     for pts in (wicks, chapel, graves):
         rig(b, "wd_candles", 0.0, 0.0, 0.0, 0.0, pts=list(pts))

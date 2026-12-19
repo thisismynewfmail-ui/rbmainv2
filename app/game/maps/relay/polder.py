@@ -189,12 +189,11 @@ def _dike(b: kit.RelayArea, h: Half) -> None:
     # the little mills along the dike, pumping
     for z in (150.0, -150.0):
         _little_mill(b, h, (x0 + x1) / 2.0, top, z)
-    # the boy with his finger in the dike (on its canal face)
-    bx, bz = x0 - 0.6, 60.0
-    h.box(bx - 1.0, -2.2, bz, 1.0, 1.8, 1.2, "#2a4a8a", collide=False)
-    h.box(bx - 1.0, -0.7, bz, 1.0, 1.4, 1.6, "#c42b20", collide=False)
-    h.box(bx - 1.0, 0.5, bz, 1.0, 1.0, 1.0, "#f5cd30", collide=False)
-    h.box(bx - 0.4, -0.5, bz + 1.1, 0.8, 0.3, 0.3, "#f5cd30", collide=False)
+    # the boy with his finger in the dike: knelt at the foot of its canal
+    # face with his finger in the leak (a mannequin, drawn by the rig)
+    bz = 60.0
+    b.rig("polder_boy", h.x(x0 - 1.3), 0.0, bz, yaw=h.yaw_out,
+          face_p=[h.x(x0 + 0.02), 1.7, bz + 0.8 * h.sx])
     del drain
 
 

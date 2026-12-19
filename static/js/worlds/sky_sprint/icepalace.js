@@ -151,70 +151,110 @@
       };
     });
 
-    /* A skater (feet at f's origin, facing +z), gliding, arms out. */
-    var skater = function (pen, f, t, col, seed) {
-      var glide = Math.sin(t * 2 + seed) * 0.5;
-      pen.part(child(f, [-0.4, 1.0, 0], glide, 0, 0), 'box', [0, -0.5, 0], [0.5, 1.6, 0.5], '#2a3a5a');
-      pen.part(child(f, [0.4, 1.0, 0], -glide, 0, 0), 'box', [0, -0.5, 0], [0.5, 1.6, 0.5], '#2a3a5a');
-      pen.part(f, 'box', [0, 2.4, 0], [1.4, 1.8, 0.8], col);
-      pen.part(f, 'box', [0, 3.0, 0], [3.6, 0.4, 0.4], col);
-      pen.part(f, 'box', [0, 3.6, 0], [0.9, 0.9, 0.9], '#f5cd30');
-      pen.part(f, 'cyl', [0, 4.2, 0], [1.0, 0.4, 1.0], col);
-      pen.part(f, 'sph', [0, 4.5, 0], [0.4, 0.4, 0.4], '#ffffff');
-    };
+    /* Skaters going round the frozen pond far below: the maps' mannequins
+       (static/js/game/mannequin.js, through SkySprintFolk) in bobble hats
+       and scarves, blades on their boots, striding -- a push back with one
+       foot while they glide on the other, the arms swinging against the
+       legs -- and leaning into the circle. */
     Rigs.register('icepalace_skaters', function (spec) {
       var R = spec.r || 14, n = spec.n || 4;
       var cols = ['#c8302a', '#3a8ae8', '#2a8a5a', '#c85aff'];
+      var KNEE = 0.32;
       return {
         radius: R + 60,
         draw: function (pen, t) {
+          var M = global.Mannequin, F = global.SkySprintFolk;
+          if (!M || !F) return;
+          var B = M.body();
           for (var i = 0; i < n; i++) {
             var a = t * (0.35 + i * 0.04) + i / n * TAU, rr = R * (0.55 + 0.35 * Math.sin(t * 0.3 + i));
             var p = [spec.p[0] + Math.cos(a) * rr, spec.p[1], spec.p[2] + Math.sin(a) * rr];
-            skater(pen, frame(p, Math.atan2(-Math.sin(a), Math.cos(a)), 0.8), t, cols[i % cols.length], i);
+            var f = frame(p, Math.atan2(-Math.sin(a), Math.cos(a)), 1);
+            // a stride each side every ~0.8 s: the pushing leg goes back
+            // and straightens, the gliding one stays bent under the body
+            var st = t * 3.9 + i * 1.7, sL = Math.max(0, Math.sin(st)), sR = Math.max(0, -Math.sin(st));
+            var o = { ll: -KNEE + sL * 0.85, lk: 2 * KNEE * (1 - sL), rl: -KNEE + sR * 0.85, rk: 2 * KNEE * (1 - sR),
+                      lean: 0.32, nod: -0.28, sway: 0.1 + Math.sin(st) * 0.08, twist: Math.sin(st) * 0.12,
+                      la: Math.sin(st) * 0.75 - 0.2, ra: -Math.sin(st) * 0.75 - 0.2, lx: 0.25, rx: 0.25, t: t,
+                      hat: 'beanie', hatColour: cols[i % cols.length], kit: [{ k: 'scarf', c: cols[(i + 1) % cols.length] }] };
+            // down by what keeps the gliding blade on the ice
+            var glide = sL > sR ? 'r' : 'l', gs = glide === 'l' ? o.ll : o.rl, gk = glide === 'l' ? o.lk : o.rk;
+            o.bob = Math.cos(gs) * 1.0 + Math.cos(gs + gk) * (B.leg.size[1] - B.foot.size[1] / 2 - 1.0) + B.foot.size[1] / 2 - B.waist;
+            var fr = F.person(pen, f, o);
+            if (!fr || !pen.near) continue;
+            F.feet(fr, o).forEach(function (ft) {
+              pen.part(ft, 'box', [0, -B.foot.size[1] / 2 - 0.12, 0.12], [0.1, 0.24, 1.5], '#d8dce4', { m: 'metal' });
+            });
           }
         }
       };
     });
 
+    /* The ice queen on her throne (a mannequin, through SkySprintFolk): a
+       crown of ice spires, her cape, her wand; sat forward on the edge of
+       the seat, her feet on a stool of ice.  She waves the wand at the
+       winners and, in the deep freeze, points it out over the course and
+       breathes the frost. */
     Rigs.register('icepalace_queen', function (spec) {
-      var waved = -9, breath = 0;
+      var waved = -9, breath = 0, S = 1.5;
+      // the seat's front edge is 1.9 ahead of the rig, its back rest 2.0
+      // behind: she sits with her knees just over the edge, her feet out
+      // in front on the stool
+      var SIT = 0.5, KNEE = -0.45;
+      function wand(pen, h, o) {
+        pen.part(h, 'cyl', [0, 0.75, 0.12], [0.12, 1.7, 0.12], SILVER, { m: 'metal' });
+        pen.part(h, 'sph', [0, 1.62, 0.12], [0.42, 0.42, 0.42], '#ffffff', { m: 'neon' });
+        for (var k = 0; k < 4; k++) {
+          pen.part(h, 'cone', [Math.cos(k * Math.PI / 2) * 0.3, 1.62 + Math.sin(k * Math.PI / 2) * 0.3, 0.12],
+                   [0.12, 0.3, 0.06], CRYSTAL, { m: 'neon', rz: -k * Math.PI / 2 + Math.PI / 2 });
+        }
+      }
       return {
         radius: 70,
         event: function (kind, msg) { if (kind === 'cp' && msg && msg.finish) waved = Rigs.clock(); },
         update: function (dt, t, c) { breath = Rigs.approach(breath, twistOn(c) ? 1 : 0, 2, dt); },
         draw: function (pen, t) {
-          var f = frame(spec.p, spec.yaw || 0, 1.5);
-          // seated: gown, cape, her crown of ice
-          pen.part(f, 'box', [0, 0.4, 0.6], [2.0, 0.8, 2.0], '#9ad8ff');
-          pen.part(f, 'cone', [0, 0.2, 1.6], [2.8, 1.4, 1.6], '#bfe8ff', { rx: Math.PI / 2 * 0.3 });
-          pen.part(f, 'box', [0, 1.9, 0], [1.6, 2.2, 1.0], '#bfe8ff');
-          pen.part(f, 'box', [0, 2.0, -0.6], [2.4, 3.4, 0.2], '#e8f8ff', { a: 0.8, m: 'glass' });
-          pen.part(f, 'box', [0, 3.4, 0], [1.1, 1.1, 1.1], '#f4f8ff');
-          pen.part(f, 'box', [0, 3.6, -0.3], [1.3, 1.4, 0.8], '#f0f4ff');
-          pen.part(f, 'box', [-0.22, 3.5, 0.56], [0.16, 0.16, 0.04], '#3a8ae8');
-          pen.part(f, 'box', [0.22, 3.5, 0.56], [0.16, 0.16, 0.04], '#3a8ae8');
-          for (var k = 0; k < 5; k++) {
-            pen.part(f, 'cone', [-0.5 + k * 0.25, 4.3 + (k === 2 ? 0.2 : 0), 0], [0.18, 0.6 + (k === 2 ? 0.3 : 0), 0.18], CRYSTAL, { m: 'neon' });
+          var base = frame(spec.p, spec.yaw || 0, 1);
+          // the stool of ice under her feet, down to the dais
+          pen.part(base, 'box', [0, -1.64, 2.75], [2.8, 1.92, 1.9], ICE_L, { m: 'glass', a: 0.9 });
+          pen.part(base, 'box', [0, -0.65, 2.75], [2.9, 0.08, 2.0], CRYSTAL, { m: 'glass' });
+          var M = global.Mannequin, F = global.SkySprintFolk;
+          if (!M || !F) return;
+          var f = child(base, [0, 0, SIT], 0, 0, 0);
+          var age = t - waved, waving = age < 3;
+          var o = M.merge(M.idle(t, 6), { sit: 'chair', seat: 0, scale: S, lean: -0.16, t: t, ll: 0, rl: 0,
+                                          lk: KNEE, rk: KNEE, hat: F.HATS.crown, hold: wand, tip: 0 });
+          // her left hand on the arm of the throne
+          var arm = F.trunk([3.2 / S, 0.98 / S, (0.15 - SIT) / S], o);
+          o.aimL = arm;
+          if (waving) {
+            var wv = M.wave(t * 1.4, -1);
+            o.ra = -2.5; o.rx = wv.rx; o.tip = -0.3;
+            o.nod = -0.12;
+          } else if (breath > 0.05) {
+            o.aimR = [-0.9, 1.95 + breath * 0.2, 2.2]; o.tip = -1.2 * breath;
+            o.nod = 0.05; o.turn = 0;
+          } else {
+            // the wand stood up on the other arm of the throne
+            o.aimR = F.trunk([-3.1 / S, 1.15 / S, (0.5 - SIT) / S], o);
           }
-          // her wand arm: waving at the winners, held out for the freeze
-          var age = t - waved, wave = age < 3 ? Math.sin(age * 10) * 0.4 : 0;
-          var arm = child(f, [0.75, 2.8, 0.1], -1.0 - breath * 0.5 + wave, 0, -0.3);
-          pen.part(arm, 'box', [0, -0.6, 0], [0.4, 1.3, 0.4], '#bfe8ff');
-          pen.part(arm, 'cyl', [0, -1.8, 0], [0.12, 1.4, 0.12], SILVER, { m: 'metal' });
-          pen.part(arm, 'sph', [0, -2.6, 0], [0.5, 0.5, 0.5], '#ffffff', { m: 'neon' });
-          if (age < 3 || breath > 0.1) {
+          var fr = F.person(pen, f, o);
+          if (!fr) return;
+          F.wear.cape(pen, fr, '#e8f8ff', 0.05, 0.8);
+          var tipAt = point(fr.hand.r, [0, 1.62, 0.12]);
+          if (waving || breath > 0.1) {
             for (var s = 0; s < 8; s++) {
               var u = (t * 0.8 + s / 8) % 1, a = s * 2.4;
-              var p = point(arm, [Math.cos(a) * u * 2, -2.6 - u * 2, Math.sin(a) * u * 2]);
+              var p = [tipAt[0] + Math.cos(a) * u * 2, tipAt[1] - u * 2, tipAt[2] + Math.sin(a) * u * 2];
               pen.part(frame(p, t + s, 1), 'box', [0, 0, 0], [0.3, 0.3, 0.3], '#ffffff', { m: 'neon', a: 1 - u });
             }
           }
           // the deep freeze: a breath of frost rolling out over the course
           if (breath > 0.05) {
+            var mouth = child(fr.head, [0, 0.35, 0.75], 0, 0, 0);
             for (var b = 0; b < 6; b++) {
               var v = (t * 0.3 + b / 6) % 1;
-              pen.part(f, 'sph', [0, 3.4 - v * 1.5, 1.0 + v * 14], [1 + v * 6, 1 + v * 3, 1 + v * 6], '#e8f8ff',
+              pen.part(mouth, 'sph', [0, -v * 1.0, v * 9], [0.7 + v * 4, 0.7 + v * 2, 0.7 + v * 4], '#e8f8ff',
                        { a: 0.35 * breath * (1 - v), m: 'glass' });
             }
           }

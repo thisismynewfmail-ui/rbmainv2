@@ -540,7 +540,9 @@ def _cloister(b, h: Half) -> None:
     for x, z in ((236.0, -24.0), (236.0, 24.0), (284.0, 24.0), (284.0, -24.0)):
         h.cyl(x, y + 1.2, z, 2.6, 2.4, 2.6, TERRACOTTA)
         h.sphere(x, y + 3.2, z, 3.0, 2.0, 3.0, LAV[0], collide=False)
-    b.rig("lavande_monks", h.x(260.0), y, 0.0, area=_placed(b, h.r(cx0 + 4.0, cx1 - 4.0, cz0 + 4.0, cz1 - 4.0)))
+    # the brothers pace a loop: along the north walk between its corner
+    # jars, in through the arcade, back along the garth's lawn, out again
+    b.rig("lavande_monks", h.x(260.0), y, 0.0, area=_placed(b, h.r(gx0 + 4.0, gx1 - 4.0, gz1 - 4.0, gz1 + 4.0)))
     # the crypt below: its floor, its walls, the tunnel coming in
     kx0, kx1, kz0, kz1 = CRYPT
     h.slab(kx0, kx1, kz0, kz1, T_FLOOR, 1.0, "#8a7a62", studs=True)

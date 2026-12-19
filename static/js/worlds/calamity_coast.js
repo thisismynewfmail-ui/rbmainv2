@@ -46,15 +46,23 @@
     rockslide: { top: '#6a6a70', horizon: '#d0c0a0', clouds: 0.7, tint: '#f0e0c8', ambient: '#a09888' },
     sinkholes: { top: '#5a7a9a', horizon: '#d8d0b0', clouds: 0.6, tint: '#f8e8c8', ambient: '#a8a498' }
   };
-  // the townsfolk: skin, shirt, trousers, hair (or hat), hat?
-  var LOOKS = [
-    ['#f2c8a0', '#3aa04a', '#5a4a3a', '#4a2a1a', 0],
-    ['#c88a5a', '#f2c230', '#2a3a5a', '#f2c230', 1],
-    ['#8a5a3a', '#d84a8a', '#3a3a3a', '#1a1a1a', 0],
-    ['#f2d0b0', '#f2f0ea', '#4a6a9a', '#c8c8c8', 0],
-    ['#e0b090', '#2a6ad0', '#8a6a3a', '#d8402a', 1],
-    ['#a86a4a', '#f08a2a', '#2a2a2a', '#6a3a1a', 0]
-  ];
+  /* The townsfolk are the map's mannequins (static/js/game/mannequin.js):
+     faceless, in the figure's own colours, who they are said with a hat
+     and a little kit -- what each town's stranded would have on, by the
+     look the server deals them (0-5). */
+  var WARDROBE = {
+    portsunny: [{ hat: 'bucket', hatColour: '#e8c030', kit: ['neckerchief'] }, { hat: 'sunhat' },
+                { hat: 'cap', hatColour: '#2a5aa8' }, { hat: 'boater' },
+                { hat: 'peaked', hatColour: '#1f2f4a' }, { hat: 'beanie', hatColour: '#3a4a6a', kit: ['scarf'] }],
+    summit: [{ hat: 'beanie', hatColour: '#c8302a', kit: ['scarf'] }, { hat: 'beanie', hatColour: '#2a6ad8', kit: ['sunnies'] },
+             { hat: 'headband', hatColour: '#e8b830', kit: [{ k: 'scarf', c: '#3a8a4a' }] },
+             { hat: 'beanie', hatColour: '#f2f2ee', kit: ['backpack'] }, { hat: 'cap', hatColour: '#3a3a42', kit: ['sunnies', 'scarf'] },
+             { hat: 'beanie', hatColour: '#8a3ac8', kit: [{ k: 'backpack', c: '#c8302a' }] }],
+    palmkey: [{ hat: 'sunhat', kit: ['sunnies'] }, { hat: 'cap', hatColour: '#e8502a' }, { hat: 'visor', kit: ['sunnies'] },
+              { hat: 'bucket', hatColour: '#f2f0e8' }, { hat: 'boater', kit: ['lanyard'] }, { hat: 'bandana', hatColour: '#2aa8a0' }],
+    oldtown: [{ hat: 'beret' }, { hat: 'bowler', kit: ['tie'] }, { hat: 'hardhat', kit: ['vest'] },
+              { hat: 'bandana', hatColour: '#8a3a6a' }, { hat: 'chef', kit: ['apron'] }, { hat: 'peaked', hatColour: '#2a2a3a' }]
+  };
 
   function rgb(hex) {
     var n = parseInt(String(hex).slice(1), 16);
@@ -100,7 +108,7 @@
   // ============================================================ plugin
   Arena.register('calamity_coast', function (arena) {
     var client = arena.client;
-    var centre = [0, 0, 0], areaRect = [-150, 150, -150, 150], specs = [], marks = {};
+    var centre = [0, 0, 0], areaRect = [-150, 150, -150, 150], specs = [], marks = {}, town = '';
     var cc = { stage: 'setup', n: 0, of: 3, id: '', name: '', line: '', big: false, left: 0,
                points: { red: 0, blue: 0 }, alive: { red: 0, blue: 0 }, stranded: 0 };
     var stageAt = now();
@@ -164,6 +172,7 @@
     function loadMap(map) {
       var mk = (map && map.markers) || {};
       centre = mk.centre || [0, 0, 0];
+      town = mk.area || '';
       areaRect = mk.area_rect || [centre[0] - 150, centre[0] + 150, centre[2] - 150, centre[2] + 150];
       specs = ((mk.extra || {}).disasters) || [];
       marks = mk.points || {};
@@ -268,47 +277,32 @@
                        o.a === undefined ? 1 : o.a, 0, o.m || 0, 0, null);
     }
 
-    /* A stranded townsperson: standing and waving, or over a carrier's shoulders. */
+    /* A stranded townsperson: on their feet waving both arms over their
+       head for help, facing you -- or carried, lying face down across the
+       back of a carrier's shoulders, arms and legs hanging, swinging with
+       their steps. */
     function townsfolk(renderer, x, y, z, yaw, look, carried, time, id) {
-      var L = LOOKS[look % LOOKS.length];
-      var skin = L[0], shirt = L[1], legs = L[2], hair = L[3];
-      var cs = Math.cos(yaw), sn = Math.sin(yaw);
-      function put(kind, lx, ly, lz, sx, sy, sz, colour, rx, rz, extra) {
-        var px = x + lx * cs + lz * sn, pz = z - lx * sn + lz * cs;
-        renderer.pushRaw(kind, px, y + ly, pz, rx || 0, yaw, rz || 0, sx, sy, sz, rgb(colour), 1, 0, extra || 0, 0, null);
-      }
+      var M = global.Mannequin, R = global.Rigs;
+      if (!M || !R) return;
+      var pen = new R.Pen(renderer);
+      var set = WARDROBE[town] || WARDROBE.portsunny;
+      var o = M.merge(set[look % set.length], { t: time });
+      var f = R.frame([x, y, z], yaw);
       if (carried) {
-        // lying on their side across the back of the carrier's shoulders,
-        // head to the carrier's right, arms dangling
-        var sway = Math.sin(time * 6 + id) * 0.06;
-        put('rbox', 0.2, 4.6 + sway, -1.15, 2.0, 1.5, 1.0, shirt);
-        put('rbox', -1.9, 4.25 + sway, -1.15, 2.0, 0.7, 0.8, legs);
-        put('rbox', -1.9, 4.95 + sway, -1.15, 2.0, 0.7, 0.8, legs);
-        put('rbox', 1.8, 4.65 + sway, -1.15, 1.15, 1.15, 1.15, skin);
-        put('rbox', 2.45, 4.7 + sway, -1.15, 0.3, 1.2, 1.2, hair);
-        var flail = Math.sin(time * 7 + id) * 0.25;
-        put('rbox', 0.9, 3.4 + sway, -0.95, 0.55, 1.5, 0.55, skin, flail, 0);
-        put('rbox', 0.5, 3.45 + sway, -1.4, 0.55, 1.5, 0.55, skin, -flail, 0);
+        // across the upper back, behind the carrier's head: the waist over
+        // the shoulders, the head out to the carrier's left
+        var sway = Math.sin(time * 6 + id) * 0.06, flail = Math.sin(time * 7 + id) * 0.25;
+        var across = R.child(R.child(f, [-2.0, 4.62 + sway, -1.05], 0, 0, -Math.PI / 2), [0, 0, 0], 0, Math.PI / 2, 0);
+        M.draw(pen, across, M.merge(o, { la: -Math.PI / 2 + 0.25 + flail, ra: -Math.PI / 2 + 0.25 - flail, lx: 0.05, rx: 0.05,
+                                         ll: -0.55, rl: -0.45, lk: 0.9 + flail * 0.5, rk: 0.8 - flail * 0.5, nod: 0.55,
+                                         lean: 0.12 }));
         return;
       }
       var bob = Math.abs(Math.sin(time * 5 + id)) * 0.25;
       var wave = Math.sin(time * 9 + id) * 0.6;
-      put('rbox', -0.42, 1.0, 0, 0.78, 2.0, 0.85, legs);
-      put('rbox', 0.42, 1.0, 0, 0.78, 2.0, 0.85, legs);
-      put('rbox', 0, 3.0 + bob * 0.3, 0, 1.75, 2.0, 0.95, shirt);
-      // both arms up, waving
-      put('rbox', -1.15, 4.5 + bob * 0.3, 0, 0.6, 1.9, 0.6, skin, 0, -0.35 + wave * 0.5);
-      put('rbox', 1.15, 4.5 + bob * 0.3, 0, 0.6, 1.9, 0.6, skin, 0, 0.35 + wave * 0.5);
-      put('rbox', 0, 4.65 + bob * 0.3, 0, 1.15, 1.15, 1.15, skin);
-      if (L[4]) {
-        put('cyl', 0, 5.35 + bob * 0.3, 0, 1.35, 0.35, 1.35, hair);
-        put('cyl', 0, 5.5 + bob * 0.3, 0.25, 1.0, 0.1, 1.5, hair);
-      } else {
-        put('rbox', 0, 5.3 + bob * 0.3, -0.1, 1.2, 0.35, 1.2, hair);
-      }
-      put('sph', -0.24, 4.75 + bob * 0.3, 0.56, 0.16, 0.2, 0.06, '#1a1a1a');
-      put('sph', 0.24, 4.75 + bob * 0.3, 0.56, 0.16, 0.2, 0.06, '#1a1a1a');
-      put('cyl', 0, 4.35 + bob * 0.3, 0.57, 0.3, 0.3, 0.06, '#5a1a1a', Math.PI / 2, 0);
+      M.draw(pen, f, M.merge(M.idle(time, id), o, { bob: bob * 0.3, la: -2.75 + wave * 0.22, ra: -2.75 - wave * 0.22,
+                                                    lx: 0.3 + wave * 0.18, rx: 0.3 - wave * 0.18, nod: -0.12,
+                                                    turn: Math.sin(time * 1.3 + id) * 0.15 }));
     }
 
     function drawStranded(renderer, time) {

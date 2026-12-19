@@ -117,7 +117,8 @@ def _meadow(c: Course, rng: random.Random) -> None:
             b.box([x, y + 1.0 + j * 2.0, z], [4.0, 2.0, 4.0], "#f4f0e0" if j % 2 else "#e8dcb8")
         b.box([x, y + 2.2 + (2 + k % 2) * 2.0 - 1.0, z], [4.6, 0.4, 4.6], "#c8a070")
         b.box([x + 2.05, y + 0.5, z], [0.1, 0.5, 1.6], "#3a2a1a", collide=False)
-    b.rig("honeycomb_beekeeper", -165.0, y, -38.0, yaw=0.6)
+    # the beekeeper beside the first hive, working his smoker at its door
+    b.rig("honeycomb_beekeeper", -166.0, y, -34.0, yaw=-0.46, hive_p=[-168.0, y + 0.5, -30.0])
     # a straw skep, its rings of plaited straw, bees at its door
     for k in range(6):
         w = 7.0 - k * 0.9

@@ -26,7 +26,7 @@
   var NAME = 'Tock & Sons Curiosities', ACCENT = '#c8a048';
   var TAU = Math.PI * 2;
   var BRASS = '#c8a048', WOOD = '#5a3a24', CREAM = '#e8e0c8', SOOT = '#2a2a2e', GAS = '#ffd890';
-  var SKINS = ['#f0d0b0', '#e8c8a0', '#c89070', '#8a5a3a', '#d8a878'];
+  var PORCELAIN = '#f0d0b0';     // the music box's dancer
 
   // =============================================================== sounds
   var GA = global.GameAudio;
@@ -82,11 +82,18 @@
       return !!(e && Math.hypot(e[0] - p[0], e[1] - p[1], e[2] - p[2]) < far);
     }
     function sound(ctx, name, p, vol, far) { if (ctx && ctx.sound && heard(ctx, p, far || 80)) ctx.sound(name, p, vol || 1); }
-    function topHat(c) { return function (pen, hd) { pen.part(hd, 'cyl', [0, 1.7, 0], [1.1, 1.4, 1.1], c || '#1a1a1a'); pen.part(hd, 'cyl', [0, 1.05, 0], [1.7, 0.12, 1.7], c || '#1a1a1a'); }; }
-    function bonnet(c) { return function (pen, hd) { pen.part(hd, 'sph', [0, 1.1, -0.15], [1.5, 1.2, 1.4], c); pen.part(hd, 'box', [0, 0.6, -0.6], [1.6, 0.4, 0.4], c); }; }
-    function victorian(pen, f, o) {
-      return PP.figure ? PP.figure(pen, f, { shirt: o.coat || '#2a2a3a', legs: o.legs || '#1a1a1a', skin: o.skin || SKINS[0],
-                                             walk: o.walk, sit: o.sit, arms: o.arms, hat: o.hat }) : null;
+    /* Somebody in a scene: one of the map's mannequins (PPRigs.person,
+       static/js/game/mannequin.js) -- a Victorian street says who everybody
+       is with hats: a top hat, a bonnet, a constable's helmet, a cap. */
+    function person(pen, f, o) { return PP.person ? PP.person(pen, f, o) : null; }
+    function MQ() { return global.Mannequin; }
+    function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+    function stool(pen, f, h) {
+      pen.part(f, 'cyl', [0, h - 0.15, -0.1], [1.5, 0.3, 1.5], WOOD);
+      for (var k = 0; k < 3; k++) {
+        var a = k / 3 * TAU;
+        pen.part(f, 'box', [Math.sin(a) * 0.5, (h - 0.3) / 2, -0.1 + Math.cos(a) * 0.5], [0.16, h - 0.3, 0.16], '#3a2414');
+      }
     }
     var FACING = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 
@@ -160,16 +167,24 @@
         radius: 40,
         draw: function (pen, t) {
           if (!pen.near) return;
-          var f = frame(spec.p, spec.yaw || 0, 1);
-          var look = Math.sin(t * 0.4) > 0.6 ? -0.5 : 0;
-          victorian(pen, f, { coat: '#4a3a2a', legs: '#2a2a2a', skin: SKINS[0], sit: true,
-            arms: [-1.2 + Math.sin(t * 6) * 0.08, -1.0],
-            hat: function (pen2, hd) {
-              pen2.part(hd, 'sph', [0, 1.0, -0.2], [1.3, 0.5, 1.2], '#e8e8e8');
-              pen2.part(hd, 'cyl', [0.35, 0.5, 0.62], [0.4, 0.25, 0.4], BRASS, { m: 'metal', rx: Math.PI / 2 });
-              pen2.part(hd, 'box', [0, 0.05, 0.6], [0.9, 0.3, 0.1], '#e8e8e8');
-            } });
-          pen.part(frame([spec.p[0] + 2.4, spec.p[1] + 3.1, spec.p[2] + look], 0, 1), 'cyl', [0, 0, 0], [1.0, 0.1, 1.0], BRASS, { m: 'metal' });
+          // at the workbench's side (the bench, 3.6 across, is in front of
+          // him), on a stool, his loupe screwed in: tinkering with a clock,
+          // and now and then sitting back to look at it
+          var M = MQ();
+          var look = Math.sin(t * 0.4) > 0.6 ? 1 : 0;
+          var f = child(frame(spec.p, spec.yaw || 0, 1), [0, 0, -3.4], 0, 0, 0);
+          stool(pen, f, 1.4);
+          if (M) {
+            var o = M.merge(M.idle(t, 2), PP.seated(1.4, { t: t, wear: ['eyeglass'], kit: [{ k: 'apron', c: '#6a4a2a' }], ll: 0, rl: 0,
+                                                           nod: look ? 0.0 : 0.42, lean: look ? -0.05 : 0.18 }));
+            if (look) { o.aimL = PP.handAt(1, 0.4, 1.4); o.aimR = PP.handAt(-1, -0.6, 1.2); o.hold = 'screwdriver'; o.turn = 0.2; }
+            else {
+              o.aimL = PP.handAt(1, 0.3, 1.15);
+              o.aimR = PP.handAt(-1, -0.3 + Math.sin(t * 6) * 0.06, 1.2 + Math.abs(Math.sin(t * 6)) * 0.05); o.hold = 'screwdriver';
+            }
+            person(pen, f, o);
+          }
+          pen.part(frame([spec.p[0] + 0.6, spec.p[1] + 3.05, spec.p[2] + (look ? 0.4 : 0)], 0, 1), 'cyl', [0, 0, 0], [1.0, 0.1, 1.0], BRASS, { m: 'metal' });
         }
       };
     });
@@ -191,16 +206,22 @@
         radius: 60,
         draw: function (pen, t) {
           if (!pen.near || pts.length < 2) return;
-          var total = along(0).total;
+          // round the shop floor, stopping at each corner of their round to
+          // look over the displays there
+          var M = MQ();
+          if (!M) return;
+          var stops = pts.slice(0, pts.length - 1).map(function (q) { return { p: q, face: null, dwell: 3.2 }; });
           for (var i = 0; i < n; i++) {
-            var at = along(t * 1.6 + i * total / n), pause = Math.sin(t * 0.3 + i * 2) > 0.5;
-            var f = frame(at.p, at.yaw + (pause ? Math.PI / 2 : 0), 1);
-            if (i % 2) {
-              victorian(pen, f, { coat: '#6a2a3a', legs: '#6a2a3a', skin: SKINS[1], walk: pause ? 0 : t * 5, hat: bonnet('#e8d0d8'), arms: [-0.6, -0.3] });
-              pen.part(f, 'box', [0, 0.8, 0], [2.6, 1.6, 2.2], '#6a2a3a');
-            } else {
-              victorian(pen, f, { coat: '#2a2a3a', legs: '#3a3a3a', skin: SKINS[2], walk: pause ? 0 : t * 5, hat: topHat(), arms: [pause ? -1.4 : -0.2, -0.3] });
+            var at = PP.tour(stops, t + i * 31, 1.6, true);
+            var o = at.moving ? PP.stride(at.s, 0.4) : M.merge(M.idle(t, i * 3), at.turning ? M.walk(at.wait * 8, 0.14) : null);
+            if (!at.moving && at.wait > 0.7 && at.left > 0.6) { o.turn = Math.sin(t * 0.5 + i) * 0.7 + (i % 2 ? 0.6 : -0.6); o.nod = 0.2; }
+            if (i % 2) o = M.merge(o, { t: t, hat: 'bonnet', hatColour: '#e8d0d8', band: '#6a2a3a', kit: [{ k: 'scarf', c: '#6a2a3a' }],
+                                        holdL: 'basket', aimL: [1.48, 0.62, 0.42] });
+            else {
+              o = M.merge(o, { t: t, hat: 'tophat', kit: [{ k: 'tie', c: '#2a2a3a' }] });
+              if (!at.moving) { o.aimR = [-0.45, 0.7, -1.2]; o.aimL = [0.45, 0.7, -1.2]; }
             }
+            person(pen, frame(at.p, at.yaw, 1), o);
           }
         }
       };
@@ -231,15 +252,26 @@
         radius: 50,
         draw: function (pen, t) {
           if (!pen.near) return;
-          var lf = frame([spec.p[0], spec.p[1], spec.p[2] + 4.0], Math.PI, 1);
-          victorian(pen, lf, { coat: '#f4f0e8', legs: '#3a2a1a', skin: SKINS[3], arms: [-1.2 + Math.max(0, Math.sin(t * 1.5)) * 0.9, -0.6],
-                               hat: function (pen2, hd) { pen2.part(hd, 'box', [0, 1.1, -0.1], [1.25, 0.3, 1.25], '#3a2a1a'); } });
+          var M = MQ();
+          if (!M) return;
+          // the landlord behind his bar (between the counter and the shelves),
+          // conducting the singing with a cloth, and the regulars on their
+          // stools at the tables, swaying, tankards up on the chorus
+          var lf = frame([spec.p[0], spec.p[1], spec.p[2] + 6.6], Math.PI, 1);
+          var beat = Math.sin(t * 2.2);
+          person(pen, lf, M.merge(M.idle(t, 1), { t: t, kit: ['apron'], wear: ['bowtie'], holdL: 'rag',
+                                                  la: -1.2 - Math.max(0, Math.sin(t * 1.5)) * 1.0, lx: 0.3,
+                                                  aimR: PP.handAt(-1, -0.6, 1.3), nod: beat * 0.06 }));
           for (var i = 0; i < seats.length; i++) {
             var S = seats[i], sway = Math.sin(t * 2.2 + i) * 0.2;
-            var g = child(frame([S[0], spec.p[1], S[1]], S[2] || 0, 1), [0, 0, 0], 0, 0, sway);
-            victorian(pen, g, { coat: ['#4a3a2a', '#2a3a4a', '#5a2a2a'][i % 3], skin: SKINS[(i + 1) % 5], sit: true,
-                                arms: [-1.6 + Math.sin(t * 2.2 + i) * 0.5, -0.4], hat: i % 2 ? topHat('#3a3a3a') : null });
-            pen.part(g, 'cyl', [0.9, 3.2 + Math.sin(t * 2.2 + i) * 0.4, 1.0], [0.6, 1.0, 0.6], '#c8a048');
+            var sf = frame([S[0], spec.p[1], S[1]], S[2] || 0, 1);
+            stool(pen, child(sf, [0, 0, -0.3], 0, 0, 0), 1.5);
+            var up = Math.max(0, Math.sin(t * 2.2 + i));
+            var o = M.merge(PP.seated(1.5, { t: t, hat: i % 2 ? 'tophat' : (i ? 'bowler' : 'flatcap'), hatColour: i % 2 ? '#3a3a3a' : null,
+                                             sway: sway, nod: -0.15 + beat * 0.08, tilt: sway * 0.5, hold: 'tankard', ll: 0, rl: 0 }));
+            o.aimR = [-0.6 - up * 0.2, 1.3 + up * 1.3, 1.4 - up * 0.3];
+            o.aimL = i === 1 ? [0.9, 2.6, 1.0] : PP.handAt(1, 0.6, 1.1);
+            person(pen, child(sf, [0, 0, -0.3], 0, 0, 0), o);
           }
         }
       };
@@ -262,8 +294,19 @@
             var u = ((t * 0.5 + k / 3) % 1);
             pen.r.pushRaw('sph', spec.p[0] + 10.0 + 4.6 + u * 2, 5.0 + u * 1.5, spec.p[2], 0, 0, 0, 0.6 + u, 0.6 + u, 0.6 + u, Rigs.rgb('#e8e8e8'), 0.35 * (1 - u), 0, 3, 0, null);
           }
-          var cf = frame([spec.p[0], 7.2, spec.p[2] - 2.0], Math.PI / 2, 1);
-          victorian(pen, cf, { coat: '#3a3a3a', skin: SKINS[0], sit: true, hat: topHat('#2a2a2a'), arms: [-1.0, -1.0] });
+          // the cabbie high on his seat at the back of the hansom, the reins
+          // in one hand out to the horse, the whip in the other
+          var M = MQ();
+          if (M) {
+            var cf = frame([spec.p[0] - 2.0, 7.6, spec.p[2]], Math.PI / 2, 1);
+            var co = PP.seated(0, { t: t, hat: 'tophat', hatColour: '#2a2a2a', kit: [{ k: 'scarf', c: '#5a2a1a' }], ll: 0, rl: 0,
+                                    nod: 0.1, turn: Math.sin(t * 0.3) * 0.4 });
+            co.aimL = PP.handAt(1, 0.35, 1.15);
+            co.aimR = PP.handAt(-1, -0.7, 1.55 + Math.max(0, Math.sin(t * 0.8)) * 0.4);
+            co.hold = function (pn, h) { pn.part(child(h, [0, 0, 0], -0.9, 0, 0), 'box', [0, 1.4, 0], [0.05, 2.8, 0.05], '#2a1a10'); };
+            var fr = person(pen, cf, co);
+            if (fr) pen.rod(Rigs.point(fr.hand.l, [0, 0, 0.2]), Rigs.point(neck, [0, 2.2, 1.6]), 0.05, '#3a2a1a');
+          }
           if (Math.floor(t / 30) !== last && (t % 30) < 0.2) { last = Math.floor(t / 30); sound(ctx, 'pp_cu_whinny', spec.p, 0.7, 70); }
         }
       };
@@ -278,17 +321,22 @@
           if (beat.length === 2) {
             var span = beat[1][0] - beat[0][0], k = ((t * 1.6) % (span * 2)) / span, back = k > 1;
             var x = beat[0][0] + span * (back ? 2 - k : k);
-            var f = frame([x, beat[0][1], beat[0][2]], back ? -Math.PI / 2 : Math.PI / 2, 1);
-            victorian(pen, f, { coat: '#1a2a4a', legs: '#1a2a4a', skin: SKINS[1], walk: t * 4, arms: [-1.0, 0.2],
-              hat: function (pen2, hd) { pen2.part(hd, 'sph', [0, 1.4, 0], [1.4, 1.8, 1.4], '#1a2a4a'); pen2.part(hd, 'box', [0, 1.6, 0.66], [0.3, 0.3, 0.1], BRASS, { m: 'metal' }); } });
-            pen.part(frame([x + (back ? -1.4 : 1.4), beat[0][1] + 2.6, beat[0][2] + 0.8], 0, 1), 'box', [0, 0, 0], [0.6, 0.8, 0.6], GAS, { m: 'neon' });
+            var f = frame([x, beat[0][1], beat[0][2]], back ? -Math.PI / 2 : Math.PI / 2, 1), M = MQ();
+            // the constable on his beat, his lantern low in one hand, the
+            // other behind his back; the stride kept to his pace
+            if (M) person(pen, f, M.merge(PP.stride(t * 1.6, 0.4), { t: t, hat: 'bobby', wear: ['badge'], holdL: 'lantern',
+                                                                     aimL: [1.5, 0.65, 0.55], aimR: [-0.45, 0.7, -1.2],
+                                                                     turn: Math.sin(t * 0.37) * 0.4 }));
           }
           var bp = spec.boy_p, shout = Math.sin(t * 0.8) > 0.7;
-          if (bp && pen.near !== false) {
-            var bf = frame(bp, Math.PI, 0.75);
-            victorian(pen, bf, { coat: '#5a4a3a', legs: '#3a3a3a', skin: SKINS[0], arms: [shout ? -2.8 : -0.5, -1.2],
-              hat: function (pen2, hd) { pen2.part(hd, 'cyl', [0, 1.3, 0.1], [1.4, 0.4, 1.5], '#4a4a3a'); } });
-            pen.part(frame([bp[0] + 0.8, bp[1] + 2.4, bp[2] - 0.6], 0, 1), 'box', [0, 0, 0], [1.2, 1.4, 0.2], '#e8e0c8');
+          if (bp && pen.near !== false && MQ()) {
+            // the newsboy with his bundle, a paper waved up as he cries it
+            var bf = frame(bp, Math.PI, 1), Mb = MQ();
+            var bo = Mb.merge(Mb.idle(t, 5), { t: t, scale: 0.78, hat: 'flatcap', hatColour: '#4a4a3a', kit: ['satchel'],
+                                              holdL: 'papers', aimL: [1.45, 0.8, 0.5], hold: 'newspaper' });
+            if (shout) { bo.aimR = [-1.0, 3.9, 0.8]; bo.nod = -0.25; bo.bob = Math.abs(Math.sin(t * 6)) * 0.15; }
+            else { bo.aimR = PP.handAt(-1, -0.6, 1.5); bo.turn = Math.sin(t * 0.6) * 0.5; }
+            person(pen, bf, bo);
           }
           var br = spec.brazier_p;
           if (br) {
@@ -353,7 +401,8 @@
           pen.part(f, 'box', [0, 1.4, 0], [5.0, 2.8, 3.0], '#3a2416');
           pen.part(f, 'box', [0, 2.85, 0.4], [2.8, 0.1, 2.0], '#e8e0c8', { dec: 'harlequin' });
           var reach = t - moved < 1.5 ? Math.sin((t - moved) / 1.5 * Math.PI) : 0;
-          victorian(pen, child(f, [0, 2.8, -1.6], 0, 0, 0), { coat: '#2a5a3a', legs: '#2a5a3a', skin: '#c8a888', sit: true,
+          // (an automaton, not a person: its old wooden body)
+          if (PP.blocky) PP.blocky(pen, child(f, [0, 2.8, -1.6], 0, 0, 0), { shirt: '#2a5a3a', legs: '#2a5a3a', skin: '#c8a888', sit: true,
             arms: [-1.0 - reach * 0.9, -0.8],
             hat: function (pen2, hd) { pen2.part(hd, 'cyl', [0, 1.4, 0], [1.6, 0.9, 1.6], '#c84a2a'); pen2.part(hd, 'box', [0, 0.5, 0.62], [0.9, 0.2, 0.06], '#1a1a1a'); } });
           for (var k = 0; k < 6; k++) {
@@ -424,9 +473,9 @@
           var f = frame([spec.p[0], spec.p[1] - 0.6 + open * 0.8, spec.p[2]], t * 2 * open, 0.5);
           pen.part(f, 'cone', [0, 0.6, 0], [1.4, 0.6, 1.4], '#f8d8e4');
           pen.part(f, 'box', [0, 1.4, 0], [0.4, 1.0, 0.3], '#f8d8e4');
-          pen.part(f, 'sph', [0, 2.1, 0], [0.4, 0.4, 0.4], SKINS[0]);
-          pen.part(f, 'box', [0, 1.8, 0], [1.6, 0.12, 0.12], SKINS[0], { rz: Math.sin(t * 2) * 0.3 });
-          pen.part(f, 'box', [0.1, 0.0, 0], [0.12, 0.8, 0.12], SKINS[0]);
+          pen.part(f, 'sph', [0, 2.1, 0], [0.4, 0.4, 0.4], PORCELAIN);
+          pen.part(f, 'box', [0, 1.8, 0], [1.6, 0.12, 0.12], PORCELAIN, { rz: Math.sin(t * 2) * 0.3 });
+          pen.part(f, 'box', [0.1, 0.0, 0], [0.12, 0.8, 0.12], PORCELAIN);
         }
       };
     });

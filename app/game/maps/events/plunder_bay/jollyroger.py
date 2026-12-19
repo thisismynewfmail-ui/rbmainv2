@@ -218,10 +218,11 @@ def _coaster(isle: Isle) -> None:
     top = b.surface(sx, sz, 80.0)
     b.box([sx, (top + 27.0) / 2.0, sz - 2.6], [12.0, 27.0 - top, 2.4], "#e8e0d0")
     b.box([sx, 27.0 + 0.2, sz - 2.6], [12.0, 0.4, 3.6], PLANK)
+    # (its roof high enough to clear the riders' heads)
     for e in (-5.6, 5.6):
-        b.box([sx + e, 27.4 + 2.2, sz - 3.4], [0.4, 4.4, 0.4], WHITE, collide=False)
+        b.box([sx + e, 27.4 + 3.5, sz - 3.4], [0.4, 7.0, 0.4], WHITE, collide=False)
     for k in range(6):
-        b.box([sx - 5.0 + k * 2.0, 31.8, sz - 2.4], [2.0, 0.3, 4.8], (RED, WHITE)[k % 2], collide=False)
+        b.box([sx - 5.0 + k * 2.0, 34.4, sz - 2.4], [2.0, 0.3, 4.8], (RED, WHITE)[k % 2], collide=False)
     b.rig("pb_coaster", 0.0, 0.0, 0.0, path=[list(p) for p in COASTER], cars=4)
 
 
@@ -289,7 +290,7 @@ def _terrace(isle: Isle) -> None:
         b.cyl([cx, top + 0.6 + 4.9, cz], [1.4, 9.8, 1.4], WHITE)
         b.cyl([cx, top + 0.6 + 3.0, cz], [1.6, 0.6, 1.6], RED)
         b.cyl([cx, top + 0.6 + 6.2, cz], [1.6, 0.6, 1.6], RED)
-        b.rig("pb_chairs", cx, top, cz, h=10.4, r=3.6, len=4.4, n=12, seed=2.0 + sgn,
+        b.rig("pb_chairs", cx, top, cz, h=10.4, r=5.5, len=5.2, n=7, seed=2.0 + sgn,
               colour=RED if sgn < 0 else TEAL)
         for k in range(16):
             a = (k + 0.5) * math.tau / 16.0
@@ -656,23 +657,10 @@ def _bandstand(isle: Isle) -> None:
         f = (f + 0.5) / 5.0 * 13.0 - 6.5
         bx, bz = ((f, -6.6), (6.6, f), (-f, 6.6), (-6.6, -f))[side]
         b.sphere([x + bx, 7.45, z + bz], [0.36, 0.36, 0.36], BULB, material="neon", collide=False)
-    # the band
-    for k, (bx, bz, instrument) in enumerate(((-2.6, -2.2, "drum"), (2.6, -2.2, "fiddle"), (-2.6, 2.0, "squeeze"),
-                                               (2.6, 2.0, "horn"))):
-        px, pz = x + bx, z + bz
-        y = 1.3
-        b.box([px, y + 1.0, pz], [1.2, 2.0, 0.9], "#0d69ac")
-        b.box([px, y + 2.9, pz], [1.6, 1.8, 1.0], (RED, "#c4281c", "#2a6ab8", RED)[k])
-        b.box([px, y + 4.2, pz], [1.0, 0.9, 0.9], "#f5cd30")
-        b.box([px, y + 4.85, pz], [1.4, 0.4, 1.3], "#1a1a22")
-        if instrument == "drum":
-            b.cyl([px, y + 2.2, pz + 1.2], [1.6, 1.2, 1.6], "#e8e0d0")
-        elif instrument == "fiddle":
-            b.box([px + 0.6, y + 3.3, pz + 0.75], [0.4, 0.9, 0.5], "#8a4a1a")
-        elif instrument == "squeeze":
-            b.box([px, y + 2.8, pz + 0.75], [1.4, 0.8, 0.5], "#c8302a")
-        else:
-            b.cone([px, y + 3.4, pz + 0.95], [0.9, 0.9, 0.9], GOLD, material="metal", collide=False)
+    # the band, in an arc facing the lawn and the steps (a rig: they play)
+    band = [(-4.5, 0.6, 0.25, "fiddle"), (-1.9, -2.2, 0.05, "drum"), (1.9, -2.2, -0.05, "squeeze"),
+            (4.5, 0.6, -0.25, "horn")]
+    b.rig("pb_band", x, 1.3, z, spots=[b.at(x + bx, 1.3, z + bz) + [yaw, what] for bx, bz, yaw, what in band])
     b.rig("pb_notes", x, 6.0, z, n=9, seed=3.0)
     isle.loot(x, 1.2, z + 4.2, "any", "the bandstand")
     b.landmark(x, z, "the bandstand")

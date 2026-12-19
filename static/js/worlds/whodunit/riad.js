@@ -192,7 +192,8 @@
   var Rigs = global.Rigs, W = global.WdRig;
   if (Rigs && W) {
     var frame = Rigs.frame, child = Rigs.child;
-    var figure = W.figure, dist = W.dist;
+    var person = W.person, dist = W.dist, mix = W.mix, pose = W.pose, grip = W.grip;
+    var HATS = W.HATS, WEAR = W.WEAR, PROPS = W.PROPS;
     var Z0 = frame([0, 0, 0], 0, 1);
     function viewer(ctx) { return ctx.viewer ? ctx.viewer() : null; }
     function viewerNear(ctx, p, r) {
@@ -240,16 +241,13 @@
       return total;
     }
     function wrap(a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; }
-    function fez(colour) {
-      return function (pen, h) {
-        pen.part(h, 'cyl', [0, 1.55, 0], [1.0, 0.8, 1.0], colour || '#b8242a');
-        pen.part(h, 'box', [0.45, 1.5, 0], [0.06, 0.7, 0.06], '#1a1a1a');
-      };
-    }
-    function turban(colour) {
-      return function (pen, h) { pen.part(h, 'cyl', [0, 1.4, 0], [1.5, 0.7, 1.5], colour || '#f2ece0'); };
-    }
-    var DJELLABA = { shirt: '#c8b088', pants: '#c8b088', sleeve: '#c8b088', skin: '#b07a52', hat: turban('#f2ece0') };
+    // the souk's people: a white turban, or a fez
+    var TURBAN = { hat: HATS.turban, hatColour: '#f2ece0' };
+    var FEZ = { hat: HATS.fez, hatColour: '#b8242a' };
+    // sat on the ground: on the heels, the knees in front (the shins folded
+    // under the thighs), or with the legs out
+    var KNEEL = { sit: 'ground', seat: 1.0, lk: Math.PI - 0.12, rk: Math.PI - 0.12 };
+    var LEGS_OUT = { sit: 'ground', seat: 0 };
 
     /* The courtyard's fountain: water rising from the brass ball, spilling
        over the bowl of zellige. */
@@ -311,24 +309,32 @@
        double bass -- and in the sandstorm they play on, faster. */
     Rigs.register('riad_band', function (spec, ctx) {
       var played = -99;
-      var LOOK = { shirt: '#f2f0ea', pants: '#1a1a1a', vest: '#1a1a1a', tie: '#1a1a1a', skin: '#8a5a3a' };
+      var LOOK = { wear: [WEAR.bowtie('#1a1a1a')] };
       return {
         radius: 60,
         draw: function (pen, t) {
           var f0 = frame(spec.p, spec.yaw || 0, 1);
           var tempo = storm(ctx) ? 1.6 : 1.0;
           var ph = t * tempo;
-          // the piano and its player
-          pen.part(child(f0, [-3, 0, 1.4], 0, 0, 0), 'box', [0, 2.2, 0], [4.0, 4.4, 1.6], '#1a1210');
-          figure(pen, child(f0, [-3, -0.6, 0], 0, 0, 0), LOOK, { la: 1.1 + Math.sin(ph * 9) * 0.12, ra: 1.1 + Math.cos(ph * 11) * 0.12, nod: 0.25, ll: 1.3, rl: 1.3 });
-          // the saxophone
-          var h = figure(pen, child(f0, [0, 0, 0], 0, Math.sin(ph * 2) * 0.15, 0), LOOK, { la: 1.2, ra: 1.0, lx: 0.3, rx: -0.3, nod: -0.2 + Math.sin(ph * 3) * 0.1, lean: Math.sin(ph * 2) * 0.1 });
-          pen.part(child(f0, [0, 3.4, 0.9], 0.2, 0, 0), 'cyl', [0, 0, 0], [0.5, 2.6, 0.5], BRASS, { m: 'metal' });
-          pen.part(child(f0, [0, 2.2, 1.2], 0, 0, 0), 'cyl', [0, 0, 0], [0.9, 0.6, 0.9], BRASS, { m: 'metal' });
-          // the bass
-          figure(pen, child(f0, [3, 0, 0], 0, 0, 0), LOOK, { la: 1.6, lx: 0.6, ra: 0.9 + Math.abs(Math.sin(ph * 4)) * 0.3, rx: -0.2 });
-          pen.part(child(f0, [3.2, 0, 1.0], 0, 0, 0.1), 'box', [0, 3.2, 0], [1.4, 5.6, 0.7], '#6a3414');
-          if (h && pen.near) pen.part(h, 'cyl', [0, 1.4, 0], [1.3, 0.14, 1.3], '#1a1a1a');
+          // the upright piano (its keys, its lid), the bench, and its player
+          var pf = child(f0, [-3, 0, 1.4], 0, 0, 0);
+          pen.part(pf, 'box', [0, 2.2, 0.2], [4.0, 4.4, 1.2], '#1a1210');
+          pen.part(pf, 'box', [0, 2.95, -0.62], [3.8, 0.2, 0.7], '#f2ece0');
+          pen.part(pf, 'box', [0, 3.2, -0.5], [3.8, 0.3, 0.5], '#1a1210');
+          pen.part(child(f0, [-3, 0, -0.2], 0, 0, 0), 'box', [0, 0.75, 0], [2.6, 0.3, 1.2], '#1a1210');
+          pen.part(child(f0, [-3, 0, -0.2], 0, 0, 0), 'box', [0, 0.3, 0], [2.2, 0.6, 0.9], '#2a1a14');
+          person(pen, child(f0, [-3, 0, -0.2], 0, 0, 0), mix(LOOK, {
+            t: t, sit: 'chair', seat: 0.9, lean: 0.12, nod: 0.3 + Math.sin(ph * 1.1) * 0.06,
+            aimL: grip(1, 0.42 + Math.sin(ph * 1.3) * 0.22, 1.08 + Math.max(0, Math.sin(ph * 9)) * 0.12, 0.12),
+            aimR: grip(-1, -0.42 + Math.sin(ph * 0.9) * 0.22, 1.08 + Math.max(0, Math.cos(ph * 11)) * 0.12, 0.12) }));
+          // the saxophone, swaying, in a pork-pie hat
+          var sx = W.play('sax', ph, 1);
+          var sfr = person(pen, child(f0, [0, 0, 0], 0, Math.sin(ph * 2) * 0.15, 0), mix(sx.o, LOOK, { t: t, hat: HATS.fedora, hatColour: '#1a1a1a' }));
+          if (sfr) sx.draw(pen, sfr);
+          // the bass, plucked
+          var bs = W.play('bass', ph, 2);
+          var bfr = person(pen, child(f0, [3.2, 0, 0], 0, -0.2, 0), mix(bs.o, LOOK, { t: t }));
+          if (bfr) bs.draw(pen, bfr);
           if (ctx.sound && t - played > 6.0 / tempo && viewerNear(ctx, spec.p, 46)) { played = t; ctx.sound('wd_riad_jazz', spec.p, 0.6); }
         }
       };
@@ -343,8 +349,19 @@
         draw: function (pen, t) {
           var f = frame(spec.p, spec.yaw || 0, 1);
           var sw = Math.sin(t * 1.8) * 0.3;
-          figure(pen, child(f, [0, -1.2, 0], 0, 0, 0), DJELLABA, { la: 1.4, ra: 1.4, lx: 0.3, rx: 0.3, nod: 0.1, turn: sw * 0.3, ll: 1.4, rl: 1.4 });
-          pen.part(child(f, [0, 3.0, 0.9], 1.3, 0, 0), 'cyl', [0, 0.6, 0], [0.3, 1.4, 0.3], '#c8a058');
+          // sat back on his heels on the mat in his turban, the pungi at his
+          // lips, swaying with it
+          var fr = person(pen, child(f, [0, 0, -0.7], 0, 0, 0), mix(KNEEL, TURBAN, {
+            t: t, kit: [{ k: 'neckerchief', c: '#2a7a6a' }], nod: 0.15, twist: sw * 0.25, turn: sw * 0.2,
+            aimL: [0.18, 2.15, 1.45], aimR: [-0.18, 2.05, 1.45] }));
+          if (fr) {
+            var mouth = Rigs.point(fr.head, [0, 0.3, 0.72]);
+            var gp = [(fr.hand.l.p[0] + fr.hand.r.p[0]) / 2, (fr.hand.l.p[1] + fr.hand.r.p[1]) / 2, (fr.hand.l.p[2] + fr.hand.r.p[2]) / 2];
+            var gf = frame(gp, (spec.yaw || 0) + sw * 0.2, 1);
+            pen.rod(mouth, gp, 0.12, '#c8a058');
+            pen.part(gf, 'sph', [0, -0.1, 0.25], [0.6, 0.55, 0.75], '#c8a058');
+            pen.rod(Rigs.point(gf, [0.08, -0.2, 0.55]), Rigs.point(gf, [0.1, -0.5, 1.3]), 0.1, '#8a6a3a');
+          }
           var rise = 0.6 + 0.4 * Math.sin(t * 0.4);
           for (var k = 0; k < 6; k++) {
             var u = k / 5;
@@ -366,13 +383,20 @@
         radius: 50,
         draw: function (pen, t) {
           var c = spec.p;
-          figure(pen, frame(c, Math.sin(t * 0.3) * 1.2, 1), { shirt: '#f2ece0', pants: '#f2ece0', sleeve: '#f2ece0', skin: '#a8724a', hat: fez() },
-                 { la: 1.5 + Math.sin(t * 2.1) * 0.8, ra: 1.0 + Math.cos(t * 1.7) * 0.9, lx: 0.4, rx: 0.3, nod: Math.sin(t * 1.3) * 0.2 });
+          // the storyteller in his fez, turning slowly to the circle, his
+          // arms telling the tale
+          var turnTo = Math.sin(t * 0.3) * 1.2;
+          person(pen, frame(c, turnTo, 1), mix(FEZ, { t: t, kit: [{ k: 'scarf', c: '#c8a040' }],
+            la: -1.3 - Math.sin(t * 2.1) * 0.8, ra: -0.9 - Math.cos(t * 1.7) * 0.9, lx: 0.4, rx: 0.3,
+            nod: Math.sin(t * 1.3) * 0.15, twist: Math.sin(t * 0.7) * 0.2, bob: Math.max(0, Math.sin(t * 1.9)) * 0.05 }));
+          // the circle round him on the ground, hanging on every word
           for (var i = 0; i < n; i++) {
             var a = i * TAU / n;
-            var q = [c[0] + Math.sin(a) * 5.2, c[1] - 1.2, c[2] + Math.cos(a) * 5.2];
-            var look = i % 2 ? DJELLABA : { shirt: '#3a5a8a', pants: '#3a5a8a', skin: '#b07a52', hat: fez('#8a1a24') };
-            figure(pen, frame(q, a + Math.PI, 1), look, { ll: 1.4, rl: 1.4, la: 0.4, ra: 0.4, nod: 0.15 + Math.sin(t + i) * 0.05 });
+            var q = [c[0] + Math.sin(a) * 5.4, c[1], c[2] + Math.cos(a) * 5.4];
+            var listen = i % 2 ? mix(TURBAN, LEGS_OUT) : mix(FEZ, KNEEL, { hatColour: '#8a1a24' });
+            person(pen, frame(q, a + Math.PI, 1), mix(listen, {
+              t: t, aimL: grip(1, 0.6, i % 2 ? 0.35 : 0.55), aimR: grip(-1, -0.6, i % 2 ? 0.35 : 0.55),
+              nod: 0.1 + Math.sin(t * 1.1 + i) * 0.05, lean: 0.06 }));
           }
         }
       };
@@ -382,21 +406,43 @@
        his cap's tassel flying. */
     Rigs.register('riad_gnawa', function (spec, ctx) {
       var n = spec.n || 4, played = -99;
-      var LOOK = { shirt: '#f2ece0', pants: '#2a5ab8', skin: '#6a4a32', hat: function (pen, h) {
-        pen.part(h, 'cyl', [0, 1.45, 0], [1.3, 0.6, 1.3], '#c83a3a');
-        for (var k = 0; k < 6; k++) pen.part(h, 'sph', [Math.cos(k) * 0.6, 1.4, Math.sin(k) * 0.6], [0.2, 0.2, 0.2], '#f2ece0');
-      } };
+      // in their cowrie caps: two on the big tbel drums, two with the iron
+      // qraqeb clattering in both hands, and a dancer spinning
+      var LOOK = { hat: HATS.gnawa, hatColour: '#c83a3a' };
+      function qraqeb(pen, h) {
+        pen.part(h, 'cyl', [0, 0.05, 0.25], [0.6, 0.08, 0.36], '#5a5a60', { m: 'metal', rx: 0.3 });
+        pen.part(h, 'cyl', [0, 0.2, 0.25], [0.6, 0.08, 0.36], '#5a5a60', { m: 'metal', rx: -0.3 });
+      }
+      function drumStick(pen, h) { pen.part(h, 'cyl', [0, -0.05, 0.45], [0.08, 1.0, 0.08], '#8a6a44', { rx: 1.3 }); }
       return {
         radius: 60,
         draw: function (pen, t) {
           var f0 = frame(spec.p, spec.yaw || 0, 1);
           for (var i = 0; i < n; i++) {
-            var hit = Math.abs(Math.sin(t * 6 + i));
-            figure(pen, child(f0, [(i - (n - 1) / 2) * 2.6, 0, 0], 0, 0, 0), LOOK, { la: 1.0 + hit * 0.6, ra: 1.0 + (1 - hit) * 0.6, lx: 0.4, rx: 0.4, ll: Math.sin(t * 3 + i) * 0.2, rl: -Math.sin(t * 3 + i) * 0.2 });
+            var hit = Math.max(0, Math.sin(t * 6.3 + i * 1.7));
+            var step = Math.sin(t * 3.15 + i);
+            var g = child(f0, [(i - (n - 1) / 2) * 3.3, 0, 0], 0, (i - (n - 1) / 2) * -0.1, 0);
+            var o = mix(LOOK, { t: t, ll: step * 0.12, rl: -step * 0.12, bob: Math.abs(step) * 0.05, nod: 0.1 + hit * 0.06,
+                                tassel: 0.2, tasselYaw: 0 });
+            if (i % 3 === 0) {
+              // the tbel on its strap at the hip, struck with a stick
+              o.aimR = grip(-1, -0.7, 0.45 + hit * 0.5); o.hold = drumStick;
+              o.aimL = grip(1, 0.6, 0.55); o.tipL = 0;
+              var fr = person(pen, g, o);
+              if (fr) {
+                pen.part(fr.trunk, 'cyl', [-0.35, 0.2, 0.95], [1.4, 0.9, 1.4], '#c8a070', { rx: Math.PI / 2 - 0.3, rz: 0.3 });
+                pen.part(fr.trunk, 'box', [0.1, 1.2, 0.56], [0.12, 2.4, 0.06], '#5a3a24', { rz: -0.6 });
+              }
+            } else {
+              // the qraqeb, clapped together in front of the chest
+              var cl = 0.42 + Math.abs(Math.sin(t * 6.3 + i)) * 0.4;
+              o.aimL = [cl, 1.3, 1.45]; o.aimR = [-cl, 1.3, 1.45]; o.hold = qraqeb; o.holdL = qraqeb;
+              person(pen, g, o);
+            }
           }
           var spin = t * 4;
-          var h = figure(pen, child(f0, [0, 0, 3.6], 0, spin, 0), LOOK, { la: 2.6, ra: 2.6, lx: 0.4, rx: 0.4, nod: -0.2 });
-          if (h) pen.part(child(h, [0, 1.7, 0], 0, 0, 1.2), 'box', [0, 0.8, 0], [0.12, 1.6, 0.12], '#1a1a1a');
+          person(pen, child(f0, [0, 0, 3.8], 0, spin, 0), mix(LOOK, { t: t, la: -2.6, ra: -2.6, lx: 0.4, rx: 0.4, nod: -0.25,
+            tassel: 1.25, tasselYaw: Math.PI, bob: Math.abs(Math.sin(t * 8)) * 0.15, ll: Math.sin(t * 8) * 0.2, rl: -Math.sin(t * 8) * 0.2 }));
           if (ctx.sound && t - played > 3.4 && viewerNear(ctx, spec.p, 36)) { played = t; ctx.sound('wd_riad_qraqeb', spec.p, 0.5); }
         }
       };
@@ -409,8 +455,13 @@
         draw: function (pen, t) {
           var f = frame(spec.p, spec.yaw || 0, 1);
           var press = Math.abs(Math.sin(t * 2.2));
-          figure(pen, f, { shirt: '#f2ece0', pants: '#5a4a3a', apron: '#2a7a4a', skin: '#b07a52', hat: fez() }, { la: 1.2, ra: 1.0 + press * 0.6, lean: 0.2, nod: 0.3 });
-          pen.part(Z0, 'cyl', [spec.p[0] + 0.6, spec.p[1] + 3.6 + press * 0.3, spec.p[2] - 1.2], [0.5, 0.5, 0.5], '#ff9a1a');
+          // in his fez and his green apron at the cart's edge, bearing down
+          // on the press (an orange under his hand on the cart's top)
+          person(pen, f, mix(FEZ, pose('idle', t, 3), {
+            t: t, kit: [{ k: 'apron', c: '#2a7a4a' }], lean: 0.2, nod: 0.35,
+            aimR: grip(-1, -0.6, 1.85 + (1 - press) * 0.3, 0.2), aimL: grip(1, 0.55, 1.6, 0.2) }));
+          pen.part(f, 'cyl', [-0.6, 3.55 + (1 - press) * 0.3, 1.75], [0.5, 0.5, 0.5], '#ff9a1a');
+          pen.part(f, 'cyl', [-0.6, 3.45, 1.75], [0.9, 0.1, 0.9], '#c8ccd4', { m: 'metal' });
         }
       };
     });

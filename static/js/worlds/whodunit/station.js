@@ -86,7 +86,7 @@
   var Rigs = global.Rigs, W = global.WdRig;
   if (Rigs && W) {
     var frame = Rigs.frame, child = Rigs.child, hash = Rigs.hash;
-    var figure = W.figure, dist = W.dist;
+    var person = W.person, dist = W.dist, mix = W.mix;
     var Z0 = frame([0, 0, 0], 0, 1);
     function viewerNear(ctx, p, r) {
       var v = ctx.viewer ? ctx.viewer() : null;
@@ -249,7 +249,7 @@
     /* The mini-sub: moored in the moon pool, bobbing; now and then out on
        its rounds about the station, its lamps on, and back. */
     Rigs.register('station_minisub', function (spec, ctx) {
-      var moor = spec.moored || spec.p, R = spec.loop_r || 40, hummed = -99;
+      var moor = spec.moored_p || spec.moored || spec.p, R = spec.loop_r || 40, hummed = -99;
       function sub(pen, f, t) {
         pen.part(f, 'sph', [0, 0, 0], [3.6, 3.4, 7.0], YELLOW);
         pen.part(f, 'sph', [0, 0.6, 2.4], [2.2, 2.0, 2.2], '#9fd8ff', { m: 'glass', a: 0.5 });
@@ -338,10 +338,13 @@
        station, a lamp each. */
     Rigs.register('station_divers', function (spec) {
       var path = spec.path || [spec.p, spec.p];
-      var SUIT = { shirt: '#b8a878', pants: '#b8a878', shoes: '#3a3a40', hands: '#5a4a3a', hat: function (pen, h) {
-        pen.part(h, 'sph', [0, 0.6, 0], [2.0, 2.0, 2.0], '#c89a3a', { m: 'metal' });
-        pen.part(h, 'cyl', [0, 0.6, 0.95], [0.9, 0.12, 0.9], '#9fd8ff', { m: 'glass', a: 0.6, rx: Math.PI / 2 });
-      } };
+      // in the brass helmet and its corselet, a lamp in the hand
+      var SUIT = { hat: W.HATS.diving, wear: [W.WEAR.corselet('#c89a3a')], hold: W.PROPS.lantern };
+      var total = 0;
+      for (var i = 0; i < path.length; i++) {
+        var a0 = path[i], b0 = path[(i + 1) % path.length];
+        total += Math.hypot(b0[0] - a0[0], b0[2] - a0[2]);
+      }
       function at(u) {
         u = ((u % 1) + 1) % 1;
         var n = path.length, seg = u * n, k = Math.floor(seg), f = seg - k;
@@ -355,9 +358,12 @@
           for (var d = 0; d < 2; d++) {
             var q = at(t * 0.008 + d * 0.5);
             if (pen.away(q) > 120) continue;
-            var sw = Math.sin(t * 3 + d) * 0.3;
-            figure(pen, frame([q[0], q[1], q[2]], q[3], 1), SUIT, { la: sw, ra: 1.2, ll: -sw, rl: sw, lean: 0.1,
-              hold: function (pen2, hand, side) { if (side > 0) pen2.part(hand, 'box', [0, -0.2, 0.3], [0.5, 0.5, 0.6], '#fff4c8', { m: 'neon' }); } });
+            // the heavy, slow tread of a man in lead boots, the stride
+            // matched to the ground he covers round the circuit
+            var walked = (t * 0.008 + d * 0.5) * total;
+            var o = mix(W.pose('walk', walked / 1.6 * Math.PI, 0.42), SUIT, { t: t, lean: 0.14, nod: 0.1 });
+            o.ra = -0.7; o.rx = 0.15;
+            person(pen, frame([q[0], q[1], q[2]], q[3], 1), o);
             if (pen.near) {
               var u = (t * 0.6 + d) % 1;
               pen.part(Z0, 'sph', [q[0], q[1] + 7 + u * 6, q[2]], [0.4, 0.4, 0.4], '#e8f6ff', { a: 0.6 * (1 - u), m: 'glass' });

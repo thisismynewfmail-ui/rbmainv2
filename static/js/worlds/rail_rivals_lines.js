@@ -456,13 +456,36 @@
         for (var mk2 = -1; mk2 <= 1; mk2 += 2) {
           part(r, b, yaw, 'box', [mk2 * 2.2, 7.4, -len / 2 + 1.0], [0.6, 0.8, 0.6], '#ff3a2a', { m: 2 });
         }
-        var wave = Math.sin(time * 5) * 0.6;
-        part(r, b, yaw, 'box', [1.0, 4.0, -len / 2 + 0.9], [0.9, 1.6, 0.6], '#3a4a6a');
-        part(r, b, yaw, 'box', [1.0, 5.2, -len / 2 + 0.9], [0.7, 0.7, 0.7], '#f5cd30');
-        part(r, b, yaw, 'box', [1.0, 5.65, -len / 2 + 0.9], [0.8, 0.25, 0.8], '#2a3a5a');
-        part(r, b, yaw, 'box', [1.75, 4.7 + wave * 0.4, -len / 2 + 0.6 - wave * 0.3], [0.3, 1.1, 0.3], '#f5cd30');
-        part(r, b, yaw, 'box', [1.9, 4.1 + wave * 0.8, -len / 2 + 0.4 - wave * 0.5], [0.4, 0.5, 0.4], '#ffcf6a', { m: 2 });
+        brakeman(r, b, yaw, len, time);
       }
+    }
+
+    /* The brakeman on the caboose's back platform, looking back down the
+       line: a mannequin (static/js/game/mannequin.js) in his railroad cap
+       and neckerchief, one hand on the grab iron and the other swinging
+       his lantern side to side -- at the train's own scale, a little under
+       a player's height, so he stands under the roof line. */
+    var LANTERN = function (pen, h, o) {
+      var Rg = global.Rigs;
+      pen.part(h, 'box', [0, -0.1, 0.25], [0.06, 0.3, 0.06], '#2a2826');
+      var g = Rg.child(h, [0, -0.45, 0.25], 0, 0, Math.sin((o.t || 0) * 5) * 0.4);
+      pen.part(g, 'box', [0, 0, 0], [0.5, 0.62, 0.5], '#2a2826', { m: 'metal' });
+      pen.part(g, 'cyl', [0, -0.02, 0], [0.56, 0.44, 0.56], '#ffcf6a', { m: 'neon' });
+    };
+    function brakeman(r, b, yaw, len, time) {
+      var Rg = global.Rigs, M = global.Mannequin;
+      if (!Rg || !M) return;
+      var pen = new Rg.Pen(r), eye = ctx.eye ? ctx.eye() : null;
+      pen.near = !eye || Math.hypot(eye[0] - b[0], eye[2] - b[2]) < 160;
+      pen.eye = eye;
+      var car = Rg.frame([b[0], b[1], b[2]], yaw);
+      var f = Rg.child(car, [1.0, 2.95, -len / 2 + 0.95], 0, Math.PI - 0.25, 0, 0.8);
+      var swing = Math.sin(time * 5);
+      M.draw(pen, f, {
+        hat: 'peaked', hatColour: '#2a3a5a', band: '#1a2436', badge: '#c8a040', kit: [{ k: 'neckerchief', c: '#c8282a' }],
+        t: time, hold: LANTERN, ra: -2.4, rx: 0.35 + swing * 0.45, aimL: [1.75, 0.9, 0.6], lean: 0.05,
+        turn: 0.2 + swing * 0.08, nod: -0.05
+      });
     }
 
     function drawTrain(r, time, dt) {

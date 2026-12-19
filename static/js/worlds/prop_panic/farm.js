@@ -29,7 +29,6 @@
   var NAME = 'The Big Red Barn', ACCENT = '#a8282a';
   var TAU = Math.PI * 2;
   var RED = '#a8282a', WHITE = '#f0ece0', HAY = '#d8b860', WOOD = '#6a4a2a';
-  var SKINS = ['#f0d0b0', '#e8c8a0', '#c89070', '#8a5a3a', '#d8a878'];
 
   // =============================================================== sounds
   var GA = global.GameAudio;
@@ -89,8 +88,13 @@
       return !!(e && Math.hypot(e[0] - p[0], e[1] - p[1], e[2] - p[2]) < far);
     }
     function sound(ctx, name, p, vol, far) { if (ctx && ctx.sound && heard(ctx, p, far || 80)) ctx.sound(name, p, vol || 1); }
-    function person(pen, f, o) { return PP.figure ? PP.figure(pen, f, o) : null; }
-    function strawHat(pen, hd) { pen.part(hd, 'cyl', [0, 1.25, 0], [2.0, 0.15, 2.0], '#d8c080'); pen.part(hd, 'cyl', [0, 1.5, 0], [1.2, 0.5, 1.2], '#d8c080'); }
+    /* Somebody in a scene: one of the map's mannequins (PPRigs.person,
+       static/js/game/mannequin.js) -- the farmhands in straw hats and
+       neckerchiefs, Grandma in her bonnet and specs. */
+    function person(pen, f, o) { return PP.person ? PP.person(pen, f, o) : null; }
+    function MQ() { return global.Mannequin; }
+    function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+    var STRAW = { hat: 'cowboy', hatColour: '#d8c080', band: '#8a5a2a' };
     function windy(ctx) { return twist(ctx) === 'on' ? 3 : twist(ctx) === 'warn' ? 2 : 1; }
     function along(pts, s) {
       var total = 0, legs = [], i;
@@ -282,7 +286,20 @@
             var big = w < 2;
             pen.part(child(f, [w % 2 ? 2.4 : -2.4, big ? 2.7 : 1.4, big ? -2.4 : 3.4], t * (big ? 2 : 4), 0, 0), 'cyl', [0, 0, 0], [big ? 5.4 : 2.8, 0.7, big ? 5.4 : 2.8], '#1a1a1a', { rz: Math.PI / 2 });
           }
-          person(pen, child(f, [0, 3.4, -2.2], 0, 0, 0), { shirt: '#4a6a9a', legs: '#2a3a6a', skin: SKINS[0], sit: true, arms: [-1.2, -1.2], hat: strawHat });
+          // the farmer up on the seat over the back axle, hands on the wheel
+          // (its column up out of the bonnet), looking about the field
+          var M = MQ();
+          pen.part(f, 'box', [0, 5.0, 0.4], [0.2, 2.2, 0.2], '#2a2a2a', { rx: -0.5 });
+          pen.part(f, 'cyl', [0, 6.0, -0.15], [1.4, 0.12, 1.4], '#1a1a1a', { rx: -0.5 });
+          if (M) {
+            var df = child(f, [0, 0, -2.6], 0, 0, 0);
+            var dro = PP.seated(7.1, { t: t, kit: [{ k: 'neckerchief', c: '#c8282a' }], ll: -0.4, rl: -0.4, lk: -0.2, rk: -0.2,
+                                       turn: Math.sin(t * 0.3) * 0.5, lean: 0.12 });
+            dro = M.merge(STRAW, dro);
+            dro.aimL = PP.reach(df, dro, Rigs.point(f, [0.55, 6.1, -0.2]));
+            dro.aimR = PP.reach(df, dro, Rigs.point(f, [-0.55, 6.1, -0.2]));
+            person(pen, df, dro);
+          }
           if (PP.puff) PP.puff(pen, [at.p[0], at.p[1] + 9 + (t * 0.8 % 1) * 3, at.p[2]], (t * 0.8) % 1, 1.2, '#6a6a6a', 0.4);
         }
       };
@@ -292,11 +309,29 @@
         radius: 60,
         draw: function (pen, t) {
           if (!pen.near) return;
+          // Grandma rocking in her rocking chair (it rocks with her, on its
+          // runners), knitting; the ball of wool on the boards at her feet
           var rock = Math.sin(t * 1.4) * 0.12;
-          var f = child(frame(spec.p, Math.PI, 1), [0, 0, 0], rock, 0, 0);
-          person(pen, f, { shirt: '#6a5a8a', legs: '#6a5a8a', skin: SKINS[0], sit: true, arms: [-1.0 + Math.sin(t * 6) * 0.1, -1.0 - Math.sin(t * 6) * 0.1],
-                           hat: function (pn, hd) { pn.part(hd, 'sph', [0, 1.1, -0.2], [1.3, 0.8, 1.2], '#e8e8e8'); pn.part(hd, 'box', [0, 0.75, 0.62], [0.9, 0.2, 0.05], '#c8a048'); } });
-          pen.part(f, 'sph', [0, 2.6, 1.6], [0.6, 0.6, 0.6], '#c84a4a');
+          // (facing out over the yard, the way the porch's other rocker does)
+          var f = child(frame(spec.p, 0, 1), [0, 0, -0.3], rock, 0, 0);
+          var W = '#8a6a44', WL = '#a8865a';
+          pen.part(f, 'box', [-0.85, 0.12, 0], [0.25, 0.25, 2.5], '#5a4030', { rx: 0 });
+          pen.part(f, 'box', [0.85, 0.12, 0], [0.25, 0.25, 2.5], '#5a4030');
+          [[-0.8, 0.6], [0.8, 0.6], [-0.8, -0.6], [0.8, -0.6]].forEach(function (l) { pen.part(f, 'box', [l[0], 0.78, l[1]], [0.2, 1.05, 0.2], W); });
+          pen.part(f, 'box', [0, 1.4, 0], [1.8, 0.2, 1.6], WL);
+          pen.part(f, 'rbox', [0, 1.65, 0.05], [1.5, 0.3, 1.3], '#8aa080');
+          pen.part(f, 'box', [-0.8, 2.5, -0.7], [0.18, 2.0, 0.18], W);
+          pen.part(f, 'box', [0.8, 2.5, -0.7], [0.18, 2.0, 0.18], W);
+          pen.part(f, 'box', [0, 3.45, -0.7], [1.84, 0.3, 0.32], W);
+          var M = MQ();
+          if (M) {
+            var knit = Math.sin(t * 6) * 0.08;
+            person(pen, child(f, [0, 0, 0.15], 0, 0, 0), PP.seated(1.8, {
+              t: t, hat: 'bonnet', hatColour: '#f4f0f0', band: '#8a6aa0', wear: ['specs'], kit: [{ k: 'scarf', c: '#8a6aa0' }],
+              ll: 0, rl: 0, nod: 0.38, lean: -0.05,
+              aimL: PP.handAt(1, 0.25 + knit, 1.05), aimR: PP.handAt(-1, -0.25 - knit, 1.05), hold: 'needles', holdL: 'needles' }));
+          }
+          pen.part(frame([spec.p[0] - 0.9, spec.p[1] + 0.3, spec.p[2] - 1.6], 0, 1), 'sph', [0, 0, 0], [0.6, 0.6, 0.6], '#c84a4a');
         }
       };
     });
@@ -306,18 +341,49 @@
         radius: 70,
         draw: function (pen, t) {
           if (!pen.near) return;
-          var f = frame(spec.p, spec.yaw || 0, 1), swing = Math.sin(t * 2.2);
+          var M = MQ();
+          if (!M) return;
+          var swing = Math.sin(t * 2.2);
           if (job === 'feed') {
-            person(pen, f, { shirt: '#c84a6a', legs: '#4a4a6a', skin: SKINS[1], arms: [-1.2, -0.6 + Math.max(0, swing) * -0.8], walk: Math.sin(t * 0.3) > 0.5 ? t * 4 : 0,
-                             hat: function (pn, hd) { pn.part(hd, 'sph', [0, 1.1, -0.1], [1.4, 0.9, 1.4], '#e8d8b0'); } });
-            if (swing > 0.8 && PP.puff) PP.puff(pen, [spec.p[0] + 2, spec.p[1] + 0.4, spec.p[2] + 2], (t * 2) % 1, 0.8, HAY, 0.6);
+            // round the yard scattering corn for the hens from her pail,
+            // a few steps between handfuls
+            var y0 = spec.yaw || 0, c = spec.p;
+            var stops = [0, 1, 2].map(function (k) {
+              var a = y0 + k * 2.1;
+              return { p: [c[0] + Math.sin(a) * 2.4, c[1], c[2] + Math.cos(a) * 2.4], face: a + 1.2, dwell: 4.0 };
+            });
+            var at = PP.tour(stops, t, 1.1, true);
+            var o = at.moving ? PP.stride(at.s, 0.35) : M.merge(M.idle(t, 3), at.turning ? M.walk(at.wait * 8, 0.12) : null);
+            o = M.merge(o, STRAW, { t: t, hat: 'sunhat', hatColour: '#e8d8b0', band: '#c84a6a', kit: ['apron'],
+                                    holdL: 'pail', aimL: [1.2, 1.0, 0.9] });
+            var toss = !at.moving && at.wait > 0.6 && at.left > 0.4 ? Math.max(0, Math.sin(t * 2.2)) : 0;
+            if (!at.moving) { o.aimR = [-1.0 - toss * 0.6, 1.4 + toss * 0.4, 1.0 + toss * 0.6]; o.nod = 0.3; }
+            person(pen, frame(at.p, at.yaw, 1), o);
+            if (toss > 0.8 && PP.puff) PP.puff(pen, Rigs.point(frame(at.p, at.yaw, 1), [-2.2, 0.4, 2.0]), (t * 2) % 1, 0.8, HAY, 0.6);
           } else if (job === 'pick') {
-            person(pen, f, { shirt: '#4a7a4a', legs: '#3a3a5a', skin: SKINS[3], arms: [-2.8 + swing * 0.3, -2.4 - swing * 0.3], hat: strawHat });
+            // up into the apple tree in front of her, a basket by her feet
+            var f = frame(spec.p, spec.yaw || 0, 1);
+            person(pen, f, M.merge(STRAW, { t: t, kit: [{ k: 'neckerchief', c: '#4a7a4a' }], hold: 'apple',
+                                            aimL: [0.55 + swing * 0.2, 3.7, 0.9], aimR: [-0.6 - swing * 0.2, 3.6 + Math.sin(t * 1.7) * 0.1, 1.0],
+                                            nod: -0.45, lean: -0.05 }));
+            var bk = child(f, [1.4, 0, 0.8], 0, 0.4, 0);
+            pen.part(bk, 'box', [0, 0.6, 0], [1.4, 1.2, 1.1], '#a07a52');
+            for (var a2 = 0; a2 < 4; a2++) pen.part(bk, 'sph', [-0.35 + a2 * 0.24, 1.25, (a2 % 2) * 0.2 - 0.1], [0.4, 0.4, 0.4], '#c8282a');
           } else {
-            person(pen, f, { shirt: '#4a6a9a', legs: '#2a3a6a', skin: SKINS[0], arms: [-1.2 + swing * 0.8, -1.2 + swing * 0.8], hat: strawHat });
-            var fork = child(f, [1.5, 3.9, 0], -1.2 + swing * 0.8, 0, 0);
-            pen.part(fork, 'box', [0, -1.0, 1.6], [0.12, 0.12, 4.2], '#8a6a40');
-            pen.part(fork, 'box', [0, -1.0, 3.8], [0.8, 0.3, 0.6], HAY);
+            // pitching hay up: the fork down into the pile, then up over the
+            // shoulder
+            var f2 = frame(spec.p, spec.yaw || 0, 1), lift = (swing + 1) / 2;
+            var po = M.merge(STRAW, { t: t, kit: [{ k: 'neckerchief', c: '#2a4a8a' }], spread: 0.15, rl: 0.2, ll: -0.15 });
+            var hx = -0.35, hy = 0.6 + lift * 2.2;
+            po.aimR = PP.handAt(-1, hx, hy); po.aimL = PP.handAt(1, hx + 0.9, hy + 0.35);
+            po.lean = 0.3 - lift * 0.35; po.nod = 0.25 - lift * 0.5;
+            po.tip = -0.9 + lift * 1.4;
+            po.hold = function (pn, h) {
+              pn.part(h, 'box', [0, 0, 1.4], [0.12, 0.12, 4.2], '#8a6a40');
+              for (var k = -1; k <= 1; k++) pn.part(h, 'box', [k * 0.22, 0, 3.6], [0.06, 0.06, 0.9], '#9a9aa0', { m: 'metal' });
+              pn.part(h, 'box', [0, 0.25, 3.6], [0.9, 0.35, 0.7], HAY);
+            };
+            person(pen, f2, po);
           }
         }
       };

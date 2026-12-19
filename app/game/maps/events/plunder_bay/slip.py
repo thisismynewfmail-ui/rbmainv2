@@ -97,6 +97,7 @@ BASIN_BED = -6.0
 DOCK = (44.0, 66.0, 16.0, 56.0)        # the dry dock (east; the west is its mirror)
 DOCK_FLOOR = -3.2
 SAWPIT = (38.0, 48.0, -71.0, -68.0)
+SAWPIT_DEPTH = 4.2             # (a man under the log on its trestles has his head clear of it)
 ROPEWALK = (84.0, 90.0, -100.0, -28.0)
 POND = (68.0, 100.0, 56.0, 80.0)               # the mast pond
 LOFT = (24.0, 52.0, -111.0, -99.0)
@@ -220,10 +221,10 @@ def _yard(isle: Isle) -> None:
         k += 1
     # the hilltop across the head of the lane
     box(b, -LANE, LANE, SEABED, PLATEAU, NORTH, Z_TOP - STEP, GRASS[1], studs=True)
-    # the saw pit's floor
+    # the saw pit's floor, deep enough for the pit man to stand under the log
     for sx in (1.0, -1.0):
         r = SAWPIT if sx > 0 else mirror(SAWPIT)
-        box(b, r[0], r[1], SEABED, stepped_at(-69.0) - 2.6, r[2], r[3], "#8a6a46", studs=True)
+        box(b, r[0], r[1], SEABED, stepped_at(-69.0) - SAWPIT_DEPTH, r[2], r[3], "#8a6a46", studs=True)
     # the cliffs along the north edge, the sea at their foot
     for k in range(14):
         x0 = -SHORE_X + k * 2 * SHORE_X / 14.0
@@ -995,6 +996,26 @@ def _treasure(isle: Isle) -> None:
 
 
 # ================================================================== life
+def _crowd_spots(b: ArenaArea, sx: float) -> list:
+    """Where the crowd sits and stands in one side's stands (see _stands):
+    on the front edge of a tier, feet on the one below ("sit": the feet's
+    height, the hips just back of the edge), or up on the top tier ("stand",
+    "kid"), everybody facing the slip, staggered so no two heads line up."""
+    out = []
+    face = -sx * math.pi / 2.0
+    rows = ((0, "sit", (-15.0, -9.5, -4.0, 1.5)), (1, "sit", (-12.5, -7.0, -1.5, 3.8)),
+            (2, "sit", (-15.5, -10.0, -4.5, 1.0)), (3, "stand", (-12.5, -6.0, 2.5)), (3, "kid", (-0.1,)))
+    for k, act, zs in rows:
+        edge = 11.0 + k * 3.6
+        for z in zs:
+            if act == "sit":
+                x, y = edge + 0.45, QUAY + 0.8 * k
+            else:
+                x, y = edge + 1.8, QUAY + 0.8 * (k + 1)
+            out.append(b.at(sx * x, y, z) + [round(face, 4), act])
+    return out
+
+
 def _life(isle: Isle) -> None:
     b = isle.b
     # bunting strung between the poles, near to near
@@ -1017,17 +1038,27 @@ def _life(isle: Isle) -> None:
         b.rig("slip_flags", x, y, z, colour=BUNTING[k % len(BUNTING)], seed=k)
     # the crowd in the stands, the band on the hilltop, the dignitaries at her bow
     for sx in (1.0, -1.0):
-        b.rig("slip_crowd", sx * 18.0, QUAY, -6.0, n=14, w=12.0, d=22.0, side=sx, seed=int(sx + 2))
+        b.rig("slip_crowd", sx * 18.0, QUAY, -6.0, side=sx, seed=int(sx + 2), hull_p=(0.0, 17.0, (STERN + BOW) / 2.0),
+              spots=_crowd_spots(b, sx))
         b.rig("slip_dignitary", sx * 13.0, stepped_at(-44.0) + 4.2, -45.0, side=sx, seed=int(sx + 2))
         b.rig("slip_sawyers", sx * (SAWPIT[0] + SAWPIT[1]) / 2.0, stepped_at(-69.0), (SAWPIT[2] + SAWPIT[3]) / 2.0,
-              pit=2.6, seed=int(sx + 2))
-        b.rig("slip_forge", sx * 66.0, stepped_at(-59.0) + 0.35, -57.0, side=sx)
+              pit=SAWPIT_DEPTH, seed=int(sx + 2))
+        b.rig("slip_forge", sx * 66.0, stepped_at(-59.0) + 0.35, -57.0, side=sx,
+              anvil_p=(sx * 64.7, stepped_at(-59.0) + 0.35 + 2.0, -55.8))
         b.rig("slip_steambox", sx * 64.0, stepped_at(-84.5), -84.7, side=sx)
-        b.rig("slip_ropewalk", sx * 87.0, 0.0, -64.0, z0=ROPEWALK[2] + 2.0, z1=ROPEWALK[3] - 2.0, side=sx)
+        # (its ends and the terraces it steps down, in the world's own z)
+        walk_z = [b.at(0.0, 0.0, z)[2] for z in (ROPEWALK[2] + 2.0, ROPEWALK[3] - 2.0)]
+        steps = [[b.at(0.0, 0.0, z)[2], round(stepped_at(z + 0.1), 2)]
+                 for z in [ROPEWALK[2] + k * STEP for k in range(int((ROPEWALK[3] - ROPEWALK[2]) // STEP) + 1)]]
+        b.rig("slip_ropewalk", sx * 87.0, 0.0, -64.0, z0=walk_z[0], z1=walk_z[1], steps=steps, side=sx)
         b.rig("slip_crane", sx * 31.4, QUAY + 13.0, 4.0, drop=9.0, seed=int(sx + 2))
         b.rig("slip_crane", sx * 110.6, QUAY + 11.4, -34.0, drop=8.0, seed=int(sx + 5))
-        for k, z in enumerate((-80.0, -60.0)):
-            b.rig("slip_caulkers", sx * 9.6, 15.6 if k == 0 else DECK_Y - 0.4, z, side=sx, seed=k)
+        # caulkers at the stages' inner edges: below, only where the stage
+        # over it leaves headroom; above, along her quarterdeck, where her
+        # side stands high enough to work
+        for k, (y, zs) in enumerate(((15.6, (-89.2, -52.2)), (DECK_Y - 0.4, (-86.0, -82.0)))):
+            b.rig("slip_caulkers", sx * 9.6, y, sum(zs) / 2.0, side=sx, seed=k,
+                  zs=[b.at(0.0, 0.0, z)[2] for z in zs])
         b.rig("slip_smoke", sx * 71.8, stepped_at(-59.0) + 0.35 + 13.0, -59.5, seed=int(sx + 2))
         b.rig("slip_smoke", sx * 74.6, stepped_at(-84.5) + 8.6, -84.7, seed=int(sx + 4), thin=1)
         b.rig("slip_boats", sx * 20.0, SEA_TOP, 58.0, r=9.0, seed=int(sx + 2))
@@ -1039,7 +1070,11 @@ def _life(isle: Isle) -> None:
         b.sphere([sx * 106.0, TY + 1.4 + 14.3, 44.5], [0.8, 0.8, 0.8], GOLD, material="metal")
         b.rig("slip_flags", sx * 106.0, TY + 1.4 + 14.0, 44.5, colour=("#2a5aa8" if sx > 0 else "#c8302a"), seed=9,
               big=1)
-    b.rig("slip_band", -14.0, PLATEAU, -104.0)
+    # the band on the hilltop west of the altar, in an arc facing down the slip
+    band = [(-21.0, -105.0, 0.5, "drum"), (-17.6, -103.6, 0.42, "horn"), (-14.0, -103.0, 0.36, "tuba"),
+            (-10.4, -102.6, 0.3, "horn"), (-15.8, -106.8, 0.42, "horn")]
+    b.rig("slip_band", -14.0, PLATEAU, -104.0,
+          spots=[b.at(x, stepped_at(z), z) + [yaw, what] for x, z, yaw, what in band])
     b.rig("slip_cat", 0.0, DECK_Y + 1.6, BOW - 4.0)
     b.rig("slip_dog", 0.0, QUAY, 0.0, r=26.0)
     # shared: gulls, the surf on the shores

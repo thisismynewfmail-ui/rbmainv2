@@ -41,7 +41,7 @@
 (function (global) {
   'use strict';
   var TAU = Math.PI * 2;
-  var SKIN = '#f5cd30';
+  var SKIN = '#f5cd30';      // (the arrival scene's stand-in racer, drawn flat)
   var GOLD = '#e8c060', INK = '#1a1a24', PINK = '#ff8ab8', ROSE = '#7a2a1c', IVORY = '#f8f0dc';
   var NOTE_COLOURS = ['#e8303a', '#ffc83a', '#3a9ae8', '#9a5ae8'];
 
@@ -83,28 +83,19 @@
       }
     };
 
-    /* A blocky musician (feet at f's origin, facing +z) in a tailcoat. */
-    var player = function (pen, f, o) {
-      var coat = o.coat || '#1a1a2a';
-      pen.part(f, 'box', [-0.5, 1.0, 0], [0.9, 2.0, 0.9], coat);
-      pen.part(f, 'box', [0.5, 1.0, 0], [0.9, 2.0, 0.9], coat);
-      pen.part(f, 'box', [0, 3.0, 0], [2.0, 2.0, 1.0], coat);
-      pen.part(f, 'box', [0, 3.2, 0.52], [0.8, 1.6, 0.04], '#ffffff');
-      pen.part(f, 'box', [0, 3.9, 0.56], [0.7, 0.3, 0.06], o.tie || '#c8302a');
-      pen.part(f, 'box', [0, 1.9, -0.6], [1.6, 1.6, 0.25], coat, { rx: 0.25 });
-      pen.part(f, 'box', [0, 4.6, 0], [1.2, 1.2, 1.2], SKIN);
-      pen.part(f, 'box', [-0.25, 4.75, 0.61], [0.18, 0.2, 0.04], '#1a1a1a');
-      pen.part(f, 'box', [0.25, 4.75, 0.61], [0.18, 0.2, 0.04], '#1a1a1a');
-      if (o.hair) {
-        pen.part(f, 'sph', [-0.7, 5.1, -0.1], [0.9, 0.9, 1.1], o.hair);
-        pen.part(f, 'sph', [0.7, 5.1, -0.1], [0.9, 0.9, 1.1], o.hair);
-        pen.part(f, 'sph', [0, 5.35, -0.3], [1.0, 0.8, 1.0], o.hair);
-      }
-    };
+    /* The conductors are the maps' mannequins (static/js/game/mannequin.js,
+       through SkySprintFolk): a bow tie and the baton say who they are. */
+    var Folk = function () { return global.SkySprintFolk; };
 
     // -------------------------------------------------------- the overture
+    /* A conductor on his box beating time on the beat clock -- down, in,
+       out, up, the baton hand going through the pattern, the left hand
+       shaping the phrase -- and the one by the note floor raises the baton
+       at the note he is calling, its tip lit in its colour. */
     Rigs.register('musicbox_conductor', function (spec) {
       var s = spec.big ? 1.6 : 1.25, called = -1, flare = 0;
+      // where the baton hand goes on each beat of the bar (in the trunk)
+      var BEATS = [[-0.35, 0.85, 1.65], [0.45, 1.3, 1.6], [-1.45, 1.45, 1.45], [-0.55, 2.55, 1.25]];
       return {
         radius: 60,
         update: function (dt, t, c) {
@@ -114,26 +105,31 @@
           flare = Rigs.approach(flare, called >= 0 ? 1 : 0, 6, dt);
         },
         draw: function (pen, t, c) {
-          var f = frame(spec.p, spec.yaw || 0, s), bt = clocks(c).bt;
+          var M = global.Mannequin, F = Folk();
+          if (!M || !F) return;
+          var f = frame(spec.p, spec.yaw || 0, 1), bt = clocks(c).bt;
           var beat = bt * 2.0, ph = beat % 1, which = Math.floor(beat) % 4;
-          // the four-beat pattern: down, in, out, up
-          var targets = [[-0.2, 0.9], [0.5, 0.4], [-0.6, 0.5], [0.1, 1.6]];
-          var a0 = targets[which], a1 = targets[(which + 1) % 4], e = ph * ph * (3 - 2 * ph);
-          var raise = a0[1] + (a1[1] - a0[1]) * e, swing = a0[0] + (a1[0] - a0[0]) * e;
-          if (called >= 0) { raise = raise * (1 - flare) + 2.6 * flare; swing = swing * (1 - flare) - 0.2 * flare; }
-          player(pen, f, { coat: '#1a1a2a', hair: '#f4f4f8', tie: '#e8c060' });
-          var arm = child(f, [1.5, 3.8, 0], -raise, 0, swing);
-          pen.part(arm, 'box', [0, -0.9, 0], [0.9, 2.0, 0.9], '#1a1a2a');
-          pen.part(arm, 'box', [0, -2.05, 0], [0.7, 0.4, 0.7], SKIN);
-          pen.part(arm, 'box', [0, -3.4, 0.1], [0.14, 2.6, 0.14], '#ffffff');
+          var a0 = BEATS[which], a1 = BEATS[(which + 1) % 4], e = ph * ph * (3 - 2 * ph);
+          var hand = [a0[0] + (a1[0] - a0[0]) * e, a0[1] + (a1[1] - a0[1]) * e, a0[2] + (a1[2] - a0[2]) * e];
+          // raised high at the note he is calling
+          var up = [-0.8, 3.7, 1.1];
+          hand = [hand[0] + (up[0] - hand[0]) * flare, hand[1] + (up[1] - hand[1]) * flare, hand[2] + (up[2] - hand[2]) * flare];
+          var lift = Math.sin(bt * Math.PI * 0.5);
+          var o = { scale: s, t: t, ll: 0, rl: 0, aimR: hand, aimL: [1.2, 1.25 + lift * 0.35, 1.5],
+                    nod: Math.sin(beat * Math.PI) * 0.07 - 0.04 - flare * 0.15, turn: Math.sin(bt * 0.37) * 0.25 * (1 - flare),
+                    lean: 0.05 + Math.max(0, Math.sin(beat * Math.PI * 2)) * 0.03 };
+          var fr = F.person(pen, f, o);
+          if (!fr) return;
+          F.wear.bowtie(pen, fr);
+          // the baton, carrying on from his fingers
+          var arm = fr.arm.r;
+          pen.part(arm, 'cyl', [0, -2.8, 0.06], [0.08, 1.5, 0.08], '#ffffff');
+          pen.part(arm, 'cyl', [0, -2.05, 0.04], [0.16, 0.3, 0.16], '#e8d8b0');
           if (called >= 0) {
             var col = NOTE_COLOURS[called % NOTE_COLOURS.length];
-            pen.part(arm, 'sph', [0, -4.8, 0.1], [0.9, 0.9, 0.9], col, { m: 'neon' });
-            pen.part(arm, 'sph', [0, -4.8, 0.1], [2.4, 2.4, 2.4], col, { a: 0.25 * flare, m: 'neon' });
+            pen.part(arm, 'sph', [0, -3.55, 0.06], [0.5, 0.5, 0.5], col, { m: 'neon' });
+            pen.part(arm, 'sph', [0, -3.55, 0.06], [1.5, 1.5, 1.5], col, { a: 0.25 * flare, m: 'neon' });
           }
-          var left = child(f, [-1.5, 3.8, 0], -0.5 - Math.sin(t * 2) * 0.15, 0, 0.3);
-          pen.part(left, 'box', [0, -0.9, 0], [0.9, 2.0, 0.9], '#1a1a2a');
-          pen.part(left, 'box', [0, -2.05, 0], [0.7, 0.4, 0.7], SKIN);
         }
       };
     });
@@ -390,39 +386,54 @@
       };
     });
 
-    /* A porcelain dancer (feet at f's origin, facing +z): ``lady`` in a
-       bell of a dress, else a gentleman in tails. */
-    var dancer = function (pen, f, lady, col, arms) {
-      if (lady) {
-        pen.part(f, 'cone', [0, 1.1, 0], [1.9, 2.2, 1.9], col);
-        pen.part(f, 'box', [0, 2.6, 0], [0.9, 1.0, 0.6], col);
-      } else {
-        pen.part(f, 'box', [-0.25, 0.8, 0], [0.4, 1.6, 0.45], '#1a1a2a');
-        pen.part(f, 'box', [0.25, 0.8, 0], [0.4, 1.6, 0.45], '#1a1a2a');
-        pen.part(f, 'box', [0, 2.3, 0], [1.0, 1.4, 0.6], '#1a1a2a');
-        pen.part(f, 'box', [0, 2.4, 0.31], [0.3, 0.8, 0.02], '#ffffff');
-      }
-      pen.part(f, 'sph', [0, 3.5, 0], [0.75, 0.8, 0.75], '#fbe8e0');
-      pen.part(f, 'sph', [0, 3.75, -0.12], [0.8, 0.6, 0.8], lady ? '#e8c060' : '#3a2a1a');
-      var a = child(f, [0.5, 2.8, 0], -arms, 0, -0.6);
-      pen.part(a, 'box', [0, -0.5, 0], [0.25, 1.0, 0.25], lady ? '#fbe8e0' : '#1a1a2a');
-      var b = child(f, [-0.5, 2.8, 0], -arms * 0.6, 0, 0.6);
-      pen.part(b, 'box', [0, -0.5, 0], [0.25, 1.0, 0.25], lady ? '#fbe8e0' : '#1a1a2a');
+    /* Porcelain couples waltzing round on a turntable: little mannequins
+       (through SkySprintFolk), the gentleman in a bow tie, the lady in a
+       tiara and a frill of skirt; face to face in the closed hold -- his
+       right hand at her back, her left on his shoulder, the other two hands
+       joined and held out -- turning round each other as the turntable
+       turns, rising and falling through the three beats of the bar.  The
+       turning is wound on frame by frame, so the twist speeding it up does
+       not throw them across the table. */
+    var WALTZ = {
+      // (in the dancer's own trunk; the partner 1.2 ahead, facing back)
+      him: { aimR: [-0.55, 1.4, 1.73], aimL: [3.2, 2.38, 0.6] },
+      her: { aimL: [1.2, 2.4, 2.0], aimR: [-3.2, 2.38, 0.6] }
     };
     Rigs.register('musicbox_dancers', function (spec) {
       var n = spec.n || 2, R = spec.r || 1.6, seed = spec.seed || 0;
       var dresses = ['#ffb0d0', '#b8d8ff', '#fff0a0', '#c8f0c8'];
+      var turn = seed, spin = 0, last = null, D = 0.45, K = 0.75;
       return {
         radius: 30,
         draw: function (pen, t, c) {
           var speed = twistOn(c) ? 1.8 : 1;
-          var base = frame(spec.p, t * 0.5 * speed + seed, 0.62);
+          var dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
+          // (begun from the clock, so every screen starts them in step)
+          if (last === null) { turn = t * 0.5 + seed; spin = t * 2.2; }
+          last = t;
+          turn += 0.5 * speed * dt;
+          spin += 2.2 * speed * dt;
+          var base = frame(spec.p, turn, 0.62);
           pen.part(base, 'cyl', [0, 0.06, 0], [R * 3.4, 0.12, R * 3.4], '#ffe8f0');
+          var M = global.Mannequin, F = Folk();
+          if (!M || !F) return;
+          // the three beats of the bar: down on one, up through two and three
+          var bar = spin / Math.PI * 1.5, beat = bar % 3, rise = beat < 1 ? -0.06 * Math.sin(beat * Math.PI) : 0.09 * Math.sin((beat - 1) / 2 * Math.PI);
+          // the feet stepping round with the turn (each dancer D from the middle)
+          var step = M.walk(spin * D / K / 3.8 * TAU, 0.22);
           for (var i = 0; i < n; i++) {
             var a = i / n * TAU;
-            var pair = child(base, [Math.cos(a) * R * 1.6, 0.1, Math.sin(a) * R * 1.6], 0, -t * 2.2 * speed + a, 0);
-            dancer(pen, child(pair, [0, 0, 0.45], 0, Math.PI, 0), false, '#1a1a2a', 1.2);
-            dancer(pen, child(pair, [0, 0, -0.45], 0, 0, 0), true, dresses[(i + seed) % dresses.length], 1.2);
+            var pair = child(base, [Math.cos(a) * R * 1.6, 0.12, Math.sin(a) * R * 1.6], 0, -spin + a, 0);
+            var col = dresses[(i + seed) % dresses.length];
+            var him = M.merge(step, WALTZ.him, { scale: K, t: t, bob: step.bob + rise, la: 0, ra: 0, lean: 0.02, sway: 0, twist: 0,
+                                                 turn: 0.5, nod: -0.05 });
+            var fr = F.person(pen, child(pair, [0, 0, D], 0, Math.PI, 0), him);
+            if (fr) F.wear.bowtie(pen, fr);
+            var her = M.merge(step, WALTZ.her, { scale: K * 0.96, t: t, bob: step.bob + rise, la: 0, ra: 0, lean: -0.06, sway: 0,
+                                                 twist: 0, turn: 0.5, nod: -0.12, hat: F.HATS.tiara, band: col,
+                                                 ll: step.rl, rl: step.ll });
+            var fs = F.person(pen, child(pair, [0, 0, -D], 0, 0, 0), her);
+            if (fs) F.wear.tutu(pen, fs, col);
           }
         }
       };
@@ -445,38 +456,36 @@
     });
 
     // --------------------------------------------- the ballerina's stage
+    /* The ballerina (a mannequin through SkySprintFolk, in a tiara and a
+       tutu) turning on her pedestal in an arabesque: up on the standing
+       foot, the other leg stretched out behind, both arms up over her head
+       -- and the ribbon (the sweeper) twirled from her raised hand. */
     Rigs.register('musicbox_ballerina', function (spec) {
+      var S = 1.55;
       return {
         radius: 50,
         draw: function (pen, t, c) {
           var ht = clocks(c).ht, a = (spec.ph || 0) + (spec.w || 1.7) * ht;
           // she turns with her ribbon: it sweeps out along (cos a, sin a),
           // and she faces it, her other leg stretched out behind her
-          var dir = Math.atan2(Math.cos(a), Math.sin(a)), S = 1.9;
-          var f = frame([spec.p[0], spec.p[1] + Math.sin(t * 6) * 0.06, spec.p[2]], dir, S);
-          pen.part(f, 'cyl', [0, 0.06, 0], [1.4, 0.12, 1.4], GOLD, { m: 'metal' });
-          pen.part(f, 'box', [0, 1.05, 0], [0.3, 1.9, 0.3], '#ffe0ea');
-          pen.part(f, 'box', [0, 0.2, 0.05], [0.34, 0.4, 0.42], '#ff8ab8');
-          var leg = child(f, [0, 2.0, 0], -1.4, 0, 0);
-          pen.part(leg, 'box', [0, 1.0, 0], [0.28, 2.0, 0.28], '#ffe0ea');
-          pen.part(leg, 'box', [0, 2.1, 0.05], [0.32, 0.36, 0.4], '#ff8ab8');
-          // the tutu in two layers, the bodice, her arms up in a ring
-          pen.part(f, 'cyl', [0, 2.12, 0], [3.4, 0.22, 3.4], '#ffc8dc');
-          pen.part(f, 'cyl', [0, 2.3, 0], [2.7, 0.2, 2.7], '#ffe4ee');
-          pen.part(f, 'box', [0, 2.95, 0], [0.8, 1.2, 0.5], PINK);
+          var dir = Math.atan2(Math.cos(a), Math.sin(a));
+          var f = frame([spec.p[0], spec.p[1] + Math.sin(t * 6) * 0.06, spec.p[2]], dir, 1);
+          pen.part(f, 'cyl', [0, 0.114, 0], [2.66, 0.228, 2.66], GOLD, { m: 'metal' });
+          var M = global.Mannequin, F = Folk();
           var hand = null;
-          for (var side = -1; side <= 1; side += 2) {
-            var up = child(f, [side * 0.45, 3.45, 0], 0, 0, -side * (0.35 + Math.sin(t * 2) * 0.05));
-            pen.part(up, 'box', [0, 0.5, 0], [0.2, 1.0, 0.2], '#ffe0ea');
-            var fore = child(up, [0, 1.0, 0], 0, 0, side * 1.25);
-            pen.part(fore, 'box', [0, 0.42, 0], [0.18, 0.85, 0.18], '#ffe0ea');
-            if (side > 0) hand = point(fore, [0, 0.85, 0]);
+          if (M && F) {
+            var breath = Math.sin(t * 2) * 0.04;
+            // (up on the disc: the soles on its top)
+            var o = { scale: S, t: t, ll: 0, lk: 0, rl: 1.42, rk: 0.06, bob: 0.228 / S, lean: 0.24, nod: -0.32,
+                      aimL: [0.32, 4.05, 0.3 + breath], aimR: [-0.32, 4.05, 0.3 - breath], tilt: 0.06,
+                      hat: F.HATS.tiara, band: PINK };
+            var fr = F.person(pen, f, o);
+            if (fr) {
+              F.wear.tutu(pen, fr, '#ffc8dc');
+              hand = point(fr.hand.l, [0, 0.1, 0]);
+            }
           }
-          pen.part(f, 'sph', [0, 4.0, 0], [0.7, 0.75, 0.7], '#fbe8e0');
-          pen.part(f, 'sph', [0, 4.4, -0.18], [0.45, 0.45, 0.45], '#5a3a1a');
-          pen.part(f, 'box', [0, 4.32, 0.05], [0.8, 0.1, 0.4], '#e8c060', { m: 'metal' });
-          pen.part(f, 'box', [-0.15, 4.05, 0.34], [0.1, 0.1, 0.04], '#1a1a1a');
-          pen.part(f, 'box', [0.15, 4.05, 0.34], [0.1, 0.1, 0.04], '#1a1a1a');
+          if (!hand) hand = [spec.p[0], spec.p[1] + 8.5, spec.p[2]];
           // the ribbon: from her raised hand, twice round her, down to the
           // stage where it sweeps out (the sweeper is the rest of it)
           var prev = hand, n = 16, low = spec.p[1] - 3.5;

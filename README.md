@@ -2134,20 +2134,50 @@ function of the wall clock (a boat's distance run is its speed integrated,
 never speed times the clock), so it moves smoothly and every screen sees
 the same thing.
 
-Rail Rivals' **Red Centre** is the first map drawn this way: drinkers
-yarning on the Coolabah Hotel's verandah with their schooners (one watching
-whoever is in the street), a shopper going up and down the general store's
-front with her groceries and stopping at each end to look in the window,
-the regatta's crews running their bottomless boats in step and wheeling
-them round at either end of the course (run where the creek bed is wide
-enough for that), the crowd beside it in knots of friends whose heads
-follow the boats and who cheer louder the nearer one is, campers in
-folding chairs round the caravan park's fire (a mug of tea, the guitar, a
-marshmallow over the coals), kids kicking the footy end to end on the oval
-(the drop punt, the ball spiralling over, the leap for the mark), tourists
-at the lookout with a camera, binoculars and a selfie, and the swagman, who
-sits by his fire with a pannikin of tea and gets up to wave when you come
-by. The other maps' figures follow.
+Every world's people are drawn this way, on all six worlds' maps and the
+hidden Calamity Coast's (its stranded townsfolk):
+
+* **Rail Rivals.** Red Centre's pub drinkers with their schooners, the
+  shopper stopping at the store window, the regatta's crews running their
+  bottomless boats in step and wheeling them round at either end of the
+  course (run where the creek bed is wide enough for that) and the crowd
+  following the boats, campers round the fire (tea, a guitar, a
+  marshmallow), the kids' footy (the drop punt, the leap for the mark), the
+  tourists and the swagman; the Bayou's poler, its dance-hall band and
+  two-step couples, the gazebo fiddler and the rocking-chair porch; Fire
+  Mountain's paniolo spinning his lariat, the outrigger crew, the hula, the
+  surfers and the ball game; the Highland pipers, the caber toss and the tug
+  of war; the Night Market's dragon dance, wok cooks and opera; the Zigzag's
+  horn-blowing monks and tea pickers; the brakeman on every caboose. The
+  stampede's drovers and the rodeo bronc's rider sit their horses astride
+  (`static/js/game/fauna.js`).
+* **Blackout Relay.** Tomorrow's band and fairgoers, the Canopy zipline
+  rider and the hammock researcher, Corniche's grandstand, pit crews and
+  podium, the polder's cyclist and the boy with his finger in the dike, the
+  peloton, the monks, the snake charmer, the torch cutters at the breakers.
+* **Prop Panic.** The kitchen brigade and the diners, the market, the
+  firehouse crews, the bowlers, the theatre's audience standing to applaud,
+  the orbital hotel's guests floating in zero-G, Grandma in her rocker.
+* **Whodunit.** The speakeasy's band and Charleston dancers, the opera's
+  orchestra and ballet, the mariachis and the graveside vigil, the
+  storyteller's circle and the Gnawa, the dinner party, the divers, the
+  airship's crew, the coppers on a raid.
+* **Plunder Bay.** The launch-day crowd and band at Shipwright's Slip and
+  the yard's trades, the pirate band and the riders on every fairground
+  ride, the redcoats (drawing only: the server still moves them), the divers
+  and the astronomer.
+* **Sky Sprint** and **Last Light.** The airship sailors and the admiral,
+  the beekeeper, the skiers and skaters, the ice queen, the conductors, the
+  witch on her broom, the giant; the jousting knights, the cave guide stuck
+  in the lift, the ghostly waltzers, Captain Cosmo.
+
+Each world keeps its own small helpers next to its people (`RelayFolk`,
+`PPRigs.person`, the person in `whodunit_rigs.js`, `PBFolk`,
+`SkySprintFolk`, `LastLightFolk`): the hats, props and instruments its trades
+need, a stride stepped by the ground covered, a hand put on a point in the
+world. A statue, a scarecrow, an animal, a ghost, a robot, the infected and
+the players themselves are not people here; the arrival scenes and the
+world-page pictures are drawings, and are left as they are.
 
     python3 tools/shots.py rail_rivals redcentre --cam="0,12,-52,0,8,-74.6,50"   # look at them
 
