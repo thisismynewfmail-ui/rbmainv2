@@ -517,29 +517,74 @@
       return (tw && tw.fire) || [];
     }
 
-    /* A blocky person in the pen's frame (legs, body, arms, head, hat). */
+    /* Somebody in the pen's frame: one of the map's mannequins
+       (static/js/game/mannequin.js), in whatever hat and kit ``o`` says and
+       doing whatever its pose says.  Without that module there is nobody to
+       draw, rather than somebody drawn wrong. */
     function person(pen, f, o) {
-      var walk = o.walk || 0;
-      for (var s = -1; s <= 1; s += 2) {
-        var lg = child(f, [s * 0.45, 2.0, 0], Math.sin(walk) * 0.5 * s + (o.sit ? -1.4 : 0), 0, 0);
-        pen.part(lg, 'box', [0, -1.0, 0], [0.8, 2.0, 0.8], o.legs || '#3a4a6a');
+      var M = global.Mannequin;
+      return M && o ? M.draw(pen, f, o) : null;
+    }
+    function wrap(a) {
+      while (a > Math.PI) a -= TAU;
+      while (a < -Math.PI) a += TAU;
+      return a;
+    }
+    function smooth(k) { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }
+    /* An angle partway from a to b, the short way round. */
+    function towards(a, b, k) { return a + wrap(b - a) * k; }
+    /* Ease a turn toward ``want`` at ``rate`` a second (frame-rate free). */
+    function ease(v, want, rate, dt) { return v + (want - v) * (1 - Math.exp(-rate * dt)); }
+    /* The yaw that faces from a to b. */
+    function facing(a, b) { return Math.atan2(b[0] - a[0], b[2] - a[2]); }
+
+    /* The regatta's course along the creek bed, and where its three boats
+       are at a moment.  Each boat's distance run is its speed integrated
+       over the clock -- never speed times the clock, which jumps the boat
+       about as the speed changes -- so the race runs smoothly and is the
+       same race on every screen.  A crew runs to the end of the course,
+       wheels the boat round, and runs back; the crowd on the bank watches
+       the same boats from the same function. */
+    var TURN = 7;          // the run's worth of time a crew takes to wheel the boat
+    var STRIDE = 5.15;     // the ground a crew covers in one stride cycle
+    function course(path) {
+      var total = 0, cum = [0];
+      for (var i = 1; i < path.length; i++) {
+        total += Math.hypot(path[i][0] - path[i - 1][0], path[i][2] - path[i - 1][2]);
+        cum.push(total);
       }
-      pen.part(f, 'box', [0, 3.1, 0], [1.9, 2.2, 1.0], o.top || '#c4281c');
-      for (var a = -1; a <= 1; a += 2) {
-        var sh = child(f, [a * 1.25, 4.0, 0], a > 0 ? (o.arm || 0) : (o.arm2 || 0), 0, a * (o.spread || 0.05));
-        pen.part(sh, 'box', [0, -0.9, 0], [0.6, 1.9, 0.6], o.sleeve || o.top || '#c4281c');
-        pen.part(sh, 'box', [0, -1.95, 0], [0.55, 0.35, 0.55], o.skin || '#f5cd30');
-        if (a > 0 && o.hold) pen.part(sh, 'box', [0, -2.3, -0.3], o.hold[0], o.hold[1], o.hold[2]);
+      function at(d) {
+        d = clamp(d, 0, total);
+        var j = 0;
+        while (j < cum.length - 2 && cum[j + 1] < d) j++;
+        var p0 = path[j], p1 = path[j + 1] || p0, u = (d - cum[j]) / Math.max(0.001, cum[j + 1] - cum[j]);
+        return [p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u, p0[2] + (p1[2] - p0[2]) * u,
+                Math.atan2(p1[0] - p0[0], p1[2] - p0[2])];
       }
-      var hd = child(f, [0, 4.85, 0], o.nod || 0, o.look || 0, 0);
-      pen.part(hd, 'box', [0, 0.55, 0], [1.1, 1.1, 1.1], o.skin || '#f5cd30');
-      if (o.akubra) {
-        pen.part(hd, 'box', [0, 1.15, 0], [2.0, 0.14, 2.0], o.akubra);
-        pen.part(hd, 'box', [0, 1.45, 0], [1.1, 0.5, 1.1], o.akubra);
-      } else if (o.hat) {
-        pen.part(hd, 'box', [0, 1.25, 0], [1.3, 0.5, 1.3], o.hat);
+      return { total: total, at: at, mid: at(total / 2) };
+    }
+    function boatsAt(c, t) {
+      var out = [], lap = 2 * c.total + 2 * TURN;
+      for (var k = 0; k < 3; k++) {
+        // speed 5.2 + 0.4k + 0.6 sin(0.3t + k), integrated
+        var run = (5.2 + k * 0.4) * t - 2 * Math.cos(t * 0.3 + k) + k * 9;
+        var u = ((run % lap) + lap) % lap, q, heading;
+        if (u < c.total) {
+          q = c.at(u); heading = q[3];
+        } else if (u < c.total + TURN) {
+          q = c.at(c.total); heading = q[3] + Math.PI * smooth((u - c.total) / TURN);
+        } else if (u < 2 * c.total + TURN) {
+          q = c.at(2 * c.total + TURN - u); heading = q[3] + Math.PI;
+        } else {
+          q = c.at(0); heading = q[3] + Math.PI + Math.PI * smooth((u - 2 * c.total - TURN) / TURN);
+        }
+        // three lanes across the bed, square to the course (the map runs
+        // the course where a boat can be wheeled round in its own lane)
+        var lane = (k - 1) * 4.0;
+        out.push({ k: k, p: [q[0] + Math.cos(q[3]) * lane, q[1], q[2] - Math.sin(q[3]) * lane],
+                   yaw: heading, run: run });
       }
-      return hd;
+      return out;
     }
 
     // ---- telegraph wire sagging between two insulators
@@ -1171,23 +1216,38 @@
       };
     });
 
-    // ---- the swagman by the billabong, cork hat and all -- and the
-    // jumbuck come down to drink
+    // ---- the swagman by his fire at the billabong, cork hat and all: sat
+    // on the ground with a pannikin of tea from the billy on the fire, he
+    // gets up to give you a wave and a whistle as you come by and sits back
+    // down once you have gone on -- and the jumbuck come down to drink
     Rigs.register('redcentre_swagman', function (spec, ctx) {
-      var p = spec.p, said = -20;
+      var p = spec.p, fire = spec.fire_p || [p[0] + 4, p[1], p[2]];
+      var face = facing(p, fire), up = 0, look = 0, said = -20, last = null;
       return {
         radius: 60,
         draw: function (pen, t) {
-          var stand = Math.floor(t / 24) % 3 === 2;
-          var f = frame([p[0], p[1], p[2]], 1.0);
-          var hd = person(pen, child(f, [0, stand ? 0 : -1.4, 0], 0, 0, 0), {
-            top: '#7a6a4a', legs: '#4a3a2e', skin: '#e8b88a', akubra: '#6a5038', sit: !stand,
-            arm: stand ? -2.6 + Math.sin(t * 2) * 0.3 : -1.1, arm2: stand ? -0.2 : -0.9, look: Math.sin(t * 0.4) * 0.4
+          var dt = last === null ? 0 : clamp(t - last, 0, 0.1);
+          last = t;
+          var n = nearest(ctx, p), by = n.p && n.d < 16 ? n.p : null;
+          up = ease(up, by ? 1 : 0, by ? 2.4 : 1.1, dt);
+          var want = by ? clamp(wrap(facing(p, by.pos) - face), -1.5, 1.5) : Math.sin(t * 0.23) * 0.45;
+          look = ease(look, want, 2.5, dt);
+          // up, he turns to whoever it is; sat, only his head does
+          var stood = smooth((up - 0.15) / 0.7);
+          var M = global.Mannequin;
+          var o = M && M.merge(M.idle(t, 3), {
+            sit: 'ground', sitK: 1 - stood, hat: 'cork', hatColour: '#6a5038', t: t, kit: ['neckerchief'],
+            hold: 'mug', holdColour: '#9aa0a6', turn: look * (1 - stood * 0.85)
           });
-          for (var k = 0; k < 6; k++) {
-            var a = k / 6 * TAU, sw = Math.sin(t * 3 + k) * 0.25;
-            pen.part(child(hd, [Math.sin(a) * 0.95, 1.1, Math.cos(a) * 0.95], sw, 0, 0), 'box', [0, -0.35, 0], [0.12, 0.5, 0.12], '#c8a070');
+          if (o && stood > 0.85) {
+            o = M.merge(o, M.wave(t, 1));
+            o.ra = -0.35;
+          } else if (o) {
+            // a sip of tea now and then, the pannikin held in his lap between
+            var sp = M.sip(t, 5, -1);
+            o.aimR = sp.aimR; o.tip = sp.tip; o.nod = (o.nod || 0) + sp.nod;
           }
+          person(pen, frame([p[0], p[1], p[2]], face + look * stood * 0.85), o);
           // the jumbuck, wandering about the water's edge
           var jx = p[0] + 10 + Math.sin(t * 0.11) * 6, jz = p[2] - 8 + Math.cos(t * 0.08) * 3;
           var j = frame([jx, p[1], jz], t * 0.1 + Math.sin(t * 0.3));
@@ -1295,39 +1355,42 @@
       };
     });
 
-    // ---- the regatta: bottomless boats raced on foot along the sand
+    // ---- the regatta: bottomless boats raced on foot along the sand, up
+    // to the far banner, wheeled round, and back -- a crew of four in each,
+    // running in step and holding the boat up round them by its gunwales,
+    // in headbands of the boat's colour
+    var CREWS = ['#d8302a', '#2f6ad8', '#f2c42a'];
     Rigs.register('redcentre_regatta', function (spec, ctx) {
-      var path = spec.path || [spec.p], cheerAt = -10, total = 0, cum = [0];
-      for (var i = 1; i < path.length; i++) { total += Math.hypot(path[i][0] - path[i - 1][0], path[i][2] - path[i - 1][2]); cum.push(total); }
-      function at(d) {
-        d = clamp(d, 0, total);
-        var i = 0;
-        while (i < cum.length - 2 && cum[i + 1] < d) i++;
-        var a = path[i], b = path[i + 1] || a, u = (d - cum[i]) / Math.max(0.001, cum[i + 1] - cum[i]);
-        return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, Math.atan2(b[0] - a[0], b[2] - a[2])];
-      }
-      var cols = ['#d8302a', '#2f6ad8', '#f2c42a'];
+      var c = course(spec.path || [spec.p, spec.p]), cheerAt = -10;
       return {
-        radius: total / 2 + 60, at: at(total / 2),
+        radius: c.total / 2 + 60, at: c.mid,
         draw: function (pen, t) {
-          for (var k = 0; k < 3; k++) {
-            var speed = 5.2 + k * 0.4 + Math.sin(t * 0.3 + k) * 0.6;
-            var run = (t * speed + k * 9) % (total * 2), d = run < total ? run : total * 2 - run;
-            var back = run >= total;
-            var q = at(d), side = (k - 1) * 3.2;
-            var f = frame([q[0] + Math.cos(q[3]) * side, q[1], q[2] - Math.sin(q[3]) * side], q[3] + (back ? Math.PI : 0));
-            pen.part(f, 'box', [0, 2.6, 0], [2.6, 1.2, 8.0], cols[k]);
-            pen.part(f, 'wedge', [0, 2.6, 4.8], [2.6, 1.2, 1.6], cols[k]);
-            pen.part(f, 'box', [0, 3.25, 0], [2.0, 0.1, 7.4], '#f4f4f0');
-            for (var r = 0; r < 4; r++) {
-              var stride = Math.sin(t * 9 + r * 1.3 + k) * 0.6;
-              for (var s = -1; s <= 1; s += 2) {
-                pen.part(child(f, [s * 0.6, 2.0, -2.6 + r * 1.8], stride * s, 0, 0), 'box', [0, -0.9, 0], [0.4, 1.8, 0.4], '#3a4a6a');
-              }
-              pen.part(f, 'box', [0, 3.9, -2.6 + r * 1.8], [1.4, 1.4, 0.8], ['#f2f2ee', '#e8c8a0', '#f5cd30', '#c8e0f0'][r]);
-              pen.part(f, 'box', [0, 4.9, -2.6 + r * 1.8], [0.8, 0.8, 0.8], '#f5cd30');
+          var M = global.Mannequin;
+          boatsAt(c, t).forEach(function (bt) {
+            var col = CREWS[bt.k];
+            var phase = bt.run / STRIDE * TAU;
+            var stride = M ? M.run(phase, 0.7) : { bob: 0 };
+            // the boat rides up and down with the crew's stride
+            var f = frame([bt.p[0], bt.p[1] + stride.bob, bt.p[2]], bt.yaw);
+            pen.part(f, 'box', [0, 2.6, 0], [3.2, 1.2, 8.0], col);
+            pen.part(f, 'wedge', [0, 2.6, 4.8], [3.2, 1.2, 1.6], col);
+            for (var s = -1; s <= 1; s += 2) {
+              pen.part(f, 'box', [s * 1.52, 3.27, 0.4], [0.2, 0.14, 8.6], '#f4f4f0');
+              if (pen.near) pen.part(f, 'box', [s * 1.61, 2.6, 0], [0.04, 0.24, 7.6], '#f4f4f0');
             }
-          }
+            if (!M) return;
+            for (var r = 0; r < 4; r++) {
+              // each one's feet on the sand under the riding hull, the
+              // stride a hair off the next one's
+              var o = M.merge(M.run(phase + r * 0.12, 0.7), {
+                hat: 'headband', hatColour: col,
+                // both hands on the gunwales, as far out as the arms reach
+                aimL: [1.55, 1.27, 0.35], aimR: [-1.55, 1.27, 0.35],
+                turn: (r - 1.5) * 0.06
+              });
+              person(pen, child(f, [0, -stride.bob, -2.7 + r * 1.8], 0, 0, 0), o);
+            }
+          });
           if (t - cheerAt > 4.5 && pen.eye && Math.hypot(pen.eye[0] - spec.p[0], pen.eye[2] - spec.p[2]) < 70) {
             cheerAt = t;
             if (ctx.sound) ctx.sound('rr_rc_cheer', spec.p, 0.6);
@@ -1401,88 +1464,288 @@
       };
     });
 
-    // ---- the townsfolk: drinkers on the pub verandah, a shopper, the
-    // regatta crowd, tourists with cameras at the lookout
+    // ---- the townsfolk, every one a mannequin in a hat for what they are
+    // doing (static/js/game/mannequin.js): drinkers yarning on the pub's
+    // verandah, a shopper walking up and down in front of the general
+    // store, the crowd on the creek bank cheering the regatta, campers in
+    // their chairs round the caravan park's fire, kids kicking the footy on
+    // the oval and tourists at the lookout.  Whoever stands somewhere stands
+    // on one of the map's ``spots`` ([x, y, z, yaw, what they are doing]);
+    // the shopper walks the line from p to q and the kids spread out on it.
+    var DRINKERS = [
+      { hat: 'akubra', hatColour: '#6a5038' },
+      { hat: 'cap', hatColour: '#1f3a6a' },
+      { hat: 'akubra', hatColour: '#b8956a', band: '#5a3a20', kit: ['neckerchief'] },
+      { hat: 'bucket', hold: 'stubby' }
+    ];
+    var CROWD = [
+      { act: 'cheer', hat: 'sunhat', band: '#c8484a' },
+      { act: 'flag', hat: 'cap', hatColour: CREWS[0], propColour: CREWS[0] },
+      { act: 'clap', hat: 'bucket' },
+      { act: 'cheer', hat: 'akubra', hatColour: '#7a5a3a' },
+      { act: 'flag', hat: 'cap', hatColour: CREWS[1], propColour: CREWS[1] },
+      { act: 'clap', hat: 'visor', hatColour: '#f2c42a', kit: ['sunnies'] },
+      { act: 'cheer', hat: 'bucket', hatColour: '#7ab8d8', scale: 0.8 },
+      { act: 'toast', hat: 'akubra', hatColour: '#b8956a', hold: 'stubby' },
+      { act: 'flag', hat: 'cap', hatColour: CREWS[2], propColour: CREWS[2] }
+    ];
+    var CAMPERS = { mug: { hat: 'beanie', hatColour: '#8a2a2a', kit: ['scarf'] },
+                    guitar: { hat: 'akubra', hatColour: '#5a4030' },
+                    toast: { hat: 'bucket', hatColour: '#5a7a4a' } };
+    var CHAIRS = ['#2f5a8a', '#3a6a3a', '#8a3a2a'];
+    var TOURISTS = { photo: { hat: 'sunhat', kit: ['sunnies'], hold: 'camera' },
+                     point: { hat: 'cap', hatColour: '#3a7a4a', kit: ['backpack'] },
+                     binoculars: { hat: 'bucket', hatColour: '#e8dcc0' },
+                     selfie: { hat: 'visor', hatColour: '#e8508a', kit: ['sunnies'] } };
+
+    /* A folding camp chair facing +z, its canvas seat ``seat`` high. */
+    function campChair(pen, f, c, seat) {
+      pen.part(f, 'box', [0, seat - 0.04, 0.05], [2.2, 0.08, 1.5], c);
+      pen.part(f, 'box', [0, seat + 0.78, -0.8], [2.2, 1.5, 0.08], c, { rx: -0.16 });
+      for (var s = -1; s <= 1; s += 2) {
+        pen.part(f, 'cyl', [s * 1.12, seat / 2, 0.05], [0.07, seat * 1.5, 0.07], '#8a8e94', { rx: 0.72, m: 'metal' });
+        pen.part(f, 'cyl', [s * 1.12, seat / 2, 0.05], [0.07, seat * 1.5, 0.07], '#8a8e94', { rx: -0.72, m: 'metal' });
+        pen.part(f, 'box', [s * 1.16, seat + 0.62, -0.05], [0.12, 0.08, 1.3], c);
+        pen.part(f, 'cyl', [s * 1.16, seat + 0.3, 0.55], [0.06, 0.62, 0.06], '#8a8e94', { m: 'metal' });
+      }
+    }
+
     Rigs.register('redcentre_folk', function (spec, ctx) {
       var a = spec.p, b = spec.q || spec.p, role = spec.role || 'shopper', seed = spec.seed || 0;
       var len = Math.hypot(b[0] - a[0], b[2] - a[2]), yaw = Math.atan2(b[0] - a[0], b[2] - a[2]);
-      var skins = ['#f5cd30', '#e8b88a', '#c88a5a', '#8a5a3a'];
-      var tops = ['#c8302a', '#f2f2ee', '#3a6a9a', '#3a7a4a', '#e8a030', '#7a4a8a'];
+      var spots = spec.spots || [], race = spec.race ? course(spec.race) : null;
       function at(f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }
-      return {
-        radius: len / 2 + 50, at: at(0.5),
-        draw: function (pen, t) {
-          if (role === 'footy') {
-            // six kids kicking the footy end to end, the ball spiralling
-            // between them
-            var kicks = 6, cycle = 2.2, kt = t / cycle, from = Math.floor(kt) % kicks, to = (from + 1 + (from % 2)) % kicks;
-            var u2 = kt - Math.floor(kt);
-            var spots = [];
-            for (var q = 0; q < kicks; q++) {
-              var fq = q / (kicks - 1);
-              spots.push([a[0] + (b[0] - a[0]) * fq + Math.sin(q * 2.1) * 6, a[1], a[2] + (b[2] - a[2]) * fq + Math.cos(q * 1.7) * 8]);
-            }
-            spots.forEach(function (sp, q) {
-              var lookAt = q === to ? spots[from] : spots[to];
-              var face2 = Math.atan2(lookAt[0] - sp[0], lookAt[2] - sp[2]);
-              var kicking = q === from && u2 < 0.15;
-              person(pen, frame(sp, face2), { top: q % 2 ? '#c8302a' : '#2f6ad8', legs: '#f2f2ee', skin: skins[q % 4],
-                                              walk: kicking ? 1.2 : Math.sin(t * 3 + q) * 0.2, arm: q === to && u2 > 0.7 ? -2.4 : -0.3,
-                                              arm2: q === to && u2 > 0.7 ? -2.4 : 0.2 });
-            });
-            var A = spots[from], B = spots[to];
-            var bx2 = A[0] + (B[0] - A[0]) * u2, bz2 = A[2] + (B[2] - A[2]) * u2;
-            var by2 = A[1] + 3 + Math.sin(u2 * Math.PI) * 12;
-            pen.part(frame([bx2, by2, bz2], Math.atan2(B[0] - A[0], B[2] - A[2])), 'sph', [0, 0, 0], [0.7, 0.7, 1.1],
-                     '#c8302a', { rx: t * 9 });
-            return;
+      var centre = at(0.5), reach = len / 2;
+      if (spots.length) {
+        centre = [0, 0, 0];
+        spots.forEach(function (s) { for (var i = 0; i < 3; i++) centre[i] += s[i] / spots.length; });
+        reach = 0;
+        spots.forEach(function (s) { reach = Math.max(reach, Math.hypot(s[0] - centre[0], s[2] - centre[2])); });
+      }
+      // turns eased from frame to frame (a head following something)
+      var looks = [], last = null;
+      function turnTo(i, want, rate, dt) { looks[i] = ease(looks[i] || 0, want, rate, dt); return looks[i]; }
+      var kids = [];
+      if (role === 'footy') {
+        for (var q = 0; q < 6; q++) {
+          var fq = q / 5;
+          kids.push({ p: [a[0] + (b[0] - a[0]) * fq + Math.sin(q * 2.1) * 6, a[1],
+                          a[2] + (b[2] - a[2]) * fq + Math.cos(q * 1.7) * 8], yaw: q * 1.3 });
+        }
+      }
+
+      // the drinkers: a schooner (or a stubby) going up now and then, a
+      // yarn going on, and one leaning out watching whoever is in the street
+      function drinkers(pen, t, dt, M) {
+        var n = nearest(ctx, centre);
+        spots.forEach(function (s, i) {
+          var look = DRINKERS[i % DRINKERS.length], k = seed * 7 + i, act = s[4] || 'listen';
+          var base = M.idle(t, k), sp = M.sip(t, k, -1);
+          var o = M.merge(base, look, { t: t, hold: look.hold || 'beer' });
+          o.aimR = sp.aimR; o.tip = sp.tip;
+          o.nod = (base.nod || 0) + sp.nod;
+          if (act === 'talk') {
+            var tk = M.talk(t, k, 1);
+            o.la = tk.la; o.lx = tk.lx; o.tilt = tk.tilt;
+            if (!sp.nod) o.nod += tk.nod;
+          } else if (act === 'listen') {
+            o.nod += Math.max(0, Math.sin(t * 1.9 + i * 2.3)) * 0.1;
+          } else if (act === 'watch') {
+            var want = n.p && n.d < 34 ? clamp(wrap(facing(s, n.p.pos) - s[3]), -1.2, 1.2)
+                                       : Math.sin(t * 0.17 + i) * 0.5;
+            var lk = turnTo(i, want, 2.2, dt);
+            o.turn = lk; o.twist = lk * 0.2;
           }
-          if (role === 'campers') {
-            for (var c3 = 0; c3 < 3; c3++) {
-              var cp = at(c3 / 2);
-              person(pen, frame([cp[0], cp[1] - 1.4, cp[2]], Math.PI + (c3 - 1) * 0.5), {
-                sit: true, top: tops[(c3 + 2) % tops.length], legs: '#5a5a6a', skin: skins[(c3 + 1) % 4],
-                arm: c3 === 1 ? -1.2 + Math.sin(t * 8) * 0.15 : -0.8, arm2: c3 === 1 ? -1.0 : -0.5,
-                hold: c3 === 1 ? [[0.3, 2.6, 1.0], '#a86a3a', null] : [[0.5, 0.8, 0.5], '#e8e8e8', null],
-                hat: c3 === 2 ? '#f2f2ee' : null, look: Math.sin(t * 0.5 + c3) * 0.3
-              });
-            }
-            return;
-          }
-          if (role === 'shopper') {
-            var u = (t * 0.06 + seed * 0.3) % 2, back = u > 1, f = back ? 2 - u : u;
-            person(pen, frame(at(f), yaw + (back ? Math.PI : 0)), {
-              walk: t * 6, top: '#e8a030', legs: '#3a4a6a', skin: skins[1], arm: Math.sin(t * 6) * 0.4,
-              hold: [[0.6, 0.8, 1.0], '#f2f2ee', null]
-            });
-            return;
-          }
-          var n = role === 'crowd' ? 7 : 4;
-          for (var i = 0; i < n; i++) {
-            var p = at(n === 1 ? 0.5 : i / (n - 1));
-            var face = yaw + (role === 'drinkers' ? Math.PI : (role === 'tourists' ? -Math.PI / 2 : Math.PI / 2)) +
-                       Math.sin(t * 0.4 + i) * 0.3;
-            var o = { top: tops[(i + seed) % tops.length], legs: i % 2 ? '#3a4a6a' : '#5a4a3a', skin: skins[(i + seed) % 4] };
-            if (role === 'drinkers') {
-              var sip = Math.sin(t * 0.6 + i * 1.7) > 0.7;
-              o.arm = sip ? -2.3 : -0.6;
-              o.hold = [[0.5, 0.8, 0.5], '#f2c42a', null];
-              if (i % 2 === 0) o.akubra = '#6a5038';
-              o.top = i === 1 ? '#f2f2ee' : o.top;
-            } else if (role === 'crowd') {
-              var jump = Math.max(0, Math.sin(t * 3 + i * 1.3)) * 0.6;
-              p = [p[0], p[1] + jump, p[2]];
-              o.arm = -2.6 + Math.sin(t * 6 + i) * 0.4; o.arm2 = -2.4 - Math.sin(t * 5 + i) * 0.4;
-              if (i % 3 === 0) o.hat = '#f2f2ee';
+          person(pen, frame([s[0], s[1], s[2]], s[3]), o);
+        });
+      }
+
+      // the shopper: along the shopfront with the groceries, a stop at
+      // each end to look in the window, and back again -- the stride
+      // matched to the ground covered, so the feet never skate
+      function shopper(pen, t, dt, M) {
+        var v = 3.0, walkT = len / v, dwell = 3.4, cyc = 2 * (walkT + dwell);
+        var tm = (((t + seed * 5.3) % cyc) + cyc) % cyc;
+        var back = tm >= walkT + dwell, lt = back ? tm - walkT - dwell : tm;
+        var going = back ? yaw + Math.PI : yaw, next = going + Math.PI;
+        var shop = yaw + Math.PI / 2;            // the store is behind the line
+        var look = { hold: 'bag', hat: 'sunhat', hatColour: '#e8d49a', band: '#2f6ad8', t: t };
+        var u, body, o;
+        if (lt < walkT) {
+          var d = lt * v;
+          u = back ? 1 - d / len : d / len;
+          body = going;
+          o = M.merge(M.walk(d / 3.8 * TAU, 0.5), look, { turn: Math.sin(t * 0.5 + seed) * 0.25 });
+          o.ra *= 0.35;                          // the arm with the bag hardly swings
+        } else {
+          var k = lt - walkT, turnIn = smooth(k / 0.7), turnOut = smooth((k - dwell + 0.8) / 0.8);
+          u = back ? 0 : 1;
+          body = turnOut > 0 ? towards(shop, next, turnOut) : towards(going, shop, turnIn);
+          var steps = k < 0.7 || k > dwell - 0.8 ? M.walk(k * 9, 0.16) : null;
+          o = M.merge(M.idle(t, seed), steps, look, { turn: Math.sin(t * 0.8) * 0.4 * turnIn * (1 - turnOut), nod: 0.1 });
+          o.ra = (o.ra || 0) * 0.35;
+        }
+        person(pen, frame(at(u), body), o);
+      }
+
+      // the crowd: every head following the nearest boat, and the nearer it
+      // is the more of a din -- cheering, flags going, clapping -- and when
+      // the boats are away up the creek, a yarn and a clap
+      function crowd(pen, t, dt, M) {
+        var boats = race ? boatsAt(race, t) : [];
+        spots.forEach(function (s, i) {
+          var look = CROWD[i % CROWD.length], k = seed * 11 + i;
+          var best = null, bd = 1e9;
+          boats.forEach(function (bt) {
+            var d = Math.hypot(bt.p[0] - s[0], bt.p[2] - s[2]);
+            if (d < bd) { bd = d; best = bt; }
+          });
+          var heat = best ? clamp(1.35 - bd / 40, 0.1, 1) : 0.5;
+          var lk = turnTo(i, best ? clamp(wrap(facing(s, best.p) - s[3]), -1.3, 1.3) : 0, 3, dt);
+          var o;
+          if (look.act === 'flag') {
+            var w = Math.sin(t * (3 + heat * 4) + k);
+            o = M.merge(M.idle(t, k), { hold: 'flag', ra: heat > 0.45 ? -2.5 + w * 0.3 : -0.9 + w * 0.1,
+                                        rx: 0.25 + w * 0.15 * heat });
+            if (heat > 0.75) o.bob = Math.max(0, Math.sin(t * 3.4 + k)) * 0.35;
+          } else if (look.act === 'toast') {
+            if (heat > 0.6) {
+              o = M.cheer(t, k);
+              o.la = -0.4; o.lx = 0.2; o.ra = -2.7; o.rx = 0.2; o.bob *= 0.4;
             } else {
-              var snap = Math.sin(t * 0.9 + i * 2.1);
-              o.arm = snap > 0.3 ? -1.6 : -0.3; o.arm2 = snap > 0.3 ? -1.6 : 0;
-              o.hold = [[0.8, 0.6, 0.5], '#1a1a1a', null];
-              o.hat = i % 2 ? '#f2f2ee' : null;
-              if (snap > 0.97) pen.part(frame([p[0], p[1] + 4.6, p[2]], 0), 'sph', [0, 0, 0], [1.2, 1.2, 1.2], '#ffffff', { m: 'neon' });
+              o = M.idle(t, k);
+              var sp = M.sip(t, k, -1);
+              o.aimR = sp.aimR; o.tip = sp.tip; o.nod = sp.nod;
             }
-            person(pen, frame(p, face), o);
+          } else if (look.act === 'cheer' && heat > 0.55) {
+            o = M.cheer(t, k);
+          } else if (heat > 0.3) {
+            o = M.merge(M.idle(t, k), M.clap(t * (0.6 + heat), k));
+          } else {
+            o = M.merge(M.idle(t, k), M.talk(t, k, i % 2 ? 1 : -1));
           }
+          o = M.merge(o, look, { t: t, seed: k, turn: lk * 0.85 + (o.turn || 0) * 0.15, twist: lk * 0.25 });
+          person(pen, frame([s[0], s[1], s[2]], s[3]), o);
+        });
+      }
+
+      // the campers round the fire, each in a folding chair: one with a mug
+      // of tea, one on the guitar, one toasting a marshmallow over the coals
+      function campers(pen, t, dt, M) {
+        spots.forEach(function (s, i) {
+          var act = s[4] || 'mug', k = seed * 13 + i, f = frame([s[0], s[1], s[2]], s[3]);
+          campChair(pen, f, CHAIRS[i % CHAIRS.length], 0.5);
+          var o = M.merge(M.idle(t, k), CAMPERS[act] || {}, { sit: 'chair', seat: 0.5, t: t, seed: k });
+          if (act === 'guitar') {
+            o.play = 'guitar';
+          } else if (act === 'toast') {
+            o.hold = 'toast';
+            o.ra = -0.78 + Math.sin(t * 0.9 + i) * 0.05;
+            o.rx = 0.1 + Math.sin(t * 0.6 + i) * 0.04;
+            o.nod = 0.28; o.lean = 0.12;
+          } else {
+            var sp = M.sip(t, k, -1), tk = M.talk(t * 0.7, k, 1);
+            o.hold = 'mug'; o.aimR = sp.aimR; o.tip = sp.tip; o.nod = (o.nod || 0) + sp.nod;
+            o.la = tk.la * 0.7; o.lx = tk.lx;
+          }
+          person(pen, f, o);
+        });
+      }
+
+      // the kids' footy: the drop punt, the ball spiralling over, whoever it
+      // is coming to up in the air for the mark, everybody else watching it
+      function footy(pen, t, dt, M) {
+        var cycle = 2.2, kt = t / cycle, from = Math.floor(kt) % 6, to = (from + 1 + (from % 2)) % 6;
+        var u = kt - Math.floor(kt), uf = clamp((u - 0.11) / 0.89, 0, 1);
+        var A = kids[from].p, B = kids[to].p, ay = facing(A, B), ball;
+        if (u < 0.11) {
+          // dropped from the hands onto the boot
+          var dk = smooth(u / 0.11);
+          ball = [A[0] + Math.sin(ay) * (0.5 + dk * 0.5), A[1] + 3.5 - dk * 2.6, A[2] + Math.cos(ay) * (0.5 + dk * 0.5)];
+        } else {
+          ball = [A[0] + (B[0] - A[0]) * uf, A[1] + 0.9 + 2.6 * uf + Math.sin(uf * Math.PI) * 12, A[2] + (B[2] - A[2]) * uf];
+        }
+        pen.part(frame(ball, facing(A, B)), 'sph', [0, 0, 0], [0.55, 0.55, 0.86], '#b8282a',
+                 { rx: u < 0.11 ? 0.4 : t * 9 });
+        kids.forEach(function (kd, q) {
+          var k = seed * 17 + q, o, want;
+          if (q === from) {
+            want = facing(kd.p, B);
+            // the kicking leg back, through and up, and the arms out for balance
+            var leg = u < 0.06 ? 0.5 * smooth(u / 0.06)
+              : (u < 0.15 ? 0.5 - 2.0 * smooth((u - 0.06) / 0.09) : -1.5 * (1 - smooth((u - 0.15) / 0.22)));
+            o = { rl: leg, ll: -leg * 0.15, lean: leg < -0.4 ? -0.12 : 0.05, lx: 0.5, rx: 0.45,
+                  la: u < 0.06 ? 0 : -0.5, ra: u < 0.06 ? 0 : 0.35 };
+            if (u < 0.06) { o.aimL = [0.35, 1.0, 1.3]; o.aimR = [-0.35, 1.0, 1.3]; }
+            o.nod = 0.25;
+          } else if (q === to) {
+            want = facing(kd.p, A);
+            var reachUp = smooth((uf - 0.5) / 0.3), leap = uf > 0.82 ? Math.sin((uf - 0.82) / 0.18 * Math.PI) : 0;
+            o = M.merge(M.idle(t, k), { la: -2.95 * reachUp, ra: -2.95 * reachUp, lx: 0.12, rx: 0.12,
+                                        bob: leap * 0.9, nod: -0.5 * reachUp });
+          } else {
+            want = facing(kd.p, ball);
+            var flying = uf > 0.15 && uf < 0.9;
+            o = M.merge(M.idle(t, k), flying ? M.walk(t * 6 + q, 0.12) : null, { lx: 0.22, rx: 0.22 });
+          }
+          kd.yaw = ease(kd.yaw, kd.yaw + wrap(want - kd.yaw), q === from || q === to ? 7 : 2.5, dt);
+          // the head on the ball
+          var dist = Math.hypot(ball[0] - kd.p[0], ball[2] - kd.p[2]);
+          if (q !== from) {
+            o.turn = clamp(wrap(facing(kd.p, ball) - kd.yaw), -1.2, 1.2);
+            if (q !== to) o.nod = -clamp(Math.atan2(ball[1] - kd.p[1] - 3.2, Math.max(1, dist)), 0, 0.9);
+          }
+          o.hat = 'cap'; o.hatColour = q % 2 ? '#c8302a' : '#2f6ad8'; o.scale = 0.78; o.t = t;
+          person(pen, frame(kd.p, kd.yaw), o);
+        });
+      }
+
+      // the tourists at the lookout: a camera up at the view, binoculars,
+      // somebody pointing something out, and a selfie with the plain behind
+      function tourists(pen, t, dt, M) {
+        spots.forEach(function (s, i) {
+          var act = s[4] || 'photo', k = seed * 19 + i, f = frame([s[0], s[1], s[2]], s[3]);
+          var o = M.merge(M.idle(t, k), TOURISTS[act] || {}, { t: t });
+          if (act === 'photo') {
+            // framing the shot; the camera down now and then to look
+            var up = smooth(Math.sin(t * 0.37 + i * 2.0) * 2.5 + 0.8);
+            o.aimR = [-0.2 - (1 - up) * 1.15, 2.72 - (1 - up) * 2.3, 1.4 - (1 - up) * 0.5];
+            o.aimL = up > 0.5 ? [0.2, 2.72, 1.4] : null;
+            o.nod = up > 0.5 ? 0 : 0.18;
+            var fr = person(pen, f, o);
+            if (fr && up > 0.95 && Math.sin(t * 1.7 + i * 3.1) > 0.985) {
+              pen.part(frame(Rigs.point(fr.hand.r, [0.3, 0.1, 0.8]), 0), 'sph', [0, 0, 0], [1.0, 1.0, 1.0], '#ffffff',
+                       { m: 'neon' });
+            }
+            return;
+          }
+          if (act === 'binoculars') {
+            o.aimL = [0.18, 2.78, 1.3]; o.aimR = [-0.18, 2.78, 1.3]; o.hold = 'binoculars';
+            o.twist = Math.sin(t * 0.25 + i) * 0.35; o.nod = -0.05;
+          } else if (act === 'point') {
+            var pt = Math.sin(t * 0.45 + i);
+            if (pt > 0.25) o.aimL = [1.9, 2.5 + pt * 0.4, 2.0];
+            var tk = M.talk(t, k, -1);
+            o.ra = tk.ra; o.rx = tk.rx;
+            o.turn = pt > 0.25 ? 0.15 : Math.sin(t * 0.3 + i) * 0.5;
+          } else if (act === 'selfie') {
+            o.aimR = [-0.6, 3.05, 1.55]; o.hold = 'phone'; o.tilt = 0.18; o.nod = -0.12;
+            var wv = M.wave(t * 0.8, 1);
+            o.la = wv.la; o.lx = wv.lx;
+          }
+          person(pen, f, o);
+        });
+      }
+
+      var ROLE = { drinkers: drinkers, shopper: shopper, crowd: crowd, campers: campers, footy: footy,
+                   tourists: tourists }[role] || shopper;
+      return {
+        radius: reach + 50, at: centre,
+        draw: function (pen, t) {
+          var dt = last === null ? 0 : clamp(t - last, 0, 0.1);
+          last = t;
+          var M = global.Mannequin;
+          if (M) ROLE(pen, t, dt, M);
         }
       };
     });
