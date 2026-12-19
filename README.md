@@ -2084,6 +2084,73 @@ answer -- or refusal -- always carries her whole state; `GET
 /api/pets/care?pet=` reads it. Rendering pauses on a hidden tab, and
 prefers-reduced-motion calms the camera, the particles and the shakes.
 
+## People on the maps
+
+Everybody a map has standing about in it -- the drinkers on a pub's
+verandah, a crowd cheering a regatta, campers round a fire, a swagman by
+his billabong -- is a **mannequin**: one figure, drawn for every world by
+`static/js/game/mannequin.js`. It is the avatar's own male build (the
+rounded head on its short neck, the two-piece trunk, the hips, the softened
+limbs and the feet, read from `static/js/engine/avatar.js` so it can never
+drift from a player's size), faceless, and always in the mannequin's own
+colours: tailor's beige for the head and arms, a brown top, charcoal
+trousers and shoes -- the shop dummy a summoned helper is drawn as. Nobody
+on a map has a face, a skin tone or an outfit of their own; what they are
+doing is said with a hat, a little kit and how they stand and move.
+
+* **Hats**: akubra, cork hat, cowboy, cap, sun visor, sun hat, bucket hat,
+  beanie, headband, top hat, bowler, boater, hard hat, peaked cap (police,
+  a ship's officer, a conductor), chef's toque, beret, bandana -- the
+  catalogue's own shapes (`app/models/cosmetics.py`) with the trimmings
+  left off, on the avatar's head.
+* **Kit**: sunnies, a neckerchief, a scarf, an apron, a backpack, a swag, a
+  satchel, a high-vis vest, a lanyard, a tie, an armband.
+* **Props**: a schooner, a stubby, an enamel mug, a billy, a camera,
+  binoculars, a phone, a shopping bag, a hand flag, a footy, a marshmallow
+  on a stick. A prop is held in a level frame at the hand, so a glass stays
+  upright as the arm swings and tips toward the face as it is drunk from.
+* **Instruments**: a guitar, held where a straight arm from each shoulder
+  lands on it -- the strumming hand over the sound hole, the other on the
+  neck, moving from chord to chord.
+
+**Poses.** The arms are one rigid piece each, as on the avatar, so a hand
+is put somewhere by pointing the arm at it (`aimL` / `aimR`): a camera at
+the eye, both hands on a boat's gunwales, a drink at the mouth. A bent knee
+shows the leg in two, so a figure sits on a chair with its shins down or on
+the ground with its legs out, and `sitK` blends sitting into standing, so
+somebody gets up rather than snapping up -- the legs swing down only as fast
+as the body rises, keeping the feet on the ground. `walk`, `run`, `idle`,
+`cheer`, `clap`, `wave`, `sip` and `talk` give the motions everybody shares:
+a stride that dips at the bottom of it so both feet stay down (stepped by
+the ground covered, so feet never skate), a breath and a shift of weight, a
+drink every few seconds on a beat of each drinker's own.
+
+**Placing them.** A map gives each figure who stands somewhere a spot of
+its own -- where, which way they face and what they are doing -- worked out
+against what is built there: clear of doors, posts and telescopes, facing
+what they are watching, and on terraced ground each on one terrace rather
+than half over a step. Anything that moves through a scene is a pure
+function of the wall clock (a boat's distance run is its speed integrated,
+never speed times the clock), so it moves smoothly and every screen sees
+the same thing.
+
+Rail Rivals' **Red Centre** is the first map drawn this way: drinkers
+yarning on the Coolabah Hotel's verandah with their schooners (one watching
+whoever is in the street), a shopper going up and down the general store's
+front with her groceries and stopping at each end to look in the window,
+the regatta's crews running their bottomless boats in step and wheeling
+them round at either end of the course (run where the creek bed is wide
+enough for that), the crowd beside it in knots of friends whose heads
+follow the boats and who cheer louder the nearer one is, campers in
+folding chairs round the caravan park's fire (a mug of tea, the guitar, a
+marshmallow over the coals), kids kicking the footy end to end on the oval
+(the drop punt, the ball spiralling over, the leap for the mark), tourists
+at the lookout with a camera, binoculars and a selfie, and the swagman, who
+sits by his fire with a pannikin of tea and gets up to wave when you come
+by. The other maps' figures follow.
+
+    python3 tools/shots.py rail_rivals redcentre --cam="0,12,-52,0,8,-74.6,50"   # look at them
+
 ## Animals
 
 The worlds' animals -- the sheep on the salt meadow, the longhorns in the

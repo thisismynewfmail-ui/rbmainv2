@@ -169,6 +169,11 @@ def _creek_x(z: float) -> float:
     return -155.0 + 8.0 * math.sin(z / 31.0) + 5.0 * math.sin(z / 12.0 + 1.0)
 
 
+def _face(a, b) -> float:
+    """The yaw that faces from (x, z) ``a`` toward (x, z) ``b``."""
+    return math.atan2(b[0] - a[0], b[1] - a[1])
+
+
 def _edge_x(z: float) -> float:
     """The foot of the breakaways' face (the mesa top starts 12 east)."""
     return 234.0 + 9.0 * math.sin(z / 37.0 + 0.6) + 4.0 * math.sin(z / 13.0)
@@ -192,7 +197,10 @@ LOOKOUT = rect(250.0, 266.0, -98.0, -78.0)
 ROCKHOLE = rect(295.0, 315.0, -95.0, -75.0)
 HEADFRAME = (304.0, 70.0)
 DIGTREE = (-145.0, -196.0)
-REGATTA = (-158.0, 196.0)
+REGATTA = (-158.0, 171.0)
+# the stretch of the creek the regatta runs: where the bed is wide enough for
+# a crew to wheel its boat round at either end without touching the bank
+REGATTA_RUN = (148.0, 194.0)
 SHEDS = ((-372.0, -200.0), (-372.0, 200.0))
 HOUSES = [(rect(-58.0, -40.0, 116.0, 132.0), "z-", "#e8dcc8", "#a8aeb0"),
           (rect(-26.0, -8.0, 118.0, 134.0), "z-", "#d8e4d8", RUST),
@@ -839,7 +847,18 @@ def _pub(b: ArenaArea, land: Land) -> None:
     RIGS["lights"].append(((x0 + 0.5, y + 13.3, z1 + depth - 1.6), (x1 - 0.5, y + 13.3, z1 + depth - 1.6)))
     RIGS["pubflag"] = (x0 + 3.0, top + 7.8, z0 + 3.0)
     b.cyl([x0 + 3.0, top + 4.8, z0 + 3.0], [0.4, 6.0, 0.4], "#e8e4dc", material="metal")
-    RIGS["folk"].append(((-14.0, y, z1 + 3.4), (14.0, y, z1 + 3.4), "drinkers"))
+    # the drinkers on the verandah, clear of the door and the posts: two
+    # yarning at the west end, and at the east end one out by the edge
+    # watching the street with his mate beside him, half turned to it (each
+    # spot: x, y, z, the way they face, what they are doing)
+    zv = z1 + 3.4
+    yarn, mate2 = (-13.1, zv - 0.3), (-9.5, zv + 0.4)
+    edge, mate = (5.6, z1 + depth - 2.2), (9.4, zv)
+    RIGS["folk"].append(((-14.0, y, zv), (14.0, y, zv), "drinkers", {"spots": [
+        (yarn[0], y, yarn[1], _face(yarn, mate2) - 0.3, "talk"),
+        (mate2[0], y, mate2[1], _face(mate2, yarn) + 0.3, "listen"),
+        (edge[0], y, edge[1], 0.15, "watch"),
+        (mate[0], y, mate[1], _face(mate, edge) + 0.5, "talk")]}))
     _ute(b, -16.0, y, -58.0, "#e8e2d4")
     RIGS["heeler"] = (-18.6, y + 2.3, -58.0)
     _keep(rect(x0 - 3.0, x1 + 8.0, z0 - 3.0, z1 + depth + 10.0))
@@ -977,7 +996,12 @@ def _billabong(b: ArenaArea, rng: random.Random, land: Land) -> None:
     from .scenery import camp_fire
     camp_fire(b, cx, cz, base=TOWN)
     b.box([cx + 3.6, TOWN + 0.4, cz + 1.0], [3.4, 0.8, 1.6], "#5a6a3a")
-    RIGS["swagman"] = (cx - 3.0, TOWN, cz - 1.0)
+    # the swagman sits on the ground on the far side of his fire from the
+    # water, his feet to it: his legs reach two and a half units in front
+    # of him and the stones ring the coals two out, so he sits four and a
+    # half back and looks across it to the billabong
+    RIGS["swagman"] = (cx - 4.6, TOWN, cz + 0.3)
+    RIGS["swagfire"] = (cx, TOWN, cz)
     RIGS["smoke"].append((cx, TOWN + 1.2, cz, 0.18, 10.0))
     RIGS["budgies"].append((bx, TOWN + 6.0, bz))
     _keep(rect(x0 - 6.0, x1 + 6.0, z0 - 6.0, z1 + 6.0))
@@ -1086,21 +1110,65 @@ def _creek(b: ArenaArea, rng: random.Random, land: Land) -> None:
     b.sphere([dx, dy + 12.2, dz], [7.4, 4.2, 7.4], "#4e6e34", collide=False)
     b.box([dx - 2.8, dy + 0.3, dz + 1.6], [1.4, 0.6, 1.0], "#5a5048", material="metal")
     _keep(rect(dx - 3.5, dx + 3.5, dz - 3.5, dz + 3.5))
-    # the regatta: banners on poles across the bed, the crowd on the bank
+    # the regatta: banners on poles across the bed at either end of the
+    # course (a turning boat sweeps nine units out from the middle of it),
+    # the crowd along the east side
     rx, rz = REGATTA
-    for zz in (rz - 24.0, rz + 24.0):
+    z0, z1 = REGATTA_RUN
+    for zz in (z0, z1):
         ends = []
         for side in (-1.0, 1.0):
-            px = _creek_x(zz) + side * (CREEK_W + 2.5)
+            # out of the turning boats' way, and stepped back off any gum
+            off = CREEK_W + 3.5
+            while blocked_by(KEEP, _creek_x(zz) + side * off, zz, 0.6) and off < CREEK_W + 9.0:
+                off += 1.0
+            px = _creek_x(zz) + side * off
             py = land.height(px, zz)
             b.cyl([px, py + 5.0, zz], [0.5, 10.0, 0.5], WOOD_DARK)
             ends.append((px, py + 9.6, zz))
             _keep(rect(px - 1.5, px + 1.5, zz - 1.5, zz + 1.5))
         RIGS["flags"].append((ends[0], ends[1]))
     RIGS["regatta"] = (rx, rz)
-    a = (_creek_x(rz - 14.0) + CREEK_W + 7.0, rz - 14.0)
-    q = (_creek_x(rz + 14.0) + CREEK_W + 7.0, rz + 14.0)
-    RIGS["folk"].append(((a[0], land.height(*a), a[1]), (q[0], land.height(*q), q[1]), "crowd"))
+    a = (_creek_x(z0 + 8.0) + CREEK_W + 6.0, z0 + 8.0)
+    q = (_creek_x(z1 - 6.0) + CREEK_W + 6.0, z1 - 6.0)
+    RIGS["folk"].append(((a[0], land.height(*a), a[1]), (q[0], land.height(*q), q[1]), "crowd",
+                         {"spots": _bank_spots(land, z0 + 8.0, z1 - 6.0, 9)}))
+
+
+def _bank_spots(land: Land, z0: float, z1: float, n: int) -> list:
+    """Where the regatta's crowd stands: down the east side of the course
+    between ``z0`` and ``z1``, facing across it toward its middle -- in
+    knots of friends rather than a queue (a pair near the start, a bigger
+    group mid-course, three toward the turn), each knot two or three deep,
+    the front of it on the sand a few units clear of the outside boat and
+    the rest behind and up the bank.  The bank is terraced -- cells five
+    units square, a unit a step -- so a spot is only taken where a body's
+    whole footprint is on one terrace (nobody half over a step), clear of
+    the gums and the banner poles and of everybody else."""
+    picks: list = []
+    mid = (z0 + z1) / 2.0
+    # out from the front of the knot, along the course
+    places = [(0.0, 0.0), (0.0, 2.9), (2.5, 1.45), (0.0, -2.9), (2.5, -1.45), (5.0, 0.0), (2.5, 4.35),
+              (5.0, 2.9), (0.0, 5.8), (2.5, -4.35)]
+    knots = ((0.1, 2), (0.47, 4), (0.84, 3))
+    for along, size in knots:
+        zc = z0 + (z1 - z0) * along
+        got = 0
+        for out, dz in places:
+            if got >= size or len(picks) >= n:
+                break
+            z = zc + dz
+            if not z0 - 2.0 <= z <= z1 + 2.0:
+                continue
+            x = _creek_x(z) + 8.6 + out
+            h = land.height(x, z)
+            level = all(land.height(x + dx, z + dzz) == h for dx in (-0.9, 0.9) for dzz in (-1.3, 1.3))
+            clear = not blocked_by(KEEP, x, z, 1.4) and off_lines(LANES, x, z, 1.4, 3.0)
+            apart = all(math.hypot(x - px, z - pz) > 2.6 for px, _py, pz, _f, _w in picks)
+            if level and clear and apart:
+                picks.append((round(x, 2), h, round(z, 2), round(-math.pi / 2.0 - (z - mid) * 0.015, 3), "watch"))
+                got += 1
+    return picks
 
 
 # ============================================================ more of town
@@ -1247,9 +1315,17 @@ def _caravan_park(b: ArenaArea, rng: random.Random, land: Land) -> None:
         b.box([ux + 0.8, y + 4.6, vz], [4.0, 0.6, 3.0], "#2a2a2a")
         if k < 2:
             _dome_tent(b, vx, z1 - 6.0, y, ("#3aa84a", "#e8a030")[k])
-    camp_fire(b, x0 + 40.0, z1 - 6.0, base=y)
-    RIGS["smoke"].append((x0 + 40.0, y + 1.2, z1 - 6.0, 0.2, 10.0))
-    RIGS["folk"].append(((x0 + 35.0, y, z1 - 3.0), (x0 + 46.0, y, z1 - 3.0), "campers"))
+    fx, fz = x0 + 40.0, z1 - 6.0
+    camp_fire(b, fx, fz, base=y)
+    RIGS["smoke"].append((fx, y + 1.2, fz, 0.2, 10.0))
+    # the travellers round it in folding chairs on the side away from the
+    # vans, each facing the coals (a marshmallow on a three-unit stick
+    # reaches them from four out): a mug of tea, the guitar, the marshmallow
+    chairs = []
+    for ang, act in ((-0.95, "mug"), (0.0, "guitar"), (0.95, "toast")):
+        chairs.append((round(fx + math.sin(ang) * 3.9, 2), y, round(fz + math.cos(ang) * 3.9, 2),
+                       round(ang + math.pi, 3), act))
+    RIGS["folk"].append(((x0 + 35.0, y, z1 - 3.0), (x0 + 46.0, y, z1 - 3.0), "campers", {"spots": chairs}))
     wall_sign(b, x1 + 0.36, y + 3.0, z0 + 13.0, 8.0, 1.6, sign_decal("CARAVAN PARK", CREAM, INK, 5.0), "x+", CREAM)
     b.box([x1 - 0.3, y + 1.0, z0 + 13.0], [0.6, 2.0, 0.6], WOOD_DARK)
     _keep(rect(x0 - 2.0, x1 + 2.0, z0 - 2.0, z1 + 2.0))
@@ -1414,7 +1490,15 @@ def _rockhole(b: ArenaArea, rng: random.Random, land: Land) -> None:
         b.cyl([lx0 + 2.4, py + 1.4, tz], [0.4, 2.8, 0.4], "#4a4a4a", material="metal")
         b.cyl([lx0 + 2.0, py + 3.0, tz], [0.8, 2.2, 0.8], "#3a3a3a", r=[0.0, 0.0, 1.2], collide=False)
     b.mark("perch", (lx0 + lx1) / 2.0 + 2.0, py, (lz0 + lz1) / 2.0)
-    RIGS["folk"].append(((lx0 + 5.0, py, lz0 + 3.0), (lx0 + 5.0, py, lz1 - 3.0), "tourists"))
+    # the tourists along the rail, each well clear of the telescopes: a
+    # photograph of the plain, something being pointed out, binoculars, and
+    # a selfie taken with the view behind
+    west = -math.pi / 2.0
+    RIGS["folk"].append(((lx0 + 5.0, py, lz0 + 3.0), (lx0 + 5.0, py, lz1 - 3.0), "tourists", {"spots": [
+        (lx0 + 3.2, py, lz0 + 7.4, west - 0.15, "photo"),
+        (lx0 + 4.6, py, lz0 + 9.6, west + 0.25, "point"),
+        (lx0 + 3.9, py, lz1 - 4.4, west + 0.1, "binoculars"),
+        (lx0 + 4.4, py, lz0 + 2.6, west + math.pi + 0.2, "selfie")]}))
     _keep(rect(lx0 - 2.0, lx1 + 8.0, lz0 - 2.0, lz1 + 2.0))
     # the tour coach in the car park
     cx, cz = 340.0, -114.0
@@ -1669,12 +1753,15 @@ def _rigs(b: ArenaArea, land: Land) -> None:
     for key in ("galah", "swagman", "goanna", "heeler", "opal", "sock"):
         if RIGS.get(key):
             x, y, z = RIGS[key]
+            extra = {"fire_p": list(RIGS["swagfire"])} if key == "swagman" and RIGS.get("swagfire") else {}
             b.rig("redcentre_" + ("biggalah" if key == "galah" else key), x, y, z,
-                  yaw=-math.pi / 2.0 if key == "galah" else 0.0)
+                  yaw=-math.pi / 2.0 if key == "galah" else 0.0, **extra)
+    race = None
     if RIGS.get("regatta"):
         rx, rz = RIGS["regatta"]
-        path = [b.at(_creek_x(float(zz)), 1.0, float(zz)) for zz in range(int(rz) - 30, int(rz) + 31, 6)]
-        b.rig("redcentre_regatta", _creek_x(rz), 1.0, rz, path=path)
+        z0, z1 = REGATTA_RUN
+        race = [b.at(_creek_x(float(zz)), 1.0, float(zz)) for zz in range(int(z0), int(z1) + 1, 2)]
+        b.rig("redcentre_regatta", _creek_x(rz), 1.0, rz, path=race)
     for k, (x, y, z, zone, fyaw) in enumerate(RIGS["danger"]):
         b.rig("redcentre_danger", x, y, z, yaw=fyaw, zone=zone, seed=k)
     b.rig("redcentre_flies", 0.0, 0.0, 0.0)
@@ -1684,8 +1771,16 @@ def _rigs(b: ArenaArea, land: Land) -> None:
     if RIGS.get("mirage"):
         x, y, z = RIGS["mirage"]
         b.rig("rr_mirage", x, y, z, w=44.0, d=18.0)
-    for k, (a, q, role) in enumerate(RIGS["folk"]):
-        b.rig("redcentre_folk", a[0], a[1], a[2], q=list(q), role=role, seed=k)
+    for k, entry in enumerate(RIGS["folk"]):
+        a, q, role = entry[:3]
+        extra = dict(entry[3]) if len(entry) > 3 else {}
+        if extra.get("spots"):
+            # where each of them stands, and which way they face
+            extra["spots"] = [b.at(x, y, z) + [round(face, 3), act] for x, y, z, face, act in extra["spots"]]
+        if role == "crowd" and race:
+            # the crowd's heads follow the boats on the same course
+            extra["race"] = race
+        b.rig("redcentre_folk", a[0], a[1], a[2], q=list(q), role=role, seed=k, **extra)
     for k, (x, y, z) in enumerate(RIGS["heaps"][:6]):
         if k % 2 == 0:
             b.rig("rr_smoke", x, y, z, wind=wind, rate=0.12, h=8.0, size=1.6, colour="#efe4d2")

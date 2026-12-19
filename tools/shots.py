@@ -116,7 +116,8 @@ def main(argv):
         own = {a["script"] for a in (world or {}).get("areas") or [] if a.get("script")}
         scripts = [u for u in (world or {}).get("game_scripts") or [] if "_rigs" in u or u in own]
         if scripts:
-            job["rigs"] = ["static/js/game/rigs.js", "static/js/game/fauna.js"] + [u.lstrip("/") for u in scripts]
+            job["rigs"] = ["static/js/game/rigs.js", "static/js/game/fauna.js",
+                           "static/js/game/mannequin.js"] + [u.lstrip("/") for u in scripts]
             job["rig_time"] = args.rigtime
             job["rig_settle"] = args.rigsettle
             state = {}
