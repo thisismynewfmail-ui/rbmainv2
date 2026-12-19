@@ -1100,48 +1100,34 @@
     }
     var R = A.rider;
     if (!R) return;
-    var seat = child(B, [0, bh * 0.75, -0.05], -S.pitch * 0.6 + (R.lean || 0) - 0.05, 0, -S.roll * 0.8);
+    var seat = child(B, [0, bh * 0.75, -0.05], -S.pitch * 0.6 - 0.05, 0, -S.roll * 0.8);
     var bounce = Math.abs(Math.sin(S.phase * TAU)) * 0.12 * clamp(S.speed / 6, 0, 1);
-    var hip = child(seat, [0, bounce, 0], 0, 0, 0);
-    var shirt = R.shirt || '#c4281c', pants = R.pants || '#2f6aa8', skin = R.skin || '#f5cd30';
-    // legs astride, the boots in the stirrups
-    for (var l = -1; l <= 1; l += 2) {
-      var Lg = child(hip, [l * 0.62, -0.1, 0.1], -0.35, 0, l * 0.62);
-      pen.part(Lg, 'rlimb', [0, -0.95, 0], [0.82, 1.9, 0.82], pants);
-      pen.part(child(Lg, [0, -1.85, 0], 0.5, 0, -l * 0.4), 'rlimb', [0, -0.6, 0.1], [0.78, 1.3, 0.92], R.boots || '#3a2416');
+    var M = global.Mannequin;
+    if (!M) return;
+    /* Whoever rides is one of the maps' mannequins (static/js/game/
+       mannequin.js), astride: the hat, the neckerchief and whatever is in
+       hand say who.  R.arms(side, t) gives each arm [raised, in] as it
+       always has -- raised forward from hanging, and in across the body --
+       and R.hold draws in the right hand. */
+    var arms = function (side) { return R.arms ? R.arms(side, t) : [0.9, 0.15]; };
+    var right = arms(-1), left = arms(1);
+    var o = {
+      sit: 'astride', bob: bounce, lean: (R.lean || 0) - 0.05, twist: R.twist || 0, sway: R.tilt || 0,
+      turn: R.look || 0, t: t,
+      ra: -right[0], rx: -right[1], la: -left[0], lx: -left[1],
+      hat: R.hatInHand ? null : 'cowboy', hatColour: R.hat || '#6a4a2a', band: R.band,
+      kit: R.bandana ? [{ k: 'neckerchief', c: R.bandana }] : null
+    };
+    if (R.hold) o.hold = function (pen2, hand) { R.hold(pen2, hand, t); };
+    // a rig of blocks (the herd's) still draws its rider round
+    var blocks = pen.blocks;
+    pen.blocks = false;
+    var fr = M.draw(pen, seat, o);
+    if (R.hatInHand && fr) {
+      // waved over his head in his left hand
+      M.HATS.cowboy(pen, child(fr.hand.l, [0, 0.2, 0], PI / 2, 0, 0), { hatColour: R.hat || '#6a4a2a', band: R.band });
     }
-    var lean = R.lean || 0;
-    var torso = child(hip, [0, 0.15, 0], lean, R.twist || 0, R.tilt || 0);
-    pen.part(torso, 'rbox', [0, 1.15, 0], [2.0, 2.0, 1.05], shirt);
-    if (R.vest) pen.part(torso, 'rbox', [0, 1.2, 0.02], [2.06, 1.6, 1.1], R.vest, { a: 1 });
-    var head = child(torso, [0, 2.15, 0], 0, R.look || 0, 0);
-    pen.part(head, 'rhead', [0, 0.65, 0], [1.25, 1.3, 1.25], skin);
-    if (!far) {
-      bx(pen, head, [-0.25, 0.8, 0.63], [0.12, 0.2, 0.03], '#1a1412');
-      bx(pen, head, [0.25, 0.8, 0.63], [0.12, 0.2, 0.03], '#1a1412');
-      bx(pen, head, [0, 0.42, 0.63], [0.42, 0.08, 0.03], '#1a1412');
-      if (R.bandana) bx(pen, head, [0, 0.22, 0.42], [1.0, 0.5, 0.5], R.bandana, { rx: 0.5 });
-    }
-    var hat = R.hat || '#6a4a2a';
-    if (!R.hatInHand) drawHat(pen, child(head, [0, 1.36, 0], 0, 0, 0), hat, R.band);
-    // arms: the reins, or whatever the rider is doing with them
-    for (var a = -1; a <= 1; a += 2) {
-      var pose = R.arms ? R.arms(a, t) : [0.9, 0.15];
-      var Ar = child(torso, [a * 1.22, 1.9, 0], -pose[0], 0, -a * pose[1]);
-      pen.part(Ar, 'rlimb', [0, -0.95, 0], [0.62, 1.9, 0.62], shirt);
-      bx(pen, Ar, [0, -1.95, 0], [0.46, 0.46, 0.46], skin);
-      var hand = child(Ar, [0, -2.0, 0], 0, 0, 0);
-      if (R.hatInHand && a === 1) drawHat(pen, child(hand, [0, -0.2, 0], PI / 2, 0, 0), hat, R.band);
-      if (R.hold && a === 1) R.hold(pen, hand, t);
-    }
-  }
-
-  /* A cowboy hat: the brim, the crown with its crease, the band. */
-  function drawHat(pen, f, colour, band) {
-    bx(pen, f, [0, 0, 0], [2.5, 0.14, 2.5], colour);
-    bx(pen, f, [0, 0.36, 0], [1.3, 0.75, 1.35], colour);
-    bx(pen, f, [0, 0.1, 0], [1.34, 0.16, 1.39], band || '#2a1a10');
-    bx(pen, f, [0, 0.72, 0], [0.18, 0.12, 1.0], shade(colour, -0.2));
+    pen.blocks = blocks;
   }
 
   // =============================================================== birds

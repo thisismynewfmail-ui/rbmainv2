@@ -37,6 +37,8 @@
                             shins down; 'ground': legs out in front
                sitK         1 sat (the default), 0 stood up, between: getting
                             up or sitting down
+                            'astride': in a saddle whose top is the frame's
+                            origin, legs round the barrel, feet in the stirrups
      the kit   hat          a name (Mannequin.HATS) or fn(pen, top, o), ``top``
                             being a frame on the crown of the head
                hatColour, band   its colours (each hat has its own)
@@ -613,6 +615,18 @@
     var ll = num(o.ll, 0), rl = num(o.rl, 0), lk = num(o.lk, 0), rk = num(o.rk, 0);
     var waist = B.waist + num(o.bob, 0);
     var seated = false;
+    var spreadSit = 0;
+    if (sit === 'astride') {
+      /* In the saddle: the frame's origin is the top of the seat, the
+         thighs go forward and out round the animal's barrel and the shins
+         hang down to the stirrups. */
+      waist = num(o.seat, 0) + 0.32 + num(o.bob, 0);
+      ll = -0.62 + num(o.ll, 0); rl = -0.62 + num(o.rl, 0);
+      lk = 0.95 + num(o.lk, 0); rk = 0.95 + num(o.rk, 0);
+      spreadSit = 0.6;
+      seated = true;
+      sit = null;
+    }
     if (sit) {
       /* Seated: on a chair the thighs lie level on a seat ``seat`` high and
          the shins hang straight down; on the ground the legs lie out in
@@ -639,7 +653,7 @@
 
     // ---- the legs, from the hips; a bent knee shows the shin on its own
     var legs = [[1, ll, lk], [-1, rl, rk]];
-    var spread = num(o.spread, sit === 'ground' ? 0.05 : 0);
+    var spread = num(o.spread, sit === 'ground' ? 0.05 : spreadSit);
     for (var i = 0; i < 2; i++) {
       var side = legs[i][0], swing = legs[i][1], knee = legs[i][2];
       var L = child(P, [side * B.leg.x, 0, 0], swing, 0, side * spread);
