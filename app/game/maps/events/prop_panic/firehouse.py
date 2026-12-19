@@ -1173,7 +1173,10 @@ def _rigs(b: ArenaArea) -> None:
     for x in (-118.0, -102.0):
         rig(b, "pp_flag", x, PLATEAU + 15.0, -18.0, colours=["#c8241e", "#f4ecd8"], w=4.0, h=2.6)
     rig(b, "pp_smoke", -28.0, ROOF + 3.6, -24.0, colour="#d8d8d8", n=6, rise=2.0, size=1.6, a=0.35)
-    rig(b, "fire_crew", 0.0, F1, 0.0, wash_p=(-24.0, F1, 4.0), polish_p=(24.0, F1, 4.0), coil_p=(10.0, F1, -24.0))
+    # the crew at the trucks' sides: washing the ladder truck's cab, polishing
+    # the rescue truck's chrome lockers (wash_p and polish_p are on each
+    # truck's centre line, level with the panel worked on), coiling hose
+    rig(b, "fire_crew", 0.0, F1, 0.0, wash_p=(-24.0, F1, -2.0), polish_p=(24.0, F1, -7.8), coil_p=(10.0, F1, -24.0))
     for x, z in POLES:
         rig(b, "fire_pole", x, F1, z, top=C2 - F1)
     rig(b, "fire_dog", 8.0, F1, 12.0)

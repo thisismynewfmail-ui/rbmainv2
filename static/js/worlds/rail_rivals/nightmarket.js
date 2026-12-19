@@ -279,28 +279,147 @@
   var Twists = global.RailTwists || (global.RailTwists = {});
   Twists.sweepLooks = Twists.sweepLooks || {};
 
+  /* Somebody in the pen's frame: one of the map's mannequins
+     (static/js/game/mannequin.js), in whatever hat and kit ``o`` says and
+     doing whatever its pose says.  Without that module there is nobody to
+     draw, rather than somebody drawn wrong. */
   function person(pen, f, o) {
-    var Rg = global.Rigs, child = Rg.child;
-    var walk = o.walk || 0;
-    for (var s = -1; s <= 1; s += 2) {
-      var lg = child(f, [s * 0.45, 2.0, 0], Math.sin(walk) * 0.5 * s + (o.sit ? -1.4 : 0) + (o.kneel ? -0.7 : 0), 0, 0);
-      pen.part(lg, 'box', [0, -1.0, 0], [0.8, 2.0, 0.8], o.legs || '#2a2a3a');
-    }
-    pen.part(f, 'box', [0, 3.1, 0], [1.9, 2.2, 1.0], o.top || '#c4281c');
-    if (o.skirt) pen.part(f, 'box', [0, 1.6, 0], [2.2, 1.8, 1.4], o.skirt);
-    for (var a = -1; a <= 1; a += 2) {
-      var sh = child(f, [a * 1.25, 4.0, 0], a > 0 ? (o.arm || 0) : (o.arm2 || 0), 0, a * (o.spread || 0.05));
-      pen.part(sh, 'box', [0, -0.9, 0], [0.6, o.sleeve ? 2.6 : 1.9, 0.6], o.sleeveColour || o.top || '#c4281c');
-      pen.part(sh, 'box', [0, -1.95, 0], [0.55, 0.35, 0.55], o.skin || '#f5cd30');
-      if (a > 0 && o.hold) pen.part(sh, 'box', o.holdAt || [0, -2.3, -0.3], o.hold[0], o.hold[1]);
-    }
-    var hd = child(f, [0, 4.85, 0], o.nod || 0, o.look || 0, 0);
-    pen.part(hd, 'box', [0, 0.55, 0], [1.1, 1.1, 1.1], o.skin || '#f5cd30');
-    if (o.hat) { pen.part(hd, 'box', [0, 1.15, 0], [1.6, 0.3, 1.6], o.hat); }
-    if (o.crown) { pen.part(hd, 'box', [0, 1.4, 0], [1.5, 0.7, 1.2], o.crown); pen.part(hd, 'sph', [0, 2.0, 0], [0.6, 0.6, 0.6], '#ff3a8a', { m: 'neon' }); }
-    if (o.band) pen.part(hd, 'box', [0, 0.9, 0], [1.2, 0.25, 1.2], o.band);
-    return hd;
+    var M = global.Mannequin;
+    return M && o ? M.draw(pen, f, o) : null;
   }
+  function smooth(k) { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }
+  function ease(v, want, rate, dt) { return v + (want - v) * (1 - Math.exp(-rate * dt)); }
+  function mix(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+  function midOf(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; }
+  function facing(a, b) { return Math.atan2(b[0] - a[0], b[2] - a[2]); }
+  function wrap(a) {
+    while (a > Math.PI) a -= TAU;
+    while (a < -Math.PI) a += TAU;
+    return a;
+  }
+  /* The trunk frame a mannequin drawn in ``f`` with pose ``o`` will have,
+     so a hand can be aimed at something in the world. */
+  function trunkOf(f, o) {
+    var Rg = global.Rigs, B = global.Mannequin.body();
+    var g = o.scale && o.scale !== 1 ? Rg.child(f, [0, 0, 0], 0, 0, 0, o.scale) : f;
+    var waist = o.sit === 'chair' ? (o.seat === undefined ? 1.2 : o.seat) + B.leg.size[2] / 2 : B.waist + (o.bob || 0);
+    var P = Rg.child(g, [0, waist, 0], 0, o.hipTurn || 0, 0);
+    return Rg.child(P, [0, 0, 0], o.lean || 0, o.twist || 0, o.sway || 0);
+  }
+  function inFrame(F, w) {
+    var l = global.Rigs.local(F, [w[0] - F.p[0], w[1] - F.p[1], w[2] - F.p[2]]);
+    return [l[0] / F.s, l[1] / F.s, l[2] / F.s];
+  }
+  /* Where on the line from world point a to b a straight arm from the
+     ``side`` shoulder (1 left, -1 right) of trunk T reaches (the point
+     nearer b), in T's own coords: what aimL / aimR take. */
+  function reachOn(T, side, a, b) {
+    var B = global.Mannequin.body(), R = B.arm.size[1] - 0.12;
+    var A = inFrame(T, a), C = inFrame(T, b), S = [side * B.arm.x, B.arm.y, 0];
+    var d = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], m = [A[0] - S[0], A[1] - S[1], A[2] - S[2]];
+    var qa = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], qb = 2 * (d[0] * m[0] + d[1] * m[1] + d[2] * m[2]);
+    var qc = m[0] * m[0] + m[1] * m[1] + m[2] * m[2] - R * R, disc = qb * qb - 4 * qa * qc;
+    var u = clamp(disc < 0 ? -qb / (2 * qa) : (-qb + Math.sqrt(disc)) / (2 * qa), 0, 1);
+    return [A[0] + d[0] * u, A[1] + d[1] * u, A[2] + d[2] * u];
+  }
+  function crouch(k) { return { ll: -k, rl: -k, lk: 2 * k, rk: 2 * k, bob: -2.0 * (1 - Math.cos(k)) }; }
+  /* A rod through two world points, carried on past each end. */
+  function through(pen, a, b, back, on, w, colour) {
+    var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
+    var e = [b[0] + d[0] / l * on, b[1] + d[1] / l * on, b[2] + d[2] / l * on];
+    pen.rod([a[0] - d[0] / l * back, a[1] - d[1] / l * back, a[2] - d[2] / l * back], e, w, colour);
+    return e;
+  }
+
+  // ---- what the night market's people wear and carry
+  /* An open-face scooter helmet. */
+  function helmet(pen, top, o) {
+    var M = global.Mannequin, c = o.hatColour || '#e83a3a';
+    M.place(pen, top, 'hemi', [0, -0.42, 0], [1.9, 2.0, 1.86], c, [0, 0, 0]);
+    pen.part(top, 'rbox', [0, -0.55, 0], [1.62, 0.22, 1.56], M.shade(c, -0.25));
+  }
+  /* The White Snake's phoenix crown: gold, a pompom or two, the long
+     pheasant plumes swaying up and back. */
+  function phoenix(pen, top, o) {
+    var t = o.t || 0;
+    pen.part(top, 'rbox', [0, -0.2, 0], [1.6, 0.42, 1.54], '#e8b23a', { m: 'metal' });
+    pen.part(top, 'sph', [0, 0.14, 0.5], [0.42, 0.42, 0.42], '#ff3a8a');
+    pen.part(top, 'sph', [0.6, -0.05, 0.42], [0.28, 0.28, 0.28], '#f2f2f8');
+    pen.part(top, 'sph', [-0.6, -0.05, 0.42], [0.28, 0.28, 0.28], '#f2f2f8');
+    if (pen.near === false) return;
+    for (var s = -1; s <= 1; s += 2) {
+      var pl = global.Rigs.child(top, [s * 0.35, 0.1, -0.1], -0.55 + Math.sin(t * 1.7 + s) * 0.12, 0, s * 0.35);
+      pen.part(pl, 'box', [0, 1.6, 0], [0.1, 3.2, 0.1], '#c8a050');
+    }
+  }
+  /* The scholar's black hat, its two wings out at the back. */
+  function scholar(pen, top) {
+    pen.part(top, 'rbox', [0, 0.02, 0], [1.6, 0.62, 1.54], '#1a1a2a');
+    pen.part(top, 'rbox', [0, 0.42, -0.2], [1.2, 0.42, 0.9], '#1a1a2a');
+    for (var s = -1; s <= 1; s += 2) pen.part(top, 'box', [s * 1.15, 0.2, -0.55], [1.0, 0.16, 0.05], '#1a1a2a', { rz: s * 0.15 });
+  }
+  /* Water sleeves: the opera's long white silk falling from the hand,
+     flicked out and drifting down. */
+  function sleeve(colour) {
+    return function (pen, h, o, side) {
+      var t = o.t || 0, fl = Math.sin(t * 1.3 + side) * 0.5;
+      var g = global.Rigs.child(h, [0, 0, 0], 0.3 + fl * 0.6, 0, side * (0.2 + fl * 0.3));
+      pen.part(g, 'box', [0, -0.9, 0.1], [0.5, 1.9, 0.06], colour, { a: 0.95 });
+    };
+  }
+  var GEAR = {
+    // a bowl of noodles and the chopsticks in it
+    bowl: function (pen, h) {
+      pen.part(h, 'cyl', [0, 0.12, 0.35], [0.7, 0.34, 0.7], '#f2f2ee');
+      pen.part(h, 'cyl', [0, 0.27, 0.35], [0.62, 0.04, 0.62], '#e8c858');
+      pen.part(h, 'box', [0.12, 0.6, 0.35], [0.04, 0.8, 0.04], '#c8a060', { rz: 0.3 });
+    },
+    chopsticks: function (pen, h) {
+      pen.part(h, 'box', [0.04, 0.05, 0.6], [0.04, 0.04, 1.0], '#c8a060', { rx: 0.25 });
+      pen.part(h, 'box', [-0.04, 0.05, 0.6], [0.04, 0.04, 1.0], '#c8a060', { rx: 0.35 });
+    },
+    // a bubble tea in its tall cup, the fat straw
+    bubbletea: function (pen, h, o) {
+      pen.part(h, 'cyl', [0, 0.25, 0.3], [0.4, 0.8, 0.4], o.propColour || '#e8c858', { a: 0.9 });
+      pen.part(h, 'cyl', [0, 0.02, 0.3], [0.36, 0.2, 0.36], '#2a1a1a');
+      pen.part(h, 'cyl', [0.06, 0.82, 0.3], [0.1, 0.5, 0.1], '#f2f2ee');
+    },
+    // a skewer of something off the grill
+    skewer: function (pen, h) {
+      pen.part(h, 'cyl', [0, 0.45, 0.3], [0.05, 1.1, 0.05], '#c8a060');
+      for (var k = 0; k < 3; k++) pen.part(h, 'sph', [0, 0.45 + k * 0.25, 0.3], [0.24, 0.22, 0.24], '#a8542a');
+    },
+    // a paper shopping bag in a market colour
+    bag: function (pen, h, o) {
+      pen.part(h, 'box', [0, -0.62, 0.1], [0.8, 0.9, 0.5], o.propColour || '#e83a3a');
+      pen.part(h, 'box', [0, -0.13, 0.1], [0.06, 0.2, 0.3], '#2a2a2a');
+    },
+    // a wok ladle
+    ladle: function (pen, h) {
+      pen.part(h, 'cyl', [0, -0.1, 0.55], [0.07, 1.1, 0.07], '#8a8a8a', { m: 'metal', rx: Math.PI / 2 + 0.5 });
+      pen.part(h, 'sph', [0, -0.42, 1.05], [0.36, 0.2, 0.36], '#9a9a9a', { m: 'metal' });
+    },
+    // a drumstick
+    stick: function (pen, h) {
+      pen.part(h, 'cyl', [0, 0.05, 0.5], [0.08, 1.0, 0.08], '#c8a060', { rx: Math.PI / 2 - 0.3 });
+    },
+    // a cymbal, held flat to the other
+    cymbal: function (pen, h, o, side) {
+      pen.part(h, 'cyl', [-side * 0.25, 0.1, 0.3], [1.5, 0.1, 1.5], '#e8b23a', { m: 'metal', rz: side * 1.35 });
+    },
+    // a songbird's bamboo cage, out for an airing
+    cage: function (pen, h) {
+      pen.part(h, 'box', [0, -0.2, 0.25], [0.05, 0.4, 0.05], '#6a4a2a');
+      pen.part(h, 'cyl', [0, -1.0, 0.25], [1.0, 1.2, 1.0], '#c8a060', { a: 0.5 });
+      pen.part(h, 'cyl', [0, -1.62, 0.25], [1.06, 0.1, 1.06], '#6a4a2a');
+      pen.part(h, 'cone', [0, -0.32, 0.25], [1.06, 0.4, 1.06], '#6a4a2a');
+      pen.part(h, 'sph', [0, -1.1, 0.25], [0.3, 0.26, 0.4], '#f2c42a');
+    },
+    // a walking stick
+    cane: function (pen, h) {
+      pen.part(h, 'cyl', [0, -0.95, 0.2], [0.1, 2.0, 0.1], '#5a3a22');
+    }
+  };
 
   var DRAGON_TEXT = {
     busy: 'The dragon is dancing on the avenue', call: 'Hold <b>E</b> to strike the gong &mdash; start the dragon dance now',
@@ -383,13 +502,48 @@
         if (p) p.y += 4.8 + Math.sin(time * 3.0 - i * 0.55) * 1.4 - (i > N - 3 ? (i - N + 3) * 0.4 : 0);
         pts.push(p);
       }
+      /* A dancer under a pole of the dragon: running with it, both hands
+         up the pole, the arms going up and down with the body's wave. */
+      function poleDancer(f, top, back, colour, w) {
+        if (!M || !near(top)) { pen.rod(Rg.point(f, [0, 6.0, 0]), top, w, '#6a4a2a'); return; }
+        var o = M.merge(M.run(stride(back), 0.7), { hat: 'headband', hatColour: colour, t: time, nod: -0.3 });
+        var T = trunkOf(f, o), foot = [top[0], f.p[1] + 1.5, top[2]];
+        o.aimL = reachOn(T, 1, foot, top); o.aimR = reachOn(T, -1, foot, top);
+        var fr = person(pen, f, o);
+        if (fr) pen.rod(midOf(fr.hand.l.p, fr.hand.r.p), top, w, '#6a4a2a');
+      }
+      // the pearl out in front, swung on its pole, the dancer chasing it
+      // the dancers run with the dragon: each one's stride matched to the
+      // ground it covers (the avenue at the dragon's own speed), in
+      // headbands of the dragon's colours
+      var M = global.Mannequin, h0 = api.head();
+      function stride(back) { return (h0 - back) / 5.15 * TAU; }
+      function near(p) { pen.near = Math.hypot(p[0] - eye[0], p[2] - eye[2]) < 160; return pen.near; }
+      /* A dancer under a pole of the dragon: running with it, both hands
+         up the pole, the arms going up and down with the body's wave. */
+      function poleDancer(f, top, back, colour, w) {
+        if (!M || !near(top)) { pen.rod(Rg.point(f, [0, 6.0, 0]), top, w, '#6a4a2a'); return; }
+        var o = M.merge(M.run(stride(back), 0.7), { hat: 'headband', hatColour: colour, t: time, nod: -0.3 });
+        var T = trunkOf(f, o), foot = [top[0], f.p[1] + 1.5, top[2]];
+        o.aimL = reachOn(T, 1, foot, top); o.aimR = reachOn(T, -1, foot, top);
+        var fr = person(pen, f, o);
+        if (fr) pen.rod(midOf(fr.hand.l.p, fr.hand.r.p), top, w, '#6a4a2a');
+      }
       // the pearl out in front, swung on its pole, the dancer chasing it
       var lead = place(api, -6.0, Math.sin(time * 1.7) * 1.5, flip);
       if (lead) {
         var lf = frame([lead.x, lead.y, lead.z], lead.yaw);
-        person(pen, lf, { walk: time * 9, top: '#e8b23a', legs: '#c8282a', skin: '#e8b88a', band: '#c8282a', arm: -2.6, arm2: -2.4 });
         var pearl = [lead.x + Math.sin(time * 3.2) * 2.2, lead.y + 8.2 + Math.cos(time * 3.2) * 1.2, lead.z + Math.cos(lead.yaw) * 2.0];
-        pen.rod(Rg.point(lf, [1.0, 6.0, 0.3]), pearl, 0.16, '#8a6a3a');
+        if (M) {
+          near(pearl);
+          var o = M.merge(M.run(stride(-6.0), 0.7), { hat: 'headband', hatColour: '#c8282a', t: time, nod: -0.35 });
+          var T = trunkOf(lf, o), butt = Rg.point(lf, [0.3, 1.2, 0.2]);
+          o.aimR = reachOn(T, -1, butt, pearl); o.aimL = reachOn(T, 1, butt, pearl);
+          var fr = person(pen, lf, o);
+          if (fr) through(pen, fr.hand.r.p, pearl, 0.6, 0, 0.16, '#8a6a3a');
+        } else {
+          pen.rod(Rg.point(lf, [1.0, 6.0, 0.3]), pearl, 0.16, '#8a6a3a');
+        }
         pen.part(frame(pearl, time), 'sph', [0, 0, 0], [1.7, 1.7, 1.7], '#fff2c8', { m: 'neon' });
         pen.part(frame(pearl, 0), 'sph', [0, 0, 0], [3.4, 3.4, 3.4], '#ffe08a', { m: 'neon', a: 0.25 });
       }
@@ -416,9 +570,8 @@
         // the head's dancer, carrying it high
         var hd = place(api, 4.0, 0, flip);
         if (hd) {
-          var df = frame([hp.x, hd.y, hp.z], hd.yaw);
-          person(pen, df, { walk: time * 10, top: '#d8282a', legs: '#e8b23a', skin: '#e8b88a', band: '#e8b23a', arm: -2.7, arm2: -2.7 });
-          pen.rod(Rg.point(df, [0, 6.0, 0]), [hp.x, hp.y - 1.0, hp.z], 0.2, '#6a4a2a');
+          var df = frame([hp.x - Math.sin(hd.yaw) * 1.1, hd.y, hp.z - Math.cos(hd.yaw) * 1.1], hd.yaw);
+          poleDancer(df, [hp.x, hp.y - 1.0, hp.z], 4.0, '#e8b23a', 0.2);
         }
       }
       // the body: length on length of scales, a fin along the spine, a
@@ -439,10 +592,9 @@
         if (i % 2 === 0 || i === N) {
           var gnd = place(api, 4.0 + i * GAPS, 0, flip);
           if (gnd) {
-            var pf = frame([b2.x, gnd.y, b2.z], gnd.yaw);
-            person(pen, pf, { walk: time * 10 + i, top: i % 4 ? '#e8b23a' : '#d8282a', legs: '#2a2a3a', skin: '#e8b88a',
-                              band: '#d8282a', arm: -2.6, arm2: -2.6 });
-            pen.rod(Rg.point(pf, [0, 6.0, 0]), [b2.x, b2.y - w * 0.4, b2.z], 0.18, '#6a4a2a');
+            // a pace behind the pole, so it is out in front of the face
+            var pf = frame([b2.x - Math.sin(gnd.yaw) * 0.9, gnd.y, b2.z - Math.cos(gnd.yaw) * 0.9], gnd.yaw);
+            poleDancer(pf, [b2.x, b2.y - w * 0.4, b2.z], 4.0 + i * GAPS, i % 4 ? '#d8282a' : '#e8b23a', 0.18);
           }
         }
       }
@@ -463,15 +615,24 @@
         }
         pen.part(cf, 'cyl', [0, 3.6, 0.4], [3.4, 3.0, 3.4], '#c8282a', { rx: Math.PI / 2 });
         pen.part(cf, 'cyl', [0, 3.6, 2.0], [3.0, 0.1, 3.0], '#f2e8d0', { rx: Math.PI / 2 });
-        var beat = Math.abs(Math.sin(time * 7.4));
-        person(pen, child(cf, [0, 0, -2.4], 0, 0, 0), { top: '#f2f2ee', legs: '#2a2a3a', skin: '#e8b88a', band: '#d8282a',
-                                                    arm: -1.2 - beat * 1.2, arm2: -1.2 - (1 - beat) * 1.2 });
+        // the drummer up on the cart behind the big drum, a stick in each
+        // hand coming down on its head in turn
+        var beatL = Math.max(0, Math.sin(time * 7.4)), beatR = Math.max(0, -Math.sin(time * 7.4));
+        if (M && near([cart.x, 0, cart.z])) {
+          person(pen, child(cf, [0, 2.0, -1.95], 0, 0, 0), {
+            hat: 'headband', hatColour: '#d8282a', t: time, hold: GEAR.stick, holdL: GEAR.stick, nod: 0.15, lean: 0.06,
+            aimL: [0.5, 0.25 + beatL * 1.1, 0.95 - beatL * 0.4], aimR: [-0.5, 0.25 + beatR * 1.1, 0.95 - beatR * 0.4],
+            tip: 0.6 - beatR * 0.8, tipL: 0.6 - beatL * 0.8
+          });
+        }
+        // the cymbals, walking alongside the cart and crashing together
         var cym = place(api, 4.0 + N * GAPS + 14.0, 3.0, flip);
-        if (cym) {
+        if (cym && M && near([cym.x, 0, cym.z])) {
           var yf = frame([cym.x, cym.y, cym.z], cym.yaw), clash = Math.abs(Math.sin(time * 3.7));
-          person(pen, yf, { walk: time * 8, top: '#e8b23a', legs: '#2a2a3a', skin: '#e8b88a', arm: -1.6, arm2: -1.6, spread: 0.3 + clash * 0.5 });
-          pen.part(yf, 'cyl', [-1.6 - clash, 4.2, 0.6], [1.6, 0.12, 1.6], '#e8b23a', { m: 'metal', rz: 1.4 });
-          pen.part(yf, 'cyl', [1.6 + clash, 4.2, 0.6], [1.6, 0.12, 1.6], '#e8b23a', { m: 'metal', rz: -1.4 });
+          var oc = M.merge(M.run(stride(4.0 + N * GAPS + 14.0), 0.7), { hat: 'headband', hatColour: '#e8b23a', t: time,
+                                                                          hold: GEAR.cymbal, holdL: GEAR.cymbal });
+          oc.aimL = [0.42 + clash * 0.8, 1.7, 1.55 - clash * 0.3]; oc.aimR = [-0.42 - clash * 0.8, 1.7, 1.55 - clash * 0.3];
+          person(pen, yf, oc);
         }
       }
       // firecrackers going off along the way, confetti behind
@@ -568,15 +729,19 @@
     });
 
     // ---- a cook at a wok: tossing, and now and then the oil catching
-    // and the flames roaring up out of it
+    // and the flames roaring up out of it -- the cook behind the counter
+    // (where the map puts him), the wok's handle in his left hand, the
+    // ladle going in his right
     Rigs.register('nm_wok', function (spec, ctx) {
-      var seed = spec.seed || 0, heard = -10;
+      var seed = spec.seed || 0, heard = -10, off = spec.cook || [0, -2.0];
+      var p0 = spec.p, cookAt = [p0[0] + off[0], spec.floor === undefined ? p0[1] - 1.2 : spec.floor, p0[2] + off[1]];
+      var yaw = facing(cookAt, p0);
       return {
         radius: 60,
         draw: function (pen, t) {
           if (far(pen, spec.p, 150)) return;
           var p = spec.p, toss = Math.max(0, Math.sin(t * 3.4 + seed));
-          var f = frame(p, seed * 1.3);
+          var f = frame(p, yaw);
           pen.part(f, 'cyl', [0, -0.2, 0], [1.6, 0.6, 1.6], '#2a2a2a', { m: 'metal' });
           var wf = child(f, [0, 0.3 + toss * 0.3, 0], -toss * 0.35, 0, 0);
           pen.part(wf, 'cyl', [0, 0, 0], [2.4, 0.4, 2.4], '#1a1a1a', { m: 'metal' });
@@ -597,8 +762,19 @@
               heard = t; ctx.sound('rr_nm_sizzle', p, 0.7);
             }
           }
-          var cook = frame([p[0] - Math.sin(seed * 1.3) * 2.2, p[1] - 1.2, p[2] - Math.cos(seed * 1.3) * 2.2], seed * 1.3);
-          person(pen, cook, { top: '#f2f2ee', legs: '#2a2a3a', skin: '#e8b88a', hat: '#f2f2ee', arm: -1.4 - toss * 0.6, arm2: -1.0 });
+          var M = global.Mannequin;
+          if (!M) return;
+          var cf = frame(cookAt, yaw);
+          var o = M.merge(M.idle(t, seed), { hat: seed % 2 ? 'chef' : 'bandana', hatColour: '#f2f2ee', kit: ['apron'], t: t,
+                                              hold: GEAR.ladle, lean: 0.28, nod: 0.35 });
+          // and back from the flare when it goes up
+          if (flare < 0.12) { o.lean = -0.1; o.nod = -0.15; }
+          var T = trunkOf(cf, o);
+          o.aimL = inFrame(T, Rigs.point(wf, [0, 0.12, -2.45]));
+          var st = t * 4 + seed;
+          o.aimR = inFrame(T, Rigs.point(wf, [Math.sin(st) * 0.5 - 0.3, 0.9, Math.cos(st) * 0.4 - 0.2]));
+          o.tip = -0.5;
+          person(pen, cf, o);
         }
       };
     });
@@ -796,28 +972,46 @@
       };
     });
 
-    // ---- the opera: the heroine in her flowing sleeves and the scholar
-    // in his blue robe, posing, turning, the sleeves flung out; the erhu
-    // player at the side of the stage
+    // ---- the opera: the White Snake in her phoenix crown, her water
+    // sleeves flung out and drifting down, stepping about the stage; the
+    // scholar in his black hat, pleading; the erhu player at the side of
+    // the stage on his stool, bowing
     Rigs.register('nm_opera', function (spec, ctx) {
       var heard = -20;
       return {
         radius: 120,
         draw: function (pen, t) {
           if (far(pen, spec.p, 200)) return;
-          var p = spec.p;
-          var a = Math.sin(t * 0.7) * 0.8;
-          person(pen, frame([p[0] - 3 + Math.sin(t * 0.4) * 2, p[1], p[2]], Math.PI + a), {
-            top: '#f2f2f8', skirt: '#f2d8e8', skin: '#f8e0d0', crown: '#e8b23a', sleeve: true, sleeveColour: '#ffffff',
-            arm: -1.8 + Math.sin(t * 1.3) * 1.0, arm2: -0.6 - Math.sin(t * 1.3) * 0.8, spread: 0.4, legs: '#f2d8e8'
-          });
-          person(pen, frame([p[0] + 3, p[1], p[2] + 0.5], Math.PI - a * 0.6), {
-            top: '#3a6aa8', skirt: '#2a4a8a', skin: '#f8e0d0', hat: '#1a1a2a', sleeve: true, sleeveColour: '#e8f0ff',
-            arm: -1.2 + Math.cos(t * 1.1) * 0.6, arm2: -0.4, legs: '#2a4a8a'
-          });
-          var mf = frame([p[0] + 9.5, p[1], p[2] - 1.5], -Math.PI / 2 - 0.4);
-          person(pen, mf, { sit: true, top: '#2a2a2a', legs: '#2a2a2a', skin: '#e8b88a', arm: -1.0, arm2: -0.8 + Math.sin(t * 6) * 0.2 });
-          pen.part(mf, 'box', [0.8, 3.0, 0.8], [0.12, 2.6, 0.12], '#6a4a2a');
+          var p = spec.p, M = global.Mannequin;
+          if (M) {
+            var a = Math.sin(t * 0.7) * 0.8, sx = Math.sin(t * 0.4) * 2;
+            // small steps for the drift across the stage
+            var o1 = M.merge(M.walk(sx / 1.2 * TAU, 0.16), {
+              hat: phoenix, t: t, hold: sleeve('#ffffff'), holdL: sleeve('#ffffff'),
+              la: -1.6 + Math.sin(t * 1.3) * 1.0, lx: 0.5 + Math.sin(t * 1.3) * 0.3,
+              ra: -0.7 - Math.sin(t * 1.3) * 0.8, rx: 0.4, tilt: Math.sin(t * 0.9) * 0.12, nod: -0.05
+            });
+            person(pen, frame([p[0] - 3 + sx, p[1], p[2]], Math.PI + a), o1);
+            var o2 = M.merge(M.idle(t, 3), {
+              hat: scholar, t: t, hold: sleeve('#e8f0ff'), holdL: sleeve('#e8f0ff'),
+              aimL: [0.5 + Math.cos(t * 1.1) * 0.3, 2.0 + Math.cos(t * 1.1) * 0.4, 1.8], ra: -0.4, rx: 0.2,
+              turn: -a * 0.5, nod: 0.08
+            });
+            person(pen, frame([p[0] + 3, p[1], p[2] + 0.5], Math.PI - a * 0.6), o2);
+            // the erhu: upright on his left thigh, the left hand up its
+            // neck, the bow drawn to and fro across it
+            var mf = frame([p[0] + 9.5, p[1], p[2] - 1.5], -Math.PI / 2 - 0.4);
+            pen.part(mf, 'box', [0, 0.25, -0.2], [1.6, 0.5, 1.3], '#4a2a1a');
+            var bow = Math.sin(t * 3);
+            var fr = person(pen, mf, { sit: 'chair', seat: 0.5, t: t, nod: 0.2, tilt: 0.12,
+                                        aimL: [0.42, 1.55, 1.35], aimR: [-0.35 + bow * 0.45, 0.45, 1.55 - Math.abs(bow) * 0.2] });
+            if (fr) {
+              var Tm = fr.trunk, base = Rigs.point(Tm, [0.45, 0.62, 0.95]), top = Rigs.point(Tm, [0.48, 2.55, 1.2]);
+              pen.part(frame(base, -Math.PI / 2 - 0.4), 'cyl', [0, 0, 0], [0.5, 0.45, 0.5], '#5a2a1a');
+              pen.rod(base, top, 0.1, '#2a1a10');
+              through(pen, fr.hand.r.p, Rigs.point(Tm, [0.45, 0.72, 0.95]), 0.2, 0.9, 0.05, '#c8a060');
+            }
+          }
           if (t - heard > 8 && ctx.sound && pen.eye && Math.hypot(p[0] - pen.eye[0], p[2] - pen.eye[2]) < 70) {
             heard = t; ctx.sound('rr_nm_erhu', p, 0.8);
           }
@@ -825,11 +1019,11 @@
       };
     });
 
-    // ---- the fortune teller in her booth on the plaza: sit down across
-    // from her (come close) and the crystal ball clouds with colour, and
+    // ---- the fortune teller in her booth on the plaza: come close and
+    // the crystal ball clouds with colour, her hands passing over it, and
     // a fortune slip curls up out of her fingers
     Rigs.register('nm_fortune', function (spec, ctx) {
-      var glow = 0, told = -30;
+      var glow = 0, told = -30, look = 0, last = null;
       return {
         radius: 60,
         update: function (dt, t) {
@@ -838,10 +1032,23 @@
           if (glow > 0.9 && t - told > 12) { told = t; if (ctx.sound) ctx.sound('rr_nm_coins', spec.p, 0.6); }
         },
         draw: function (pen, t) {
-          var p = spec.p, f = frame([p[0], p[1] - 1.4, p[2] - 1.0], 0);
-          person(pen, child(f, [0, -0.4, 0], 0, 0, 0), { sit: true, top: '#5a2a6a', legs: '#3a1a3a', skin: '#e8c8a8',
-                                                     hat: '#7a2a6a', arm: -1.3 + Math.sin(t * 1.5) * 0.2 * glow, arm2: -1.3 });
+          var p = spec.p, M = global.Mannequin;
+          var dt = last === null ? 0 : clamp(t - last, 0, 0.1);
+          last = t;
           var ball = [p[0], p[1] + 0.5, p[2]];
+          if (M) {
+            // standing behind her table, between it and the booth's back
+            var f = frame([p[0], p[1] - 1.4, p[2] - (spec.back || 1.6)], 0);
+            var n = nearest(ctx, p);
+            look = ease(look, n.p && n.d < 14 ? clamp(wrap(facing(p, n.p.pos)), -0.9, 0.9) : Math.sin(t * 0.3) * 0.3, 2, dt);
+            var pass = Math.sin(t * 1.5) * (0.2 + glow * 0.5);
+            var o = M.merge(M.idle(t, 8), { hat: 'bandana', hatColour: '#7a2a6a', kit: [{ k: 'scarf', c: '#e8b23a' }], t: t,
+                                            turn: look, nod: 0.3 - glow * 0.2, lean: 0.12 });
+            var T = trunkOf(f, o);
+            o.aimL = inFrame(T, [ball[0] + 0.75 + pass * 0.4, ball[1] + 0.35 + Math.cos(t * 1.5) * 0.25 * glow, ball[2] - 0.1]);
+            o.aimR = inFrame(T, [ball[0] - 0.75 + pass * 0.4, ball[1] + 0.35 - Math.cos(t * 1.5) * 0.25 * glow, ball[2] - 0.1]);
+            person(pen, f, o);
+          }
           var c = glow > 0.05 ? ['#ff8ad8', '#8ad0ff', '#c8a8ff', '#a8ffd8'][Math.floor(t * 3) % 4] : '#c8d8e8';
           pen.part(frame(ball, t), 'sph', [0, 0, 0], [1.0, 1.0, 1.0], c, { m: glow > 0.05 ? 'neon' : 'glass', a: 0.9 });
           pen.part(frame([p[0], p[1] - 0.05, p[2]], 0), 'cyl', [0, 0, 0], [0.7, 0.2, 0.7], '#e8b23a', { m: 'metal' });
@@ -1132,8 +1339,17 @@
             pen.part(f, 'cyl', [0, 0.5, -1.2], [1.0, 0.3, 1.0], '#1a1a1a', { rz: Math.PI / 2 });
             pen.part(f, 'box', [0, 2.2, 1.3], [1.4, 0.2, 0.2], '#2a2a2a');
             pen.part(f, 'sph', [0, 1.8, 1.6], [0.5, 0.5, 0.3], '#fff2c8', { m: 'neon' });
-            person(pen, child(f, [0, -0.4, -0.3], 0, 0, 0), { sit: true, top: ['#2a2a3a', '#e8e8e8', '#a83a7a'][k % 3], legs: '#2a2a3a',
-                                                              skin: '#e8b88a', hat: k % 2 ? '#f2f2ee' : '#e83a3a', arm: -1.3, arm2: -1.3 });
+            // the rider on the seat, feet on the boards, both hands on the
+            // bars, a helmet on, looking ahead (and round at what goes by)
+            var M = global.Mannequin;
+            if (M && !far(pen, [x, 0, z], 160)) {
+              var rf = child(f, [0, 0.55, -0.55], 0, 0, 0);
+              var ro = { sit: 'chair', seat: 0.9, hat: helmet, hatColour: ['#e83a3a', '#f2f2ee', '#3a8ae8', '#f2c42a', '#2a2a2a'][k],
+                         t: t, lean: 0.12, turn: Math.sin(t * 0.5 + k * 2) * 0.35, spread: 0.12 };
+              var RT = trunkOf(rf, ro);
+              ro.aimL = inFrame(RT, Rigs.point(f, [0.62, 2.2, 1.3])); ro.aimR = inFrame(RT, Rigs.point(f, [-0.62, 2.2, 1.3]));
+              person(pen, rf, ro);
+            }
             if (t - heard > 4 && ctx.sound && pen.eye && Math.hypot(x - pen.eye[0], z - pen.eye[2]) < 25) {
               heard = t; ctx.sound('rr_nm_scooter', [x, p[1], z], 0.6);
             }
@@ -1142,68 +1358,183 @@
       };
     });
 
-    // ---- the people of the night market
+    // ---- the people of the night market: shoppers with their bags,
+    // diners at the dumpling house's tables, the opera's audience, mahjong
+    // in the tea house, queues at the stalls, gamers at the claw machines,
+    // noodle eaters at the alley counters, old men airing their songbirds
+    var BAGS = ['#e83a3a', '#f2f2ee', '#f2c42a', '#3a8ae8'];
+    var SHOP = [{ hat: 'cap', hatColour: '#2a2a3a' }, { hat: null, kit: [{ k: 'scarf', c: '#e83a5a' }] },
+                { hat: 'beanie', hatColour: '#3ac8a8' }, { hat: 'bucket', hatColour: '#f2f2ee' },
+                { hat: 'cap', hatColour: '#e83a3a', backwards: true }, { hat: null, kit: ['backpack'] }];
+    var SAT = [{ hat: 'cap', hatColour: '#3a8ae8' }, { hat: null, kit: [{ k: 'scarf', c: '#a83ae8' }] },
+               { hat: 'beanie', hatColour: '#e83a5a' }, { hat: 'visor', hatColour: '#f2c42a' }, { hat: 'bucket', hatColour: '#2a2a3a' },
+               { hat: null }, { hat: 'cap', hatColour: '#3ac8a8', backwards: true }];
     Rigs.register('nm_folk', function (spec, ctx) {
       var a = spec.p, b = spec.q || spec.p, role = spec.role || 'shoppers', seed = spec.seed || 0, face = spec.face || 0;
-      var skins = ['#f5cd30', '#e8b88a', '#c88a5a', '#f8e0d0'];
-      var tops = ['#e83a5a', '#f2f2ee', '#3a8ae8', '#2a2a3a', '#f2a52a', '#a83ae8', '#3ac8a8'];
       function at(f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }
-      var yaw = Math.atan2(b[0] - a[0], b[2] - a[2]);
+      var yaw = Math.atan2(b[0] - a[0], b[2] - a[2]), len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      var side = [Math.cos(yaw), -Math.sin(yaw)];
+      var spots = spec.spots || null, looks = [], last = null;
+      function turnTo(i, want, rate, dt) { looks[i] = ease(looks[i] || 0, want, rate, dt); return looks[i]; }
+      var centre = at(0.5);
       return {
-        radius: 70, at: at(0.5),
+        radius: 70, at: centre,
         draw: function (pen, t) {
-          if (far(pen, at(0.5), 180)) return;
-          var i, p, o;
-          if (role === 'diners' || role === 'eaters' || role === 'audience') {
-            var n = role === 'audience' ? 5 : 3;
-            for (i = 0; i < n; i++) {
-              p = at(n === 1 ? 0.5 : i / (n - 1));
-              if (role === 'diners') {
-                // round the table, on the stools
-                var c0 = at(0.5), th = i * 2.0944;
-                p = [c0[0] + Math.sin(th) * 2.4, c0[1], c0[2] + Math.cos(th) * 2.4];
-              }
-              var ph = t * 1.5 + i * 2.1 + seed;
-              o = { sit: true, top: tops[(i + seed) % tops.length], legs: '#2a2a3a', skin: skins[(i + seed) % 4],
-                    arm: role === 'audience' ? (Math.sin(ph * 0.3) > 0.9 ? -2.8 : -0.6) : -1.4 + Math.max(0, Math.sin(ph)) * -0.8,
-                    arm2: -0.8, nod: Math.sin(ph * 1.3) * 0.12 };
-              if (role !== 'audience') o.hold = [[0.15, 0.15, 1.2], '#c8a060'];
-              person(pen, frame([p[0], p[1] + 0.4 - 2.0, p[2]], role === 'diners' ? i * 2.0944 + Math.PI : face), o);
-            }
-          } else if (role === 'mahjong') {
-            for (i = 0; i < 4; i++) {
-              var ang = i * Math.PI / 2, c = at(0.5);
-              var fr = frame([c[0] + Math.sin(ang) * 2.2, c[1] + 0.4 - 2.0, c[2] + Math.cos(ang) * 2.2], ang + Math.PI);
-              person(pen, fr, { sit: true, top: tops[(i + seed) % tops.length], legs: '#2a2a3a', skin: skins[i % 4],
-                                arm: -1.2 + (Math.sin(t * 2 + i * 1.6) > 0.6 ? -0.4 : 0), arm2: -1.1, nod: 0.2 });
-            }
-            var cc = at(0.5);
-            for (i = 0; i < 8; i++) pen.part(frame([cc[0] - 1.4 + (i % 4) * 0.9, cc[1] + 0.65, cc[2] + (i < 4 ? -1.1 : 1.1)], 0), 'box', [0, 0, 0],
-                                              [0.6, 0.4, 0.3], '#f2f0e8');
-          } else if (role === 'queue2' || role === 'gamers' || role === 'elders') {
-            for (i = 0; i < 3; i++) {
-              p = at(i / 2);
-              o = { top: tops[(i + seed * 2) % tops.length], legs: i % 2 ? '#2a4a6a' : '#2a2a2a', skin: skins[(i + seed) % 4],
-                    arm: -0.3 + Math.sin(t * 2 + i) * 0.15, arm2: -0.2, look: Math.sin(t * 0.5 + i) * 0.4 };
-              if (role === 'gamers') { o.arm = -1.3; o.arm2 = -1.3 + Math.sin(t * 8 + i) * 0.2; }
-              if (role === 'elders') {
-                o.hat = '#4a4a4a';
-                if (i === 1) { o.arm = -1.4 + Math.sin(t * 0.8) * 0.8; o.arm2 = -1.4 - Math.sin(t * 0.8) * 0.8; o.spread = 0.5; }
-                else { o.arm = -1.8; o.hold = [[0.12, 1.4, 0.12], '#6a4a2a']; }
-              }
-              if (role === 'queue2' && i === 0) { o.arm = -1.5; o.hold = [[0.5, 0.8, 0.5], ['#e8c858', '#ffb0d8', '#8ad0ff'][Math.floor(t / 4) % 3]]; }
-              person(pen, frame(p, role === 'gamers' ? Math.PI / 2 : (role === 'queue2' ? face : yaw + Math.PI / 2)), o);
-            }
-          } else {
-            for (i = 0; i < 3; i++) {
-              var u = (t * 0.04 + i * 0.33 + seed * 0.21) % 2, back = u > 1, f2 = back ? 2 - u : u;
-              o = { walk: t * 6 + i, top: tops[(i + seed) % tops.length], legs: i % 2 ? '#2a4a6a' : '#3a3a3a', skin: skins[(i + seed) % 4],
-                    hold: [[0.7, 0.9, 0.9], ['#e83a3a', '#f2f2ee', '#f2c42a'][(i + seed) % 3]] };
-              person(pen, frame(at(f2), yaw + (back ? Math.PI : 0)), o);
-            }
-          }
+          if (far(pen, centre, 180)) return;
+          var M = global.Mannequin;
+          if (!M) return;
+          var dt = last === null ? 0 : clamp(t - last, 0, 0.1);
+          last = t;
+          if (role === 'diners') diners(pen, t, M);
+          else if (role === 'eaters') eaters(pen, t, M);
+          else if (role === 'audience') audience(pen, t, dt, M);
+          else if (role === 'mahjong') mahjong(pen, t, M);
+          else if (role === 'queue2') queue(pen, t, M);
+          else if (role === 'gamers') gamers(pen, t, M);
+          else if (role === 'elders') elders(pen, t, M);
+          else shoppers(pen, t, M);
         }
       };
+
+      /* Eating from a bowl held up in the left hand, the chopsticks going
+         from it to the mouth now and then. */
+      function eating(o, M, t, k) {
+        var sp = M.sip(t * 1.4, k, -1), up = sp.tip > 0.3;
+        o.holdL = GEAR.bowl; o.aimL = [0.45, 1.15, 1.45];
+        o.hold = GEAR.chopsticks; o.aimR = up ? sp.aimR : [0.05, 1.35, 1.6]; o.tip = up ? sp.tip : 0.2;
+        o.nod = (o.nod || 0) + 0.18 + (up ? sp.nod : 0);
+        return o;
+      }
+
+      // round the table on the stools, eating
+      function diners(pen, t, M) {
+        for (var i = 0; i < 3; i++) {
+          var th = i * 2.0944, k = seed * 5 + i;
+          var p = [centre[0] + Math.sin(th) * 2.62, centre[1], centre[2] + Math.cos(th) * 2.62];
+          var o = M.merge(M.idle(t, k), SAT[(i + seed) % SAT.length], { sit: 'chair', seat: 0, t: t, seed: k });
+          if (i === 1) { var tk = M.talk(t, k, 1); o.la = tk.la; o.lx = tk.lx; o.hold = GEAR.chopsticks; o.ra = -0.6; o.nod = tk.nod; }
+          else eating(o, M, t, k);
+          person(pen, frame(p, th + Math.PI), o);
+        }
+      }
+
+      // at the noodle counter: sat side on to it on the stools, turned to
+      // it and to each other, bowls up, talking over their noodles
+      function eaters(pen, t, M) {
+        for (var i = 0; i < 3; i++) {
+          var p = at(i / 2), k = seed * 7 + i, sideOn = i === 2 ? -1 : 1;
+          var o = M.merge(M.idle(t, k), SAT[(i + seed * 2) % SAT.length], { sit: 'chair', seat: 0, t: t, seed: k,
+                                                                             twist: -sideOn * 0.45, turn: -sideOn * 0.35 });
+          eating(o, M, t, k);
+          if (i === 1 && Math.sin(t * 0.4 + seed) > 0.3) { var tk = M.talk(t, k, -1); o.aimR = null; o.ra = tk.ra; o.rx = tk.rx; o.hold = null; o.turn = 0.6; }
+          person(pen, frame([p[0], p[1], p[2]], face + sideOn * Math.PI / 2), o);
+        }
+      }
+
+      // the opera's audience on the benches: rapt, heads following the
+      // White Snake about the stage, a clap now and then, a snack
+      function audience(pen, t, dt, M) {
+        var star = spec.stage_p ? [spec.stage_p[0] - 3 + Math.sin(t * 0.4) * 2, 0, spec.stage_p[2]] : null;
+        for (var i = 0; i < 5; i++) {
+          var p = at(i / 4), k = seed * 11 + i, ph = t * 1.5 + i * 2.1 + seed;
+          var o = M.merge(M.idle(t, k), SAT[(i + seed) % SAT.length], { sit: 'chair', seat: 0, t: t, seed: k });
+          if (Math.sin(ph * 0.3) > 0.85) o = M.merge(o, M.clap(t, k), { sit: 'chair', seat: 0 });
+          else if (i % 3 === 1) { var sp = M.sip(t, k, -1); o.hold = GEAR.bubbletea; o.holdColour = BAGS[i % 4]; o.aimR = sp.aimR; o.tip = sp.tip; o.nod = sp.nod; }
+          else { o.aimL = [0.5, 0.2, 0.95]; o.aimR = [-0.5, 0.2, 0.95]; }
+          if (star) o.turn = turnTo(i, clamp(wrap(facing(p, star) - face), -1.0, 1.0), 2, dt);
+          person(pen, frame([p[0], p[1], p[2] - Math.cos(face) * 0.15], face), o);
+        }
+      }
+
+      // four at the table, reaching in for tiles, one slapped down now and
+      // then, heads down over the game
+      function mahjong(pen, t, M) {
+        for (var i = 0; i < 4; i++) {
+          var ang = i * Math.PI / 2, k = seed * 3 + i;
+          var p = [centre[0] + Math.sin(ang) * 2.5, centre[1] - 0.5, centre[2] + Math.cos(ang) * 2.5];
+          var play = Math.sin(t * 2 + i * 1.6), reach = play > 0.6 ? smooth((play - 0.6) / 0.4) : 0;
+          var o = M.merge(M.idle(t, k), SAT[(i + 2) % SAT.length], { sit: 'chair', seat: 0.5, t: t, seed: k, lean: 0.15 + reach * 0.15,
+                                                                      nod: 0.35, aimL: [0.5, 0.78, 1.65], aimR: [-0.4, 0.78 + (1 - reach) * 0.4, 1.7 + reach * 0.3] });
+          person(pen, frame(p, ang + Math.PI), o);
+        }
+        for (var j = 0; j < 8; j++) pen.part(frame([centre[0] - 1.4 + (j % 4) * 0.9, centre[1] + 1.45, centre[2] + (j < 4 ? -1.1 : 1.1)], 0), 'box',
+                                             [0, 0, 0], [0.6, 0.4, 0.3], '#f2f0e8');
+      }
+
+      // at a stall: two at the counter being served, one waiting behind
+      // them -- the drink or the skewer handed over every few seconds
+      function queue(pen, t, M) {
+        var c = at(0.5);
+        var places = [[c[0] - 1.65, c[2]], [c[0] + 1.65, c[2]], [c[0] - Math.sin(face) * 2.3 + 0.4, c[2] - Math.cos(face) * 2.3]];
+        for (var i = 0; i < 3; i++) {
+          var k = seed * 13 + i, o = M.merge(M.idle(t, k), SHOP[(i + seed) % SHOP.length], { t: t, seed: k });
+          var serve = ((t + i * 2.3 + seed) % 6) / 6;
+          if (i < 2) {
+            if (serve > 0.55) {
+              o.hold = (seed + i) % 2 ? GEAR.bubbletea : GEAR.skewer; o.holdColour = BAGS[(i + seed) % 4];
+              var sp = M.sip(t, k, -1); o.aimR = serve > 0.7 ? sp.aimR : [-0.4, 1.35, 1.75]; o.tip = sp.tip;
+            } else { o.aimR = [-0.3, 0.7, 1.8]; o.nod = 0.25; }
+            o.turn = (i ? -1 : 1) * Math.max(0, Math.sin(t * 0.5 + i)) * 0.6;
+          } else {
+            o.turn = Math.sin(t * 0.6 + seed) * 0.6; o.holdL = GEAR.bag; o.holdColourL = BAGS[seed % 4];
+          }
+          person(pen, frame([places[i][0], c[1], places[i][1]], face), o);
+        }
+      }
+
+      // at the claw machines, a hand on the stick and one on the button,
+      // leaning in to watch the claw come down
+      function gamers(pen, t, M) {
+        var g = spots || [0, 1, 2].map(function (i) { var p = at(i / 2); return [p[0], p[1], p[2], Math.PI / 2]; });
+        g.forEach(function (sp, i) {
+          var k = seed * 3 + i, wig = Math.sin(t * 6 + i * 2) * 0.12;
+          var o = M.merge(M.idle(t, k), SAT[(i + 4) % SAT.length], { t: t, seed: k, lean: 0.18, nod: 0.05,
+                                                                      aimL: [0.4 + wig, 0.2, 1.65], aimR: [-0.45, 0.2 - Math.max(0, Math.sin(t * 2.2 + i)) * 0.15, 1.65] });
+          if (Math.sin(t * 0.3 + i * 2.1) > 0.8) o = M.merge(o, M.cheer(t, k));
+          person(pen, frame([sp[0], sp[1], sp[2]], sp[3]), o);
+        });
+      }
+
+      // the old men at the bird market: two holding up their own birds in
+      // their cages for the airing, the third at his tai chi
+      function elders(pen, t, M) {
+        for (var i = 0; i < 3; i++) {
+          var p = at(i / 2), k = seed * 5 + i, f = frame(p, yaw + Math.PI / 2);
+          var o = M.merge(M.idle(t, k), { hat: i === 1 ? 'beret' : 'cap', hatColour: i === 1 ? '#3a3a3a' : '#4a4a52', t: t });
+          if (i === 1) {
+            // tai chi: weight shifting, the arms circling slow
+            var tc = t * 0.8, sh = Math.sin(tc);
+            o = M.merge(o, crouch(0.25), { sway: sh * 0.06, twist: sh * 0.35, turn: sh * 0.3,
+                                            aimL: [0.9 + sh * 0.7, 1.6 + Math.cos(tc) * 0.5, 1.5], aimR: [-0.9 + sh * 0.7, 1.4 - Math.cos(tc) * 0.5, 1.5] });
+          } else {
+            o.holdL = GEAR.cage; o.aimL = [0.55, 2.9 + Math.sin(t * 0.7 + i) * 0.15, 1.2]; o.nod = -0.3;
+            o.hold = GEAR.cane; o.aimR = [-1.55, 0.25, 0.65];
+          }
+          person(pen, f, o);
+        }
+      }
+
+      // shoppers with their bags, each on a line of their own, to and fro
+      // with a stop at each end to look at the stalls
+      function shoppers(pen, t, M) {
+        for (var i = 0; i < 3; i++) {
+          var k = seed * 7 + i, v = 2.5 + (i % 2) * 0.3, dwell = 2.6, walkT = len / v, cyc = 2 * (walkT + dwell);
+          var tm = ((t + i * 11.3 + seed * 5.1) % cyc + cyc) % cyc, bk = tm >= walkT + dwell, lt = bk ? tm - walkT - dwell : tm;
+          var d, body, o;
+          if (lt < walkT) {
+            d = lt * v; o = M.walk(d / 3.8 * TAU, 0.5); body = bk ? Math.PI : 0; d = bk ? len - d : d;
+            o.ra *= 0.35;
+          } else {
+            var kk = smooth((lt - walkT) / dwell);
+            d = bk ? 0 : len; body = (bk ? Math.PI : 0) + Math.PI * kk;
+            o = M.merge(M.idle(t, k), M.walk((lt - walkT) * 7, 0.12), { turn: Math.sin(t * 0.8 + i) * 0.5 });
+          }
+          var lane = (i - 1) * 1.7, p = at(len ? d / len : 0.5);
+          p = [p[0] + side[0] * lane, p[1], p[2] + side[1] * lane];
+          o = M.merge(o, SHOP[(i + seed) % SHOP.length], { t: t, hold: GEAR.bag, holdColour: BAGS[(i + seed) % 4] });
+          person(pen, frame(p, yaw + body), o);
+        }
+      }
     });
   }
 

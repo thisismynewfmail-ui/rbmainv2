@@ -584,22 +584,16 @@
       };
     });
 
-    /* A salvager in a straw hat in the pump house, turning the wheels of
-       the diver's air pump, the gauge's needle trembling. */
-    var salvager = function (pen, f, t, shirt, hat) {
-      pen.part(f, 'box', [-0.3, 0.9, 0], [0.42, 1.8, 0.5], '#c8b890');
-      pen.part(f, 'box', [0.3, 0.9, 0], [0.42, 1.8, 0.5], '#c8b890');
-      pen.part(f, 'box', [0, 2.6, 0], [1.2, 1.7, 0.7], shirt);
-      pen.part(f, 'box', [0, 2.6, 0.36], [0.9, 1.4, 0.02], '#f2f0e8');
-      pen.part(f, 'box', [0, 3.85, 0], [0.75, 0.8, 0.75], '#e8b888');
-      pen.part(f, 'box', [0.15, 3.9, 0.38], [0.1, 0.1, 0.04], '#2a2a2a');
-      pen.part(f, 'box', [-0.15, 3.9, 0.38], [0.1, 0.1, 0.04], '#2a2a2a');
-      if (hat) {
-        pen.part(f, 'cyl', [0, 4.3, 0], [1.6, 0.1, 1.6], '#e8d48a');
-        pen.part(f, 'cyl', [0, 4.55, 0], [0.8, 0.45, 0.8], '#e0c878');
-        pen.part(f, 'cyl', [0, 4.42, 0], [0.84, 0.12, 0.84], '#c8402a');
-      }
-    };
+    /* Somebody: one of the map's mannequins (static/js/game/mannequin.js),
+       or nobody without them. */
+    var person = function (pen, f, o) { var M = global.Mannequin; return M && o ? M.draw(pen, f, o) : null; };
+    var trunkAim = function (f, o, p) { var F = global.PBFolk; return F ? F.toTrunk(F.trunk(f, o), p) : [0, 0, 1]; };
+    var SALVAGER = { hat: 'straw', band: '#c8402a', kit: ['neckerchief'] };
+
+    /* The diver's air pump on its bench: the wheels going round, the gauge's
+       needle trembling -- and a salvager in a straw hat beside the bench
+       keeping the near wheel turning, hand over hand on its rim, leaning
+       into it. */
     Rigs.register('shoals_pump', function (spec) {
       return {
         radius: 30,
@@ -618,22 +612,32 @@
             pen.part(w, 'box', [0, 0, 0], [0.12, 0.16, 1.9], '#5a5a60', { m: 'metal' });
             pen.part(w, 'box', [e * 0.3, 0.85, 0], [0.5, 0.14, 0.14], '#6a4a2a');
           });
-          // the salvager at the near wheel, his arms going round with it
-          var handle = point(child(f, [1.0, 1.0, 0], ang, 0, 0), [0.3, 0.85, 0]);
-          var me = child(frame([spec.p[0] + 2.0, spec.p[1] - 1.0, spec.p[2]], -Math.PI / 2, 1), [0, 0, 0], 0, 0, 0);
-          salvager(pen, me, t, '#3a6aa8', true);
-          var shoulder = point(me, [0, 3.2, 0.2]);
-          pen.rod(point(me, [0.5, 3.2, 0]), handle, 0.36, '#e8b888', null, 'box');
-          pen.rod(point(me, [-0.5, 3.2, 0]), [handle[0], handle[1] - 0.1, handle[2] + 0.2], 0.36, '#e8b888', null, 'box');
-          void shoulder;
+          var M = global.Mannequin;
+          if (!M) return;
+          // beside the bench (it ends 2.1 out from the pump), facing the near
+          // wheel; his hands take the rim near its top turn about, each
+          // riding it over and coming back for the next
+          var me = frame([spec.p[0] + 2.85, spec.p[1] - 1.0, spec.p[2]], -Math.PI / 2, 1);
+          var o = M.merge(M.idle(t, 5), SALVAGER, { t: t, lean: 0.3 + Math.sin(ang * 2) * 0.04, nod: 0.35,
+                                                   hat: global.PBFolk ? global.PBFolk.HATS.straw : 'boater' });
+          var c = [spec.p[0] + 1.14, spec.p[1] + 1.0, spec.p[2]];
+          var cyc = ((ang / 2.0) % 1 + 1) % 1;
+          [['aimR', 0, -1], ['aimL', 0.5, 1]].forEach(function (h) {
+            var u = (cyc + h[1]) % 1, th, off = 0;
+            if (u < 0.5) th = h[2] > 0 ? u / 0.5 * 0.95 : -0.95 + u / 0.5 * 0.95;   // riding the rim over
+            else { th = h[2] > 0 ? 0.95 - (u - 0.5) / 0.5 * 0.95 : -(u - 0.5) / 0.5 * 0.95; off = Math.sin((u - 0.5) / 0.5 * Math.PI) * 0.35; }
+            o[h[0]] = trunkAim(me, o, [c[0] + off, c[1] + Math.cos(th) * 1.0 + off * 0.5, c[2] + Math.sin(th) * 1.0]);
+          });
+          person(pen, me, o);
         }
       };
     });
 
-    /* The diver down on the floor of the blue hole: canvas suit, lead
-       boots, the brass helmet looking about; plodding round, bubbles going
-       up -- and his hose all the way up to the pump.  He waves if you come
-       down to see him. */
+    /* The diver down on the floor of the blue hole: the brass helmet over
+       his head and its corselet on his shoulders, a belt of lead weights,
+       plodding round in his lead boots looking about, bubbles going up --
+       and his hose all the way up to the pump.  He waves if you come down to
+       see him. */
     Rigs.register('shoals_diver', function (spec, ctx) {
       var R = spec.r || 3.6, hose = spec.hose_p || [spec.p[0] + 14, -1, spec.p[2] + 15];
       var feet = {};
@@ -646,31 +650,27 @@
           var key = Math.round(x * 2) + ':' + Math.round(z * 2);
           if (feet[key] === undefined) feet[key] = groundAt(ctx, x, z, w - 0.5, spec.p[1]);
           var y = feet[key];
-          var step = Math.abs(Math.sin(t * 1.6));
-          var f = frame([x, y + step * 0.25, z], Math.atan2(-Math.sin(a), Math.cos(a)), 1);
+          var f = frame([x, y, z], Math.atan2(-Math.sin(a), Math.cos(a)), 1);
           var v = closest(ctx, [x, y, z], 12);
           var wave = v && v.pos[1] < w ? Math.sin(t * 8) : null;
-          if (pen.near) {
-            pen.part(f, 'box', [-0.35, 0.3, Math.sin(t * 1.6) * 0.2], [0.6, 0.6, 0.9], '#3a3a40', { m: 'metal' });
-            pen.part(f, 'box', [0.35, 0.3, -Math.sin(t * 1.6) * 0.2], [0.6, 0.6, 0.9], '#3a3a40', { m: 'metal' });
-            pen.part(f, 'box', [-0.35, 1.3, 0], [0.55, 1.5, 0.6], '#c8c0a8');
-            pen.part(f, 'box', [0.35, 1.3, 0], [0.55, 1.5, 0.6], '#c8c0a8');
-            pen.part(f, 'box', [0, 2.8, 0], [1.4, 1.6, 0.9], '#c8c0a8');
-            pen.part(f, 'box', [0, 2.9, -0.5], [0.9, 1.0, 0.3], '#8a8a90', { m: 'metal' });
-            pen.part(f, 'box', [0, 3.7, 0], [1.6, 0.35, 1.2], '#c8a040', { m: 'metal' });
-            var look = Math.sin(t * 0.5) * 0.5;
-            var head = child(f, [0, 4.4, 0], 0, look, 0);
-            pen.part(head, 'sph', [0, 0, 0], [1.4, 1.4, 1.4], '#c8a040', { m: 'metal' });
-            pen.part(head, 'cyl', [0, 0, 0.62], [0.7, 0.12, 0.7], '#2a4a5a', { m: 'glass', rx: Math.PI / 2 });
-            pen.part(head, 'torus', [0, 0, 0.66], [0.85, 0.16, 0.85], '#8a6a20', { m: 'metal', rx: Math.PI / 2 });
-            [-1, 1].forEach(function (e) {
-              var up = wave !== null && e > 0;
-              var arm = child(f, [e * 0.85, 3.3, 0], up ? -2.6 + wave * 0.3 : Math.sin(t * 1.6) * 0.3 * e, 0, up ? -e * 0.3 : e * 0.1);
-              pen.part(arm, 'box', [0, -0.75, 0], [0.42, 1.5, 0.42], '#c8c0a8');
-              pen.part(arm, 'box', [0, -1.6, 0], [0.48, 0.4, 0.48], '#5a4a3a');
-            });
+          var M = global.Mannequin, fr = null;
+          if (M && pen.near) {
+            // slow heavy strides in the lead boots, matched to the ground he
+            // covers (the circle's arc)
+            var o = M.merge(M.walk(a * R / (8 * Math.sin(0.3)) * TAU, 0.3), { t: t, hat: global.PBFolk ? global.PBFolk.HATS.diving : 'hardhat',
+                            turn: Math.sin(t * 0.5) * 0.5, lean: 0.08 });
+            if (wave !== null) { o.ra = -2.6 + wave * 0.15; o.rx = 0.3 + wave * 0.3; }
+            fr = person(pen, f, o);
+            if (fr) {
+              var T = fr.trunk;
+              pen.part(T, 'rbox', [0, 1.98, 0], [2.3, 0.42, 1.5], '#c8a040', { m: 'metal' });
+              for (var bq = 0; bq < 4; bq++) {
+                pen.part(T, 'sph', [(bq % 2 ? 0.8 : -0.8), 2.0, (bq < 2 ? 0.7 : -0.7)], [0.16, 0.16, 0.16], '#8a6a20', { m: 'metal' });
+              }
+              pen.part(fr.pelvis, 'box', [0, 0.25, 0], [2.1, 0.32, 1.2], '#4a4a50', { m: 'metal' });
+            }
           }
-          var helm = point(f, [0, 5.0, 0]);
+          var helm = fr ? point(fr.top, [0, 0.4, -0.3]) : point(f, [0, 5.8, 0]);
           // his breath going up to the surface
           for (var q = 0; q < 8; q++) {
             var u = ((t * 0.45 + q / 8) % 1), by = lerp(helm[1], w, u);
@@ -850,20 +850,22 @@
             if (i > 1 && i < n - 1) pen.part(g, 'box', [0, y - 0.1, x], [1.6, 0.12, W / n + 0.05], i % 2 ? '#e8d8b0' : '#c84a3a', { rx: Math.cos(u * Math.PI) * 0.3 });
             prev = pt;
           }
-          // him, lying along it
-          var breath = 1 + Math.sin(t * 1.4) * 0.06;
+          // him, on his back along it, his head at its +z end: hat over his
+          // face, one arm over the side, the other on his belly rising and
+          // falling with his breath
+          var breath = Math.sin(t * 1.4);
           var body = child(g, [0, -sag + 0.4, 0], 0, 0, 0);
-          pen.part(body, 'box', [0, 0.2, 0.6], [1.1, 0.8 * breath, 2.0], '#3a6aa8');
-          pen.part(body, 'box', [0, 0.15, -1.0], [1.0, 0.6, 1.8], '#c8b890');
-          pen.part(body, 'box', [0, 0.1, -2.1], [0.9, 0.5, 0.7], '#e8b888');
-          pen.part(body, 'box', [0, 0.3, 2.0], [0.75, 0.7, 0.8], '#e8b888');
-          pen.part(child(body, [0.6, 0.3, 1.0], Math.sin(t * 0.9 + 1) * 0.2, 0, -1.3), 'box', [0, -0.8, 0], [0.38, 1.6, 0.38], '#e8b888');
-          // his hat, over his face -- or blown away
-          var hf = hatGone > 0.02 ?
-            child(body, [Math.sin(t * 2) * 3 * hatGone, 0.8 + hatGone * 9, 2.2 + hatGone * 6], t * 6 * hatGone, t * 3, 0) :
-            child(body, [0, 0.75, 2.05], -0.4, 0, 0);
-          pen.part(hf, 'cyl', [0, 0, 0], [1.5, 0.1, 1.5], '#e8d48a');
-          pen.part(hf, 'cyl', [0, 0.22, 0], [0.8, 0.4, 0.8], '#e0c878');
+          var M = global.Mannequin, hf;
+          if (M) {
+            var F = child(child(g, [0, -sag + 0.56, -2.1], Math.PI / 2, 0, 0), [0, 0, 0], 0, Math.PI, 0);
+            var fr = person(pen, F, { t: t, lean: 0.22 + breath * 0.02, ll: -0.32, rl: -0.26, lk: 0.2, rk: 0.12, spread: 0.06,
+                                      ra: Math.PI / 2 - 0.15 + Math.sin(t * 0.9 + 1) * 0.12, rx: 0.42,
+                                      aimL: [0.35, 0.55 + breath * 0.04, 0.85], nod: 0.1, kit: ['neckerchief'] });
+            hf = hatGone > 0.02 ?
+              child(body, [Math.sin(t * 2) * 3 * hatGone, 0.8 + hatGone * 9, 2.2 + hatGone * 6], t * 6 * hatGone, t * 3, 0) :
+              (fr ? child(fr.head, [0, 0.55, 0.74], Math.PI / 2, 0, 0) : null);
+            if (hf) global.PBFolk.HATS.straw(pen, hf, { band: '#c8402a' });
+          }
           // the Zs going up
           for (var z = 0; z < 3; z++) {
             var k = ((t * 0.3 + z / 3) % 1);

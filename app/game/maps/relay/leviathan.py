@@ -190,9 +190,10 @@ def _pit(b: kit.RelayArea, h: Half, rng: random.Random) -> None:
     h.box(130.0, 5.6, 36.0, 7.0, 2.6, 4.0, "#3a3a40")
     h.box(66.0, 2.0, -96.0, 6.0, 4.0, 6.0, "#c84a2a", studs=True)
     b.rig("drill_rig", h.x(66.0), 4.0, -96.0, h=16.0, seed=h.sx)
-    # palaeontologists at the trench with their brushes
-    for k, (x, z) in enumerate(((60.0, -68.0), (82.0, -66.0))):
-        b.rig("digger", h.x(x), 0.0, z, yaw=(0.4 + k) * h.sx, seed=k + h.sx * 3)
+    # palaeontologists knelt in the trench, brushing at the bones: one at the
+    # end of the first, one beside the fourth (clear of both, and of the wall)
+    for k, (x, z, yaw) in enumerate(((60.0, -63.2, math.pi), (83.6, -67.0, -math.pi / 2.0 * h.sx))):
+        b.rig("digger", h.x(x), 0.0, z, yaw=yaw, seed=k + h.sx * 3)
     del rng
 
 

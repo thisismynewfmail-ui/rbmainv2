@@ -12,8 +12,10 @@
      pp_flag      a flag (or a pennant) flying from the top of a pole
      pp_glow      a light that breathes: a window, a lantern, a sign
 
-   PPRigs (window.PPRigs) holds the helpers: a blocky person to stand in a
-   scene, a bird, a flame, a puff of smoke, a twinkle. */
+   PPRigs (window.PPRigs) holds the helpers: a person to stand in a scene
+   (one of the map's mannequins, static/js/game/mannequin.js, with Prop
+   Panic's own hats, props and kit), a bird, a flame, a puff of smoke, a
+   twinkle. */
 (function (global) {
   'use strict';
   var Rigs = global.Rigs;
@@ -22,13 +24,553 @@
   var TAU = Math.PI * 2;
 
   // ============================================================ helpers
-  /* A blocky person in the classic build, standing at ``f`` facing +z:
-     o.shirt, o.legs, o.skin, o.hat (a function drawing on the head's
-     frame), o.walk (a phase: legs and arms swing), o.wave (an arm up),
-     o.sit (bent at the knee), o.arms ([left, right] pitch), o.scale. */
-  function figure(pen, f, o) {
+  /* The people in every place's scenes are the map's mannequins
+     (static/js/game/mannequin.js): the avatar's own build, faceless, in the
+     mannequin's own colours.  What each of them is doing is said with a
+     hat, a little kit and a prop in the hand -- a toque and a frying pan,
+     a fire helmet and an air tank, a crown -- and with how they stand and
+     move, never with a skin, a face or an outfit.
+
+       person(pen, f, o)   Mannequin.draw with Prop Panic's own wardrobe:
+                           ``o.hat`` / ``o.hold`` / ``o.holdL`` may also name
+                           one of HATS / PROPS below, and ``o.wear`` lists
+                           the extra kit of WEAR ({k, c} or a name) put on
+                           after the body is drawn.  Returns the figure's
+                           frames (Mannequin.draw), or null without it.
+       stride(d, amp)      the walk for ``d`` units covered: the legs step
+                           exactly as far as the ground goes by
+       seated(seat, o)     ``o`` sat on a seat ``seat`` high (thighs on it)
+       tour(stops, t, v)   walking a round of stops, standing at each
+       swayed(A, w, t)     the ground covered by x = A sin(w t)
+       reach(f, o, p)      world point p in the trunk's coordinates (for
+                           ``aimL`` / ``aimR``: a hand on a real handle)
+       handAt(side, x, y)  the point (x, y, z) a straight arm reaches
+
+     The trunk's coordinates for a hand (``aimL`` / ``aimR``): x to the
+     figure's left, y up from the waist, z ahead; the shoulders are at
+     (+-1.36, 1.98, 0) and a hand lands 1.9 from its shoulder. */
+  function M() { return global.Mannequin; }
+  var HATS = {}, PROPS = {}, WEAR = {};
+  function person(pen, f, o) {
+    var Mq = M();
+    if (!Mq || !o) return null;
+    var extra = null;
+    if (typeof o.hat === 'string' && HATS[o.hat]) extra = { hat: HATS[o.hat] };
+    if (typeof o.hold === 'string' && PROPS[o.hold]) (extra = extra || {}).hold = PROPS[o.hold];
+    if (typeof o.holdL === 'string' && PROPS[o.holdL]) (extra = extra || {}).holdL = PROPS[o.holdL];
+    if (extra) o = Mq.merge(o, extra);
+    var fr = Mq.draw(pen, f, o);
+    var wear = o.wear;
+    if (fr && wear) {
+      var B = Mq.body();
+      for (var i = 0; i < wear.length; i++) {
+        var w = typeof wear[i] === 'string' ? { k: wear[i] } : wear[i];
+        if (WEAR[w.k] && (pen.near !== false || w.far)) WEAR[w.k](pen, B, fr, w.c, o);
+      }
+    }
+    return fr;
+  }
+  /* The walk for ``d`` units of ground: a stride of swing ``amp`` covers
+     8 sin(amp) a cycle (two steps of a 2.0 leg), so the feet never skate. */
+  function stride(d, amp) {
+    amp = amp || 0.5;
+    var Mq = M();
+    return Mq ? Mq.walk(d / (8 * Math.sin(amp)) * TAU, amp) : {};
+  }
+  function seated(seat, o) {
+    var out = { sit: 'chair', seat: seat };
+    if (o) for (var k in o) if (o.hasOwnProperty(k)) out[k] = o[k];
+    return out;
+  }
+  /* Somebody going round ``stops`` at ``v`` units a second -- each stop
+     {p, face, dwell}: they walk to it, turn to ``face`` (a yaw; null keeps
+     the way they came) and stand ``dwell`` seconds, then turn and go on to
+     the next (round again with ``loop``, else back the way they came).
+     A pure function of the clock.  Returns {p, yaw, moving, s (the ground
+     covered, for the stride), at (the stop they stand at), wait, left,
+     turning (0..1, for a step or two while they turn)}. */
+  function tour(stops, t, v, loop) {
+    var seq = loop ? stops : stops.concat(stops.slice(1, -1).reverse());
+    var n = seq.length, legs = [], total = 0, len = 0, i;
+    for (i = 0; i < n; i++) {
+      var a = seq[i], b = seq[(i + 1) % n];
+      var L = Math.hypot(b.p[0] - a.p[0], b.p[2] - a.p[2]);
+      legs.push({ a: a, b: b, L: L, walk: L / v, dwell: a.dwell || 0,
+                  heading: L > 1e-6 ? Math.atan2(b.p[0] - a.p[0], b.p[2] - a.p[2]) : (a.face || 0) });
+      total += (a.dwell || 0) + L / v;
+      len += L;
+    }
+    var cyc = Math.floor(t / total), k = t - cyc * total, s = cyc * len;
+    for (i = 0; i < n; i++) {
+      var g = legs[i], came = legs[(i - 1 + n) % n].heading;
+      var face = g.a.face === null || g.a.face === undefined ? came : g.a.face;
+      if (k < g.dwell) {
+        var tin = Math.min(0.7, g.dwell / 2), into = smoothK(k / tin), out = smoothK((k - g.dwell + tin) / tin);
+        var yaw = out > 0 ? turnTo(face, g.heading, out) : turnTo(came, face, into);
+        var turning = Math.max(into < 1 ? Math.abs(wrapA(face - came)) : 0, out > 0 ? Math.abs(wrapA(g.heading - face)) : 0);
+        return { p: g.a.p.slice(), yaw: yaw, moving: false, s: s, at: g.a, wait: k, left: g.dwell - k,
+                 turning: (into < 1 || out > 0) ? Math.min(1, turning) : 0 };
+      }
+      k -= g.dwell;
+      if (k < g.walk) {
+        var u = k / g.walk;
+        return { p: [g.a.p[0] + (g.b.p[0] - g.a.p[0]) * u, g.a.p[1] + (g.b.p[1] - g.a.p[1]) * u,
+                     g.a.p[2] + (g.b.p[2] - g.a.p[2]) * u], yaw: g.heading, moving: true, s: s + k * v,
+                 at: null, wait: 0, left: 0, turning: 0 };
+      }
+      k -= g.walk;
+      s += g.L;
+    }
+    return { p: seq[0].p.slice(), yaw: seq[0].face || 0, moving: false, s: s, at: seq[0], wait: 0, left: 0, turning: 0 };
+  }
+  /* The figure's trunk frame for pose ``o`` drawn at ``f`` (as
+     Mannequin.draw builds it), and a world point in that trunk's own
+     coordinates -- the ones ``aimL`` / ``aimR`` take -- so a hand can be
+     put on a handlebar, a key, a pole, a rung where it really is. */
+  function trunkFrame(f, o) {
+    var Mq = M(), B = Mq.body();
+    var g = o.scale && o.scale !== 1 ? child(f, [0, 0, 0], 0, 0, 0, o.scale) : f;
+    var waist = B.waist + (o.bob || 0);
+    if (o.sit === 'astride') waist = (o.seat || 0) + 0.32 + (o.bob || 0);
+    else if (o.sit) {
+      var e = smoothK(o.sitK === undefined ? 1 : o.sitK), deep = B.leg.size[2] / 2;
+      var sw = o.sit === 'chair' ? (o.seat === undefined ? 1.2 : o.seat) + deep : deep + (o.seat || 0);
+      waist += (sw - waist) * e;
+    }
+    var P = child(g, [0, waist, 0], 0, o.hipTurn || 0, 0);
+    return child(P, [0, 0, 0], o.lean || 0, o.twist || 0, o.sway || 0);
+  }
+  function reach(f, o, p) {
+    var T = trunkFrame(f, o);
+    var l = Rigs.local(T, [p[0] - T.p[0], p[1] - T.p[1], p[2] - T.p[2]]);
+    return [l[0] / T.s, l[1] / T.s, l[2] / T.s];
+  }
+  /* A hand at (x, y) in front of the trunk, exactly at the end of the
+     straight arm (the arms have no elbows): the z that puts it there. */
+  function handAt(side, x, y, back) {
+    var dx = x - side * 1.36, dy = y - 1.98, r = 1.9 * 1.9 - dx * dx - dy * dy;
+    var z = r > 0 ? Math.sqrt(r) : 0;
+    return [x, y, back ? -z : z];
+  }
+  function smoothK(k) { k = k < 0 ? 0 : (k > 1 ? 1 : k); return k * k * (3 - 2 * k); }
+  function wrapA(a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; }
+  function turnTo(a, b, k) { return a + wrapA(b - a) * k; }
+  /* The ground covered by x = A sin(w t) (a back-and-forth), for a stride
+     that keeps stepping forward whichever way they face. */
+  function swayed(A, w, t) {
+    var th = w * t, m = Math.floor((th + Math.PI / 2) / Math.PI);
+    return Math.abs(A) * (2 * m + (m % 2 ? -1 : 1) * Math.sin(th));
+  }
+  function shade(c, k) { var Mq = M(); return Mq ? Mq.shade(c, k) : c; }
+  function place(pen, f, t, at, k, c, anchor, o) { var Mq = M(); if (Mq) Mq.place(pen, f, t, at, k, c, anchor, o); }
+
+  // ---------------------------------------------------------------- hats
+  /* Drawn on ``top``, a frame on the crown of the head (y up, z the way the
+     face looks).  The head is 1.46 across, 1.40 deep and 1.28 tall below
+     it; anything that goes round it is at least 1.85 across. */
+  // the wizard's and the witch's: a broad brim and a tall cone, its tip
+  // flopping back
+  function pointed(c, band, buckle) {
+    return function (pen, f) {
+      pen.part(f, 'cyl', [0, -0.3, 0], [2.8, 0.08, 2.8], shade(c, -0.1));
+      pen.part(f, 'cone', [0, 0.85, -0.05], [1.92, 2.3, 1.92], c);
+      pen.part(child(f, [0, 1.85, -0.12], -0.55, 0, 0), 'cone', [0, 0.32, 0], [0.62, 0.8, 0.62], c);
+      pen.part(f, 'cyl', [0, -0.16, 0], [1.96, 0.24, 1.96], band);
+      if (buckle && pen.near !== false) pen.part(f, 'box', [0, -0.16, 0.98], [0.36, 0.3, 0.05], buckle, { m: 'metal' });
+    };
+  }
+  HATS.wizard = function (pen, f, o) { pointed(o.hatColour || '#3a2a6a', o.band || '#d8b84a')(pen, f); };
+  HATS.witch = function (pen, f, o) { pointed(o.hatColour || '#1a1a20', o.band || '#5a2a6a', '#d8c870')(pen, f); };
+  // a king's: a gold band of points round a velvet cap, a jewel at the front
+  HATS.crown = function (pen, f, o) {
+    var g = o.hatColour || '#e0b040';
+    pen.part(f, 'sph', [0, 0.06, 0], [1.8, 0.62, 1.74], o.band || '#8a1a2a');
+    pen.part(f, 'cyl', [0, -0.16, 0], [1.94, 0.5, 1.88], g, { m: 'metal' });
+    for (var k = 0; k < 8; k++) {
+      var a = k / 8 * TAU;
+      pen.part(f, 'cone', [Math.sin(a) * 0.9, 0.24, Math.cos(a) * 0.87], [0.3, 0.38, 0.3], g, { m: 'metal' });
+    }
+    if (pen.near !== false) pen.part(f, 'sph', [0, -0.16, 0.95], [0.24, 0.24, 0.1], '#c8202a', { m: 'glass' });
+  };
+  // a queen's (or a lady's): a gold band with its point at the front
+  HATS.tiara = function (pen, f, o) {
+    var g = o.hatColour || '#e0b040';
+    pen.part(f, 'rbox', [0, -0.3, 0], [1.56, 0.12, 1.5], g, { m: 'metal' });
+    pen.part(f, 'cone', [0, -0.02, 0.72], [0.36, 0.5, 0.08], g, { m: 'metal' });
+    pen.part(f, 'cone', [0.3, -0.12, 0.7], [0.22, 0.3, 0.06], g, { m: 'metal', ry: -0.4 });
+    pen.part(f, 'cone', [-0.3, -0.12, 0.7], [0.22, 0.3, 0.06], g, { m: 'metal', ry: 0.4 });
+    if (pen.near !== false) pen.part(f, 'sph', [0, -0.12, 0.76], [0.16, 0.16, 0.08], o.band || '#4ab0e8', { m: 'glass' });
+  };
+  // a bonnet: the crown over the back of the head, its brim round the face,
+  // the ribbons
+  HATS.bonnet = function (pen, f, o) {
+    var c = o.hatColour || '#f0e4d0';
+    pen.part(f, 'sph', [0, -0.2, -0.4], [1.98, 1.34, 1.62], c);
+    pen.part(f, 'torus', [0, -0.56, 0.42], [2.02, 0.3, 2.02], shade(c, -0.06), { rx: Math.PI / 2 - 0.35 });
+    if (pen.near !== false) {
+      pen.part(f, 'box', [0.62, -1.28, 0.32], [0.08, 0.7, 0.14], o.band || '#c84a6a', { rz: 0.2 });
+      pen.part(f, 'box', [-0.62, -1.28, 0.32], [0.08, 0.7, 0.14], o.band || '#c84a6a', { rz: -0.2 });
+    }
+  };
+  // a firefighter's: the dome and its comb, the long brim behind, the
+  // leather shield at the front with its number
+  HATS.fire = function (pen, f, o) {
+    var c = o.hatColour || '#1c1c20';
+    place(pen, f, 'hemi', [0, -0.24, 0], [1.72, 1.9, 1.8], c, [0, 0, 0]);
+    pen.part(f, 'cyl', [0, -0.3, -0.32], [2.3, 0.1, 2.9], shade(c, -0.1));
+    pen.part(f, 'rbox', [0, 0.62, -0.05], [0.18, 0.2, 1.5], shade(c, 0.1));
+    pen.part(f, 'rbox', [0, 0.1, 0.92], [0.78, 0.86, 0.08], o.band || '#d0a048', { rx: -0.3, m: 'metal' });
+    if (pen.near !== false) pen.part(f, 'box', [0, 0.1, 0.97], [0.3, 0.4, 0.04], '#c8241e', { rx: -0.3 });
+  };
+  // a space helmet: the glass bubble and its collar
+  HATS.bubble = function (pen, f, o) {
+    pen.part(f, 'sph', [0, -0.6, 0], [2.5, 2.42, 2.5], '#cfe8ff', { m: 'glass', a: 0.28 });
+    pen.part(f, 'cyl', [0, -1.46, 0], [2.24, 0.26, 1.7], o.band || '#d8dce2', { m: 'metal' });
+    if (pen.near !== false) pen.part(f, 'box', [0.85, -0.2, 0.62], [0.1, 0.5, 0.1], '#d8dce2', { m: 'metal' });
+  };
+  // a spacesuit's: a white bubble with its gold visor down
+  HATS.eva = function (pen, f, o) {
+    pen.part(f, 'sph', [0, -0.6, 0], [2.5, 2.42, 2.5], o.hatColour || '#f2f2f0');
+    pen.part(f, 'sph', [0, -0.62, 0.36], [2.0, 1.66, 1.96], '#e0a020', { m: 'metal' });
+    pen.part(f, 'cyl', [0, -1.46, 0], [2.3, 0.3, 1.76], '#c8ccd2', { m: 'metal' });
+  };
+  // the head chef's toque, taller than the brigade's
+  HATS.toque = function (pen, f, o) {
+    var c = o.hatColour || '#fbfbf8';
+    pen.part(f, 'cyl', [0, 0.36, 0], [1.88, 1.36, 1.82], c);
+    pen.part(f, 'sph', [0, 1.2, 0], [2.24, 1.1, 2.16], c);
+    pen.part(f, 'cyl', [0, -0.22, 0], [1.9, 0.18, 1.84], shade(c, -0.06));
+  };
+  // a soft cloth cap with a short peak: a newsboy, a cabbie, a farmhand
+  HATS.flatcap = function (pen, f, o) {
+    var c = o.hatColour || '#6a6050';
+    pen.part(f, 'sph', [0, -0.1, 0.06], [1.98, 0.66, 1.96], c);
+    pen.part(f, 'rbox', [0, -0.34, 0], [1.58, 0.2, 1.52], shade(c, -0.1));
+    pen.part(f, 'rbox', [0, -0.3, 0.96], [1.3, 0.08, 0.56], shade(c, -0.15), { rx: 0.12 });
+    if (pen.near !== false) pen.part(f, 'sph', [0, 0.22, 0.06], [0.2, 0.1, 0.2], shade(c, -0.2));
+  };
+  // the constable's tall helmet, its rim and its star
+  HATS.bobby = function (pen, f, o) {
+    var c = o.hatColour || '#1a2440';
+    pen.part(f, 'cyl', [0, -0.28, 0], [1.94, 0.44, 1.88], c);
+    pen.part(f, 'sph', [0, 0.32, -0.04], [1.9, 1.9, 1.86], c);
+    pen.part(f, 'cyl', [0, -0.48, 0], [2.14, 0.08, 2.08], shade(c, -0.15));
+    pen.part(f, 'sph', [0, 1.28, -0.04], [0.3, 0.2, 0.3], o.band || '#d0a048', { m: 'metal' });
+    if (pen.near !== false) pen.part(f, 'rbox', [0, 0.05, 0.94], [0.4, 0.46, 0.06], o.band || '#d0a048', { rx: -0.2, m: 'metal' });
+  };
+  // a devil's horns, for the actor coming up through the star trap
+  HATS.horns = function (pen, f, o) {
+    var c = o.hatColour || '#7a1012';
+    pen.part(f, 'rbox', [0, -0.3, 0], [1.56, 0.16, 1.5], c);
+    pen.part(f, 'cone', [0.46, 0.22, 0.12], [0.34, 0.8, 0.34], c, { rz: -0.4, rx: 0.15 });
+    pen.part(f, 'cone', [-0.46, 0.22, 0.12], [0.34, 0.8, 0.34], c, { rz: 0.4, rx: 0.15 });
+  };
+  HATS.swimcap = function (pen, f, o) {
+    place(pen, f, 'hemi', [0, -0.48, 0], [1.88, 1.6, 1.84], o.hatColour || '#f4d040', [0, 0, 0]);
+  };
+  // a headset: the band over the crown, the cups, the boom at the mouth
+  HATS.headset = function (pen, f, o) {
+    var c = o.hatColour || '#2a2a30';
+    pen.part(f, 'rbox', [0, 0.03, 0], [1.62, 0.1, 0.2], c);
+    pen.part(f, 'rbox', [0.79, -0.3, 0], [0.1, 0.66, 0.2], c);
+    pen.part(f, 'rbox', [-0.79, -0.3, 0], [0.1, 0.66, 0.2], c);
+    pen.part(f, 'cyl', [0.8, -0.66, 0], [0.5, 0.18, 0.5], c, { rz: Math.PI / 2 });
+    pen.part(f, 'cyl', [-0.8, -0.66, 0], [0.5, 0.18, 0.5], c, { rz: Math.PI / 2 });
+    if (pen.near !== false) {
+      pen.part(f, 'box', [-0.62, -0.86, 0.42], [0.06, 0.06, 0.9], c, { ry: 0.42, rx: 0.2 });
+      pen.part(f, 'sph', [-0.42, -0.98, 0.84], [0.16, 0.14, 0.16], '#3a3a40');
+    }
+  };
+  // the soda fountain's paper hat, fore and aft
+  HATS.paper = function (pen, f, o) {
+    var c = o.hatColour || '#f6f6f2';
+    pen.part(f, 'rbox', [0, -0.32, 0], [1.56, 0.2, 1.5], c);
+    pen.part(f, 'wedge', [0, 0.02, 0], [0.92, 0.5, 1.56], c, { rz: 0 });
+    pen.part(f, 'wedge', [0, 0.02, 0], [0.92, 0.5, 1.56], shade(c, -0.05), { ry: Math.PI });
+    if (pen.near !== false) pen.part(f, 'box', [0, -0.32, 0.76], [0.5, 0.14, 0.04], o.band || '#d8302a');
+  };
+  // a waitress's little starched cap
+  HATS.waitress = function (pen, f, o) {
+    var c = o.hatColour || '#fbfbf8';
+    pen.part(f, 'rbox', [0, -0.3, 0], [1.56, 0.14, 1.5], o.band || '#f07aa8');
+    pen.part(f, 'rbox', [0, -0.08, 0.42], [1.2, 0.4, 0.12], c, { rx: -0.35 });
+  };
+  // a straw boater with a flower in its band (the flower seller)
+  HATS.flowers = function (pen, f, o) {
+    var Mq = M();
+    if (Mq) Mq.HATS.boater(pen, f, { hatColour: o.hatColour || '#e8d49a', band: o.band || '#2a6a3a' });
+    if (pen.near !== false) {
+      pen.part(f, 'sph', [0.66, 0.18, 0.62], [0.34, 0.3, 0.34], '#d8243a');
+      pen.part(f, 'sph', [0.86, 0.14, 0.4], [0.28, 0.26, 0.28], '#f4f0f0');
+    }
+  };
+  // a station cap: a ball cap in the station's navy with its red badge
+  HATS.station = function (pen, f, o) {
+    var Mq = M();
+    if (Mq) Mq.HATS.cap(pen, f, { hatColour: o.hatColour || '#24304a', band: o.band || '#1a2238', backwards: o.backwards });
+    if (pen.near !== false && !o.backwards) pen.part(f, 'box', [0, -0.08, 0.9], [0.4, 0.34, 0.06], '#c8241e', { rx: -0.35 });
+  };
+
+  // --------------------------------------------------------------- props
+  /* Things held, each on a level frame at the hand: y up, z the way the
+     trunk faces, the origin where the fingers close; ``side`` is -1 for the
+     right hand, 1 for the left. */
+  function glassware(pen, h, colour, flute) {
+    pen.part(h, 'cyl', [0, 0.1, 0.24], [0.08, 0.5, 0.08], '#e8f4ff', { m: 'glass', a: 0.6 });
+    pen.part(h, 'cone', [0, 0.62, 0.24], flute ? [0.3, 0.6, 0.3] : [0.46, 0.5, 0.46], '#e8f4ff', { m: 'glass', a: 0.45, rx: Math.PI });
+    pen.part(h, 'cone', [0, 0.56, 0.24], flute ? [0.22, 0.42, 0.22] : [0.34, 0.3, 0.34], colour, { m: 'glass', a: 0.85, rx: Math.PI });
+  }
+  PROPS.wine = function (pen, h, o) { glassware(pen, h, o.propColour || '#8a1a2a'); };
+  PROPS.flute = function (pen, h, o) { glassware(pen, h, o.propColour || '#f0d070', true); };
+  PROPS.tankard = function (pen, h, o, side) {
+    var c = o.propColour || '#a8a8b0';
+    pen.part(h, 'cyl', [0, 0.2, 0.32], [0.56, 0.8, 0.56], c, { m: 'metal' });
+    pen.part(h, 'cyl', [0, 0.6, 0.32], [0.5, 0.1, 0.5], '#f8f0d8');
+    pen.part(h, 'torus', [-side * 0.3, 0.2, 0.32], [0.36, 0.08, 0.36], c, { m: 'metal', rz: Math.PI / 2 });
+  };
+  PROPS.fork = function (pen, h) {
+    pen.part(h, 'box', [0, 0.3, 0.14], [0.06, 0.72, 0.06], '#c8ccd2', { m: 'metal' });
+    pen.part(h, 'box', [0, 0.7, 0.14], [0.2, 0.18, 0.04], '#c8ccd2', { m: 'metal' });
+  };
+  // a tray high on the fingertips, a silver cloche on it
+  PROPS.cloche = function (pen, h) {
+    pen.part(h, 'cyl', [0, 0.12, 0.2], [2.4, 0.08, 2.4], '#d8dce2', { m: 'metal' });
+    pen.part(h, 'hemi', [0, 0.16, 0.2], [1.6, 0.9, 1.6], '#e8ecf0', { m: 'metal' });
+    pen.part(h, 'sph', [0, 1.06, 0.2], [0.24, 0.24, 0.24], '#e8ecf0', { m: 'metal' });
+  };
+  PROPS.glasses = function (pen, h) {
+    pen.part(h, 'cyl', [0, 0.12, 0.2], [2.4, 0.08, 2.4], '#d8dce2', { m: 'metal' });
+    for (var g = 0; g < 3; g++) {
+      var sub = child(h, [Math.cos(g * 2.1) * 0.6, 0.12, 0.2 + Math.sin(g * 2.1) * 0.6], 0, 0, 0);
+      glassware(pen, child(sub, [0, 0.05, -0.24], 0, 0, 0), '#f0d070', true);
+    }
+  };
+  // a frying pan held out level
+  PROPS.pan = function (pen, h) {
+    pen.part(h, 'box', [0, 0, 0.36], [0.2, 0.14, 0.9], '#2a2a2e');
+    pen.part(h, 'cyl', [0, 0.02, 1.4], [1.4, 0.26, 1.4], '#2a2a2e', { m: 'metal' });
+  };
+  // a crepe pan: flat, wide
+  PROPS.crepe = function (pen, h) {
+    pen.part(h, 'box', [0, 0, 0.36], [0.2, 0.14, 0.9], '#2a2a2e');
+    pen.part(h, 'cyl', [0, 0.02, 1.5], [1.6, 0.14, 1.6], '#2a2a2e', { m: 'metal' });
+  };
+  // a wooden spoon, its bowl down in the pot
+  PROPS.spoon = function (pen, h) {
+    pen.part(h, 'box', [0, -0.6, 0.3], [0.14, 2.0, 0.14], '#8a6a44', { rx: 0.25 });
+    pen.part(h, 'sph', [0, -1.55, 0.55], [0.36, 0.2, 0.46], '#8a6a44');
+  };
+  // a tasting spoon, its bowl up
+  PROPS.taster = function (pen, h) {
+    pen.part(h, 'box', [0, 0.36, 0.2], [0.1, 0.9, 0.1], '#c8ccd2', { m: 'metal' });
+    pen.part(h, 'sph', [0, 0.86, 0.24], [0.36, 0.16, 0.36], '#c8ccd2', { m: 'metal' });
+  };
+  PROPS.knife = function (pen, h) {
+    pen.part(h, 'box', [0, 0, 0.3], [0.14, 0.2, 0.6], '#2a2a2a');
+    pen.part(h, 'box', [0, -0.06, 1.05], [0.04, 0.36, 1.0], '#d8dce2', { m: 'metal' });
+  };
+  PROPS.baguette = function (pen, h) {
+    pen.part(h, 'capsule', [0, 0.1, 0.5], [0.46, 2.4, 0.46], '#c8862a', { rx: Math.PI / 2, rz: 0.5 });
+  };
+  // a wicker basket on the arm, bread and greens in it
+  PROPS.basket = function (pen, h) {
+    pen.part(h, 'box', [0, -0.6, 0.2], [1.1, 0.7, 0.8], '#a07a52');
+    pen.part(h, 'torus', [0, -0.25, 0.2], [0.9, 0.06, 0.9], '#8a6440', { rx: Math.PI / 2 });
+    pen.part(h, 'capsule', [0.2, -0.05, 0.2], [0.3, 1.6, 0.3], '#c8862a', { rx: 0.3 });
+    pen.part(h, 'sph', [-0.25, -0.2, 0.25], [0.4, 0.36, 0.4], '#6aa03a');
+  };
+  PROPS.shaker = function (pen, h) {
+    pen.part(h, 'cyl', [0, 0.3, 0.2], [0.6, 1.2, 0.6], '#d8dce2', { m: 'metal' });
+    pen.part(h, 'cone', [0, 1.1, 0.2], [0.5, 0.45, 0.5], '#d8dce2', { m: 'metal' });
+  };
+  PROPS.rag = function (pen, h, o) {
+    pen.part(h, 'rbox', [0, 0, 0.26], [0.7, 0.24, 0.62], o.propColour || '#f4f4f4');
+  };
+  PROPS.sponge = function (pen, h) {
+    pen.part(h, 'rbox', [0, 0, 0.3], [0.8, 0.5, 0.6], '#f2d23a');
+  };
+  PROPS.newspaper = function (pen, h, o, side) {
+    pen.part(h, 'box', [-side * 0.1, 0.4, 0.22], [1.0, 1.4, 0.06], '#ece8dc', { ry: side * 0.15 });
+    if (pen.near !== false) pen.part(h, 'box', [-side * 0.1, 0.86, 0.26], [0.84, 0.24, 0.02], '#2a2a2a', { ry: side * 0.15 });
+  };
+  // a newsboy's bundle of papers under the arm
+  PROPS.papers = function (pen, h) {
+    pen.part(h, 'box', [0, 0.2, 0.1], [0.5, 1.2, 1.0], '#e8e0c8');
+    pen.part(h, 'box', [0, 0.2, 0.1], [0.54, 0.12, 1.04], '#8a6a44');
+  };
+  PROPS.bowl = function (pen, h) {
+    pen.part(h, 'cyl', [0, 0.12, 0.3], [1.1, 0.5, 1.1], '#f4f0e8');
+    pen.part(h, 'cyl', [0, 0.38, 0.3], [0.9, 0.06, 0.9], '#8a2a14');
+  };
+  PROPS.palette = function (pen, h) {
+    pen.part(h, 'cyl', [0, 0.05, 0.4], [1.3, 0.06, 1.0], '#c8a070');
+    var cs = ['#c8342a', '#2a6ab8', '#f2c230', '#ffffff'];
+    for (var i = 0; i < cs.length; i++) pen.part(h, 'cyl', [-0.36 + i * 0.24, 0.1, 0.4 + (i % 2) * 0.22], [0.16, 0.04, 0.16], cs[i]);
+  };
+  PROPS.brush = function (pen, h, o) {
+    pen.part(h, 'box', [0, 0.1, 0.5], [0.06, 0.06, 1.0], '#8a6a44', { rx: 0.3 });
+    pen.part(h, 'box', [0, 0.25, 1.0], [0.1, 0.1, 0.2], o.propColour || '#c8342a', { rx: 0.3 });
+  };
+  PROPS.rose = function (pen, h) {
+    pen.part(h, 'box', [0, 0.4, 0.2], [0.06, 1.0, 0.06], '#3a7a3a');
+    pen.part(h, 'sph', [0, 0.95, 0.2], [0.4, 0.4, 0.4], '#d8202a');
+  };
+  PROPS.bouquet = function (pen, h) {
+    pen.part(h, 'cone', [0, 0.3, 0.2], [0.6, 1.0, 0.6], '#e8e0d0', { rx: Math.PI });
+    var cs = ['#d8243a', '#f4f0f0', '#f2c230', '#d8243a', '#e870a0'];
+    for (var i = 0; i < cs.length; i++) pen.part(h, 'sph', [Math.cos(i * 1.3) * 0.25, 0.95 + (i % 2) * 0.1, 0.2 + Math.sin(i * 1.3) * 0.25], [0.32, 0.3, 0.32], cs[i]);
+  };
+  // a foil, along the hand's z
+  PROPS.sword = function (pen, h) {
+    pen.part(h, 'box', [0, 0, 0.3], [0.7, 0.16, 0.16], '#e0b040', { m: 'metal' });
+    pen.part(h, 'cyl', [0, 0, 0.4], [0.6, 0.06, 0.6], '#e0b040', { m: 'metal', rx: Math.PI / 2 });
+    pen.part(h, 'box', [0, 0, 2.2], [0.08, 0.08, 3.4], '#d8d8e0', { m: 'metal' });
+  };
+  PROPS.skull = function (pen, h) {
+    pen.part(h, 'sph', [0, 0.5, 0.36], [0.86, 0.96, 0.9], '#f0ead8');
+    pen.part(h, 'box', [-0.17, 0.56, 0.8], [0.2, 0.2, 0.06], '#1a1a1a');
+    pen.part(h, 'box', [0.17, 0.56, 0.8], [0.2, 0.2, 0.06], '#1a1a1a');
+  };
+  PROPS.baton = function (pen, h) {
+    pen.part(h, 'box', [0, 0.1, 0.8], [0.05, 0.05, 1.5], '#f4f0e8', { rx: -0.3 });
+  };
+  PROPS.controller = function (pen, h, o, side) {
+    pen.part(h, 'rbox', [side * 0.42, 0.1, 0.22], [1.1, 0.24, 0.5], '#2a2a2e');
+  };
+  PROPS.pail = function (pen, h, o) {
+    pen.part(h, 'cyl', [0, -0.7, 0.12], [0.9, 0.9, 0.9], o.propColour || '#a8acb2', { m: 'metal' });
+    pen.part(h, 'torus', [0, -0.25, 0.12], [0.86, 0.04, 0.86], '#8a8a8a', { m: 'metal', rx: Math.PI / 2 });
+    pen.part(h, 'cyl', [0, -0.28, 0.12], [0.8, 0.06, 0.8], '#d8b860');
+  };
+  PROPS.apple = function (pen, h) {
+    pen.part(h, 'sph', [0, 0.3, 0.22], [0.5, 0.5, 0.5], '#c8342a');
+  };
+  PROPS.needles = function (pen, h, o, side) {
+    pen.part(h, 'box', [side * 0.3, 0.2, 0.3], [0.04, 0.04, 1.0], '#c8ccd2', { m: 'metal', ry: side * 0.6, rx: -0.4 });
+  };
+  PROPS.bowlingball = function (pen, h, o) {
+    pen.part(h, 'sph', [0, -0.2, 0.3], [1.3, 1.3, 1.3], o.propColour || '#2a4ab8', o.glow ? { m: 'neon' } : { m: 'metal' });
+  };
+  PROPS.spatula = function (pen, h) {
+    pen.part(h, 'box', [0, 0, 0.6], [0.08, 0.08, 1.1], '#2a2a2a');
+    pen.part(h, 'box', [0, 0, 1.3], [0.5, 0.04, 0.5], '#c8ccd2', { m: 'metal' });
+  };
+  PROPS.clipboard = function (pen, h) {
+    pen.part(h, 'box', [0, 0.3, 0.3], [1.1, 1.4, 0.08], '#8a6a3a', { rx: -0.4 });
+    pen.part(h, 'box', [0, 0.32, 0.34], [0.96, 1.16, 0.02], '#f4f0e8', { rx: -0.4 });
+    if (pen.near !== false) pen.part(h, 'box', [0, 0.36, 0.36], [0.6, 0.5, 0.02], '#c83a2a', { rx: -0.4 });
+  };
+  PROPS.loupe = function (pen, h) {
+    pen.part(h, 'box', [0, 0.3, 0.2], [0.14, 0.7, 0.14], '#5a3a24');
+    pen.part(h, 'cyl', [0, 0.9, 0.2], [0.8, 0.1, 0.8], '#cfe8ff', { rx: Math.PI / 2, m: 'glass', a: 0.6 });
+    pen.part(h, 'torus', [0, 0.9, 0.2], [0.86, 0.08, 0.86], '#d0a048', { rx: Math.PI / 2, m: 'metal' });
+  };
+  PROPS.screwdriver = function (pen, h) {
+    pen.part(h, 'box', [0, 0, 0.3], [0.14, 0.14, 0.5], '#c8342a');
+    pen.part(h, 'box', [0, 0, 0.75], [0.04, 0.04, 0.5], '#c8ccd2', { m: 'metal' });
+  };
+  PROPS.lantern = function (pen, h) {
+    pen.part(h, 'box', [0, -0.1, 0.2], [0.06, 0.4, 0.06], '#2a2a2a');
+    pen.part(h, 'box', [0, -0.65, 0.2], [0.56, 0.7, 0.56], '#ffd890', { m: 'neon' });
+    pen.part(h, 'box', [0, -0.25, 0.2], [0.64, 0.1, 0.64], '#2a2a2a');
+  };
+  PROPS.cocktail = function (pen, h, o) {
+    pen.part(h, 'sph', [0, 0.3, 0.26], [0.6, 0.6, 0.6], o.propColour || '#ff5aa8', { m: 'neon', a: 0.8 });
+  };
+
+  // ---------------------------------------------------------------- wear
+  /* Extra kit, put on the drawn figure's frames (``fr.trunk``, ``fr.pelvis``,
+     ``fr.head``, ``fr.top``): each just proud of what it lies on. */
+  WEAR.bowtie = function (pen, B, fr, c) {
+    var T = fr.trunk, y = B.neck.y - 0.24, z = B.torso[0].size[2] / 2 + 0.04;
+    pen.part(T, 'wedge', [0.17, y, z], [0.3, 0.24, 0.06], c || '#16161a', { rz: Math.PI / 2 });
+    pen.part(T, 'wedge', [-0.17, y, z], [0.3, 0.24, 0.06], c || '#16161a', { rz: -Math.PI / 2 });
+    pen.part(T, 'box', [0, y, z + 0.01], [0.1, 0.12, 0.06], c || '#16161a');
+  };
+  WEAR.pearls = function (pen, B, fr, c) {
+    var T = fr.trunk, y = B.neck.y - 0.16;
+    for (var k = 0; k < 9; k++) {
+      var a = (k / 8 - 0.5) * 2.4;
+      pen.part(T, 'sph', [Math.sin(a) * 0.5, y - Math.cos(a) * 0.18 + 0.1, 0.34 + Math.cos(a) * 0.22], [0.16, 0.16, 0.16], c || '#f4f0e8');
+    }
+  };
+  // a cape from the shoulders, swinging a little
+  WEAR.cape = function (pen, B, fr, c, o) {
+    var T = fr.trunk, back = -B.torso[0].size[2] / 2;
+    var sw = 0.12 + Math.sin((o.t || 0) * 1.7 + (o.seed || 0)) * 0.04;
+    pen.part(child(T, [0, 1.98, back - 0.06], sw, 0, 0), 'box', [0, -1.7, -0.06], [2.3, 3.5, 0.1], c || '#16161a');
+    pen.part(T, 'cyl', [0, 1.96, 0], [2.14, 0.16, 1.2], c || '#16161a');
+  };
+  // braces over the shoulders (a firefighter's, holding up the turnouts)
+  WEAR.braces = function (pen, B, fr, c) {
+    var T = fr.trunk, z = B.torso[0].size[2] / 2 + 0.03;
+    for (var s = -1; s <= 1; s += 2) {
+      pen.part(T, 'box', [s * 0.55, 1.0, z], [0.18, 2.0, 0.04], c || '#c8241e');
+      pen.part(T, 'box', [s * 0.55, 1.0, -z], [0.18, 2.0, 0.04], c || '#c8241e');
+      pen.part(T, 'box', [s * 0.55, 2.0, 0], [0.18, 0.04, B.torso[0].size[2] + 0.06], c || '#c8241e');
+    }
+  };
+  // an air tank on its harness (a firefighter in full gear)
+  WEAR.airtank = function (pen, B, fr, c) {
+    var T = fr.trunk, back = -B.torso[0].size[2] / 2;
+    pen.part(T, 'capsule', [0, 1.05, back - 0.36], [0.64, 1.7, 0.64], c || '#e8e8e0', { m: 'metal' });
+    pen.part(T, 'rbox', [0, 1.05, back - 0.06], [1.1, 1.6, 0.12], '#2a2a2a');
+    for (var s = -1; s <= 1; s += 2) pen.part(T, 'box', [s * 0.5, 1.4, B.torso[0].size[2] / 2 + 0.03], [0.2, 1.2, 0.05], '#2a2a2a');
+  };
+  // a cummerbund-and-sash: the ribbon of an order across the chest
+  WEAR.sash = function (pen, B, fr, c) {
+    var T = fr.trunk, w = B.torso[0].size;
+    pen.part(T, 'box', [0, 1.0, w[2] / 2 + 0.04], [0.3, 2.4, 0.05], c || '#2a4ab8', { rz: 0.62 });
+    pen.part(T, 'box', [0, 1.0, -w[2] / 2 - 0.04], [0.3, 2.4, 0.05], c || '#2a4ab8', { rz: -0.62 });
+  };
+  // a badge on the chest
+  WEAR.badge = function (pen, B, fr, c) {
+    pen.part(fr.trunk, 'rbox', [0.5, 1.45, B.torso[0].size[2] / 2 + 0.04], [0.34, 0.4, 0.05], c || '#d0a048', { m: 'metal' });
+  };
+  // a waist apron (a waiter's long one, a market trader's)
+  WEAR.waistapron = function (pen, B, fr, c) {
+    var P = fr.pelvis;
+    pen.part(P, 'box', [0, -0.75, B.hips.size[2] / 2 + 0.06], [1.8, 1.9, 0.06], c || '#f2f0ea');
+    pen.part(fr.trunk, 'box', [0, 0.12, 0], [B.torso[1].size[0] + 0.08, 0.14, B.torso[1].size[2] + 0.08], c || '#f2f0ea');
+  };
+  // reading glasses: clear lenses in a thin frame
+  WEAR.specs = function (pen, B, fr, c) {
+    var h = fr.head, y = B.head.y + 0.1, z = B.head.size[2] / 2 + 0.03;
+    pen.part(h, 'torus', [-0.3, y, z], [0.42, 0.06, 0.42], c || '#8a6a3a', { rx: Math.PI / 2 });
+    pen.part(h, 'torus', [0.3, y, z], [0.42, 0.06, 0.42], c || '#8a6a3a', { rx: Math.PI / 2 });
+    pen.part(h, 'box', [0.74, y + 0.04, 0.1], [0.04, 0.05, 1.2], c || '#8a6a3a');
+    pen.part(h, 'box', [-0.74, y + 0.04, 0.1], [0.04, 0.05, 1.2], c || '#8a6a3a');
+  };
+  // a clockmaker's loupe screwed in at one eye
+  WEAR.eyeglass = function (pen, B, fr, c) {
+    var h = fr.head, y = B.head.y + 0.1, z = B.head.size[2] / 2;
+    pen.part(h, 'cyl', [0.3, y, z + 0.14], [0.4, 0.3, 0.4], c || '#d0a048', { rx: Math.PI / 2, m: 'metal' });
+  };
+  // goggles up on the brow (a pool, a garage)
+  WEAR.goggles = function (pen, B, fr, c) {
+    var h = fr.head, y = B.head.y + 0.1, z = B.head.size[2] / 2 + 0.04;
+    pen.part(h, 'rbox', [0.3, y, z], [0.46, 0.3, 0.12], c || '#2ab0a8', { m: 'glass' });
+    pen.part(h, 'rbox', [-0.3, y, z], [0.46, 0.3, 0.12], c || '#2ab0a8', { m: 'glass' });
+    pen.part(h, 'rbox', [0, y, 0], [1.54, 0.12, 1.48], '#2a2a2e');
+  };
+  // a sweatband round the wrists and the brow (the gym)
+  WEAR.wristbands = function (pen, B, fr, c) {
+    for (var s in fr.arm) pen.part(fr.arm[s], 'rlimb', [0, -1.72, 0], [B.arm.size[0] + 0.08, 0.3, B.arm.size[2] + 0.08], c || '#f4f4f4');
+  };
+  // white gloves (a mime's, a doorman's): a cuff at the end of each arm
+  WEAR.mitts = function (pen, B, fr, c) {
+    for (var s in fr.arm) pen.part(fr.arm[s], 'rlimb', [0, -1.82, 0], [B.arm.size[0] + 0.06, 0.42, B.arm.size[2] + 0.06], c || '#fbfbf8');
+  };
+  // boxing gloves on both hands
+  WEAR.gloves = function (pen, B, fr, c) {
+    for (var s in fr.hand) pen.part(fr.hand[s], 'sph', [0, -0.05, 0.12], [1.0, 0.9, 1.1], c || '#c8241e');
+  };
+  /* A blocky body for the things here that are shaped like people but are
+     not people: the chess automaton in Tock's attic (wooden), old Lucky's
+     ghost on lane 10.  (Every person is a mannequin, above.) */
+  function blocky(pen, f, o) {
     o = o || {};
-    var skin = o.skin || '#f5cd30', shirt = o.shirt || '#c8402a', legs = o.legs || '#2f5aa8';
+    var skin = o.skin, shirt = o.shirt, legs = o.legs;
     var g = o.scale ? child(f, [0, 0, 0], 0, 0, 0, o.scale) : f;
     var sw = o.walk !== undefined ? Math.sin(o.walk) * 0.6 : 0;
     var sit = o.sit ? 1 : 0;
@@ -43,9 +585,9 @@
     }
     var by = sit ? 1.6 : 2.0;
     pen.part(g, 'box', [0, by + 1.0, 0], [2.0, 2.0, 1.0], shirt);
-    var arms = o.arms || [o.wave ? -2.6 : -sw, sw];
-    pen.part(child(g, [-1.5, by + 1.9, 0], arms[0], 0, 0), 'box', [0, -0.9, 0], [0.95, 2.0, 0.95], o.sleeve || skin);
-    pen.part(child(g, [1.5, by + 1.9, 0], arms[1], 0, 0), 'box', [0, -0.9, 0], [0.95, 2.0, 0.95], o.sleeve || skin);
+    var arms = o.arms || [-sw, sw];
+    pen.part(child(g, [-1.5, by + 1.9, 0], arms[0], 0, 0), 'box', [0, -0.9, 0], [0.95, 2.0, 0.95], skin);
+    pen.part(child(g, [1.5, by + 1.9, 0], arms[1], 0, 0), 'box', [0, -0.9, 0], [0.95, 2.0, 0.95], skin);
     var head = child(g, [0, by + 2.6, 0], o.nod || 0, o.look || 0, 0);
     pen.part(head, 'cyl', [0, 0.6, 0], [1.2, 1.2, 1.2], skin);
     pen.part(head, 'box', [-0.22, 0.72, 0.6], [0.14, 0.18, 0.04], '#1a1a1a');
@@ -101,7 +643,10 @@
     pen.part(f, 'box', [0, 0, 0], [s * 0.3, s * 2.6, s * 0.3], colour || '#fff6c8', { m: 'neon', a: k });
   }
 
-  global.PPRigs = { figure: figure, bird: bird, flame: flame, puff: puff, twinkle: twinkle, TAU: TAU };
+  global.PPRigs = { person: person, stride: stride, seated: seated, tour: tour, swayed: swayed, turnTo: turnTo,
+                    wrap: wrapA, smooth: smoothK, reach: reach, trunkFrame: trunkFrame, handAt: handAt,
+                    HATS: HATS, PROPS: PROPS, WEAR: WEAR,
+                    blocky: blocky, bird: bird, flame: flame, puff: puff, twinkle: twinkle, TAU: TAU };
 
   // ============================================================ weather
   var WEATHER = {

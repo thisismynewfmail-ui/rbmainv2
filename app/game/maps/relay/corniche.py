@@ -839,8 +839,9 @@ def _stand(b, h: Half) -> None:
     hbox(h, x0 - 2.0, x1 + 2.0, top + 12.0, top + 12.8, z0 - 2.0, z0 + 14.0, WHITE)
     panel(b, h.x((x0 + x1) / 2.0), top + 10.7, z0 + 14.0, 30.0, 2.6, "z+", "#e83a2a",
           decal=kit.sign_decal("GRAND PRIX", "#e83a2a", WHITE, 11.0))
+    # (the front edge goes as a point, so it lands on the map's own z)
     b.rig("corniche_crowd", h.x((x0 + x1) / 2.0), PROM_Y, (z0 + z1) / 2.0, x0=h.x(x0 + 3.0),
-          x1=h.x(x1 - 3.0), rows=6, front=z1)
+          x1=h.x(x1 - 3.0), rows=6, front_p=[h.x((x0 + x1) / 2.0), PROM_Y, z1])
     hbox(h, x1 + 4.0, x1 + 5.0, PROM_Y, PROM_Y + 20.0, z0 + 6.0, z0 + 8.0, STEEL, material="metal")
     b.rig("corniche_screen", h.x(x1 + 4.5), PROM_Y + 18.0, z0 + 8.4)
     # sponsor banners on the stand's back

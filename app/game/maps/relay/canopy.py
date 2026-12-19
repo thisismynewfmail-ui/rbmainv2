@@ -1018,7 +1018,8 @@ def _rigs(b: kit.RelayArea) -> None:
         b.rig("canopy_lianas", h.x(150.0), 40.0, 0.0, xs=[h.x(x) for x in (110.0, 124.0, 160.0, 172.0)],
               zs=[-8.0, 8.0, -9.0, 9.0], seed=h.sx)
         b.rig("canopy_head", h.x(144.6), 8.0, 160.0, yaw=h.yaw_in)
-        b.rig("canopy_hammock", h.x(88.0), WALK_Y, -76.0, yaw=0.0)
+        # slung between its two posts (at z -79), clear of the giant's trunk
+        b.rig("canopy_hammock", h.x(88.0), WALK_Y, -79.0, yaw=0.0)
         b.rig("canopy_lodge", h.x(256.0), LODGE_Y, 0.0, team=h.team)
         b.rig("canopy_glow", h.x(130.0), T_FLOOR, CAVE_Z[0] + 4.0, x0=h.x(20.0), x1=h.x(240.0))
         b.rig("canopy_drips", h.x(CAVE_X[0] + 4.0), -6.0, 120.0, z0=b.oz + PIT_Z[1], z1=b.oz + CAVE_Z[0])

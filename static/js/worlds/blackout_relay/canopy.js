@@ -168,16 +168,25 @@
       }
       return best;
     };
-    var person = function (pen, f, shirt, legs, skin, walk, t, hat) {
-      var sw = walk ? Math.sin(t * 6) * 0.45 : 0;
-      pen.part(child(f, [-0.42, 2.2, 0], sw, 0, 0), 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], legs);
-      pen.part(child(f, [0.42, 2.2, 0], -sw, 0, 0), 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], legs);
-      pen.part(f, 'rbox', [0, 3.3, 0], [1.75, 2.2, 0.95], shirt);
-      pen.part(f, 'rhead', [0, 5.0, 0], [1.25, 1.25, 1.25], skin || '#f5cd30');
-      if (hat) {
-        pen.part(f, 'cyl', [0, 5.7, 0], [2.4, 0.12, 2.4], '#c8b48a');
-        pen.part(f, 'hemi', [0, 5.75, 0], [1.4, 0.7, 1.4], '#c8b48a');
-      }
+    /* The canopy's people -- the fisherman in his dugout, the researchers
+       at the station, on the zip line and in the hammock -- are the shared
+       mannequins (static/js/game/mannequin.js, through RelayFolk in
+       blackout_relay_rigs.js): nobody is drawn without them. */
+    var folk = function () { return global.Mannequin && global.RelayFolk ? global.RelayFolk : null; };
+    var person = function (pen, f, o) { var F = folk(); return F ? F.person(pen, f, o) : null; };
+    var wrap = function (a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
+    /* A paddle (or any pole) through two hands, run on past the lower one
+       to a blade of ``blade`` length. */
+    var paddle = function (pen, top, low, len, blade, s) {
+      var d = [low[0] - top[0], low[1] - top[1], low[2] - top[2]];
+      var l = Math.hypot(d[0], d[1], d[2]) || 1;
+      d = [d[0] / l, d[1] / l, d[2] / l];
+      var a = [top[0] - d[0] * 0.4 * s, top[1] - d[1] * 0.4 * s, top[2] - d[2] * 0.4 * s];
+      var b = [a[0] + d[0] * len, a[1] + d[1] * len, a[2] + d[2] * len];
+      pen.rod(a, b, 0.16 * s, '#8a6a3a');
+      var yaw = Math.atan2(d[0], d[2]), pitch = Math.atan2(Math.hypot(d[0], d[2]), d[1]);
+      var m = [b[0] - d[0] * blade / 2, b[1] - d[1] * blade / 2, b[2] - d[2] * blade / 2];
+      pen.part({ p: m, r: Rigs.rot(pitch, yaw, 0), s: 1 }, 'box', [0, 0, 0], [0.7 * s, blade, 0.12 * s], '#8a6a3a');
     };
     // a bird by hand: body, head, bill, wings beating, a long tail
     var bird = function (pen, f, cols, flap, bill, tail) {
@@ -257,12 +266,25 @@
         var bob = child(f, [0, Math.sin(t * 1.6) * 0.08, 0], Math.sin(t * 1.3) * 0.03, 0, Math.sin(t * 1.1) * 0.04);
         pen.part(bob, 'capsule', [0, 0.2, 0], [2.0, 9.0, 1.4], '#7a4a26', { rx: Math.PI / 2 });
         pen.part(bob, 'box', [0, 0.75, 0], [1.4, 0.1, 7.6], '#4a2a16');
-        var man = child(bob, [0, 0.2, -1.4], 0, 0, 0, 0.8);
-        person(pen, man, '#e8e0c8', '#3a3a2a', '#c8a070', false, t, true);
-        var stroke = Math.sin(t * 1.4);
-        var paddle = child(man, [0, 3.4, 0.6], 0.4 * stroke, 0, stroke > 0 ? 0.9 : -0.9);
-        pen.part(paddle, 'box', [0, -2.4, 0], [0.15, 4.4, 0.15], '#8a6a3a');
-        pen.part(paddle, 'box', [0, -4.6, 0], [0.12, 1.2, 0.7], '#8a6a3a');
+        // the fisherman sat low in the hull in his straw hat, paddling a
+        // stroke on one side and the next on the other: the blade in at the
+        // front, drawn back past his hip, lifted out and swung forward
+        var F = folk(), M = global.Mannequin;
+        if (!F) return;
+        var man = child(bob, [0, 0.8, -1.6], 0, 0, 0);
+        var ph = t * 0.7, k = Math.floor(ph), u = ph - k, side = k % 2 ? 1 : -1;
+        var pull = u < 0.7 ? u / 0.7 : 1 - (u - 0.7) / 0.3, lift = u < 0.7 ? 0 : Math.sin((u - 0.7) / 0.3 * Math.PI);
+        var o = M.merge(M.idle(t, 3), { sit: 'ground', scale: 0.8, hat: F.HATS.straw, hatColour: '#d8c890', band: '#6a4a2a',
+                                         lean: 0.12 + 0.12 * (1 - pull), twist: side * (0.25 - pull * 0.45), t: t });
+        var lowHand = [side * 1.3, 1.05 + lift * 0.8, 1.3 - pull * 1.7];
+        var upHand = [-side * 0.15, 3.3, 1.15 - pull * 0.6];
+        o[side < 0 ? 'aimR' : 'aimL'] = F.trunk([lowHand[0] * 0.8, lowHand[1] * 0.8, lowHand[2] * 0.8], o);
+        o[side < 0 ? 'aimL' : 'aimR'] = F.trunk([upHand[0] * 0.8, upHand[1] * 0.8, upHand[2] * 0.8], o);
+        var fr = person(pen, man, o);
+        if (fr) {
+          var lo = side < 0 ? fr.hand.r.p : fr.hand.l.p, hi = side < 0 ? fr.hand.l.p : fr.hand.r.p;
+          paddle(pen, hi, lo, 4.4, 1.1, 0.8);
+        }
       };
       return me;
     });
@@ -316,12 +338,24 @@
         var blink = (t % 1.5) < 0.3;
         pen.part(mast, 'sph', [0, 12.3, 0], [0.6, 0.6, 0.6], blink ? '#ff3a2a' : '#5a1410', blink ? { m: 'neon' } : null);
         // the researcher with binoculars at the rail, a table with charts
-        var man = Rigs.frame(point(f, [0, 0, 17]), me.look, 1);
-        person(pen, man, '#c8b48a', '#5a5a3a', '#e8c090', false, t, true);
-        var arms = child(man, [0, 4.4, 0.5], -1.4, 0, 0);
-        pen.part(arms, 'box', [-0.5, -0.6, 0], [0.4, 1.2, 0.4], '#c8b48a');
-        pen.part(arms, 'box', [0.5, -0.6, 0], [0.4, 1.2, 0.4], '#c8b48a');
-        pen.part(man, 'box', [0, 5.0, 0.75], [1.0, 0.4, 0.5], '#2a2a2a');
+        var F = folk(), M = global.Mannequin;
+        if (F) {
+          // binoculars up on the forest (on the carrier, when there is
+          // one); down now and then for a look at the charts
+          var at = point(f, [0, 0, 16.2]);
+          var man = Rigs.frame(at, me.look, 1);
+          var up = F.smooth(Math.sin(t * 0.23) * 3 + 2);
+          var chart = point(f, [6, 0, 17]);
+          var toChart = Math.max(-1.3, Math.min(1.3, wrap(Math.atan2(chart[0] - at[0], chart[2] - at[2]) - me.look)));
+          var o = M.merge(M.idle(t, 9), { hat: F.HATS.pith, hatColour: '#c8b48a', kit: ['satchel'], t: t });
+          o.aimL = [0.18 + (1 - up) * 1.0, 2.78 - (1 - up) * 2.2, 1.3 - (1 - up) * 0.4];
+          o.aimR = [-0.18 - (1 - up) * 1.0, 2.78 - (1 - up) * 2.2, 1.3 - (1 - up) * 0.4];
+          o.hold = 'binoculars';
+          o.tip = -up * 0.1;
+          o.nod = up > 0.5 ? -0.05 : 0.3;
+          o.turn = up > 0.5 ? 0 : toChart;
+          person(pen, man, o);
+        }
         pen.part(f, 'box', [6, 1.6, 17], [3.0, 0.2, 2.0], '#7a5a36');
         pen.part(f, 'box', [6, 0.8, 17], [0.3, 1.6, 0.3], '#4a3e2a');
         pen.part(f, 'box', [6, 1.72, 17], [2.4, 0.04, 1.6], '#f2ead8');
@@ -349,14 +383,32 @@
         var at = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - 0.4, a[2] + (b[2] - a[2]) * u];
         var yaw = Math.atan2(b[0] - a[0], b[2] - a[2]);
         var sway = (k < 5 || (k > 23 && k < 30)) ? Math.sin(t * 6) * 0.15 : 0;
+        // the trolley on the cable, a short strap down to the bar
         var hang = child(Rigs.frame(at, yaw, 1), [0, 0, 0], sway, 0, 0);
         pen.part(hang, 'cyl', [0, 0, 0], [0.6, 0.6, 0.6], '#8a8f96', { rz: Math.PI / 2, m: 'metal' });
-        pen.part(hang, 'box', [0, -1.0, 0], [0.1, 2.0, 0.1], '#3a3a3a');
-        var man = child(hang, [0, -7.4, 0], 0, 0, 0, 0.9);
-        person(pen, man, '#e8b830', '#4a4a3a', '#e8c090', false, t, false);
-        pen.part(man, 'hemi', [0, 5.6, 0], [1.4, 0.7, 1.4], '#ff6a2a');
-        pen.part(child(man, [0.9, 4.4, 0], 0, 0, 2.9), 'box', [0, -0.8, 0], [0.45, 1.8, 0.45], '#e8b830');
-        pen.part(child(man, [-0.9, 4.4, 0], 0, 0, -2.9), 'box', [0, -0.8, 0], [0.45, 1.8, 0.45], '#e8b830');
+        var bar = point(hang, [0, -0.45, 0]);
+        pen.rod(at, bar, 0.1, '#3a3a3a');
+        pen.part(child(hang, [0, -0.45, 0], 0, 0, 0), 'box', [0, 0, 0], [1.3, 0.14, 0.14], '#3a3a3a');
+        var F = folk(), M = global.Mannequin;
+        if (!F) return;
+        /* The researcher, in a helmet: stood on the deck at either end with
+           the bar in both hands, and out on the line hung from it at arm's
+           length, knees tucked up and swinging. */
+        var lift = smooth(Math.min(u, 1 - u) / 0.06);
+        var dir = [Math.sin(yaw), 0, Math.cos(yaw)];
+        var top = u < 0.5;
+        var stand = top ? [a[0] - dir[0] * 1.1, a[1] - 6, a[2] - dir[2] * 1.1] : [b[0] - dir[0] * 0.3, b[1] - 7, b[2] - dir[2] * 0.3];
+        var hung = point(hang, [0, -0.45 - 5.88, 0]);
+        var feet = [stand[0] + (hung[0] - stand[0]) * lift, stand[1] + (hung[1] - stand[1]) * lift,
+                    stand[2] + (hung[2] - stand[2]) * lift];
+        var man = child(Rigs.frame(feet, yaw, 1), [0, 0, 0], sway * lift, 0, 0);
+        var o = M.merge(M.idle(t, 4), { hat: F.HATS.helmet, hatColour: '#ff6a2a', kit: [{ k: 'vest', c: '#f2a83a' }], t: t,
+                                         ll: -1.1 * lift, rl: -0.9 * lift, lk: 1.2 * lift, rk: 1.0 * lift,
+                                         nod: -0.15 * lift });
+        var grip = F.inFrame(man, bar);
+        o.aimL = F.trunk([grip[0] + 0.45, grip[1], grip[2]], o);
+        o.aimR = F.trunk([grip[0] - 0.45, grip[1], grip[2]], o);
+        person(pen, man, o);
       };
       return me;
     });
@@ -680,15 +732,34 @@
           prev = p;
         }
         var mid = point(f, [0, 2.6, swing * 6]);
-        var man = child(Rigs.frame(mid, (spec.yaw || 0) + Math.PI / 2, 1), [0, 0.3, 0], awake ? -0.2 : -Math.PI / 2 + 0.25, 0, 0, 0.85);
-        person(pen, man, '#5a7a3a', '#c8b48a', '#e8c090', false, t, !awake);
+        var F = folk(), M = global.Mannequin;
+        if (!F) return;
+        /* Asleep in it, sunk in the cloth, hat on, hands folded on the
+           chest, breathing slow; at a capture, bolt upright and looking
+           round for whatever that was, then back down by degrees. */
+        var age = t - me.woke;
+        var up = awake ? F.smooth(Math.min(age * 4, (6 - age) / 2.5)) : 0;
+        var hip = point(f, [0.8, 2.3, swing * 6]);
+        var man = Rigs.frame(hip, (spec.yaw || 0) + Math.PI / 2, 1);
+        var breath = Math.sin(t * 0.9) * 0.03;
+        var o = { sit: 'ground', seat: 0, scale: 0.85, lean: -1.25 * (1 - up) - 0.08 * up + breath,
+                  ll: -0.18 * (1 - up), rl: -0.12 * (1 - up), nod: 0.3 * (1 - up) - 0.1 * up,
+                  turn: up * Math.sin(t * 2.6) * 0.9, hat: F.HATS.pith, hatColour: '#c8b48a', t: t };
+        if (up < 0.5) {
+          o.aimL = [0.35, 1.2, 0.8];
+          o.aimR = [-0.4, 1.0, 0.85];
+        } else {
+          o.la = -0.6; o.lx = 0.5; o.ra = -0.6; o.rx = 0.5;
+        }
+        var fr = person(pen, man, o);
+        var head = fr ? point(fr.top, [0, 0.4, 0]) : [mid[0], mid[1] + 3, mid[2]];
         if (!awake) {
           for (var z = 0; z < 3; z++) {
             var ph = (t * 0.5 + z / 3) % 1;
-            pen.part(Rigs.frame([mid[0] + ph * 1.5, mid[1] + 3 + ph * 3, mid[2]], 0, 0.5 + ph * 0.5), 'box', [0, 0, 0], [1.0, 0.2, 0.1], '#f2f2f2', { a: 1 - ph });
+            pen.part(Rigs.frame([head[0] + ph * 1.5, head[1] + 0.6 + ph * 3, head[2]], 0, 0.5 + ph * 0.5), 'box', [0, 0, 0], [1.0, 0.2, 0.1], '#f2f2f2', { a: 1 - ph });
           }
         } else {
-          pen.part(man, 'sph', [0, 6.6, 0], [0.8, 0.8, 0.2], '#ffd23a', { m: 'neon' });
+          pen.part(Rigs.frame([head[0], head[1] + 1.2, head[2]], 0, 1), 'sph', [0, 0, 0], [0.8, 0.8, 0.2], '#ffd23a', { m: 'neon' });
         }
       };
       return me;

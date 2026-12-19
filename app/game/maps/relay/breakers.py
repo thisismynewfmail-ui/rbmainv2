@@ -977,9 +977,13 @@ def _rigs(b: kit.RelayArea) -> None:
     b.rig("breakers_duck", 130.0, 0.7, -135.0)
     b.rig("breakers_bottle", -64.0, 0.0, -104.0)
     for h in halves(b):
-        b.rig("breakers_torch", h.x(30.0), HOLD_Y + 3.0, -18.0, yaw=h.yaw_in)
-        b.rig("breakers_torch", h.x(160.0), TIERS[1][2] + 6.0, 36.0, yaw=0.0)
-        b.rig("breakers_torch", h.x(241.0), 14.0, -116.0, yaw=0.0)
+        # the cutters kneel where they work (the rig is at their knees, the
+        # flame ``work`` up and two ahead): on the hold floor at the cut
+        # section's face, on the yard at the standing plate's face, on the
+        # beached block's deck
+        b.rig("breakers_torch", h.x(34.8), HOLD_Y, -18.0, yaw=h.yaw_in, work=1.4)
+        b.rig("breakers_torch", h.x(160.0), TIERS[1][2], 39.6, yaw=math.pi, work=1.6)
+        b.rig("breakers_torch", h.x(241.0), 14.0, -116.0, yaw=0.0, work=0.1)
         b.rig("breakers_winch", h.x(165.0), YARD[2] + 4.4, 101.0, b_p=[h.x(161.0), TIERS[1][2] + 3.0, 38.0])
         b.rig("breakers_crane", h.x(212.0), YARD[2], 150.0, yaw=h.yaw_out, seed=h.sx)
         b.rig("breakers_workers", h.x(105.0), YARD[2], 100.0, x0=h.x(60.0), x1=h.x(150.0), n=4, seed=h.sx, dz=4.0)
@@ -994,7 +998,8 @@ def _rigs(b: kit.RelayArea) -> None:
         b.rig("breakers_bunting", h.x(130.0), YARD[2] + 12.0, 185.0, x0=h.x(50.0), x1=h.x(220.0))
         b.rig("breakers_sparks", h.x(252.0), FR_DECK + 2.0, 10.0)
     b.rig("breakers_figurehead", -252.0, FOC_Y - 7.0, PROW[-1][1] + 0.4)
-    b.rig("breakers_torch", 8.0, 7.0, TRAWLER_Z, yaw=-math.pi / 2.0)
+    # (knelt on the upturned trawler's bottom, cutting at its keel)
+    b.rig("breakers_torch", 8.0, 6.0, TRAWLER_Z + 3.4, yaw=math.pi, work=0.6)
     b.rig("breakers_beacons", 0.0, DECK_Y, 0.0, hx=HULL[0], hz=HULL[1])
     for h in halves(b):
         b.rig("breakers_cutter", h.x(186.0), TIERS[1][2], 52.0, yaw=h.yaw_in, seed=h.sx)

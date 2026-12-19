@@ -255,18 +255,20 @@
       }
       return best;
     };
-    var person = function (pen, f, shirt, legs, skin, walk, t, hat) {
-      var sw = walk ? Math.sin(t * 6) * 0.45 : 0;
-      pen.part(child(f, [-0.42, 2.2, 0], sw, 0, 0), 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], legs);
-      pen.part(child(f, [0.42, 2.2, 0], -sw, 0, 0), 'box', [0, -1.1, 0], [0.78, 2.2, 0.82], legs);
-      pen.part(f, 'rbox', [0, 3.3, 0], [1.75, 2.2, 0.95], shirt);
-      pen.part(f, 'rhead', [0, 5.0, 0], [1.25, 1.25, 1.25], skin || '#f5cd30');
-      if (hat === 1) {
-        pen.part(f, 'cyl', [0, 5.75, 0], [1.9, 0.12, 1.9], '#3a3228');
-        pen.part(f, 'cyl', [0, 6.0, 0], [1.2, 0.55, 1.2], '#3a3228');
-      } else if (hat === 2) {
-        pen.part(f, 'hemi', [0, 5.55, 0], [1.4, 0.6, 1.4], '#c43a6a');
-      }
+    /* The fair's people -- the families in the carousel of progress, the
+       band, the riders in the dark ride, the skyride and the people mover,
+       the jetpack man, the balloon seller, the fairgoers strolling the
+       avenue -- are the shared mannequins (static/js/game/mannequin.js,
+       through RelayFolk in blackout_relay_rigs.js), in the hats of 1964. */
+    var folk = function () { return global.Mannequin && global.RelayFolk ? global.RelayFolk : null; };
+    var person = function (pen, f, o, fine) { var F = folk(); return F ? F.person(pen, f, o, fine) : null; };
+    // a balloon on its string, held up from the hand
+    var balloon = function (c) {
+      return function (pen, h, o) {
+        var sway = Math.sin((o.t || 0) * 1.3 + (o.seed || 0)) * 0.3;
+        pen.part(h, 'cyl', [sway * 0.5, 1.6, 0.2], [0.05, 3.2, 0.05], '#e8e8e8', { rz: -sway * 0.3 });
+        pen.part(h, 'balloon', [sway, 3.9, 0.2], [1.6, 2.0, 1.6], c);
+      };
     };
     // a ring of rods in f's x-z plane
     var ring = function (pen, f, R, n, w, c, o) {
@@ -306,6 +308,9 @@
       { wall: '#4ac8c0', floor: '#2a8a86', glow: '#2ad4c8', prop: 'robot' },
       { wall: '#2a2a5a', floor: '#1a1a3a', glow: '#ffd23a', prop: 'stars' }
     ];
+    var ERA_FOLK = [{ hat: 'bowler', c: '#2a2420' }, { hat: 'boater', c: '#e8d49a' }, { hat: 'fedora', c: '#4a4038' },
+                    { hat: null, kit: [{ k: 'apron', c: '#ff9ac8' }] }, { hat: 'cap', c: '#2ad4c8' },
+                    { hat: function (pen, top, o) { var F = folk(); if (F) F.HATS.bubble(pen, top, o); }, c: '#c8d0d8' }];
     Rigs.register('tomorrow_progress', function (spec, ctx) {
       var R = spec.r || 12;
       var me = { radius: 120, at: spec.p, kind: 'tomorrow_progress', stop: -1 };
@@ -332,10 +337,16 @@
           pen.part(s, 'box', [0, 4.2, R * 0.2], [R * 0.9, 7.0, 0.3], e.wall);
           pen.part(s, 'box', [0, 5.0, R * 0.22], [2.4, 1.8, 0.1], e.glow, { m: 'neon', a: 0.85 });
           if (!pen.near) continue;
-          var fam = child(s, [-1.4, 1.0, R * 0.62], 0, 0, 0, 0.7);
-          person(pen, fam, ['#c4281c', '#3a6a3a', '#2a4a8a', '#ff8a2a', '#f4f6f8', '#8a5ad8'][k], '#2a2a3a', '#f5cd30', false, t, k < 3 ? 1 : 0);
-          var arm = child(fam, [0.9, 4.1, 0], -0.4 + Math.sin(t * 2 + k) * 0.3, 0, 0);
-          pen.part(arm, 'box', [0, -0.8, 0], [0.45, 1.6, 0.45], '#f5cd30');
+          // the family man of each era, talking to us across his parlour,
+          // a hand going, turning now and then to the thing he is proud of
+          var F = folk(), M = global.Mannequin;
+          if (F) {
+            var fam = child(s, [-1.4, 1.0, R * 0.62], 0, 0.15, 0);
+            var era = ERA_FOLK[k];
+            var o = M.merge(M.idle(t, k), M.talk(t, k, 1), { scale: 0.7, hat: era.hat, hatColour: era.c, kit: era.kit || [], t: t });
+            if (Math.sin(t * 0.5 + k * 1.7) > 0.6) o.turn = 0.7;
+            person(pen, fam, o);
+          }
           var pf = child(s, [2.2, 1.0, R * 0.55], 0, 0, 0);
           if (e.prop === 'lamp') {
             pen.part(pf, 'cyl', [0, 1.6, 0], [0.3, 3.2, 0.3], '#3a3a3a');
@@ -552,40 +563,77 @@
       me.update = function (dt, t) {
         if (t - me.heard > 7 && near(ctx, spec.p, 70) && ctx.sound) { me.heard = t; ctx.sound('br_tomorrow_band', spec.p, 0.9); }
       };
+      /* The band on the stage in boaters and bow ties, the leader out in
+         front of them with his baton, back to the seats: trumpet, drums
+         (sat on a stool), the upright bass, the sax, the vibes, each played
+         with the hands on it, swaying on the beat. */
+      var KIT = ['trumpet', 'drums', 'bass', 'sax', 'vibes'];
+      var AT = [[-10, 1.5], [-5, -0.5], [0, -1.5], [5, -0.5], [10, 1.5]];
+      var trumpet = function (pen, h) {
+        pen.part(h, 'trumpet', [0.0, 0.0, 0.9], [0.8, 2.2, 0.8], '#e8c050', { rx: Math.PI / 2, m: 'metal' });
+      };
       me.draw = function (pen, t) {
         var f = Rigs.frame(spec.p, Math.PI, 1);
         var beat = Math.sin(t * 7.5);
-        // the leader out front with his baton
-        var lead = child(f, [0, 0, 4.0], 0, Math.PI, 0);
-        person(pen, lead, '#f4f6f8', '#1a1a2a', '#f5cd30', false, t);
-        var arm = child(lead, [0.9, 4.1, 0], -1.6 + beat * 0.5, 0, Math.sin(t * 3.7) * 0.4);
-        pen.part(arm, 'box', [0, -0.8, 0], [0.45, 1.6, 0.45], '#f4f6f8');
-        pen.rod(point(arm, [0, -1.6, 0]), point(arm, [0, -3.2, 0.2]), 0.1, '#f4f6f8');
+        var F = folk(), M = global.Mannequin;
+        // the leader out in front with his baton
+        if (F) {
+          var lead = child(f, [0, 0, 4.4], 0, Math.PI, 0);
+          var lo = M.merge(M.idle(t, 1), { hold: F.PROPS.baton, t: t, nod: -0.05 + beat * 0.04, sway: Math.sin(t * 3.75) * 0.05 });
+          lo.aimR = [-0.7 + Math.sin(t * 3.75) * 0.45, 1.9 + beat * 0.35, 1.3];
+          lo.aimL = [0.9 + Math.sin(t * 1.9) * 0.2, 1.4 + Math.sin(t * 1.3) * 0.4, 1.2];
+          F.wear(pen, person(pen, lead, lo), 'bowtie', '#1a1a1e');
+        }
         // the players in a curve behind him
-        var kit = ['trumpet', 'drums', 'bass', 'sax', 'vibes'];
-        for (var i = 0; i < kit.length; i++) {
-          var a = (i - 2) * 0.55;
-          var p = child(f, [Math.sin(a) * 9, 0, Math.cos(a) * 9 - 6], 0, 0, 0);
-          var bob = Math.abs(beat) * 0.15;
-          var body = child(p, [0, bob, 0], 0, 0, 0);
-          person(pen, body, ['#c4281c', '#2a6ad8', '#2a8a4a', '#ff8a2a', '#8a5ad8'][i], '#1a1a2a', '#f5cd30', false, t, 0);
-          var inst = kit[i];
-          if (inst === 'trumpet') {
-            var tr = child(body, [0, 4.4, 0.9], -0.3 + Math.sin(t * 2) * 0.15, 0, 0);
-            pen.part(tr, 'trumpet', [0, 0, 1.2], [0.9, 2.4, 0.9], '#e8c050', { rx: Math.PI / 2, m: 'metal' });
-          } else if (inst === 'drums') {
-            pen.part(p, 'cyl', [0, 1.4, 1.6], [2.4, 1.6, 2.4], '#f4f6f8');
-            pen.part(p, 'cyl', [1.6, 2.2, 1.2], [1.4, 0.8, 1.4], '#c4281c');
+        for (var i = 0; i < KIT.length; i++) {
+          var p = child(f, [AT[i][0], 0, AT[i][1]], 0, 0, 0);
+          var inst = KIT[i];
+          if (inst === 'drums') {
+            pen.part(p, 'cyl', [0, 1.4, 2.6], [2.4, 1.6, 2.4], '#f4f6f8', { rx: Math.PI / 2 });
+            pen.part(p, 'cyl', [1.3, 2.3, 1.6], [1.4, 0.7, 1.4], '#c4281c');
+            pen.part(p, 'cyl', [1.3, 1.1, 1.6], [0.12, 2.2, 0.12], '#c8d0d8', { m: 'metal' });
             pen.part(p, 'cyl', [-1.6, 3.4 + Math.max(0, beat) * 0.2, 1.4], [1.8, 0.1, 1.8], '#e8c050', { m: 'metal' });
+            pen.part(p, 'cyl', [-1.6, 1.7, 1.4], [0.12, 3.4, 0.12], '#c8d0d8', { m: 'metal' });
+            pen.part(p, 'cyl', [0, 0.28, 0], [1.2, 0.55, 1.2], '#2a2a2e');
           } else if (inst === 'bass') {
-            pen.part(p, 'box', [0.6, 3.0, 1.0], [1.6, 4.2, 0.8], '#8a4a2a');
-            pen.rod(point(p, [0.6, 5, 1.0]), point(p, [0.6, 7.4, 1.0]), 0.2, '#2a1a10');
-          } else if (inst === 'sax') {
-            pen.part(child(body, [0, 3.4, 0.8], 0.3, 0, 0), 'horn', [0, 0, 0], [1.0, 2.2, 1.0], '#e8c050', { m: 'metal' });
-          } else {
-            pen.part(p, 'box', [0, 2.2, 1.8], [4.0, 0.4, 1.6], '#6a4a2a');
-            for (var b = 0; b < 6; b++) pen.part(p, 'box', [-1.6 + b * 0.64, 2.5, 1.8], [0.5, 0.12, 1.4], CHROME, { m: 'metal' });
+            pen.part(p, 'box', [0.3, 2.6, 1.6], [1.6, 3.6, 0.8], '#8a4a2a');
+            pen.rod(point(p, [0.3, 4.4, 1.6]), point(p, [0.3, 7.0, 1.6]), 0.2, '#2a1a10');
+          } else if (inst === 'vibes') {
+            pen.part(p, 'box', [0, 2.2, 1.9], [4.0, 0.4, 1.6], '#6a4a2a');
+            for (var b = 0; b < 6; b++) pen.part(p, 'box', [-1.6 + b * 0.64, 2.5, 1.9], [0.5, 0.12, 1.4], CHROME, { m: 'metal' });
+            for (var lg = -1; lg <= 1; lg += 2) pen.part(p, 'box', [lg * 1.8, 1.0, 1.9], [0.15, 2.0, 0.15], '#3a3a3a');
           }
+          if (!F) continue;
+          var o = M.merge(M.idle(t, i + 3), { hat: 'boater', hatColour: '#e8d49a', band: ['#c4281c', '#2a6ad8', '#2a8a4a', '#ff8a2a', '#8a5ad8'][i],
+                                               t: t, nod: beat * 0.04, sway: Math.sin(t * 3.75 + i) * 0.04 });
+          if (inst === 'trumpet') {
+            var blow = Math.sin(t * 0.6 + i) * 0.15;
+            o.lean = -0.05 - blow; o.nod = -0.1 - blow;
+            o.hold = trumpet;
+            o.aimR = [-0.12, 2.5, 1.35]; o.aimL = [0.22, 2.4, 1.5];
+          } else if (inst === 'drums') {
+            o.sit = 'chair'; o.seat = 0.55; o.lean = 0.12; o.spread = 0.15;
+            o.hold = F.PROPS.stick; o.holdL = F.PROPS.stick;
+            var hit = Math.max(0, beat), hit2 = Math.max(0, -beat);
+            o.aimL = F.trunk([1.3, 2.5 + hit * 0.6, 1.5], o);
+            o.aimR = F.trunk([-1.4, 3.3 + hit2 * 0.6, 1.4], o);
+          } else if (inst === 'bass') {
+            o.aimL = F.trunk([0.3, 4.6 + Math.sin(t * 1.7) * 0.3, 1.6], o);
+            o.aimR = F.trunk([-0.1, 2.6 + Math.abs(beat) * 0.15, 1.15], o);
+            o.turn = 0.25; o.tilt = 0.1;
+          } else if (inst === 'sax') {
+            var sx = function (pn, h) { pn.part(h, 'horn', [0.1, 0.1, 0.3], [0.9, 2.0, 0.9], '#e8c050', { m: 'metal', rx: -0.3 }); };
+            o.hold = sx; o.tip = 0.2;
+            o.aimR = [-0.1, 0.95, 1.05]; o.aimL = [0.12, 1.75, 1.0];
+            o.lean = 0.08 + Math.sin(t * 0.8) * 0.06; o.nod = 0.1;
+          } else {
+            o.hold = F.PROPS.mallet; o.holdL = F.PROPS.mallet;
+            var run = Math.sin(t * 5.5 + i);
+            o.aimL = F.trunk([0.4 + run * 0.9, 2.95 + Math.max(0, beat) * 0.3, 1.45], o);
+            o.aimR = F.trunk([-0.4 + run * 0.9, 2.95 + Math.max(0, -beat) * 0.3, 1.45], o);
+            o.nod = 0.35;
+          }
+          F.wear(pen, person(pen, p, o), 'bowtie', '#1a1a1e');
         }
         // the light show: spots sweeping from the arch, lamps pulsing on it
         for (var s = 0; s < 4; s++) {
@@ -618,8 +666,20 @@
           pen.part(look, 'bowl', [0, 0, 0], [4.4, 2.6, 4.0], ['#e8ecf0', '#ff5aa8', '#2ad4c8'][i % 3]);
           pen.part(look, 'hemi', [0, 1.2, -1.2], [4.0, 2.4, 2.0], '#2a2e4a', { rx: -0.6 });
           pen.part(look, 'cyl', [0, 1.3, 0], [4.5, 0.15, 4.1], NEONS[i % 4], { m: 'neon' });
-          pen.part(look, 'rhead', [-0.8, 1.6, 0.2], [1.0, 1.0, 1.0], '#f5cd30');
-          pen.part(look, 'rhead', [0.8, 1.6, 0.2], [1.0, 1.0, 1.0], '#f5cd30');
+          // two riders sat side by side in the pod, a grown-up and a child,
+          // looking about at the dioramas, one pointing now and then
+          var F = folk(), M = global.Mannequin;
+          if (F) {
+            for (var rr = 0; rr < 2; rr++) {
+              var sc = rr ? 0.52 : 0.64;
+              var ro = M.merge(M.idle(t, i * 2 + rr), { sit: 'chair', seat: rr ? 0.9 : 0.5, scale: sc, t: t,
+                                                         hat: rr ? 'cap' : 'pillbox', hatColour: rr ? NEONS[(i + 1) % 4] : PINK,
+                                                         turn: Math.sin(t * 0.5 + i + rr * 2) * 0.9, nod: -0.15 });
+              if (Math.sin(t * 0.37 + i * 1.3 + rr) > 0.7) { ro.aimL = [1.4, 2.6, 1.4]; ro.turn = 0.8; }
+              else { ro.aimL = [0.45, 0.75, 1.15]; ro.aimR = [-0.45, 0.75, 1.15]; }
+              person(pen, child(look, [rr ? 0.95 : -1.05, -0.95, 0.1], 0, 0, 0), ro);
+            }
+          }
         }
         // stars twinkling in the vault over the track
         for (var s = 0; s < 24; s++) {
@@ -722,9 +782,23 @@
           var sway = Math.sin(t * 1.3 + g) * 0.06;
           var f = child(Rigs.frame(top, 0, 1), [0, 0, 0], sway, 0, 0);
           pen.part(f, 'box', [0, -1.6, 0], [0.2, 3.2, 0.2], CHROME, { m: 'metal' });
-          pen.part(f, 'rbox', [0, -4.4, 0], [2.6, 2.4, 3.2], NEONS[g % 4]);
+          // an open gondola: a tub, the roof on four posts, and somebody sat
+          // in it looking out over the fair
+          pen.part(f, 'rbox', [0, -4.9, 0], [2.6, 1.4, 3.2], NEONS[g % 4]);
+          for (var cx = -1; cx <= 1; cx += 2) for (var cz = -1; cz <= 1; cz += 2) {
+            pen.part(f, 'box', [cx * 1.15, -3.65, cz * 1.45], [0.14, 1.1, 0.14], CHROME, { m: 'metal' });
+          }
           pen.part(f, 'hemi', [0, -3.1, 0], [3.0, 1.2, 3.6], WHITE);
-          pen.part(f, 'rhead', [0, -3.6, 0.6], [0.9, 0.9, 0.9], '#f5cd30');
+          var F = folk(), M = global.Mannequin;
+          if (F) {
+            var so = M.merge(M.idle(t, g), { sit: 'chair', seat: 0.45, scale: 0.55, t: t,
+                                              hat: g % 3 === 0 ? 'fedora' : (g % 3 === 1 ? 'pillbox' : 'cap'),
+                                              hatColour: g % 3 === 1 ? PINK : (g % 3 === 0 ? '#3a3228' : NEONS[(g + 2) % 4]),
+                                              turn: Math.sin(t * 0.3 + g * 1.9) * 1.1, nod: 0.15 });
+            so.aimL = [0.6, 1.05, 1.0]; so.aimR = [-0.6, 1.05, 1.0];
+            if (Math.sin(t * 0.21 + g * 2.3) > 0.8) { so.aimR = null; so.ra = -2.6; so.rx = 0.3 + Math.sin(t * 7) * 0.3; }
+            person(pen, child(f, [0, -5.6, -0.2], 0, 0, 0), so, pen.away(top) < 120);
+          }
         }
         for (var e = -1; e <= 1; e += 2) {
           var wf = Rigs.frame([e * Math.abs(x1), spec.p[1] + cable(x1) + 0.4, spec.p[2]], 0, 1);
@@ -748,7 +822,16 @@
           pen.part(f, 'rbox', [0, 0.6, 0], [2.4, 1.2, 4.2], c % 2 ? PINK : WHITE);
           pen.part(f, 'box', [0, 2.9, 0], [2.4, 0.2, 4.0], c % 2 ? WHITE : TURQ);
           pen.part(f, 'box', [0, 1.8, 1.9], [2.2, 2.2, 0.15], '#a8e8ff', { a: 0.4 });
-          pen.part(f, 'rhead', [0, 1.6, 0.4], [0.9, 0.9, 0.9], '#f5cd30');
+          // a rider sat in each car, hands on the sill, looking out
+          var F = folk(), M = global.Mannequin;
+          if (F) {
+            var mo = M.merge(M.idle(t, c + 3), { sit: 'chair', seat: 0.5, scale: 0.52, t: t,
+                                                  hat: ['fedora', 'pillbox', 'cap', 'boater', 'bowler'][c],
+                                                  hatColour: ['#3a3228', PINK, TURQ, '#e8d49a', '#2a2420'][c],
+                                                  turn: -0.9 + Math.sin(t * 0.4 + c) * 0.5 });
+            mo.aimL = [0.9, 1.05, 0.7]; mo.aimR = [-0.9, 1.05, 0.7];
+            person(pen, child(f, [0, 0.3, 0.1], 0, 0, 0), mo);
+          }
           pen.part(f, 'box', [0, 0.1, 0], [2.6, 0.2, 4.4], NEONS[c % 4], { m: 'neon' });
         }
       };
@@ -869,17 +952,26 @@
         var yaw = Math.atan2(w2.p[0] - w.p[0], w2.p[2] - w.p[2]);
         var flying = w.mode !== 'wave';
         var f = child(Rigs.frame(w.p, w.mode === 'wave' ? Math.PI : yaw, 1), [0, 0, 0], flying ? 0.45 : 0, 0, 0);
-        person(pen, f, '#f4f6f8', '#e8ecf0', '#f5cd30', false, t);
-        pen.part(f, 'sph', [0, 5.1, 0], [1.6, 1.6, 1.6], '#e8f4ff', { a: 0.35 });
-        pen.part(f, 'cyl', [-0.45, 3.4, -0.85], [0.7, 2.2, 0.7], CHROME, { m: 'metal' });
-        pen.part(f, 'cyl', [0.45, 3.4, -0.85], [0.7, 2.2, 0.7], CHROME, { m: 'metal' });
-        var arm = child(f, [0.9, 4.1, 0], w.mode === 'wave' ? -2.8 : -0.3, 0, w.mode === 'wave' ? Math.sin(t * 8) * 0.5 : 0);
-        pen.part(arm, 'box', [0, -0.8, 0], [0.45, 1.6, 0.45], '#f4f6f8');
-        pen.part(child(f, [-0.9, 4.1, 0], -0.3, 0, 0), 'box', [0, -0.8, 0], [0.45, 1.6, 0.45], '#f4f6f8');
+        // the jetpack man in his glass bubble, the pack on his back: flying,
+        // legs together trailing, hands on the pack's control arms; landed,
+        // stood on the roof waving to the fair
+        var F = folk(), M = global.Mannequin;
+        if (!F) return;
+        var o = { hat: F.HATS.bubble, hatColour: CHROME, t: t };
         if (flying) {
+          o = M.merge(o, { ll: 0.25, rl: 0.2, lk: 0.2, rk: 0.25, aimL: [1.2, 0.6, 0.9], aimR: [-1.2, 0.6, 0.9],
+                           nod: -0.35, sway: Math.sin(t * 1.3) * 0.08 });
+        } else {
+          o = M.merge(o, M.idle(t, 6), M.wave(t, -1));
+          o.la = 0.15;
+        }
+        var fr = person(pen, f, o);
+        F.wear(pen, fr, 'jetpack', CHROME);
+        if (flying && fr) {
+          var back = -global.Mannequin.body().torso[0].size[2] / 2 - 0.4;
           for (var s = -1; s <= 1; s += 2) {
             var fl = 1.4 + Math.sin(t * 30 + s) * 0.4;
-            pen.part(f, 'cone', [s * 0.45, 2.3 - fl / 2, -0.85], [0.7, fl, 0.7], s > 0 ? ORANGE : YELLOW, { m: 'neon', rx: Math.PI });
+            pen.part(fr.trunk, 'cone', [s * 0.42, -0.35 - fl / 2, back], [0.6, fl, 0.6], s > 0 ? ORANGE : YELLOW, { m: 'neon', rx: Math.PI });
           }
           for (var p = 1; p <= 4; p++) {
             var pp = where(t - p * 0.15).p;
@@ -977,21 +1069,20 @@
         pen.part(f, 'box', [0, 0, 0.42], [6.8, 4.8, 0.1], '#9ad0e8', { m: 'neon', a: 0.85 });
         pen.part(f, 'box', [0, 3.4, -0.4], [5.0, 0.8, 1.0], NAVY);
         pen.part(f, 'box', [0, 3.4, 0.12], [4.6, 0.4, 0.05], PINK, { m: 'neon' });
-        // the face on the screen
-        var talk = me.stay > 0 ? Math.abs(Math.sin(t * 9)) * 0.3 : 0;
-        pen.part(f, 'sph', [0, -0.3, 0.5], [3.4, 4.0, 0.1], '#f5cd30');
-        pen.part(f, 'hemi', [0, 1.2, 0.52], [3.4, 1.2, 0.1], '#5a3a20');
-        var blink = (t % 4) < 0.12;
-        for (var s = -1; s <= 1; s += 2) {
-          pen.part(f, 'sph', [s * 0.75, 0.2, 0.56], [0.9, blink ? 0.1 : 0.9, 0.05], '#ffffff');
-          if (!blink) pen.part(f, 'sph', [s * 0.75 + me.look[0] * 0.22, 0.2 + me.look[1] * 0.2, 0.6], [0.4, 0.4, 0.05], '#1a1a2a');
-        }
-        pen.part(f, 'box', [0, -1.3, 0.56], [1.2 + me.smile * 0.6, 0.2 + talk, 0.05], '#8a2a2a', { rz: 0 });
+        /* Whoever is calling, on the screen: a mannequin's head and
+           shoulders in its own colours and faceless -- the picture leans and
+           turns its head toward you, nods along when you stay, and waves. */
+        var M = global.Mannequin;
+        var SK = M ? M.SKIN : '#e8d9b8', TP = M ? M.TOP : '#6a5a48';
+        var nodding = me.stay > 0 ? Math.sin(t * 4.5) * 0.08 : 0;
+        var bust = child(f, [me.look[0] * 0.35, -2.4, 0.5], 0, 0, -me.look[0] * 0.06);
+        pen.part(bust, 'rbox', [0, 0.0, 0], [5.2, 1.6, 0.1], TP);
+        pen.part(bust, 'box', [0, 1.05, 0], [1.2, 0.6, 0.1], SK);
+        var hd = child(bust, [me.look[0] * 0.25, 1.3, 0.02], 0, 0, -me.look[0] * 0.1 + nodding);
+        pen.part(hd, 'rhead', [0, 1.45 + me.look[1] * 0.15, 0], [2.8, 2.5, 0.1], SK);
         if (me.smile > 0.05) {
-          pen.part(f, 'box', [-0.95, -1.1, 0.56], [0.5, 0.18, 0.05], '#8a2a2a', { rz: -0.5 * me.smile });
-          pen.part(f, 'box', [0.95, -1.1, 0.56], [0.5, 0.18, 0.05], '#8a2a2a', { rz: 0.5 * me.smile });
           var hand = child(f, [2.4, -2.4 + me.smile * 1.6, 0.6], 0, 0, Math.sin(t * 8) * 0.4);
-          pen.part(hand, 'box', [0, 0, 0], [0.9, 1.1, 0.05], '#f5cd30');
+          pen.part(hand, 'rbox', [0, -0.5, 0], [0.9, 1.9, 0.05], SK);
         }
       };
       return me;
@@ -1333,11 +1424,29 @@
       var me = { radius: 160, at: spec.p, kind: 'tomorrow_balloons' };
       me.draw = function (pen, t) {
         var f = Rigs.frame(spec.p, 0.6, 1);
-        person(pen, f, '#f4f6f8', '#c4281c', '#f5cd30', false, t, 1);
         pen.part(f, 'box', [2.6, 1.6, 0], [3.0, 2.0, 2.0], '#e83a6a');
         for (var w = -1; w <= 1; w += 2) pen.part(f, 'cyl', [2.6 + w * 1.0, 0.5, 1.1], [1.0, 1.0, 0.2], '#2a2a2a', { rx: Math.PI / 2 });
         var hand = point(f, [0.9, 4.4, 0.3]);
         var slot = Math.floor(t / 45), into = t - slot * 45;
+        // the balloon man by his cart in a boater and a red bow tie, the
+        // bunch held up in his left hand; when one gets away he looks up
+        // after it, reaching too late
+        var F = folk(), M = global.Mannequin;
+        if (F) {
+          var gone = into < 25;
+          var bo = M.merge(M.idle(t, 5), { hat: 'boater', hatColour: '#e8d49a', band: '#c4281c', t: t });
+          bo.aimL = [1.05, 2.75, 0.55];
+          if (gone && into < 4) {
+            bo.ra = -2.7 * Math.min(1, into * 2) * (1 - Math.max(0, into - 3)); bo.rx = 0.2;
+            bo.nod = -0.6 * Math.min(1, into); bo.turn = 0.3;
+          } else {
+            var call = M.talk(t, 5, -1);
+            bo.ra = call.ra; bo.rx = call.rx;
+          }
+          var fr = person(pen, f, bo);
+          F.wear(pen, fr, 'bowtie', '#c4281c');
+          if (fr) hand = point(fr.hand.l, [0, 0.1, 0.2]);
+        }
         for (var i = 0; i < n; i++) {
           var a = i * TAU / n;
           var bob = Math.sin(t * 1.4 + i) * 0.5;
@@ -1355,33 +1464,82 @@
       return me;
     });
 
+    /* Fairgoers strolling, in the hats of the day -- fedoras, pillboxes,
+       boaters -- with an ice cream, a balloon, a camera.  Along the avenue
+       they keep to their side like traffic: out along one side, round at
+       the end, back along the other, each on a lane of their own so nobody
+       walks through anybody; on the plaza (``ring``) they stroll round and
+       round the Fountain of Planets.  The stride matches the ground they
+       cover. */
+    var VISITOR_HATS = [['fedora', '#3a3228'], ['pillbox', '#c43a6a'], ['boater', '#e8d49a'], ['fedora', '#5a4a3a'],
+                        ['pillbox', '#2ad4c8'], ['bowler', '#2a2420'], ['cap', '#ff8a2a'], ['sunhat', '#e8d49a']];
     Rigs.register('tomorrow_crowd', function (spec) {
       var x0 = spec.x0, x1 = spec.x1, n = spec.n || 8, seed = spec.seed || 0;
-      var span = Math.abs(x1 - x0), dir = x1 > x0 ? 1 : -1;
-      var me = { radius: span / 2 + 40, at: [(x0 + x1) / 2, spec.p[1], spec.p[2]], kind: 'tomorrow_crowd' };
-      var SHIRTS = ['#e83a6a', '#2ad4c8', '#ffd23a', '#f4f6f8', '#ff8a2a', '#8a5ad8', '#2a6ad8', '#c4281c'];
+      var ring = spec.ring || 0;
+      var lo = Math.min(x0 || 0, x1 || 0), hi = Math.max(x0 || 0, x1 || 0);
+      var me = { radius: ring ? ring + 40 : (hi - lo) / 2 + 40, at: ring ? spec.p : [(lo + hi) / 2, spec.p[1], spec.p[2]],
+                 kind: 'tomorrow_crowd' };
+      // the tracks: on the avenue three nested loops (lanes 3.6 apart either
+      // side of the middle), round the fountain one ring
+      var LANES = [9.0, 5.4, 1.8];
+      var tracks = [];
+      if (ring) {
+        tracks.push({ len: TAU * ring, v: 2.4 });
+      } else {
+        var straight = hi - lo - 2 * LANES[0];
+        for (var k = 0; k < LANES.length; k++) {
+          tracks.push({ r: LANES[k], len: 2 * straight + TAU * LANES[k], straight: straight, v: 2.3 + k * 0.35 });
+        }
+      }
+      var folks = [];
+      for (var i = 0; i < n; i++) {
+        var tk = i % tracks.length, onTrack = Math.floor(i / tracks.length), per = Math.ceil((n - tk) / tracks.length);
+        var hat = VISITOR_HATS[Math.floor(hash(i * 3.3 + seed) * VISITOR_HATS.length)];
+        folks.push({ track: tk, off: (onTrack + hash(i * 1.9 + seed) * 0.3) / per, hat: hat,
+                     carry: ['cone', 'balloon', 'camera', null, null][Math.floor(hash(i * 5.1 + seed) * 5)],
+                     c: NEONS[i % 4], string: balloon(NEONS[i % 4]), kit: hash(i * 7.7 + seed) < 0.3 ? ['sunnies'] : [] });
+      }
+      /* [x, z, heading] at distance d round track k. */
+      function where(k, d) {
+        var tr = tracks[k];
+        d = ((d % tr.len) + tr.len) % tr.len;
+        if (ring) {
+          var a = d / ring;
+          return [spec.p[0] + Math.cos(a) * ring, spec.p[2] + Math.sin(a) * ring, Math.atan2(-Math.sin(a), Math.cos(a))];
+        }
+        var r = tr.r, cxA = lo + LANES[0], cxB = hi - LANES[0], z = spec.p[2];
+        if (d < tr.straight) return [cxA + d, z + r, Math.PI / 2];
+        d -= tr.straight;
+        var arc = Math.PI * r;
+        if (d < arc) { var th = d / r; return [cxB + Math.sin(th) * r, z + Math.cos(th) * r, Math.PI / 2 + th]; }
+        d -= arc;
+        if (d < tr.straight) return [cxB - d, z - r, -Math.PI / 2];
+        d -= tr.straight;
+        var th2 = d / r;
+        return [cxA - Math.sin(th2) * r, z - Math.cos(th2) * r, -Math.PI / 2 + th2];
+      }
       me.draw = function (pen, t) {
-        for (var i = 0; i < n; i++) {
-          var h = hash(i * 3.3 + seed);
-          var v = 2.2 + h * 2.0;
-          var L = span * 2;
-          var s = ((t * v + h * L) % L + L) % L;
-          var going = s < span;
-          var u = going ? s / span : 2 - s / span;
-          var x = x0 + dir * span * u;
-          var z = spec.p[2] + (hash(i * 7.7 + seed) - 0.5) * 16;
-          var at = [x, spec.p[1], z];
-          if (pen.away(at) > 160) continue;
-          var heading = (going ? dir : -dir) > 0 ? Math.PI / 2 : -Math.PI / 2;
-          var f = Rigs.frame(at, heading, 0.95);
-          var lady = hash(i * 5.1 + seed) > 0.5;
-          person(pen, f, SHIRTS[i % SHIRTS.length], lady ? SHIRTS[(i + 3) % SHIRTS.length] : '#2a2a3a', '#f5cd30', true, t * (v / 3) + i, lady ? 2 : (i % 3 === 0 ? 1 : 0));
-          if (lady) pen.part(f, 'cone', [0, 1.6, 0], [2.6, 2.0, 2.2], SHIRTS[(i + 3) % SHIRTS.length]);
-          if (i % 4 === 1) {
-            pen.part(f, 'box', [1.0, 3.0, 0.3], [0.4, 1.2, 0.4], '#f5cd30');
-            pen.part(f, 'cone', [1.0, 3.9, 0.3], [0.7, 1.0, 0.7], '#d8a860', { rx: Math.PI });
-            pen.part(f, 'sph', [1.0, 4.4, 0.3], [0.8, 0.8, 0.8], NEONS[i % 4]);
+        var F = folk(), M = global.Mannequin;
+        if (!F) return;
+        for (var i = 0; i < folks.length; i++) {
+          var fk = folks[i], tr = tracks[fk.track];
+          var d = t * tr.v + fk.off * tr.len;
+          var w = where(fk.track, d);
+          var at = [w[0], spec.p[1], w[1]];
+          var away = pen.away(at);
+          if (away > 170) continue;
+          var o = M.merge(M.walk(d / 3.8 * TAU, 0.5), { hat: fk.hat[0], hatColour: fk.hat[1], kit: fk.kit, t: t, seed: i,
+                                                         turn: Math.sin(t * 0.3 + i * 2.1) * 0.4 });
+          if (fk.carry === 'cone') {
+            o.hold = F.PROPS.cone; o.holdColour = fk.c;
+            var lick = Math.sin(t * 0.4 + i) > 0.7;
+            o.aimR = lick ? [-0.3, 2.55, 0.9] : [-0.7, 1.2, 1.0];
+          } else if (fk.carry === 'balloon') {
+            o.holdL = fk.string; o.la = -0.5; o.lx = 0.15;
+          } else if (fk.carry === 'camera') {
+            o.hold = 'camera'; o.ra = -0.3;
           }
+          person(pen, Rigs.frame(at, w[2], 1), o, away < 60);
         }
       };
       return me;

@@ -322,7 +322,8 @@
   var Rigs = global.Rigs, W = global.WdRig;
   if (Rigs && W) {
     var frame = Rigs.frame, child = Rigs.child;
-    var figure = W.figure, dist = W.dist;
+    var person = W.person, dist = W.dist, mix = W.mix, pose = W.pose, grip = W.grip;
+    var HATS = W.HATS, WEAR = W.WEAR, PROPS = W.PROPS;
     var Z0 = frame([0, 0, 0], 0, 1);
     function viewer(ctx) { return ctx.viewer ? ctx.viewer() : null; }
     function viewerNear(ctx, p, r) {
@@ -376,16 +377,18 @@
       return total;
     }
     function wrap(a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; }
-    function sombrero(colour, trim) {
-      return function (pen, h) {
-        pen.part(h, 'cyl', [0, 1.3, 0], [3.6, 0.14, 3.6], colour);
-        pen.part(h, 'cyl', [0, 1.7, 0], [1.3, 0.7, 1.3], colour);
-        pen.part(h, 'sph', [0, 2.05, 0], [1.3, 0.6, 1.3], colour);
-        pen.part(h, 'cyl', [0, 1.45, 0], [1.4, 0.2, 1.4], trim || '#c8c8c8', { m: 'metal' });
-      };
+    // the mariachis: the charro's black felt sombrero with its silver, and
+    // the big red bow at the throat
+    var CHARRO = { hat: HATS.sombrero, hatColour: '#1a1a1e', band: '#d8d8e0', trimMetal: true,
+                   wear: [WEAR.bowtie('#c82a3a')] };
+    var STRAW = { hat: HATS.sombrero, hatColour: '#d8c898', band: '#8a6a3a' };
+    /* A guitar (Mannequin's), or the guitarron -- the same held bigger. */
+    function guitarron(pen, fr, colour) {
+      var G = child(fr.trunk, [-0.5, 0.8, 1.1], 0, -0.25, 0.05);
+      pen.part(G, 'cyl', [-0.35, -0.1, -0.05], [2.3, 0.7, 2.3], colour, { rx: Math.PI / 2 });
+      pen.part(G, 'cyl', [0.7, 0, -0.05], [1.7, 0.66, 1.7], colour, { rx: Math.PI / 2 });
+      if (pen.near) pen.part(G, 'cyl', [0.15, -0.05, 0.3], [0.6, 0.02, 0.6], '#2a1a12', { rx: Math.PI / 2 });
     }
-    var CHARRO = { shirt: '#1a1a1e', pants: '#1a1a1e', sleeve: '#1a1a1e', vest: '#c8c8d0', tie: '#c82a3a',
-                   hat: sombrero('#1a1a1e', '#d8d8e0'), skin: '#c8946a' };
 
     /* The patio's fountain: water spilling from the top bowl, the spout. */
     Rigs.register('hacienda_fountain', function (spec, ctx) {
@@ -432,21 +435,22 @@
             var ph = t * tempo + i * 1.3;
             var sway = Math.sin(ph * 2) * (hot ? 0.12 : 0.05);
             var f = child(f0, [off, 0, 0], 0, sway, 0);
-            var k = kit[i % kit.length], pose;
-            if (k === 'violin') pose = { la: 1.3, lx: 0.5, ra: 1.0 + Math.sin(ph * 6) * 0.35, rx: -0.3, nod: 0.2 };
-            else if (k === 'trumpet') pose = { la: 1.45, ra: 1.5, lx: -0.2, rx: 0.2, nod: -0.25 + Math.sin(ph * 3) * 0.08 };
-            else pose = { la: 0.9, lx: 0.4, ra: 0.7 + Math.abs(Math.sin(ph * 5)) * 0.4, rx: -0.4, nod: 0.1 };
-            pose.ll = Math.sin(ph * 4) * (hot ? 0.18 : 0.05);
-            var h = figure(pen, f, CHARRO, pose);
-            var body = child(f, [0, 2.6, 0], 0, 0, 0);
-            if (k === 'violin') pen.part(child(body, [-0.5, 2.0, 0.6], 0.3, 0, 0.7), 'box', [0, 0, 0], [0.55, 1.5, 0.3], '#8a4a1a');
-            if (k === 'trumpet') pen.part(child(body, [0, 2.4, 1.0], 1.35, 0, 0), 'cyl', [0, 0.7, 0], [0.4, 1.8, 0.4], GOLD, { m: 'metal' });
-            if (k === 'guitarron') {
-              pen.part(child(body, [0, 0.9, 0.9], 0, 0, 0.3), 'box', [0, 0, 0], [2.0, 2.4, 0.9], '#a8642a');
-              pen.part(child(body, [0, 0.9, 1.36], 0, 0, 0.3), 'cyl', [0, 0, 0], [0.6, 0.05, 0.6], '#2a1a12', { rx: Math.PI / 2 });
+            var k = kit[i % kit.length], inst = null, o;
+            if (k === 'violin' || k === 'trumpet') {
+              inst = W.play(k, ph, i, { solo: k === 'trumpet' && (hot || (t % 16) < 5) });
+              o = inst.o;
+            } else {
+              o = { play: 'guitar', playColour: k === 'guitarron' ? '#a8642a' : '#c8843a' };
             }
-            if (k === 'vihuela') pen.part(child(body, [0.1, 1.2, 0.7], 0, 0, 0.8), 'box', [0, 0, 0], [1.0, 1.8, 0.4], '#c8843a');
-            if (hot && pen.near) pen.part(h, 'cyl', [0, 2.5, 0], [0.5, 0.05, 0.5], MARIGOLD, { m: 'neon', a: 0.5 });
+            // the weight going from foot to foot in time
+            o = mix(o, CHARRO, { t: t, seed: i, ll: Math.sin(ph * 4) * (hot ? 0.12 : 0.04), rl: -Math.sin(ph * 4) * (hot ? 0.12 : 0.04),
+                                 bob: hot ? Math.max(0, Math.sin(ph * 8)) * 0.12 : 0 });
+            var fr = person(pen, f, o);
+            if (!fr) continue;
+            if (inst && inst.draw) inst.draw(pen, fr);
+            if (k === 'guitarron') guitarron(pen, fr, '#a8642a');
+            // in the fiesta a marigold in every hatband
+            if (hot && pen.near) pen.part(fr.top, 'sph', [0.82, 0.18, 0.2], [0.5, 0.42, 0.5], MARIGOLD);
           }
           var gapT = hot ? 3.2 : 6.5;
           if (ctx.sound && t - played > gapT && viewerNear(ctx, spec.p, hot ? 140 : 46)) {
@@ -461,40 +465,43 @@
     Rigs.register('hacienda_catrina', function (spec, ctx) {
       var path = spec.path || [spec.p, spec.p], len = Math.max(1, pathLength(path)), seed = spec.seed || 0;
       var dress = spec.dress || '#7a1a3a';
-      var LOOK = { skin: BONE, shirt: dress, pants: dress, sleeve: dress, hands: BONE, bones: null, eyes: INK,
-                   mouth: INK, shoes: '#1a1a1a' };
-      LOOK.hat = function (pen, h) {
-        pen.part(h, 'cyl', [0, 1.3, 0], [3.4, 0.12, 3.4], '#2a1a2a');
-        pen.part(h, 'cyl', [0, 1.6, 0], [1.4, 0.6, 1.4], '#2a1a2a');
-        for (var k = 0; k < 6; k++) {
-          var a = k * TAU / 6;
-          pen.part(h, 'sph', [Math.cos(a) * 1.1, 1.6, Math.sin(a) * 1.1], [0.6, 0.5, 0.6], k % 2 ? PINK : MARIGOLD);
-        }
-        pen.part(child(h, [0.6, 1.9, -0.4], 0.6, 0, -0.5), 'box', [0, 0.8, 0], [0.1, 1.8, 0.4], '#3a1a5a');
-      };
+      // somebody dressed as La Catrina: her great hat heaped with flowers,
+      // a boa of the gown's colour, a fan
+      var LOOK = { hat: HATS.catrina, hatColour: '#2a1a2a', band: '#3a1a5a', kit: [{ k: 'scarf', c: dress }] };
+      var steps = W.strider(len, 0.42);
+      function heading(d) {
+        var a = along(path, (d - 1.4) / len), b = along(path, (d + 1.4) / len);
+        return Math.atan2(b[0] - a[0], b[2] - a[2]);
+      }
       return {
         radius: 70,
         at: spec.p,
         draw: function (pen, t) {
+          // along her path and back, a pause at each end to turn round
           var cycle = (len / 1.6) * 2 + 8;
-          var c = ((t + seed * 11) % cycle) / cycle, u, pause = false;
-          if (c < 0.45) u = c / 0.45; else if (c < 0.5) { u = 1; pause = true; } else if (c < 0.95) u = 1 - (c - 0.5) / 0.45; else { u = 0; pause = true; }
-          var q = along(path, u);
-          var back = c >= 0.5;
-          var yaw = q[3] + (back ? Math.PI : 0);
+          var c = ((t + seed * 11) % cycle) / cycle, u, pause = false, turnK = 0;
+          if (c < 0.45) u = c / 0.45;
+          else if (c < 0.5) { u = 1; pause = true; turnK = (c - 0.45) / 0.05; }
+          else if (c < 0.95) u = 1 - (c - 0.5) / 0.45;
+          else { u = 0; pause = true; turnK = (c - 0.95) / 0.05; }
+          var back = c >= 0.5 && c < 0.95;
+          var q = along(path, u), d = u * len;
+          var yaw = heading(d) + (back ? Math.PI : 0);
+          if (pause) yaw = heading(d) + (u > 0.5 ? 0 : Math.PI) + Math.PI * W.smooth((turnK - 0.25) / 0.5);
           var hot = fiesta(ctx);
-          if (hot) yaw += Math.sin(t * 2.4) * 0.8;
-          var f = frame([q[0], q[1], q[2]], yaw, 1.05);
-          var walk = pause ? 0 : Math.sin(t * 5);
+          var f = frame([q[0], q[1], q[2]], yaw, 1);
           var fan = pause || hot;
-          var h = figure(pen, f, LOOK, { la: fan ? 2.2 + Math.sin(t * 9) * 0.25 : 0.2, lx: fan ? 0.6 : 0.1,
-                                         ra: 0.3 - walk * 0.2, ll: walk * 0.25, rl: -walk * 0.25, nod: -0.05 });
-          pen.part(f, 'cone', [0, 1.6, 0], [3.2, 3.6, 3.2], dress);
-          pen.part(f, 'cyl', [0, 0.1, 0], [3.4, 0.2, 3.4], '#1a1a1a');
-          if (pen.near) {
-            pen.part(h, 'box', [0, 0.95, 0.61], [0.22, 0.22, 0.04], '#3aa8e8');
-            pen.part(child(f, [0, 2.6, 0], 0, 0, 0), 'box', [0, 1.6, 0.5], [1.2, 0.3, 0.06], GOLD, { m: 'metal' });
+          var walked = back ? len - d : d;
+          var o = mix(pause ? pose('idle', t, seed) : steps(walked), LOOK, { t: t, seed: seed, nod: -0.05,
+                      holdL: PROPS.fan, holdColourL: '#1a1a1a' });
+          if (fan) {
+            // the fan going at her face
+            o.aimL = [0.55 + Math.sin(t * 9) * 0.12, 2.5, 1.0]; o.tipL = 0.6;
+          } else {
+            o.la = (o.la || 0) * 0.5;
           }
+          if (hot) { o.twist = Math.sin(t * 2.4) * 0.35; o.turn = Math.sin(t * 2.4) * 0.3; }
+          person(pen, f, o);
         }
       };
     });
@@ -625,9 +632,14 @@
             pen.part(child(mf, [lg[0], 2.2, lg[1]], step * (i % 2 ? 0.4 : -0.4), 0, 0), 'box', [0, -1.1, 0], [0.4, 2.2, 0.4], '#4a3a2a');
           });
           pen.part(child(mf, [0, 3.4, -1.9], 0.4 + Math.sin(t * 3) * 0.2, 0, 0), 'box', [0, -0.9, 0], [0.2, 1.8, 0.2], '#2a2018');
+          // the tahonero walking round behind the mule, the switch raised now
+          // and then (his stride matched to the ground: 0.35 rad/s at 7 out)
           var wq = [p[0] + Math.sin(a - 0.5) * mr, p[1], p[2] + Math.cos(a - 0.5) * mr];
-          figure(pen, frame(wq, a - 0.5 + Math.PI / 2, 1), { shirt: '#e8dcc0', pants: '#e8dcc0', hat: sombrero('#d8c898', '#8a6a3a') },
-                 { ll: step * 0.3, rl: -step * 0.3, la: 0.3, ra: 1.0 + Math.sin(t * 3) * 0.3 });
+          var flick = Math.max(0, Math.sin(t * 0.9)) > 0.8;
+          var wo = mix(W.pose('walk', a * mr / 1.9 * Math.PI, 0.42), STRAW, { t: t, kit: [{ k: 'neckerchief', c: '#b82a2a' }],
+                       hold: PROPS.switch_, turn: -0.35 });
+          wo.ra = flick ? -1.6 + Math.sin(t * 9) * 0.25 : -0.5;
+          person(pen, frame(wq, a - 0.5 + Math.PI / 2, 1), wo);
           if (ctx.sound && t - ground > 2.6 && viewerNear(ctx, p, 26)) { ground = t; ctx.sound('wd_hac_grind', p, 0.35); }
         }
       };
@@ -822,16 +834,31 @@
     /* A family's vigil at a grave: kneeling in their rebozos, praying. */
     Rigs.register('hacienda_vigil', function (spec, ctx) {
       var n = spec.n || 2, seed = spec.seed || 0;
-      var LOOKS = [{ shirt: '#3a2a4a', pants: '#2a1a2a', sleeve: '#3a2a4a', hair: '#1a1210', skin: '#b8865a',
-                     hat: function (pen, h) { pen.part(h, 'box', [0, 0.9, -0.2], [1.5, 1.0, 1.4], '#4a2a5a'); } },
-                   { shirt: '#e8dcc0', pants: '#e8dcc0', skin: '#a87a52', hat: sombrero('#d8c898', '#8a6a3a') }];
+      // a woman in her rebozo; a man with his sombrero off, in his hands
+      function hatInHand(pen, h) {
+        // held by its brim down at his side, on edge
+        var g = child(h, [-0.2, -1.6, 0.1], 0, 0, Math.PI / 2);
+        HATS.sombrero(pen, g, { hatColour: '#d8c898', band: '#8a6a3a' });
+      }
       return {
         radius: 50,
         draw: function (pen, t) {
+          var base = frame(spec.p, spec.yaw || 0, 1);
           for (var i = 0; i < n; i++) {
-            var f = frame([spec.p[0] + (i - (n - 1) / 2) * 1.8, spec.p[1] - 1.3, spec.p[2]], spec.yaw || 0, 1);
-            figure(pen, f, LOOKS[(i + seed) % 2], { la: 1.6, ra: 1.6, lx: 0.5, rx: 0.5, ll: -0.35, rl: -0.35,
-                                                    nod: 0.35 + Math.sin(t * 0.8 + i + seed) * 0.12, lean: 0.15 });
+            // kneeling side by side at the grave's foot, the hands together
+            var f = child(base, [(i - (n - 1) / 2) * 3.2, 0, 0], 0, (i - (n - 1) / 2) * -0.12, 0);
+            var woman = (i + seed) % 2 === 0;
+            var o = { t: t, ll: 0, rl: 0, lk: Math.PI / 2, rk: Math.PI / 2, bob: -0.49, lean: 0.08,
+                      nod: 0.38 + Math.sin(t * 0.8 + i + seed) * 0.1,
+                      aimL: [0.42, 1.42, 1.45], aimR: [-0.42, 1.42, 1.45] };
+            if (woman) { o.hat = HATS.rebozo; o.hatColour = ['#3a2a4a', '#2a2a3a'][seed % 2]; }
+            else {
+              // his hat off, in his right hand at his side; his left hand
+              // over his heart
+              o.hold = hatInHand; o.kit = [{ k: 'neckerchief', c: '#b82a2a' }];
+              o.aimR = null; o.ra = 0.05; o.rx = 0.3; o.aimL = [0.1, 1.35, 1.6];
+            }
+            person(pen, f, o);
           }
         }
       };

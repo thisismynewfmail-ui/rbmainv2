@@ -761,7 +761,15 @@ def _shave_ice(b: ArenaArea, land: Land) -> None:
     for k, c in enumerate(("#e83a3a", "#f2a52a", "#f2e23a", "#3ac85a", "#3a8ae8", "#a83ae8")):
         b.box([x - 3.0 + k * 1.2, y + 1.7, z + 3.6], [0.5, 0.7, 0.5], c, collide=False)
     wall_sign(b, x, y + 5.2, z + 3.36, 7.0, 1.0, sign_decal("SHAVE ICE", "#f2f2ee", "#e83a5a", 7.0), "z+", "#f2f2ee")
-    RIGS["folk"].append(((x - 4.0, y, z + 10.0), (x + 4.0, y, z + 10.0), "queue"))
+    # the queue: the first kid at the counter, the rest in a line back
+    # from her that bends away west, clear of the line behind (each spot:
+    # x, y, z, the way they face -- toward the one in front)
+    line = [(x, z + 5.0), (x - 2.0, z + 6.6), (x - 4.2, z + 7.4), (x - 6.4, z + 8.2), (x - 8.6, z + 9.0)]
+    spots = [(line[0][0], y, line[0][1], round(math.pi, 4))]
+    for k in range(1, len(line)):
+        (px, pz), (qx, qz) = line[k - 1], line[k]
+        spots.append((qx, y, qz, round(math.atan2(px - qx, pz - qz), 4)))
+    RIGS["folk"].append(((x - 4.0, y, z + 10.0), (x + 4.0, y, z + 10.0), "queue", {"spots": spots}))
     _keep(rect(x - 6.0, x + 6.0, z - 5.0, z + 14.0))
 
 
@@ -847,15 +855,16 @@ def _luau(b: ArenaArea, rng: random.Random, land: Land) -> None:
     b.box([x, y + 7.8, z - 6.0], [11.0, 1.2, 7.4], "#c8a858")
     b.box([x, y + 8.8, z - 6.0], [7.0, 0.8, 3.0], "#b89848")
     for tz in (z - 8.0, z - 4.0):
-        b.box([x, y + 1.2, tz], [10.0, 0.3, 1.8], WOOD)
-        b.box([x, y + 0.6, tz], [0.5, 1.2, 1.2], WOOD_DARK)
+        # the tables stand clear over the knees of the guests sat at them
+        b.box([x, y + 2.2, tz], [10.0, 0.3, 1.8], WOOD)
+        b.box([x, y + 1.025, tz], [0.5, 2.05, 1.2], WOOD_DARK)
         for side in (-1.0, 1.0):
             bz = tz + side * 1.6
             b.box([x, y + 0.85, bz], [9.0, 0.3, 0.8], WOOD)
             for lx in (-3.6, 3.6):
                 b.box([x + lx, y + 0.35, bz], [0.4, 0.7, 0.5], WOOD_DARK)
             RIGS["folk"].append(((x - 3.2, y + 1.0, bz), (x + 3.2, y + 1.0, bz), "guests",
-                                 {"face": 0.0 if side < 0 else round(math.pi, 4)}))
+                                 {"face": 0.0 if side < 0 else round(math.pi, 4), "show_p": (x, y, z + 3.0)}))
     b.box([x + 12.0, y + 0.3, z - 6.0], [4.0, 0.6, 4.0], "#5a5048")
     RIGS["smoke"].append((x + 12.0, y + 0.6, z - 6.0, 0.25, 8.0))
     b.box([x, y + 0.05, z + 3.0], [10.0, 0.1, 6.0], "#d8b878", collide=False)
@@ -913,7 +922,9 @@ def _ranch(b: ArenaArea, rng: random.Random, land: Land) -> None:
         else:
             b.box([a, y + 2.4, (d + e) / 2.0], [0.3, 0.3, e - d], "#8a6a48")
     RIGS["horses"] = (x0 + 50.0, y, (z0 + z1) / 2.0)
-    RIGS["paniolo"] = (x0 + 44.0, y, z0 + 9.0)
+    # the paniolo in the west end of the corral by the gate, facing the
+    # horses (they keep their distance from him and his lariat)
+    RIGS["paniolo"] = (x0 + 36.0, y, z0 + 9.0)
     barn = rect(x0 + 2.0, x0 + 26.0, z0 + 4.0, z1 - 4.0)
     building(b, barn, y, 9.0, "#a83a2a", roof_colour=TIN, doors={"x+": [(z0 + 9.0, z1 - 9.0, y + 7.0)]}, lights=WARM)
     threshold(b, barn, "x+", (z0 + 9.0, z1 - 9.0), y0=y)
@@ -1373,7 +1384,7 @@ def _rigs(b: ArenaArea, land: Land) -> None:
         b.rig("fm_ballgame", x, y, z)
     if RIGS.get("paniolo"):
         x, y, z = RIGS["paniolo"]
-        b.rig("fm_paniolo", x, y, z)
+        b.rig("fm_paniolo", x, y, z, face=round(math.pi / 2.0, 4))
     if RIGS.get("flywheel"):
         x, y, z = RIGS["flywheel"]
         b.rig("fm_flywheel", x, y, z)
@@ -1417,7 +1428,14 @@ def _rigs(b: ArenaArea, land: Land) -> None:
         b.rig("fm_tiki", x, y, z)
     if RIGS.get("horses"):
         x, y, z = RIGS["horses"]
-        b.rig("rr_cattle", x, y, z, w=36.0, d=24.0, n=3, beast="horse", seed=2)
+        extra = {}
+        if RIGS.get("paniolo"):
+            # the horses keep out of the way of the paniolo and his lariat
+            # (a horse's body reaches a few units past where it stands)
+            px, py, pz = RIGS["paniolo"]
+            lo, hi = b.at(px - 7.0, py, pz - 7.0), b.at(px + 7.0, py, pz + 7.0)
+            extra["avoid"] = [[lo[0], hi[0], lo[2], hi[2]]]
+        b.rig("rr_cattle", x, y, z, w=36.0, d=24.0, n=3, beast="horse", seed=2, **extra)
     if RIGS.get("canetrain"):
         x, y, z, r = RIGS["canetrain"]
         b.rig("fm_canetrain", x, y, z, r=r)
@@ -1436,4 +1454,8 @@ def _rigs(b: ArenaArea, land: Land) -> None:
     b.rig("fm_birds", -40.0, 40.0, 60.0, r=60.0, n=6)
     for k, row in enumerate(RIGS["folk"]):
         a, q, role = row[:3]
-        b.rig("fm_folk", a[0], a[1], a[2], q=list(q), role=role, seed=k, **(row[3] if len(row) > 3 else {}))
+        extra = dict(row[3]) if len(row) > 3 else {}
+        if extra.get("spots"):
+            # where each of them stands, and which way they face
+            extra["spots"] = [b.at(x, y, z) + [face] for x, y, z, face in extra["spots"]]
+        b.rig("fm_folk", a[0], a[1], a[2], q=list(q), role=role, seed=k, **extra)

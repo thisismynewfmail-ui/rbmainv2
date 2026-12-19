@@ -1158,7 +1158,7 @@ def _rigs(b: ArenaArea, puddles: Sequence[Tuple[float, float, float, float]]) ->
     rig(b, "speakeasy_dancers", cx, CL + 0.06, cz, 0.0, r=5.0, n=4)
     rig(b, "speakeasy_mirrorball", cx, CC, cz, 0.0, drop=5.0, floor=CL + 0.08, rx=11.0, rz=8.0)
     rig(b, "speakeasy_doorman", CLUB_X1 - H, CL, -24.0, 0.0)
-    rig(b, "speakeasy_bartender", -16.0, CL, -25.6, 0.0, x0=-24.0, x1=-8.0)
+    rig(b, "speakeasy_bartender", -16.0, CL, -25.6, 0.0, dx0=-8.0, dx1=8.0)
     # upstairs: the tables, the still, the office, the music
     rig(b, "speakeasy_roulette", -24.0, F1 + 3.05, -14.0, 0.0)
     rig(b, "speakeasy_cards", -30.0, F1 + 3.0, 4.0, 0.0, seed=1)
@@ -1176,7 +1176,7 @@ def _rigs(b: ArenaArea, puddles: Sequence[Tuple[float, float, float, float]]) ->
     # the shops
     rig(b, "speakeasy_barber", XH1 + 4.6, GF, 8.0, 0.0)
     rig(b, "speakeasy_barberpole", 13.9, GF + 2.85, Z1 + 0.45, 0.0, h=4.3)
-    rig(b, "speakeasy_press", 40.0, GF, -12.0, 0.0, xs=[34.0, 40.0, 46.0])
+    rig(b, "speakeasy_press", 40.0, GF, -12.0, 0.0, dxs=[-6.0, 0.0, 6.0])
     rig(b, "speakeasy_laundry", 40.0, GF, -12.0, 0.0,
         lines=[[at(-36.0, ROOF + 6.4, -10.0), at(-4.0, ROOF + 6.4, -10.0)],
                [at(8.0, ROOF + 6.4, 4.0), at(26.0, ROOF + 6.4, 4.0)],
@@ -1209,19 +1209,19 @@ def _rigs(b: ArenaArea, puddles: Sequence[Tuple[float, float, float, float]]) ->
     rig(b, "wd_birds", -8.0, ROOF + 16.0, -6.0, 0.0, n=6, r=20.0, colour="#8a8e96", speed=0.3)
     rig(b, "wd_walker", -6.0, CL, -14.0, 0.0, look="waiter", carry="tray", speed=5.0, pause=2.0,
         path=[(-6.0, CL, -14.0), (-6.4, CL, 1.4), (-14.4, CL, 2.4), (-16.0, CL, 9.0)])
-    rig(b, "wd_walker", -34.0, BAL, 12.6, 0.0, shirt="#1a1a1e", pants="#1a1a1e", hat="#c83a3a", hair="#1a1a1e",
-        carry="tray", speed=4.0, pause=3.0, seed=4,
+    rig(b, "wd_walker", -34.0, BAL, 12.6, 0.0, look="usher", carry="tray", speed=4.0, pause=3.0, seed=4,
         path=[(-36.0, BAL, 12.6), (-6.0, BAL, 12.6), (6.6, BAL, 11.6), (6.6, BAL, -16.0)])
-    rig(b, "wd_walker", -40.0, 0.0, 22.4, 0.0, look="copper", speed=3.0, pause=4.0, seed=7,
+    rig(b, "wd_walker", -40.0, 0.0, 22.4, 0.0, look="copper", carry="stick", speed=3.0, pause=4.0, seed=7,
         path=[(-38.0, 0.0, 22.2), (-12.0, 0.0, 21.4), (10.0, 0.0, 21.0), (26.0, 0.0, 19.6), (44.0, 0.0, 19.6)])
-    rig(b, "wd_npc", 13.0, CL, -1.0, 0.0, act="chop", look="chef", seed=3)
-    rig(b, "wd_npc", 12.2, CL, -0.2, math.pi, act="stir", look="chef", seed=1)
-    rig(b, "wd_npc", 29.4, 0.0, 21.6, 0.0, act="wave", shirt="#8a7a5a", pants="#4a3a2a", hat="#5a4a3a", seed=5)
-    rig(b, "wd_npc", 17.0, F1 + 0.4, 12.2, math.pi, act="sit", shirt="#3a3a44", vest="#2a2a30", pants="#2a2a30",
-        tie="#8a1a24", hat="#1a1a1e", seed=8)
-    rig(b, "wd_npc", -36.0, F1, 14.2, 0.0, act="read", shirt="#f2f0ea", vest="#1a1a1a", pants="#1a1a1a", seed=6)
-    rig(b, "wd_npc", 38.0, GF, 8.6, math.pi, act="stand", shirt="#e8e8e0", pants="#2a2a30", hair="#1a1a1e",
-        seed=9)
+    # (the cooks at the range and the worktop; the newsboy by his kiosk;
+    # Big Lou in his chair behind his desk with his cigar; a house man with
+    # the racing form; the laundryman at his counter)
+    rig(b, "wd_npc", 13.0, CL, -0.4, 0.0, act="stir", look="chef", top=3.2, pot=1, seed=1)
+    rig(b, "wd_npc", 15.0, CL, -4.85, math.pi, act="chop", look="chef", top=3.2, seed=3)
+    rig(b, "wd_npc", 29.4, 0.0, 21.6, 0.0, act="wave", look="newsboy", hold="newspaper", seed=5)
+    rig(b, "wd_npc", 17.0, F1 + 0.4, 12.2, math.pi, act="sit", look="gent", seat=1.6, hold="cigar", seed=8)
+    rig(b, "wd_npc", -36.0, F1, 14.2, 0.0, act="read", look="waiter", hold="newspaper", seed=6)
+    rig(b, "wd_npc", 38.0, GF, 8.15, math.pi, act="work", style="write", look="laundryman", top=3.2, seed=9)
     # smoke: Lou's cigar, the card players', the manhole's steam, the
     # chimneys, the kitchen, the haze over the dance floor
     for x, y, z, n, rise, size, col, a, seed in (

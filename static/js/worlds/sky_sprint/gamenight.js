@@ -512,10 +512,12 @@
           var p = along ? [spec.p[0] + off, spec.p[1], spec.p[2] + slide] : [spec.p[0] + slide, spec.p[1], spec.p[2] + off];
           var size = along ? [1.5, 0.88, 4.6] : [4.6, 0.88, 1.5];
           pen.part(frame(p, 0, 1), 'box', [0, 0, 0], size, '#e0bc80');
-          // the fingertip easing it out
+          // the fingertip easing it out (whoever's it is, they are one of
+          // the maps' mannequins: static/js/game/mannequin.js)
           if (out > 0.02) {
             var tip = along ? [p[0], p[1], p[2] + 2.3 + 0.5] : [p[0] + 2.3 + 0.5, p[1], p[2]];
-            pen.part(frame(tip, along ? 0 : Math.PI / 2, 1), 'sph', [0, 0, 0], [0.9, 0.8, 1.2], '#f5cd30');
+            var MQ = global.Mannequin;
+            pen.part(frame(tip, along ? 0 : Math.PI / 2, 1), 'sph', [0, 0, 0], [0.9, 0.8, 1.2], MQ ? MQ.SKIN : '#e8d9b8');
           }
         }
       };

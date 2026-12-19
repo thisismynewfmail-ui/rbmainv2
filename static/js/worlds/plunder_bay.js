@@ -592,58 +592,79 @@
       if (n.hp !== undefined && n.hp < 1 && !n.gone) hpBar(r, [base[0], base[1] + height + 2.4, base[2]], n.hp, '#c05aff');
     }
 
-    /* A redcoat: white breeches, red coat with white cross-belts, a black
-       tricorn, his musket shouldered -- or levelled at somebody. */
+    /* A redcoat (or the Company's marine): one of the map's mannequins
+       (static/js/game/mannequin.js, through PBFolk in plunder_bay_rigs.js)
+       in the black tricorn with its gold cockade and the white cross-belts,
+       musket shouldered on the march -- or held out levelled in both hands
+       at somebody -- and flat on his back when he is cut down, his hat and
+       musket on the ground beside him.  His stride is stepped by the ground
+       he covers, so his feet never skate. */
+    var REDCOAT = { hatColour: '#1a1a22', band: '#d8b040', kit: [{ k: 'neckerchief', c: '#f4f0e0' }] };
+    function musket(pen, f, from, to) {
+      pen.rod(Rigs.point(f, from), Rigs.point(f, to), 0.28, '#5a3a22', null, 'box');
+      var d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
+      var tip = [to[0] + d[0] / l * 0.9, to[1] + d[1] / l * 0.9, to[2] + d[2] / l * 0.9];
+      pen.rod(Rigs.point(f, to), Rigs.point(f, tip), 0.14, '#8a8e96', { m: 'metal' }, 'box');
+      return Rigs.point(f, tip);
+    }
     function drawRedcoat(r, n, id, time, t) {
       var p = n.p, yaw = n.yaw || 0;
       var fade = n.gone ? Math.max(0, 1 - (t - n.gone) / 1.2) : 1;
-      if (fade <= 0) return;
-      var down = n.state === 'down' || n.state === 'gone';
-      var c = Math.cos(yaw), s = Math.sin(yaw);
-      function at(dx, dy, dz) { return [p[0] + dx * c + dz * s, p[1] + dy, p[2] - dx * s + dz * c]; }
-      function box(dx, dy, dz, sx, sy, sz, colour, rx, mat) {
-        var q = at(dx, dy, dz);
-        put(r, 'box', q[0], q[1], q[2], rx || 0, yaw, 0, sx, sy, sz, colour, fade, mat || 0);
+      var M = global.Mannequin, F = global.PBFolk, R = global.Rigs;
+      if (fade <= 0 || !M || !R) return;
+      var pen = new R.Pen(r);
+      if (fade < 1) {
+        var part = pen.part;
+        pen.part = function (f, kind, off, size, colour, o) {
+          var oo = {};
+          if (o) for (var k in o) if (o.hasOwnProperty(k)) oo[k] = o[k];
+          oo.a = (oo.a === undefined ? 1 : oo.a) * fade;
+          part.call(pen, f, kind, off, size, colour, oo);
+        };
       }
+      var look = M.merge(REDCOAT, { hat: F ? F.HATS.tricorn : 'tophat', t: time });
+      var down = n.state === 'down' || n.state === 'gone';
+      var f = R.frame(p, yaw);
       if (down) {
-        // fallen flat
-        var q0 = at(0, 0.5, -1.4);
-        put(r, 'box', q0[0], q0[1], q0[2], Math.PI / 2, yaw, 0, 2.6, 4.2, 1.1, '#c81e1e', fade);
+        // flat on his back where he fell, head away from the way he faced
+        var lie = R.child(f, [0, 0.55, 0], -Math.PI / 2, 0, 0);
+        var fr0 = M.draw(pen, lie, M.merge(look, { hat: null, la: -0.5, ra: 0.4, lx: 0.6, rx: 0.5, spread: 0.12, nod: -0.2 }));
+        if (fr0 && F) F.belts(pen, fr0);
+        if (F) F.HATS.tricorn(pen, R.child(f, [1.6, 0.0, -4.2], 0.25, 0.8, 0.1), look);
+        musket(pen, f, [-1.8, 0.15, -0.8], [-1.4, 0.15, 2.6]);
         return;
       }
+      // the ground he has covered, for his stride
+      var last = n.mqAt || p.slice(), moved = Math.hypot(p[0] - last[0], p[2] - last[2]);
+      n.mqAt = p.slice();
+      if (moved < 3) n.mqWalk = (n.mqWalk || 0) + moved;
       var walking = n.state === 'walk';
-      var swing = walking ? Math.sin(time * 9 + id) * 0.5 : 0;
-      box(-0.55, 1.0, 0, 0.95, 2.0, 1.0, '#f0ece0', swing);
-      box(0.55, 1.0, 0, 0.95, 2.0, 1.0, '#f0ece0', -swing);
-      box(-0.55, 0.15, 0.1, 1.0, 0.3, 1.3, '#1a1a1a');
-      box(0.55, 0.15, 0.1, 1.0, 0.3, 1.3, '#1a1a1a');
-      box(0, 3.1, 0, 2.6, 2.3, 1.1, '#c81e1e');
-      box(0, 2.0, 0, 2.7, 0.6, 1.15, '#c81e1e');
-      box(0, 3.1, 0.58, 0.3, 2.3, 0.04, '#f4f0e0');
-      var q = at(0, 3.2, 0.58);
-      put(r, 'box', q[0], q[1], q[2], 0, yaw, 0.7, 0.24, 3.0, 0.05, '#f4f0e0', fade);
-      put(r, 'box', q[0], q[1], q[2], 0, yaw, -0.7, 0.24, 3.0, 0.05, '#f4f0e0', fade);
-      box(0, 4.75, 0, 1.3, 1.2, 1.2, '#f5cd30');
-      box(0, 4.95, -0.62, 1.0, 0.5, 0.2, '#e8e8e0');
-      q = at(0, 5.4, 0);
-      put(r, 'tricorn', q[0], q[1], q[2], 0, yaw, 0, 2.6, 1.6, 2.6, '#1a1a22', fade);
-      put(r, 'box', q[0], q[1] + 0.05, q[2], 0, yaw, 0, 1.3, 0.12, 1.25, '#d8b040', fade, 1);
+      n.mqAmp = (n.mqAmp || 0) + ((walking && moved > 0.002 ? 0.45 : 0) - (n.mqAmp || 0)) * 0.15;
       var aim = aims[id];
       var level = n.state === 'aim' || (aim && aim.until > t);
+      var o = M.merge(M.idle(time, id), look);
+      if (n.mqAmp > 0.03) o = M.merge(o, M.walk((n.mqWalk || 0) / (8 * Math.sin(0.45)) * Math.PI * 2, n.mqAmp));
+      var fr;
       if (level) {
-        box(0.9, 3.7, 0.9, 0.7, 0.7, 1.8, '#c81e1e');
-        box(-0.6, 3.7, 1.1, 0.7, 0.7, 1.6, '#c81e1e');
-        var m = at(0.4, 3.95, 2.2);
-        put(r, 'box', m[0], m[1], m[2], 0, yaw, 0, 0.3, 0.3, 3.6, '#5a3a22', fade);
-        var tip = at(0.4, 4.05, 4.2);
-        put(r, 'box', tip[0], tip[1], tip[2], 0, yaw, 0, 0.16, 0.16, 1.2, '#8a8e96', fade, 1);
-        if (Math.sin(time * 18) > 0.3) put(r, 'sph', tip[0], tip[1] + 0.1, tip[2], 0, 0, 0, 0.5, 0.5, 0.5, '#fff8d0', 0.8, 2, 1);
+        // the musket out in front in both hands at his chest, along his look
+        o.aimL = [0.3, 2.0, 1.58]; o.aimR = [-0.3, 2.0, 1.58]; o.nod = 0.12;
+        o.ll = (o.ll || 0) * 0.3; o.rl = (o.rl || 0) * 0.3;
+        fr = M.draw(pen, f, o);
+        if (fr) {
+          if (F) F.belts(pen, fr);
+          var muzzle = musket(pen, fr.trunk, [0, 2.0, 0.62], [0, 2.06, 3.7]);
+          if (Math.sin(time * 18) > 0.3) put(r, 'sph', muzzle[0], muzzle[1] + 0.05, muzzle[2], 0, 0, 0, 0.5, 0.5, 0.5, '#fff8d0', 0.8 * fade, 2, 1);
+        }
       } else {
-        box(-1.55, 3.4, 0, 0.7, 2.1, 0.8, '#c81e1e', -swing * 0.6);
-        box(1.55, 3.4, 0, 0.7, 2.1, 0.8, '#c81e1e', swing * 0.6);
-        var g = at(1.6, 4.6, -0.3);
-        put(r, 'box', g[0], g[1], g[2], 0, yaw, 0.12, 0.28, 4.4, 0.28, '#5a3a22', fade);
-        put(r, 'box', g[0] + 0.0, g[1] + 2.6, g[2], 0, yaw, 0.12, 0.16, 1.2, 0.16, '#8a8e96', fade, 1);
+        // shouldered: the butt in his left hand, the barrel up past his
+        // shoulder; that arm still while the other swings
+        o.la = -0.12; o.lx = 0.12;
+        fr = M.draw(pen, f, o);
+        if (fr) {
+          if (F) F.belts(pen, fr);
+          var h = fr.hand.l;
+          musket(pen, h, [0.12, -0.1, 0.2], [0.12, 3.2, -0.15]);
+        }
       }
       if (n.hp !== undefined && n.hp < 1) hpBar(r, [p[0], p[1] + 7.2, p[2]], n.hp, '#ff5a4a');
     }

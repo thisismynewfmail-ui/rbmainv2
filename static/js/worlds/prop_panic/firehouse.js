@@ -33,7 +33,6 @@
   var NAME = 'Fire Station No. 9', ACCENT = '#e8402a';
   var TAU = Math.PI * 2;
   var RED = '#c8241e', NAVY = '#24304a', TURNOUT = '#c8a050', REFLECT = '#e8f0a0', CHROME = '#d8dce2';
-  var SKINS = ['#f0d0b0', '#e8c8a0', '#c89070', '#8a5a3a', '#d8a878', '#f5cd30'];
 
   // =============================================================== sounds
   var GA = global.GameAudio;
@@ -117,48 +116,39 @@
     function sound(ctx, name, p, vol) {
       if (ctx && ctx.sound && heard(ctx, p, 90)) ctx.sound(name, p, vol || 1);
     }
-    function hand(g, side, angle, by, roll) {
-      var arm = child(g, [side * 1.5, (by || 2.0) + 1.9, 0], angle, 0, roll || 0);
-      return child(arm, [0, -1.9, 0], 0, 0, 0);
+    /* Somebody in a scene: one of the map's mannequins (PPRigs.person,
+       static/js/game/mannequin.js) -- the crew say who they are with their
+       kit: about the station, the navy station cap and the red braces of
+       their turnout trousers; in full gear, the helmet and the air tank. */
+    function person(pen, f, o) { return PP.person ? PP.person(pen, f, o) : null; }
+    function MQ() { return global.Mannequin; }
+    function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+    function smooth(k) { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }
+    function crew(o, full) {
+      var M = MQ(), kit = full ? { hat: 'fire', wear: ['airtank'] } : { hat: 'station', wear: ['braces'] };
+      return M.merge(kit, o);
     }
-    function hair(colour) {
-      return function (pen, head) {
-        pen.part(head, 'box', [0, 1.22, -0.05], [1.26, 0.2, 1.26], colour);
-        pen.part(head, 'box', [0, 0.85, -0.55], [1.26, 0.7, 0.2], colour);
-      };
-    }
-    function helmet(colour) {
-      return function (pen, head) {
-        pen.part(head, 'cyl', [0, 1.2, -0.1], [1.8, 0.14, 2.2], '#1a1a1a');
-        pen.part(head, 'sph', [0, 1.35, -0.05], [1.4, 1.0, 1.5], colour || '#1a1a1a');
-        pen.part(head, 'box', [0, 1.5, 0.72], [0.6, 0.6, 0.08], '#d0a048', { m: 'metal' });
-      };
-    }
-    function cap(colour) {
-      return function (pen, head) {
-        pen.part(head, 'cyl', [0, 1.3, 0], [1.3, 0.4, 1.3], colour);
-        pen.part(head, 'box', [0, 1.2, 0.8], [1.2, 0.12, 0.8], colour);
-      };
-    }
-    /* A firefighter: navy station T-shirt and turnout trousers (braces up),
-       or full turnouts and a helmet. */
-    function firefighter(pen, f, o) {
-      var full = !!o.full;
-      var head = PP.figure ? PP.figure(pen, f, {
-        shirt: full ? TURNOUT : NAVY, sleeve: full ? TURNOUT : o.skin, legs: TURNOUT, skin: o.skin, walk: o.walk,
-        arms: o.arms, look: o.look, nod: o.nod, sit: o.sit, hat: o.hat || (full ? helmet() : hair(o.hair || '#3a2a1a'))
-      }) : null;
-      var by = o.sit ? 1.6 : 2.0;
-      if (full) {
-        pen.part(f, 'box', [0, by + 0.6, 0], [2.04, 0.24, 1.04], REFLECT);
-        pen.part(f, 'box', [0, by + 1.5, 0.5], [0.3, 1.6, 0.06], '#2a2a2a');
-      } else {
-        pen.part(f, 'box', [-0.6, by + 1.0, 0.52], [0.18, 2.0, 0.04], RED);
-        pen.part(f, 'box', [0.6, by + 1.0, 0.52], [0.18, 2.0, 0.04], RED);
-        pen.part(f, 'box', [0, by + 1.4, 0.52], [0.7, 0.5, 0.04], '#c8c8c8');
-      }
-      if (!o.sit) pen.part(f, 'box', [0, by - 1.6, 0], [2.06, 0.3, 1.06], REFLECT);
-      return head;
+    /* A firefighter in full gear climbing a ladder whose rungs are at
+       ``rungAt(k)`` (world points, 1.5 apart): the hands on the rungs above,
+       the legs stepping, every move keyed to the height climbed ``h`` so
+       hands and feet stay on the rungs.  ``holding``: one arm round
+       something carried to the chest. */
+    function climb(pen, f, h, rungAt, going, holding, t) {
+      var M = MQ();
+      if (!M) return null;
+      var ph = h / 1.5 * Math.PI, s = Math.sin(ph), side = Math.cos(ph) > 0 ? 1 : 0;
+      var o = crew({ t: t || 0, nod: -0.15, lean: 0.06 }, true);
+      var base = Math.floor(h / 1.5);
+      var lift = Math.max(0, s), drop = Math.max(0, -s);
+      o.ll = -0.75 * lift; o.lk = 1.3 * lift; o.rl = -0.75 * drop; o.rk = 1.3 * drop;
+      // the hands take turns on the two rungs above the shoulders' height
+      var a1 = rungAt(base + 2 + side), a2 = rungAt(base + 3 - side);
+      var L = Rigs.point(f, [0.55, 0, 0]), R = Rigs.point(f, [-0.55, 0, 0]);
+      o.aimL = PP.reach(f, o, [a1[0] + (L[0] - f.p[0]), a1[1], a1[2] + (L[2] - f.p[2])]);
+      o.aimR = PP.reach(f, o, [a2[0] + (R[0] - f.p[0]), a2[1], a2[2] + (R[2] - f.p[2])]);
+      if (holding) { o.aimR = PP.handAt(-1, -0.25, 1.55); }
+      if (!going && !holding) { o.ll = 0; o.rl = 0; o.lk = 0; o.rk = 0; }
+      return person(pen, f, o);
     }
     function heart(pen, p, s, colour, a) {
       var f = frame(p, 0, s);
@@ -210,13 +200,16 @@
         update: function (dt) { var ph = twistNow(ctx); gone = approach(gone, ph === 'idle' ? 0 : 1, 3, dt); },
         draw: function (pen, t) {
           if (gone > 0.9) return;
+          var M = MQ();
+          if (!M) return;
           // washing the ladder truck's side with a sponge, a bucket at his feet
           if (spec.wash_p) {
-            var w = spec.wash_p, f = frame([w[0] + 4.4, w[1], w[2]], -Math.PI / 2, 1);
+            var w = spec.wash_p, f = frame([w[0] + 5.0, w[1], w[2]], -Math.PI / 2, 1);
             var scrub = Math.sin(t * 5);
-            firefighter(pen, f, { skin: SKINS[2], arms: [-1.2 + scrub * 0.3, -0.4], look: 0.2 });
-            var sp = hand(f, -1, -1.2 + scrub * 0.3, 2.0);
-            pen.part(sp, 'box', [0, 0, 0.3], [0.8, 0.5, 0.6], '#f2d23a');
+            var wo = crew(M.merge(M.idle(t, 1), { t: t, hold: 'sponge', nod: -0.1, lean: 0.05 }));
+            wo.aimR = PP.reach(f, wo, [w[0] + 3.7, w[1] + 4.2 + Math.cos(t * 5) * 0.35, w[2] - 0.4 + scrub * 0.7]);
+            wo.aimL = [1.0, 1.3, 1.1];
+            person(pen, f, wo);
             pen.part(frame([w[0] + 6.0, w[1], w[2] + 1.6], 0, 1), 'cyl', [0, 0.6, 0], [1.2, 1.2, 1.2], '#3a6ab8');
             pen.part(frame([w[0] + 6.0, w[1], w[2] + 1.6], 0, 1), 'cyl', [0, 1.15, 0], [1.0, 0.1, 1.0], '#f4f8ff', { m: 'glass', a: 0.8 });
             for (var b = 0; b < 4; b++) {
@@ -227,18 +220,23 @@
           }
           // polishing the rescue truck's chrome
           if (spec.polish_p) {
-            var q = spec.polish_p, g = frame([q[0] - 4.2, q[1], q[2]], Math.PI / 2, 1);
+            var q = spec.polish_p, g = frame([q[0] - 4.8, q[1], q[2]], Math.PI / 2, 1);
             var rub = Math.sin(t * 7);
-            firefighter(pen, g, { skin: SKINS[0], arms: [-1.3 + rub * 0.15, -1.3 - rub * 0.15], hair: '#a8542a' });
-            var rag = hand(g, 1, -1.3 - rub * 0.15, 2.0);
-            pen.part(rag, 'box', [0, 0, 0.3], [0.6, 0.6, 0.2], '#f4f4f4');
+            var po = crew(M.merge(M.idle(t, 2), { t: t, hold: 'rag', backwards: true }));
+            po.aimR = PP.reach(g, po, [q[0] - 3.7, q[1] + 3.4 + Math.cos(t * 7) * 0.25, q[2] + rub * 0.45]);
+            po.aimL = PP.reach(g, po, [q[0] - 3.7, q[1] + 3.8, q[2] + 1.2]);
+            po.nod = 0.1;
+            person(pen, g, po);
           }
-          // coiling a hose at the back of the bay
+          // coiling a hose at the back of the bay, bent over it
           if (spec.coil_p) {
             var c = spec.coil_p, h = frame(c, 0, 1);
             var roll = (t * 0.25) % 1;
-            var g2 = child(h, [0, 0, 0], 0.5, 0, 0);
-            firefighter(pen, g2, { skin: SKINS[3], arms: [-1.6, -1.6], nod: 0.4 });
+            var co = crew(M.merge(M.idle(t, 3), { t: t, lean: 0.72, nod: 0.3, spread: 0.12 }));
+            var turnK = Math.sin(t * 3);
+            co.aimL = PP.reach(h, co, [c[0] + 0.55, c[1] + 0.8 + turnK * 0.1, c[2] + 2.1]);
+            co.aimR = PP.reach(h, co, [c[0] - 0.55, c[1] + 0.8 - turnK * 0.1, c[2] + 2.1]);
+            person(pen, h, co);
             pen.part(h, 'cyl', [0, 0.3, 2.6], [1.4 + roll * 1.0, 0.6, 1.4 + roll * 1.0], '#e8dcc0');
             pen.part(h, 'box', [0, 0.15, 6.0 - roll * 3.0], [0.6, 0.3, 6.0 - roll * 6.0 + 0.2], '#e8dcc0');
           }
@@ -264,13 +262,20 @@
             var u = (t - rush - i * 0.9) / 1.2;
             if (u >= 0 && u < 1.6) riders.push(Math.min(1, u));
           }
-          for (var r = 0; r < riders.length; r++) {
+          var M = MQ();
+          for (var r = 0; M && r < riders.length; r++) {
             var u2 = riders[r];
             var y = spec.p[1] + (1 - u2 * u2) * (top - 6.0);
+            // hands up on the pole in front, a leg hooked round it; on the
+            // floor, a step back off it
             var f = frame([spec.p[0], y, spec.p[2] + 1.0], Math.PI, 1);
-            firefighter(pen, f, { skin: SKINS[(r + 1) % SKINS.length], full: true, arms: [-2.6, -2.6],
-                                  nod: u2 >= 1 ? 0 : -0.2 });
-            if (u2 > 0 && u2 < 1 && Math.floor(t * 10) !== slid) { slid = Math.floor(t * 10); }
+            var po = crew(M.merge({ t: t }), true);
+            var land = u2 >= 1;
+            po.aimL = PP.reach(f, po, [spec.p[0] + 0.1, y + 4.9, spec.p[2] + 0.1]);
+            po.aimR = PP.reach(f, po, [spec.p[0] - 0.1, y + 4.2, spec.p[2] + 0.1]);
+            if (!land) { po.rl = -0.45; po.rk = 0.9; po.ll = -0.15; po.nod = -0.2; po.lean = -0.05; }
+            else { po.nod = 0.1; }
+            person(pen, f, po);
           }
           var n = Math.floor((t + spec.p[0] * 0.3) / period);
           if (k < 0.2 && this._n !== n) { this._n = n; sound(ctx, 'pp_fire_pole', spec.p, 0.6); }
@@ -344,21 +349,23 @@
           offer = Math.max(0, offer - dt);
         },
         draw: function (pen, t) {
+          var M = MQ();
           var turn = offer > 0 ? Math.PI : 0;
-          var f = frame(spec.p, (spec.yaw || 0) + turn, 1);
-          var stir = Math.sin(t * 3);
-          var arms = offer > 0 ? [-1.4, -1.4] : [-0.9, -1.3 + stir * 0.15];
-          firefighter(pen, f, { skin: SKINS[4], arms: arms, look: offer > 0 ? 0 : Math.sin(t * 0.4) * 0.3, hair: '#2a2a2a' });
-          pen.part(f, 'box', [0, 2.2, 0.56], [2.0, 2.6, 0.08], '#f4f4f4');
-          if (offer > 0) {
-            var bowl = hand(f, 1, -1.4, 2.0);
-            pen.part(bowl, 'cyl', [-0.7, 0.1, 0.3], [1.1, 0.5, 1.1], '#f4f0e8');
-            pen.part(bowl, 'cyl', [-0.7, 0.36, 0.3], [0.9, 0.06, 0.9], '#8a2a14');
-            heart(pen, [spec.p[0], spec.p[1] + 7.0 + (6 - offer) * 0.4, spec.p[2]], 0.7, '#ff7a3a', offer / 6);
-          } else {
-            var sp = hand(f, 1, -1.3 + stir * 0.15, 2.0, Math.cos(t * 3) * 0.2);
-            pen.part(sp, 'box', [0, -0.5, 0.4], [0.12, 2.0, 0.12], '#8a6a44');
+          // at the stove (it is in front of him, 0.9 off), stirring the chili;
+          // wait by him and he turns round with a bowl of it for you
+          var f = child(frame(spec.p, spec.yaw || 0, 1), [0, 0, 0.9], 0, turn, 0);
+          if (M) {
+            var stir = t * 3;
+            var o = crew(M.merge(M.idle(t, 4), { t: t, backwards: true, kit: ['apron'] }));
+            if (offer > 0) {
+              o.aimR = PP.handAt(-1, -0.45, 1.45); o.aimL = PP.handAt(1, 0.45, 1.45); o.hold = 'bowl'; o.nod = 0.1;
+            } else {
+              o.aimR = [-0.5 + Math.cos(stir) * 0.2, 1.45, 1.8 + Math.sin(stir) * 0.2]; o.hold = 'spoon';
+              o.aimL = PP.handAt(1, 0.85, 1.25); o.nod = 0.3; o.turn = Math.sin(t * 0.4) * 0.3;
+            }
+            person(pen, f, o);
           }
+          if (offer > 0) heart(pen, [spec.p[0], spec.p[1] + 7.0 + (6 - offer) * 0.4, spec.p[2]], 0.7, '#ff7a3a', offer / 6);
           if (PP.puff) {
             for (var k = 0; k < 3; k++) {
               var u = (t * 0.4 + k / 3) % 1;
@@ -372,25 +379,40 @@
     // ------------------------------------------------ the mess table
     Rigs.register('fire_mess', function (spec, ctx) {
       var away = 0;
-      var seats = [[-5, -3.2, 0, SKINS[1]], [1, -3.2, 0, SKINS[3]], [-2, 3.2, Math.PI, SKINS[0]], [4, 3.2, Math.PI, SKINS[2]]];
+      // on the benches either side of the long table (their seats 1.8 up)
+      var seats = [[-5, -3.2, 0], [1, -3.2, 0], [-2, 3.2, Math.PI], [4, 3.2, Math.PI]];
       return {
         radius: 40,
         update: function (dt) { var ph = twistNow(ctx); away = approach(away, ph === 'idle' ? 0 : 1, ph === 'idle' ? 0.5 : 2.5, dt); },
         draw: function (pen, t) {
           if (away > 0.95) return;
-          for (var i = 0; i < seats.length; i++) {
+          var M = MQ();
+          for (var i = 0; M && i < seats.length; i++) {
             var s = seats[i];
-            var up = away;
-            var p = [spec.p[0] + s[0] - up * 10 * (i % 2 ? 1 : 1.3), spec.p[1], spec.p[2] + s[1]];
-            var f = frame(p, s[2] + (up > 0.1 ? -Math.PI / 2 : 0), 1);
-            var eat = Math.sin(t * 1.3 + i * 2.1);
-            firefighter(pen, f, { skin: s[3], sit: up < 0.1, walk: up > 0.1 ? t * 12 : undefined,
-                                  arms: up > 0.1 ? [Math.sin(t * 12) * 0.6, -Math.sin(t * 12) * 0.6] : [-0.9, eat > 0.5 ? -2.0 : -1.0],
-                                  look: up < 0.1 ? Math.sin(t * 0.6 + i) * 0.4 : 0 });
-            if (up < 0.1 && i === 2) {
-              var pp = hand(f, -1, -0.9, 1.6);
-              pen.part(pp, 'box', [0.6, 0.2, 0.3], [1.8, 1.4, 0.05], '#ece8dc');
+            // at the bell they get up and run for the pole: the run is the
+            // distance covered, so the stride keeps pace with it
+            var up = away, run = up * 10 * (i % 2 ? 1 : 1.3);
+            var sitK = clamp(1 - up * 8, 0, 1);
+            var p = [spec.p[0] + s[0] - run, spec.p[1], spec.p[2] + s[1]];
+            var f = frame(p, s[2] + (up > 0.1 ? -Math.PI / 2 * (s[2] ? -1 : 1) : 0), 1);
+            var o = crew(M.merge(M.idle(t, i * 2), { t: t }));
+            if (up < 0.1) {
+              o = M.merge(o, PP.seated(1.8), { ll: 0, rl: 0, sitK: sitK });
+              var eat = smooth((Math.sin(t * 1.3 + i * 2.1) - 0.5) * 4);
+              o.turn = Math.sin(t * 0.6 + i) * 0.4;
+              if (i === 2) {
+                // the paper, folded, in one hand; a mug in the other
+                o.aimL = PP.handAt(1, 0.55, 1.35); o.holdL = 'newspaper'; o.nod = 0.3;
+                o.aimR = PP.handAt(-1, -0.8, 1.15); o.hold = 'tankard'; o.holdColour = '#c8241e';
+              } else {
+                o.hold = 'fork';
+                o.aimR = [-0.7 + eat * 0.45, 1.1 + eat * 1.45, 1.6 - eat * 0.65];
+                o.aimL = PP.handAt(1, 0.75, 1.05);
+              }
+            } else {
+              o = M.merge(o, M.run(run / 5.15 * TAU, 0.7));
             }
+            person(pen, f, o);
           }
         }
       };
@@ -403,15 +425,24 @@
         draw: function (pen, t) {
           var ph = twistNow(ctx), alarm = ph !== 'idle';
           var f = frame(spec.p, spec.yaw || 0, 1);
-          var type = Math.sin(t * 9);
-          firefighter(pen, f, { skin: SKINS[5], sit: !alarm, arms: alarm ? [-2.6 + Math.sin(t * 6) * 0.2, -1.2] : [-1.25 + type * 0.06, -1.25 - type * 0.06],
-                                look: alarm ? 0.6 : Math.sin(t * 0.5) * 0.2, hair: '#5a3a2a' });
-          var hd = child(f, [0, (alarm ? 2.0 : 1.6) + 2.6, 0], 0, 0, 0);
-          pen.part(hd, 'box', [0, 1.3, 0], [1.4, 0.16, 0.2], '#2a2a2a');
-          pen.part(hd, 'box', [0.7, 0.7, 0.3], [0.2, 0.5, 0.5], '#2a2a2a');
+          var M = MQ();
           if (!alarm) {
             pen.part(f, 'box', [0, 1.45, -0.1], [2.2, 0.3, 2.0], '#2a2a2a');
             [[-0.9, 0.7], [0.9, 0.7], [-0.9, -0.9], [0.9, -0.9]].forEach(function (l) { pen.part(f, 'box', [l[0], 0.7, l[1]], [0.2, 1.4, 0.2], '#3a3a3a'); });
+          }
+          if (M) {
+            // at the desk in a headset, typing; at a call, up on his feet,
+            // pointing at the board and calling it out
+            var o = M.merge(M.idle(t, 5), { t: t, hat: 'headset', wear: ['braces'] });
+            if (!alarm) {
+              var ty = Math.sin(t * 9) * 0.05;
+              o = M.merge(o, PP.seated(1.6), { ll: 0, rl: 0, nod: 0.2, turn: Math.sin(t * 0.5) * 0.2 });
+              o.aimL = PP.handAt(1, 0.5, 1.25 + ty); o.aimR = PP.handAt(-1, -0.5, 1.25 - ty);
+            } else {
+              o.aimL = [1.0, 3.6, 1.2]; o.lx = 0; o.nod = -0.25; o.turn = 0.1;
+              o.aimR = [-0.6, 2.62, 0.95];
+            }
+            person(pen, f, o);
           }
           // the alarm board's lamps all red at a call
           if (alarm) {
@@ -441,22 +472,32 @@
             pen.part(frame([p[0] + bx, table + 0.3, p[2] + bz], 0, 1), 'sph', [0, 0, 0], [0.55, 0.55, 0.55], b.c);
           }
           pen.part(frame([p[0] - 2.4 + (k > 2.6 && k < 3.2 ? 0.8 : 0), table + 0.3, p[2] + 0.4], 0, 1), 'sph', [0, 0, 0], [0.55, 0.55, 0.55], '#f8f8f4');
-          // the player bent over the table, the cue going back and forth
-          var f = frame([p[0] - 6.4, p[1], p[2] + 0.6], Math.PI / 2, 1);
-          var lean = child(f, [0, 0, 0], 0.55, 0, 0);
-          var stroke = k < 3 ? Math.sin(t * 4) * 0.3 : 0;
-          firefighter(pen, lean, { skin: SKINS[1], arms: [-1.3, -1.1 + stroke], hair: '#2a1a10' });
-          pen.rod([p[0] - 6.0 + stroke, table + 0.8, p[2] + 0.4], [p[0] - 2.7 + stroke, table + 0.35, p[2] + 0.4], 0.12, '#c8a060');
-          // his opponent waiting with his cue
-          var g = frame([p[0] + 6.0, p[1], p[2] - 3.6], -Math.PI / 2 - 0.4, 1);
-          firefighter(pen, g, { skin: SKINS[3], arms: [-0.3, -0.5], look: Math.sin(t * 0.5) * 0.3 });
+          var M = MQ();
+          if (!M) return;
+          // the player bent over the table's end, sighting down the cue
+          // (his left hand on the cloth as the bridge), the stroke back and through
+          var stroke = k < 3 ? Math.sin(t * 4) * 0.3 : (k < 3.2 ? 0.6 : 0);
+          var f = frame([p[0] - 6.0, p[1], p[2] + 0.4], Math.PI / 2, 1);
+          var po = crew(M.merge({ t: t, backwards: true, lean: 0.62, nod: -0.45, rl: 0.25, ll: -0.1 }));
+          var tip = [p[0] - 2.7 + stroke, table + 0.35, p[2] + 0.4], butt = [p[0] - 6.0 + stroke - 0.5, table + 0.95, p[2] + 0.4];
+          po.aimL = PP.reach(f, po, [p[0] - 3.9, table + 0.42, p[2] + 0.4]);
+          po.aimR = PP.reach(f, po, [butt[0] + 0.3, butt[1] - 0.05, p[2] + 0.1]);
+          person(pen, f, po);
+          pen.rod(butt, tip, 0.12, '#c8a060');
+          // his opponent waiting, leaning on his cue, watching the shot
+          var gp = [p[0] + 6.0, p[1], p[2] - 3.6], g = frame(gp, -Math.PI / 2 - 0.4, 1);
+          var oo = crew(M.merge(M.idle(t, 6), { t: t, turn: Math.sin(t * 0.5) * 0.3 }));
+          oo.aimL = PP.reach(g, oo, [p[0] + 5.8, p[1] + 5.4, p[2] - 3.0]);
+          oo.aimR = PP.reach(g, oo, [p[0] + 5.85, p[1] + 4.9, p[2] - 3.05]);
+          person(pen, g, oo);
           pen.rod([p[0] + 6.6, p[1] + 0.2, p[2] - 3.2], [p[0] + 5.8, p[1] + 6.4, p[2] - 3.0], 0.12, '#c8a060');
-          // on the sofa, a game controller and a lot of shouting
-          var s = frame([p[0] + 18.0, p[1], p[2] + 0.4], Math.PI, 1);
-          var jolt = Math.sin(t * 7) > 0.8 ? 0.3 : 0;
-          firefighter(pen, s, { skin: SKINS[0], sit: true, arms: [-1.3 - jolt, -1.3 - jolt], nod: 0.1, hair: '#c8a050' });
-          var ctl = hand(s, 1, -1.3 - jolt, 1.6);
-          pen.part(ctl, 'box', [-1.4, 0.1, 0.3], [1.4, 0.3, 0.6], '#2a2a2a');
+          // on the sofa with a game controller, and a lot of shouting
+          var sf = frame([p[0] + 18.0, p[1], p[2] + 0.4], Math.PI, 1);
+          var jolt = Math.sin(t * 7) > 0.8 ? 1 : 0;
+          var so = crew(M.merge(PP.seated(2.1), { t: t, backwards: true, hold: 'controller', lean: 0.12 + jolt * 0.1, nod: 0.05 }));
+          so.aimR = PP.handAt(-1, -0.3, 1.35 + jolt * 0.35); so.aimL = PP.handAt(1, 0.3, 1.35 + jolt * 0.35);
+          if (jolt) so.bob = 0.1;
+          person(pen, sf, so);
         }
       };
     });
@@ -468,19 +509,29 @@
         radius: 40,
         draw: function (pen, t) {
           var ph = twistNow(ctx), up = ph !== 'idle';
+          var M = MQ();
           for (var i = 0; i < beds.length; i++) {
             var b = beds[i], y = spec.p[1] + 1.9;
             var f = frame([b[0], y, b[1]], b[2] || 0, 1);
             if (up) {
-              var g = child(f, [0, 0.2, -1.6], -1.2, 0, 0);
-              firefighter(pen, frame([b[0], y - 0.3, b[1] - Math.cos(b[2] || 0) * 2.0], (b[2] || 0) + Math.PI, 1),
-                          { skin: SKINS[i], sit: true, arms: [-0.4, -2.4 + Math.sin(t * 8) * 0.3], look: Math.sin(t * 3 + i) * 0.5 });
+              // out of bed at the bell, beside it: a stretch, then the turnouts
+              if (M) {
+                var sf = child(f, [2.7, -1.9, 0.6], 0, Math.PI / 2, 0);
+                var so = crew(M.merge(M.idle(t, i), { t: t, hat: null, turn: Math.sin(t * 3 + i) * 0.5 }));
+                var str = Math.sin(t * 1.3 + i);
+                if (str > 0) { so.la = -2.8 + Math.sin(t * 8) * 0.1; so.lx = 0.2; so.ra = -2.6; so.rx = 0.25; so.nod = -0.25; }
+                else { so.aimL = PP.handAt(1, 0.45, 1.3); so.aimR = PP.handAt(-1, -0.45, 1.3); so.nod = 0.3; }
+                person(pen, sf, so);
+              }
               continue;
             }
+            // asleep on his back, his head on the pillow, under the blanket
             var breathe = 1 + Math.sin(t * 1.3 + i) * 0.04;
-            pen.part(f, 'rbox', [0, 0.5, 0.6], [2.4, 1.1 * breathe, 4.4], '#3a5a8a');
-            pen.part(f, 'sph', [0, 0.65, -2.4], [1.1, 1.0, 1.0], SKINS[i % SKINS.length]);
-            pen.part(f, 'sph', [0, 0.95, -2.5], [1.0, 0.6, 1.0], '#3a2a1a');
+            if (M) {
+              var lf = child(f, [0, 0.53, 2.06], -Math.PI / 2, 0, 0);
+              person(pen, lf, { t: t, nod: -0.05, tilt: Math.sin(t * 0.2 + i) * 0.15, la: 0.02, ra: 0.02, lx: 0.02, rx: 0.02 });
+            }
+            pen.part(f, 'rbox', [0, 0.56, 0.6], [2.5, 1.2 * breathe, 4.4], '#3a5a8a');
             if (pen.near) {
               for (var z = 0; z < 3; z++) {
                 var u = (t * 0.3 + z / 3 + i * 0.37) % 1;
@@ -497,11 +548,19 @@
       return {
         radius: 30,
         draw: function (pen, t) {
-          var p = spec.p, lift = (Math.sin(t * 1.6) + 1) / 2;
-          var f = frame([p[0], p[1] + 2.0, p[2] + 0.6], 0, 1);
-          var lie = child(f, [0, 0, 0], -Math.PI / 2, 0, 0);
-          firefighter(pen, lie, { skin: SKINS[2], arms: [-1.57 - lift * 0.2, -1.57 - lift * 0.2], hair: '#1a1a1a' });
-          var by = p[1] + 2.0 + 2.2 + lift * 1.6;
+          var p = spec.p, lift = smooth((Math.sin(t * 1.6) + 1) / 2);
+          // on his back on the bench, the bar over his chest: down to it and
+          // pressed up to the lock-out
+          var by = p[1] + 3.65 + lift * 0.95;
+          var M = MQ();
+          if (M) {
+            var lf = child(frame([p[0], p[1] + 2.2 + 0.53, p[2] + 1.75], 0, 1), [0, 0, 0], -Math.PI / 2, 0, 0);
+            var o = { t: t, hat: 'headband', hatColour: '#c8241e', wear: ['wristbands'], ll: 0.9, rl: 0.9, lk: 0.67, rk: 0.67,
+                      spread: 0.12, nod: -0.1 };
+            o.aimL = PP.reach(lf, o, [p[0] + 1.05, by, p[2] - 1.6]);
+            o.aimR = PP.reach(lf, o, [p[0] - 1.05, by, p[2] - 1.6]);
+            person(pen, lf, o);
+          }
           pen.part(frame([p[0], by, p[2] - 1.6], 0, 1), 'box', [0, 0, 0], [6.0, 0.2, 0.2], CHROME, { m: 'metal' });
           [-2.6, 2.6].forEach(function (x) { pen.part(frame([p[0] + x, by, p[2] - 1.6], 0, 1), 'cyl', [0, 0, 0], [1.4, 0.4, 1.4], '#2a2a2a', { rz: Math.PI / 2 }); });
         }
@@ -599,10 +658,15 @@
           var look = 0;
           if (q) look = Math.max(-1, Math.min(1, Math.atan2(q.p[0] - spec.p[0], q.p[2] - spec.p[2])));
           var f = frame(spec.p, spec.yaw || 0, 1);
-          var wave = q && q.d < 8 ? [-2.6 + Math.sin(t * 8) * 0.3, -0.3] : [-1.1, -1.1 + Math.sin(t * 2) * 0.1];
-          var head = PP.figure ? PP.figure(pen, f, { shirt: '#f4f4f4', legs: '#3a3a5a', skin: SKINS[4], arms: wave, look: look, hat: cap('#2a4a6a') }) : null;
-          pen.part(f, 'box', [0, 1.8, 0.56], [2.0, 2.6, 0.08], '#2a6a4a');
-          if (head) pen.part(head, 'box', [0, 0.44, 0.62], [0.9, 0.18, 0.08], '#2a1a10');
+          var M = MQ();
+          if (M) {
+            // behind his counter in his paper hat and apron, an eye on the
+            // shop; a wave for whoever comes in
+            var o = M.merge(M.idle(t, 7), { t: t, hat: 'paper', band: '#2a6a4a', kit: [{ k: 'apron', c: '#2a6a4a' }], turn: look * 0.85 });
+            if (q && q.d < 8) { var wv = M.wave(t, -1); o.ra = wv.ra; o.rx = wv.rx; o.aimL = PP.handAt(1, 0.6, 1.25); }
+            else { o.aimL = PP.handAt(1, 0.55, 1.25 + Math.sin(t * 2) * 0.05); o.aimR = PP.handAt(-1, -0.55, 1.25); o.hold = 'knife'; }
+            person(pen, f, o);
+          }
         }
       };
     });
@@ -636,18 +700,31 @@
           pen.part(f, 'box', [0, 8.6, 0], [5.4, 0.6, 18.0], '#3a3a3a');
           pen.part(f, 'box', [0, 3.0, 10.05], [5.6, 1.2, 0.1], '#f2c230');
           [[-2.2, 7], [2.2, 7], [-2.2, -7], [2.2, -7]].forEach(function (w) { pen.part(f, 'cyl', [w[0], 0.8, w[1]], [0.6, 1.6, 1.6], '#2a2a2a', { rz: Math.PI / 2 }); });
-          // open ends with passengers on the running boards
-          for (var i = 0; i < 6; i++) {
-            var side = i % 2 ? 1 : -1, z = (i < 2 ? 7.5 : (i < 4 ? -7.5 : 0)) + (i > 3 ? (side * 2) : 0);
-            if (i > 3) continue;
-            var g = frame(point(f, [side * 3.6, 1.6, z]), yaw + side * Math.PI / 2 * 0.2, 1);
-            PP.figure && PP.figure(pen, g, { shirt: ['#c8342a', '#2a6ab8', '#f2c230', '#3a8a3a'][i], legs: '#2a2a3a', skin: SKINS[i + 1],
-                                             arms: [side > 0 ? -2.6 : 0.2, side > 0 ? 0.2 : -2.6], hat: hair('#3a2a1a') });
+          // the passengers out on the running boards, each with a hand on a
+          // grab pole, looking out at the view; the gripman at his lever
+          var M = MQ();
+          for (var i = 0; i < 4; i++) {
+            var side = i % 2 ? 1 : -1, z = i < 2 ? 7.5 : -7.5;
+            pen.part(f, 'cyl', [side * 3.4, 4.4, z + 0.9], [0.14, 5.6, 0.14], '#d0a048', { m: 'metal' });
+            if (!M) continue;
+            var g = child(f, [side * 3.7, 1.6, z], 0, side * Math.PI / 2, 0);
+            var o = M.merge(M.idle(t, i * 3), { t: t, hat: ['sunhat', 'cap', 'bucket', 'beret'][i], hatColour: ['#e8d49a', '#2a6ab8', '#f2f0e8', '#c8342a'][i],
+                                               kit: i % 2 ? ['sunnies'] : ['backpack'], turn: Math.sin(t * 0.4 + i) * 0.5 });
+            // the hand on the car's side holds the pole; the other is free
+            o[side > 0 ? 'aimL' : 'aimR'] = PP.reach(g, o, Rigs.point(f, [side * 3.4, 6.0, z + 0.9]));
+            if (i === 0) { o.aimL = [0.2, 2.72, 1.4]; o.holdL = 'camera'; o.nod = 0; }
+            else if (i === 3 && Math.sin(t * 0.7) > 0.4) { var wv = M.wave(t, -1); o.ra = wv.ra; o.rx = wv.rx; }
+            person(pen, g, o);
           }
-          // the gripman in the middle
-          var gm = frame(point(f, [0, 1.6, 0]), yaw, 1);
-          PP.figure && PP.figure(pen, gm, { shirt: '#2a2a3a', legs: '#2a2a3a', skin: SKINS[0], arms: [-1.0, -1.4], hat: cap('#2a2a3a') });
+          var gm = child(f, [0, 1.6, 0], 0, 0, 0);
           pen.part(gm, 'box', [1.2, 2.6, 1.0], [0.2, 3.0, 0.2], '#8a6a44', { rx: 0.3 });
+          if (M) {
+            var go = M.merge(M.idle(t, 9), { t: t, hat: 'peaked', hatColour: '#2a2a3a', badge: '#d8b84a', nod: 0.05 });
+            var pull = at.moving ? 0 : 0.25;
+            go.aimL = PP.reach(gm, go, Rigs.point(gm, [1.2, 4.0, 1.45 - pull]));
+            go.aimR = PP.reach(gm, go, Rigs.point(gm, [1.15, 3.6, 1.35 - pull]));
+            person(pen, gm, go);
+          }
         }
       };
     });
@@ -672,12 +749,18 @@
           }
           var n = Math.floor(t / 3.2);
           if (n !== splashed) { splashed = n; sound(ctx, 'pp_fire_splash', p, 0.4); }
-          for (var i = 0; i < 3; i++) {
-            var run = (t * 0.25 + i / 3) % 1, x2 = p[0] + 2 + run * 14;
-            var hop = Math.abs(Math.sin(t * 6 + i)) * 1.2;
-            var f = frame([x2, p[1] + hop, p[2] + (i - 1) * 3.0 + Math.sin(t + i) * 1.5], Math.PI / 2, 0.62);
-            PP.figure && PP.figure(pen, f, { shirt: ['#f2c230', '#e85a7a', '#3ab0e8'][i], legs: '#2a4a8a', skin: SKINS[i + 1], walk: t * 10,
-                                             arms: [-2.6, -2.6 + Math.sin(t * 10) * 0.4], hat: hair(['#3a2a1a', '#c8a050', '#1a1a1a'][i]) });
+          // three kids running back and forth through the spray, shrieking,
+          // arms up as they go through it
+          var M = MQ();
+          for (var i = 0; M && i < 3; i++) {
+            var lane = p[2] + (i - 1) * 3.0;
+            var at = PP.tour([{ p: [p[0] + 2, p[1], lane], dwell: 0.7 }, { p: [p[0] + 16, p[1], lane], dwell: 0.7 }], t + i * 2.3, 3.6);
+            var wet = at.p[0] > p[0] + 1 && at.p[0] < p[0] + 10;
+            var o = at.moving ? M.run(at.s / 5.15 * TAU, 0.7) : M.merge(M.idle(t, i), M.walk(at.wait * 9, 0.2));
+            o = M.merge(o, { t: t, scale: 0.78, hat: ['cap', 'bucket', 'sunhat'][i], hatColour: ['#f2c230', '#e85a7a', '#3ab0e8'][i],
+                             kit: i === 1 ? ['sunnies'] : [] });
+            if (wet || !at.moving) { o.la = -2.7 + Math.sin(t * 9 + i) * 0.2; o.ra = -2.7 - Math.sin(t * 9 + i) * 0.2; o.lx = 0.35; o.rx = 0.35; o.nod = -0.2; }
+            person(pen, frame(at.p, at.yaw, 1), o);
           }
         }
       };
@@ -691,26 +774,38 @@
         draw: function (pen, t) {
           var p = spec.p, k = t % 6, n = Math.floor(t / 6);
           var hoop = [p[0], p[1] + 9.8, p[2] - 7.4];
-          var shooter = frame([p[0] + Math.sin(n * 2.1) * 6, p[1], p[2] + 6], Math.PI + Math.sin(n * 2.1) * 0.4, 1);
+          var sp = [p[0] + Math.sin(n * 2.1) * 6, p[1], p[2] + 6];
+          var shooter = frame(sp, Math.PI + Math.sin(n * 2.1) * 0.4, 1);
           var up = k > 2.2 && k < 2.8;
-          firefighter(pen, shooter, { skin: SKINS[n % 4], arms: up ? [-2.8, -2.8] : [-0.8 + Math.sin(t * 8) * 0.3, -0.6], hair: '#1a1a1a' });
-          var ball;
+          var M = MQ();
+          var ball, bounce = Math.abs(Math.sin(t * 4));
+          var so = M ? crew(M.merge(M.idle(t, n), { t: t, hat: 'headband', hatColour: '#2a4a8a', wear: ['braces', 'wristbands'] })) : null;
           if (k < 2.2) {
-            var hb = hand(shooter, -1, -0.8 + Math.sin(t * 8) * 0.3, 2.0);
-            var bounce = Math.abs(Math.sin(t * 8));
-            ball = point(shooter, [-1.5, 0.6 + bounce * 2.4, 1.2]);
+            // dribbling: the ball between the hand and the ground
+            ball = Rigs.point(shooter, [-0.95, 0.55 + bounce * 2.0, 1.25]);
+            if (so) { so.aimR = PP.reach(shooter, so, [ball[0], ball[1] + 0.6, ball[2]]); so.lean = 0.12; so.nod = 0.2; so.ll = -0.2; so.rl = 0.15; }
           } else if (k < 3.6) {
-            var u = Math.min(1, (k - 2.2) / 1.2), from = point(shooter, [0, 7.0, 0.6]);
+            var u = Math.min(1, (k - 2.2) / 1.2), from = point(shooter, [0, 7.2, 0.6]);
             ball = [from[0] + (hoop[0] - from[0]) * u, from[1] + (hoop[1] + 0.6 - from[1]) * u + Math.sin(u * Math.PI) * 5, from[2] + (hoop[2] - from[2]) * u];
             if (u >= 1 && swished !== n) { swished = n; sound(ctx, 'pp_fire_swish', hoop, 0.5); }
+            if (so) {
+              if (up) { so.aimL = [0.35, 4.0, 0.5]; so.aimR = [-0.35, 3.95, 0.55]; so.bob = Math.sin((k - 2.2) / 0.6 * Math.PI) * 0.6; so.nod = -0.35; }
+              else so.nod = -0.3;
+            }
           } else {
             var v = Math.min(1, (k - 3.6) / 1.0);
             ball = [hoop[0], hoop[1] - v * 9.2 + Math.abs(Math.sin(v * 9)) * (1 - v) * 2, hoop[2] + v * 2];
           }
+          if (so) person(pen, shooter, so);
           pen.part(frame(ball, t * 4, 1), 'sph', [0, 0, 0], [1.1, 1.1, 1.1], '#e8742a');
-          // his mate, guarding
-          var g = frame([p[0] + Math.sin(n * 2.1) * 6 + 2.0, p[1], p[2] + 3.0], Math.PI + 3.1, 1);
-          firefighter(pen, g, { skin: SKINS[(n + 2) % 5], arms: [-2.4 + Math.sin(t * 5) * 0.3, -2.4 - Math.sin(t * 5) * 0.3], hair: '#a8542a' });
+          // his mate, guarding him, arms up
+          if (M) {
+            var gp = [sp[0] + 2.0, p[1], p[2] + 3.0], g = frame(gp, Math.atan2(sp[0] - gp[0], sp[2] - gp[2]), 1);
+            var go = crew(M.merge(M.idle(t, n + 3), { t: t, backwards: true, spread: 0.15,
+                                                       la: -2.4 + Math.sin(t * 5) * 0.3, ra: -2.4 - Math.sin(t * 5) * 0.3, lx: 0.35, rx: 0.35 }));
+            go.bob = Math.abs(Math.sin(t * 2.5)) * 0.12;
+            person(pen, g, go);
+          }
         }
       };
     });
@@ -726,17 +821,28 @@
           var k = (t % 14) / 14, y = p[1] + top - k * (top - 2) + Math.abs(Math.sin(k * 40)) * 0.6;
           var rz = p[2] + half + 1.2;
           pen.rod([p[0] - 4, p[1] + top + 1, p[2] + half - 0.5], [p[0] - 4, y + 5.2, rz], 0.14, '#e8742a');
-          var f = frame([p[0] - 4, y, rz], Math.PI, 1);
-          var g = child(f, [0, 0, 0], -0.4, 0, 0);
-          firefighter(pen, g, { skin: SKINS[2], full: true, arms: [-2.8, -2.4] });
-          // a ladder against the west face, one on it climbing
+          var M = MQ();
+          // the rappeller: leaning back off the wall on the line, feet on
+          // the wall, the guide hand up on the rope and the brake hand low
+          var f = frame([p[0] - 4, y, p[2] + half + 0.78], Math.PI, 1);
+          var g = child(f, [0, 0, 0], -0.45, 0, 0);
+          if (M) {
+            var ro = crew({ t: t, nod: 0.25, spread: 0.18, ll: -0.25, rl: -0.05, lk: 0.3 }, true);
+            var rope = function (h) { return [p[0] - 4, y + h, rz - 0.2 + (h - 5.2) * 0.02]; };
+            ro.aimL = PP.reach(g, ro, rope(4.8));
+            ro.aimR = PP.reach(g, ro, [p[0] - 4.3, y + 2.2, rz + 0.9]);
+            person(pen, g, ro);
+          }
+          // a ladder against the west face, one on it climbing up and back down
           var lx = p[0] - half - 1.6;
           pen.part(frame([lx, p[1], p[2] - 2], 0, 1), 'box', [0, 9, -1.1], [0.3, 18, 0.3], CHROME, { m: 'metal', rz: 0.08 });
           pen.part(frame([lx, p[1], p[2] - 2], 0, 1), 'box', [0, 9, 1.1], [0.3, 18, 0.3], CHROME, { m: 'metal', rz: 0.08 });
           for (var r = 0; r < 12; r++) pen.part(frame([lx + 0.05 * r * 0.1, p[1] + 1 + r * 1.5, p[2] - 2], 0, 1), 'box', [0, 0, 0], [0.2, 0.2, 2.4], CHROME, { m: 'metal' });
-          var c = ((t * 0.12) % 1), cy = p[1] + c * 14;
-          var h = frame([lx - 1.0, cy, p[2] - 2], Math.PI / 2, 1);
-          firefighter(pen, h, { skin: SKINS[0], full: true, walk: t * 5, arms: [-2.4 + Math.sin(t * 5) * 0.4, -2.4 - Math.sin(t * 5) * 0.4] });
+          if (M) {
+            var cu = (t * 0.1) % 2, c = cu < 1 ? cu : 2 - cu, cy = p[1] + 1 + smooth(c) * 13.5;
+            var h = frame([lx - 1.05, cy, p[2] - 2], Math.PI / 2, 1);
+            climb(pen, h, cy - p[1] - 1, function (k) { return [lx - 0.05, p[1] + 1 + k * 1.5, p[2] - 2]; }, true, false, t);
+          }
         }
       };
     });
@@ -762,10 +868,17 @@
             pen.rod([p[0] + 6, p[1], p[2] + 1], [p[0] + 2.6, p[1] + 10, p[2] + 1], 0.3, CHROME, { m: 'metal' });
             var phase = rescue < 6 ? rescue / 6 : (rescue < 9 ? 1 : Math.max(0, 1 - (rescue - 9) / 6));
             var fy = p[1] + phase * 7.5, fx = p[0] + 6 - phase * 3.0;
-            var f = frame([fx, fy, p[2] + 1], -Math.PI / 2, 1);
-            firefighter(pen, f, { skin: SKINS[3], full: true, walk: phase > 0 && phase < 1 ? t * 5 : undefined,
-                                  arms: rescue > 6 ? [-1.4, -1.4] : [-2.6, -2.6] });
-            if (rescue > 6) kit = point(f, [0, 4.0, 1.2]);
+            var f = frame([fx + 1.0, fy, p[2] + 1], -Math.PI / 2, 1);
+            var M = MQ();
+            if (M) {
+              // up the ladder (rung by rung, the stride going with the
+              // climb), the kitten held to the chest coming down
+              var fr = climb(pen, f, fy - p[1], function (k) {
+                var hh = k * 1.5 + 0.6, u = hh / 10;
+                return [p[0] + 6 - 3.4 * u, p[1] + hh, p[2] + 1];
+              }, rescue <= 6 || (rescue > 9 && phase > 0), rescue > 6, t);
+              if (rescue > 6 && fr) kit = Rigs.point(fr.hand.r, [0.55, -0.6, 0.35]);
+            }
             if (rescue > 15) {
               kit = [p[0] + 6 + (rescue - 15) * 2, p[1], p[2] + 3];
               heart(pen, [p[0] + 6, p[1] + 7.5 + (rescue - 15) * 0.5, p[2] + 1], 1, '#ff5a8a', Math.max(0, 1 - (rescue - 15) / 7));

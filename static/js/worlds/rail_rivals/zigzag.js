@@ -253,26 +253,115 @@
       return v && v.eye && Math.hypot(v.eye[0] - at[0], v.eye[2] - at[2]) < r;
     }
 
-    /* A blocky person in the pen's frame: legs, body, arms (swing given),
-       head; ``o`` colours: skin, top, legs, hat (and its kind). */
-    function person(pen, f, o, t) {
-      var walk = o.walk || 0, arm = o.arm || 0;
-      for (var s = -1; s <= 1; s += 2) {
-        var lg = child(f, [s * 0.45, 2.0, 0], Math.sin(walk) * 0.5 * s, 0, 0);
-        pen.part(lg, 'box', [0, -1.0, 0], [0.8, 2.0, 0.8], o.legs || '#3a4a6a');
-      }
-      pen.part(f, 'box', [0, 3.1, 0], [1.9, 2.2, 1.0], o.top || '#c4281c');
-      if (o.skirt) pen.part(f, 'box', [0, 1.4, 0], [2.0, 1.6, 1.2], o.skirt);
-      for (var a = -1; a <= 1; a += 2) {
-        var sh = child(f, [a * 1.25, 4.0, 0], (a > 0 ? arm : (o.arm2 || 0)), 0, a * (o.spread || 0.05));
-        pen.part(sh, 'box', [0, -0.9, 0], [0.6, 1.9, 0.6], o.sleeve || o.top || '#c4281c');
-        pen.part(sh, 'box', [0, -1.95, 0], [0.55, 0.35, 0.55], o.skin || '#f5cd30');
-      }
-      var hd = child(f, [0, 4.85, 0], o.nod || 0, o.look || 0, 0);
-      pen.part(hd, 'box', [0, 0.55, 0], [1.1, 1.1, 1.1], o.skin || '#f5cd30');
-      if (o.hat) pen.part(hd, o.hatKind || 'box', [0, 1.25, 0], o.hatSize || [1.3, 0.5, 1.3], o.hat);
-      return hd;
+    /* Somebody in the pen's frame: one of the map's mannequins
+       (static/js/game/mannequin.js), in whatever hat and kit ``o`` says and
+       doing whatever its pose says.  Without that module there is nobody to
+       draw, rather than somebody drawn wrong. */
+    function person(pen, f, o) {
+      var M = global.Mannequin;
+      return M && o ? M.draw(pen, f, o) : null;
     }
+    function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+    function smooth(k) { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }
+    function mid(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; }
+    function crouch(k) { return { ll: -k, rl: -k, lk: 2 * k, rk: 2 * k, bob: -2.0 * (1 - Math.cos(k)) }; }
+    /* The trunk frame a mannequin drawn in ``f`` with pose ``o`` will have,
+       so a hand can be aimed at something in the world. */
+    function trunkOf(f, o) {
+      var B = global.Mannequin.body();
+      var g = o.scale && o.scale !== 1 ? child(f, [0, 0, 0], 0, 0, 0, o.scale) : f;
+      var waist = o.sit === 'chair' ? (o.seat === undefined ? 1.2 : o.seat) + B.leg.size[2] / 2 : B.waist + (o.bob || 0);
+      var P = child(g, [0, waist, 0], 0, o.hipTurn || 0, 0);
+      return child(P, [0, 0, 0], o.lean || 0, o.twist || 0, o.sway || 0);
+    }
+    function inFrame(F, w) {
+      var l = Rigs.local(F, [w[0] - F.p[0], w[1] - F.p[1], w[2] - F.p[2]]);
+      return [l[0] / F.s, l[1] / F.s, l[2] / F.s];
+    }
+    /* Where on the line from world point a to b a straight arm from the
+       ``side`` shoulder (1 left, -1 right) of trunk T reaches (the point
+       nearer b), in T's own coords: what aimL / aimR take. */
+    function reachOn(T, side, a, b) {
+      var B = global.Mannequin.body(), R = B.arm.size[1] - 0.12;
+      var A = inFrame(T, a), C = inFrame(T, b), S = [side * B.arm.x, B.arm.y, 0];
+      var d = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], m = [A[0] - S[0], A[1] - S[1], A[2] - S[2]];
+      var qa = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], qb = 2 * (d[0] * m[0] + d[1] * m[1] + d[2] * m[2]);
+      var qc = m[0] * m[0] + m[1] * m[1] + m[2] * m[2] - R * R, disc = qb * qb - 4 * qa * qc;
+      var u = clamp(disc < 0 ? -qb / (2 * qa) : (-qb + Math.sqrt(disc)) / (2 * qa), 0, 1);
+      return [A[0] + d[0] * u, A[1] + d[1] * u, A[2] + d[2] * u];
+    }
+    /* A rod through two world points, carried on past each end. */
+    function through(pen, a, b, back, on, w, colour) {
+      var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
+      var e = [b[0] + d[0] / l * on, b[1] + d[1] / l * on, b[2] + d[2] / l * on];
+      pen.rod([a[0] - d[0] / l * back, a[1] - d[1] / l * back, a[2] - d[2] / l * back], e, w, colour);
+      return e;
+    }
+
+    // ---- what the hill station's people wear and carry
+    /* The Nepali topi: a short brimless cloth cap, its top sloping. */
+    function topi(pen, top, o) {
+      var c = o.hatColour || '#2a2a2e';
+      pen.part(top, 'rbox', [0, -0.08, 0], [1.56, 0.62, 1.5], c);
+      pen.part(top, 'rbox', [0, 0.26, -0.05], [1.4, 0.2, 1.3], global.Mannequin.shade(c, 0.12), { rx: 0.12 });
+      if (pen.near !== false && o.band) pen.part(top, 'rbox', [0, -0.18, 0], [1.6, 0.16, 1.54], o.band);
+    }
+    /* The Gelug monk's ceremonial hat: the yellow crest, front to back. */
+    function crest(pen, top) {
+      pen.part(top, 'rbox', [0, -0.12, 0], [1.6, 0.36, 1.54], '#e8b23a');
+      for (var k = 0; k < 7; k++) {
+        var a = (k - 3) * 0.32;
+        pen.part(top, 'box', [0, 0.36 + Math.cos(a) * 0.35, Math.sin(a) * 0.82], [0.4, 0.5, 0.26], '#f2c42a', { rx: a });
+      }
+    }
+    /* A monk's robe: the maroon shawl over the left shoulder, wrapped
+       across the chest and hanging behind. */
+    function shawl(pen, fr, c) {
+      var T = fr.trunk;
+      c = c || '#8a2630';
+      pen.part(T, 'box', [0.15, 1.3, 0.56], [0.7, 2.2, 0.06], c, { rz: -0.55 });
+      pen.part(T, 'box', [0.15, 1.3, -0.56], [0.7, 2.2, 0.06], c, { rz: 0.55 });
+      pen.part(T, 'rbox', [0.72, 1.95, 0], [0.9, 0.24, 1.12], c);
+      pen.part(fr.pelvis, 'rbox', [0, -0.5, 0], [2.12, 1.2, 1.22], c);
+    }
+    /* The doko: a conical basket on the back on its namlo, the strap
+       round the forehead -- tea leaves or a load in it. */
+    function doko(pen, fr, fill, big) {
+      var T = fr.trunk, s = big ? 1.25 : 1;
+      pen.part(T, 'cone', [0, 1.3 * s, -1.15 * s], [2.0 * s, 2.5 * s, 1.8 * s], '#c8a060', { rx: Math.PI, rz: 0.03 });
+      pen.part(T, 'sph', [0, 2.5 * s, -1.15 * s], [1.7 * s, 0.5, 1.5 * s], fill || '#4e9a40');
+      if (pen.near === false) return;
+      var H = fr.head, B = global.Mannequin.body();
+      pen.part(H, 'rbox', [0, B.head.y + 0.42, 0], [1.54, 0.18, 1.48], '#8a6a3a');
+      pen.rod(Rigs.point(H, [0.6, B.head.y + 0.4, -0.5]), Rigs.point(T, [0.7, 2.3 * s, -0.9 * s]), 0.12, '#8a6a3a');
+      pen.rod(Rigs.point(H, [-0.6, B.head.y + 0.4, -0.5]), Rigs.point(T, [-0.7, 2.3 * s, -0.9 * s]), 0.12, '#8a6a3a');
+    }
+    var GEAR = {
+      // a hand prayer wheel, spinning on its handle
+      wheel: function (pen, h, o) {
+        var w = child(h, [0, 0.1, 0.3], 0, (o.t || 0) * 6, 0);
+        pen.part(w, 'cyl', [0, 0.25, 0], [0.08, 0.5, 0.08], '#6a4a2a');
+        pen.part(w, 'cyl', [0, 0.75, 0], [0.6, 0.7, 0.6], '#e8b23a', { m: 'metal' });
+        pen.part(w, 'sph', [0.4, 0.75, 0], [0.16, 0.16, 0.16], '#e8b23a', { m: 'metal' });
+      },
+      // a black umbrella against the sun, or a red one
+      brolly: function (pen, h, o) {
+        var u = child(h, [0, 0, 0.2], -0.2, 0, -0.15);
+        pen.part(u, 'box', [0, 1.6, 0], [0.12, 3.4, 0.12], '#3a3a3a');
+        pen.part(u, 'cone', [0, 3.5, 0], [4.2, 1.2, 4.2], o.propColour || '#2a2a3a');
+      },
+      // the chai-wallah's pot and the glass he pours into
+      pot: function (pen, h) {
+        pen.part(h, 'cyl', [0, 0.1, 0.35], [0.55, 0.6, 0.55], '#d8d8e0', { m: 'metal' });
+        pen.part(h, 'box', [0, 0.1, 0.72], [0.12, 0.12, 0.3], '#d8d8e0', { m: 'metal', rx: 0.6 });
+      },
+      glass: function (pen, h) {
+        pen.part(h, 'cyl', [0, 0.15, 0.3], [0.4, 0.5, 0.4], '#e8f0f2', { m: 'glass', a: 0.6 });
+        pen.part(h, 'cyl', [0, 0.08, 0.3], [0.34, 0.34, 0.34], '#b8783a');
+      },
+      camera: 'camera',
+      phone: 'phone'
+    };
 
     // ---- prayer flags on a string between two points
     Rigs.register('zigzag_flags', function (spec) {
@@ -402,15 +491,21 @@
         },
         draw: function (pen, t) {
           var into = t % 42, blow = into < 7 ? Math.min(1, into * 2) * Math.min(1, (7 - into) * 2) : 0;
+          var M = global.Mannequin;
           for (var s = -1; s <= 1; s += 2) {
             var f = frame([spec.p[0] + s * 4.0, spec.p[1], spec.p[2]], Math.PI);
-            var hd = person(pen, f, { top: '#f2a52a', legs: '#8a2630', skirt: '#8a2630', sleeve: '#8a2630',
-                                      arm: -1.2 - blow * 0.2, arm2: -1.2 - blow * 0.2, skin: '#f5cd30',
-                                      nod: -0.1 + Math.sin(t * 1.3 + s) * 0.04 }, t);
-            var horn = child(f, [0, 4.6, 1.0], 1.45 - blow * 0.38, 0, 0);
+            // the long horn's mouthpiece at the lips, its bell out on the
+            // roof in front; up off the stand to sound it, both hands on it
+            var horn = child(f, [0, 4.6, 0.95], 1.45 - blow * 0.38, 0, 0);
             pen.part(horn, 'cone', [0, 3.0, 0], [1.4, 6.4, 1.4], '#d8b050', { m: 'metal', rx: Math.PI });
             pen.part(horn, 'cyl', [0, 0.4, 0], [0.5, 1.2, 0.5], '#8a6a2a', { m: 'metal' });
             for (var r = 0; r < 3; r++) pen.part(horn, 'cyl', [0, 1.4 + r * 1.6, 0], [0.7 + r * 0.25, 0.2, 0.7 + r * 0.25], '#f2d23a', { m: 'metal' });
+            if (!M) continue;
+            var o = { hat: crest, t: t, nod: 0.25 - blow * 0.1 + Math.sin(t * 1.3 + s) * 0.03, lean: 0.06 };
+            var T = trunkOf(f, o), h0 = Rigs.point(horn, [0, 0.6, 0]), h1 = Rigs.point(horn, [0, 4.0, 0]);
+            o.aimL = reachOn(T, 1, h1, h0); o.aimR = reachOn(T, -1, h1, Rigs.point(horn, [0, 1.4, 0]));
+            var fr = person(pen, f, o);
+            if (fr) shawl(pen, fr);
           }
         }
       };
@@ -456,29 +551,35 @@
       };
     });
 
-    // ---- tea pickers working along a row, baskets on their backs
+    // ---- tea pickers working along a row, baskets on their backs on the
+    // strap round the forehead: stooped to the bushes, a hand plucking
+    // the tips and a handful tossed back over the shoulder into the doko,
+    // edging along the row and back
     Rigs.register('zigzag_pickers', function (spec) {
       var a = spec.p, b = spec.q || spec.p, n = spec.n || 3;
       var len = Math.hypot(b[0] - a[0], b[2] - a[2]), yaw = Math.atan2(b[0] - a[0], b[2] - a[2]);
-      var saris = ['#e83a7a', '#f2a52a', '#3aa84a', '#8a3ad8', '#2f8ad8'];
+      var scarves = ['#e83a7a', '#f2a52a', '#3aa84a', '#8a3ad8', '#2f8ad8'];
       return {
         radius: len / 2 + 20, at: [(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2],
         draw: function (pen, t) {
+          var M = global.Mannequin;
+          if (!M) return;
           for (var i = 0; i < n; i++) {
             var u = ((t * 0.012 + i / n + (spec.seed || 0) * 0.17) % 1);
             var k = u < 0.5 ? u * 2 : 2 - u * 2;              // up the row and back
-            var pick = Math.max(0, Math.sin(t * 2.3 + i * 1.7));
+            var pick = Math.max(0, Math.sin(t * 2.3 + i * 1.7)), toss = Math.sin(t * 0.5 + i * 2.1) > 0.85;
             var x = a[0] + (b[0] - a[0]) * k, z = a[2] + (b[2] - a[2]) * k, y = a[1] + (b[1] - a[1]) * k;
-            var face = yaw + (u < 0.5 ? 0 : Math.PI) + Math.PI / 2 * (i % 2 ? 1 : -1) * 0.6;
-            var f = frame([x, y + 0.6, z], face);
-            var col = saris[(i + (spec.seed || 0)) % saris.length];
-            person(pen, f, { top: col, skirt: col, legs: '#6a4a3a', sleeve: '#f2e6d0', skin: '#c8945a',
-                             arm: -0.9 - pick * 0.6, arm2: -0.6 - (1 - pick) * 0.5, nod: 0.35, hat: '#f2e6d0',
-                             hatSize: [1.3, 0.4, 1.4] }, t);
-            // the doko on her back, its strap round her forehead
-            pen.part(f, 'cone', [0, 4.0, -1.2], [2.2, 2.6, 2.0], '#c8a060', { rx: Math.PI, rz: 0.05 });
-            pen.part(f, 'sph', [0, 5.0, -1.2], [1.8, 0.5, 1.6], '#4e9a40');
-            pen.part(f, 'box', [0, 5.6, -0.4], [1.2, 0.12, 1.6], '#8a6a3a', { rx: -0.6 });
+            var sideTo = i % 2 ? 1 : -1;
+            var face = yaw + (u < 0.5 ? 0 : Math.PI) + Math.PI / 2 * sideTo * 0.6;
+            // a side step along the row, matched to the ground covered
+            var walked = u * 2 * len;
+            var o = M.merge(M.walk(walked / (3.8 * 0.18 / 0.5) * TAU, 0.18), crouch(0.12), {
+              hat: 'bandana', hatColour: scarves[(i + (spec.seed || 0)) % scarves.length], t: t,
+              lean: 0.42, nod: 0.25,
+              aimL: [0.55, 0.15 + pick * 0.35, 1.9], aimR: toss ? [-0.4, 3.6, -0.2] : [-0.55, 0.5 - pick * 0.35, 1.85]
+            });
+            var fr = person(pen, frame([x, y + 0.6, z], face), o);
+            if (fr) doko(pen, fr, '#4e9a40');
           }
         }
       };
@@ -527,12 +628,14 @@
           if (!pen.near) return;
           var f = frame(spec.p, spec.yaw || 0);
           var pour = (Math.sin(t * 1.4) + 1) / 2;
-          person(pen, f, { top: '#f2f2ee', legs: '#6a6a72', skin: '#c8945a', arm: -2.0 - pour * 0.9, arm2: -0.7,
-                           hat: '#2a2a2e', hatSize: [1.2, 0.5, 1.2], nod: 0.1 }, t);
-          var hi = Rigs.point(f, [1.3, 4.1 + 1.6 + pour * 1.6, 1.0]), lo = Rigs.point(f, [-1.2, 2.2, 0.9]);
-          pen.part(frame(hi, 0), 'cyl', [0, 0, 0], [0.5, 0.6, 0.5], '#d8d8e0', { m: 'metal' });
-          pen.part(frame(lo, 0), 'cyl', [0, 0, 0], [0.5, 0.6, 0.5], '#d8d8e0', { m: 'metal' });
-          pen.rod(hi, lo, 0.12, '#b8783a');
+          // the long pour: the pot raised high in the left hand, the glass
+          // held low in the right, the stream of tea between them
+          var M = global.Mannequin, fr = M ? person(pen, f, {
+            hat: topi, hatColour: '#2a2a2e', band: '#c4402e', kit: [{ k: 'apron', c: '#e8dcc0' }], t: t, nod: 0.12,
+            hold: GEAR.glass, holdL: GEAR.pot, aimL: [0.75, 2.6 + pour * 1.3, 1.3 - pour * 0.4], aimR: [-0.3, 0.55, 1.6],
+            tipL: 0.5 + pour * 0.4
+          }) : null;
+          if (fr) pen.rod(Rigs.point(fr.hand.l, [0, 0.1, 0.85]), Rigs.point(fr.hand.r, [0, 0.4, 0.3]), 0.1, '#b8783a');
           // the kettle on its brazier, steaming
           var k = Rigs.point(f, [0, 0, 3.0]);
           pen.part(frame(k, 0), 'cyl', [0, 0.6, 0], [1.4, 1.2, 1.4], '#3a3a3e', { m: 'metal' });
@@ -596,7 +699,18 @@
               pen.part(f, 'box', [0, 1.0, 0], [2.0, 0.6, 3.8], '#1e1e22', { m: 'metal' });
               pen.part(f, 'box', [0, 2.3, 0], [2.3, 2.0, 3.8], k === 1 ? '#2f5aa8' : '#e8dcc0');
               pen.part(f, 'box', [0, 3.45, 0], [2.5, 0.3, 4.0], '#5a5a5a');
-              for (var h = -1; h <= 1; h += 2) pen.part(f, 'box', [0.5 * h, 3.0, 0.4 * h], [0.5, 0.5, 0.5], '#f5cd30');
+              // two little passengers looking out over the side (kids on
+              // the garden ride), riding with the carriage
+              var M = global.Mannequin;
+              if (M && pen.near) {
+                for (var h = -1; h <= 1; h += 2) {
+                  person(pen, child(f, [0.5 * h, 1.6, 0.4 * h], 0, h * 0.5, 0, 0.42), {
+                    sit: 'chair', seat: 0.5, hat: 'cap', hatColour: h > 0 ? '#c4281c' : '#2f6aa8', t: t,
+                    turn: Math.sin(t * 0.7 + h + k) * 0.6, la: -0.5, ra: -0.5, lx: 0.2, rx: 0.2,
+                    aimL: moving ? null : [1.2, 3.6, 0.4]
+                  });
+                }
+              }
             }
           });
         }
@@ -671,26 +785,57 @@
       };
     });
 
-    // ---- the early risers at Sunrise Point, cameras out
+    // ---- the early risers at Sunrise Point, wrapped up against the cold,
+    // cameras out for the sun on the snows: a photograph framed and taken
+    // (the flash), a selfie with the peaks, somebody pointing out a summit,
+    // a wave at the sun
+    var RISERS = [{ act: 'photo', hat: 'beanie', hatColour: '#c8282a', kit: [{ k: 'scarf', c: '#f2f2ee' }], hold: 'camera' },
+                  { act: 'watch', hat: 'beanie', hatColour: '#2a6ab8', kit: [{ k: 'scarf', c: '#e8b23a' }] },
+                  { act: 'point', hat: topi, hatColour: '#2a2a2e', band: '#c4402e' },
+                  { act: 'photo', hat: 'bucket', hatColour: '#e8dcc0', hold: 'camera', kit: ['backpack'] },
+                  { act: 'wave', hat: 'beanie', hatColour: '#3a8a5a', kit: [{ k: 'scarf', c: '#8a3a8a' }] },
+                  { act: 'selfie', hat: 'beanie', hatColour: '#f28ab0', hold: 'phone' },
+                  { act: 'photo', hat: 'cap', hatColour: '#5a5a6a', hold: 'camera' },
+                  { act: 'watch', hat: topi, hatColour: '#5a3a2a' },
+                  { act: 'watch', hat: 'beanie', hatColour: '#e8b23a', kit: [{ k: 'scarf', c: '#c4281c' }] }];
     Rigs.register('zigzag_crowd', function (spec) {
       var n = spec.n || 8;
-      var jackets = ['#c4281c', '#2f6aa8', '#e8b23a', '#3a8a5a', '#8a3a8a', '#f28ab0', '#5a5a6a'];
       return {
         radius: 40,
         draw: function (pen, t) {
+          var M = global.Mannequin;
+          if (!M) return;
           for (var i = 0; i < n; i++) {
             var a = -1.2 + i * 2.4 / (n - 1);
             var x = spec.p[0] + Math.sin(a) * 12, z = spec.p[2] - Math.cos(a) * 9 - 2;
+            var look = RISERS[i % RISERS.length], k = i * 3 + 1;
             var f = frame([x, spec.p[1], z], Math.PI + Math.sin(t * 0.3 + i) * 0.2);
-            var cam = i % 3 === 0, flash = cam && hash(Math.floor(t * 0.7) + i * 13) < 0.12;
-            person(pen, f, { top: jackets[i % jackets.length], legs: '#3a3a4a', skin: '#f5cd30',
-                             arm: cam ? -1.6 : -0.1 + (i === 4 ? Math.max(0, Math.sin(t * 3)) * -2.6 : 0),
-                             arm2: cam ? -1.6 : -0.1, hat: ['#c8282a', '#2a6ab8', '#f2f2ee'][i % 3],
-                             hatSize: [1.2, 0.7, 1.2], look: Math.sin(t * 0.4 + i * 2) * 0.3 }, t);
-            if (cam) {
-              pen.part(f, 'box', [0, 4.9, 1.2], [0.9, 0.6, 0.5], '#2a2a2e');
-              if (flash) pen.part(f, 'sph', [0, 5.0, 1.5], [1.6, 1.6, 1.6], '#ffffff', { m: 'neon', a: 0.8 });
+            var o = M.merge(M.idle(t, k), look, { t: t });
+            if (look.act === 'photo') {
+              var up = smooth(Math.sin(t * 0.37 + i * 2.0) * 2.5 + 0.8);
+              o.aimR = [-0.2 - (1 - up) * 1.15, 2.72 - (1 - up) * 2.3, 1.4 - (1 - up) * 0.5];
+              o.aimL = up > 0.5 ? [0.2, 2.72, 1.4] : null;
+              o.nod = up > 0.5 ? -0.1 : 0.18;
+              var fr = person(pen, f, o);
+              if (fr && up > 0.95 && hash(Math.floor(t * 0.7) + i * 13) < 0.12) {
+                pen.part(frame(Rigs.point(fr.hand.r, [0.3, 0.1, 0.8]), 0), 'sph', [0, 0, 0], [1.4, 1.4, 1.4], '#ffffff', { m: 'neon', a: 0.8 });
+              }
+              continue;
             }
+            if (look.act === 'point') {
+              var pt = Math.sin(t * 0.45 + i);
+              if (pt > 0.2) o.aimL = [1.4, 3.1 + pt * 0.3, 1.9];
+              var tk = M.talk(t, k, -1); o.ra = tk.ra; o.rx = tk.rx; o.turn = pt > 0.2 ? 0.2 : -0.6;
+            } else if (look.act === 'wave') {
+              if (Math.sin(t * 0.3 + i) > 0.2) o = M.merge(o, M.wave(t, -1));
+            } else if (look.act === 'selfie') {
+              o.aimR = [-0.6, 3.05, 1.55]; o.tilt = 0.18; o.nod = -0.12;
+              var wv = M.wave(t * 0.8, 1); o.la = wv.la; o.lx = wv.lx;
+              f = frame([x, spec.p[1], z], Math.sin(t * 0.3 + i) * 0.3);   // the peaks behind
+            } else {
+              o.aimL = [0.45, 1.2, 1.2]; o.aimR = [-0.45, 1.2, 1.2]; o.nod = -0.12;   // hands tucked in for the cold
+            }
+            person(pen, f, o);
           }
         }
       };
@@ -781,65 +926,71 @@
       });
     });
 
-    // ---- the townsfolk: porters bent under their loads, ladies with
-    //      umbrellas, schoolchildren in pairs, monks walking the kora round
-    //      the chorten, traders with baskets -- each going to and fro
+    // ---- the townsfolk: porters bent under their loads on the forehead
+    //      strap, ladies with umbrellas, schoolchildren in pairs, monks
+    //      walking the kora round the chorten spinning their prayer
+    //      wheels, a trader with a basket on her head -- each going to and
+    //      fro, stopping at each end and turning round
     Rigs.register('zigzag_folk', function (spec, ctx) {
       var a = spec.p, b = spec.q || spec.p, role = spec.role || 'lady', sd = spec.seed || 0;
       var len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
       var kora = role.indexOf('kora') === 0;
       var looks = {
-        lady: { top: '#e83a7a', skirt: '#e83a7a', legs: '#6a4a3a', skin: '#f5cd30', hat: '#2a2a2e', speed: 3.0 },
-        lady2: { top: '#3aa84a', skirt: '#2f6ad8', legs: '#6a4a3a', skin: '#f5cd30', hat: '#f2e6d0', speed: 2.8 },
-        porter: { top: '#8a7a64', legs: '#4a4a52', skin: '#c8945a', hat: '#2a2a2e', speed: 2.2, load: '#b8875a' },
-        porter2: { top: '#6a7a8a', legs: '#4a4a52', skin: '#c8945a', hat: '#c4402e', speed: 2.0, load: '#b8875a' },
-        kids: { top: '#2f4a8a', legs: '#2f4a8a', skin: '#f5cd30', hat: '#c4281c', speed: 3.4, kids: 1 },
-        kids2: { top: '#8a2a2a', legs: '#3a3a4a', skin: '#f5cd30', hat: '#2f4a8a', speed: 3.2, kids: 1 },
-        trader: { top: '#f2a52a', legs: '#4a3a2a', skin: '#c8945a', hat: '#f2f2ee', speed: 2.6, basket: 1 },
-        monk: { top: '#f2a52a', skirt: '#8a2630', legs: '#8a2630', sleeve: '#8a2630', skin: '#f5cd30', speed: 2.0 },
-        kora: { top: '#f2a52a', skirt: '#8a2630', legs: '#8a2630', sleeve: '#8a2630', skin: '#f5cd30', speed: 2.4 },
-        kora2: { top: '#e8dcc8', skirt: '#4a3a6a', legs: '#4a3a6a', skin: '#c8945a', hat: '#c4402e', speed: 2.0 }
+        lady: { speed: 3.0, brolly: '#2a2a3a', kit: [{ k: 'scarf', c: '#e83a7a' }] },
+        lady2: { speed: 2.8, brolly: '#c4402e', kit: [{ k: 'scarf', c: '#3aa84a' }] },
+        porter: { hat: topi, hatColour: '#2a2a2e', band: '#8a6a3a', speed: 2.2, load: '#b8875a' },
+        porter2: { hat: topi, hatColour: '#5a4a3a', band: '#c4402e', speed: 2.0, load: '#b8875a' },
+        kids: { hat: 'cap', hatColour: '#c4281c', kit: [{ k: 'tie', c: '#2f4a8a' }, { k: 'satchel', c: '#5a3a22' }], speed: 3.4, kids: 1 },
+        kids2: { hat: 'cap', hatColour: '#2f4a8a', kit: [{ k: 'tie', c: '#8a2a2a' }, { k: 'satchel', c: '#3a3a4a' }], speed: 3.2, kids: 1 },
+        trader: { speed: 2.6, basket: 1, kit: [{ k: 'apron', c: '#f2a52a' }] },
+        monk: { speed: 2.0, monk: 1 },
+        kora: { speed: 2.4, monk: 1, wheel: 1 },
+        kora2: { hat: topi, hatColour: '#c4402e', speed: 2.0, wheel: 1 }
       };
-      var o = looks[role] || looks.lady;
+      var o0 = looks[role] || looks.lady;
       return {
         radius: len / 2 + 30, at: kora ? a : [(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2],
         draw: function (pen, t) {
-          var x, z, face, y = a[1];
+          var M = global.Mannequin;
+          if (!M) return;
+          var x, z, face, y = a[1], walking = true, dist, turnK = 0;
           if (kora) {
             // round the chorten, clockwise, spinning a hand wheel
-            var R = len, ang = -t * o.speed / R + sd * 2.0;
+            var R = len, ang = -t * o0.speed / R + sd * 2.0;
             x = a[0] + Math.cos(ang) * R; z = a[2] + Math.sin(ang) * R;
             face = Math.atan2(Math.sin(ang), -Math.cos(ang));
+            dist = t * o0.speed;
           } else {
-            var dist = (t * o.speed + sd * 17) % (len * 2 + 8), k;
-            if (dist < len) { k = dist / len; face = Math.atan2(b[0] - a[0], b[2] - a[2]); }
-            else if (dist < len + 4) { k = 1; face = Math.atan2(a[0] - b[0], a[2] - b[2]); }
-            else if (dist < len * 2 + 4) { k = 1 - (dist - len - 4) / len; face = Math.atan2(a[0] - b[0], a[2] - b[2]); }
-            else { k = 0; face = Math.atan2(b[0] - a[0], b[2] - a[2]); }
+            // along the street at their own pace, a stop of a couple of
+            // seconds at each end to turn round
+            var v = o0.speed, walkT = len / v, dwell = 2.2, cyc = 2 * (walkT + dwell);
+            var tm = ((t + sd * 17 / v) % cyc + cyc) % cyc, back = tm >= walkT + dwell, lt = back ? tm - walkT - dwell : tm, k;
+            var fwd = Math.atan2(b[0] - a[0], b[2] - a[2]);
+            if (lt < walkT) {
+              dist = lt * v; k = back ? 1 - dist / len : dist / len; face = fwd + (back ? Math.PI : 0);
+            } else {
+              walking = false; turnK = smooth((lt - walkT) / dwell); k = back ? 0 : 1;
+              face = fwd + (back ? Math.PI : 0) + Math.PI * turnK; dist = (lt - walkT) * 6;
+            }
             x = a[0] + (b[0] - a[0]) * k; z = a[2] + (b[2] - a[2]) * k; y = a[1] + (b[1] - a[1]) * k;
           }
-          var walk = t * o.speed * 2.2 + sd;
-          var count = o.kids ? 2 : 1;
+          var count = o0.kids ? 2 : 1, scale = o0.kids ? 0.78 : 1;
           for (var c = 0; c < count; c++) {
-            var f = frame([x + (c ? Math.cos(face) * 2.0 : 0), y, z - (c ? Math.sin(face) * 2.0 : 0)], face, o.kids ? 0.7 : 1);
-            var lean = o.load ? 0.35 : 0;
-            var g = child(f, [0, 0, 0], lean * 0.5, 0, 0);
-            person(pen, g, { top: o.top, skirt: o.skirt, legs: o.legs, sleeve: o.sleeve, skin: o.skin, hat: o.hat,
-                             walk: walk + c * 1.3, arm: o.load || o.basket ? -2.6 : Math.sin(walk) * 0.5,
-                             arm2: o.load ? -2.6 : -Math.sin(walk) * 0.5, nod: o.load ? 0.3 : 0 }, t);
-            if (o.load) {
-              pen.part(g, 'box', [0, 4.2, -1.6], [2.4, 2.8, 1.6], o.load);
-              pen.part(g, 'box', [0, 5.9, -0.2], [1.3, 0.14, 2.2], '#6a4a30', { rx: -0.5 });
-            }
-            if (o.basket) pen.part(g, 'cyl', [0, 6.6, 0], [2.2, 0.8, 2.2], '#c8a060');
-            if (role === 'lady' || role === 'lady2') {
-              var u = child(g, [1.2, 4.2, 0.3], -0.25, 0, -0.15);
-              pen.part(u, 'box', [0, 1.6, 0], [0.12, 3.4, 0.12], '#3a3a3a');
-              pen.part(u, 'cone', [0, 3.5, 0], [4.2, 1.2, 4.2], role === 'lady' ? '#2a2a3a' : '#c4402e');
-            }
-            if (kora) {
-              var w = child(g, [1.3, 3.4, 0.8], 0, t * 6, 0);
-              pen.part(w, 'cyl', [0, 0.6, 0], [0.6, 0.7, 0.6], '#e8b23a', { m: 'metal' });
+            var at = [x + (c ? Math.cos(face) * 2.1 : 0), y, z - (c ? Math.sin(face) * 2.1 : 0)];
+            var o = walking ? M.walk(dist / (3.8 * scale) * TAU + c * 0.9, 0.5) : M.merge(M.idle(t, sd + c), M.walk(dist, 0.12));
+            o = M.merge(o, o0, { t: t, scale: scale, propColour: o0.brolly });
+            if (o0.load) { o.lean = 0.3; o.nod = 0.3; o.la = (o.la || 0) * 0.4; o.ra = (o.ra || 0) * 0.4; }
+            if (o0.basket) { o.aimL = [0.6, 3.75, 0.35]; o.aimR = [-0.6, 3.75, 0.35]; }
+            if (o0.brolly) { o.hold = GEAR.brolly; o.aimR = [-0.75, 2.4, 1.05]; o.tip = 0; }
+            if (o0.wheel) { o.hold = GEAR.wheel; o.aimR = [-0.85, 1.35, 1.25]; }
+            if (o0.kids) { o.turn = Math.sin(t * 0.9 + c * 2 + sd) * 0.5; }
+            var fr = person(pen, frame(at, face), o);
+            if (!fr) continue;
+            if (o0.load) doko(pen, fr, o0.load, true);
+            if (o0.monk) shawl(pen, fr);
+            if (o0.basket) {
+              pen.part(child(fr.top, [0, 0.1, 0], 0, 0, 0), 'cyl', [0, 0.35, 0], [2.2, 0.8, 2.2], '#c8a060');
+              pen.part(fr.top, 'sph', [0, 0.82, 0], [1.9, 0.5, 1.9], '#e8b23a');
             }
           }
         }
@@ -859,10 +1010,17 @@
             pen.rod(Rigs.point(f, [-0.7, 0, 0]), Rigs.point(f, [-0.7, -5.2, 0]), 0.08, '#3a3a3a');
             pen.rod(Rigs.point(f, [0.7, 0, 0]), Rigs.point(f, [0.7, -5.2, 0]), 0.08, '#3a3a3a');
             pen.part(f, 'box', [0, -5.3, 0], [1.8, 0.2, 0.8], '#6a4a30');
-            if (i !== 1) {
-              var kid = child(f, [0, -5.3, 0], 0, 0, 0, 0.6);
-              person(pen, kid, { top: i ? '#2f4a8a' : '#8a2a2a', legs: '#2f4a8a', skin: '#f5cd30', arm: -2.6, arm2: -2.6,
-                                 hat: '#c4281c' }, t);
+            if (i !== 1 && global.Mannequin) {
+              // a kid on the seat, both hands up the chains, legs kicking
+              // out forward and tucked back as the swing goes
+              var pump = Math.cos(t * 2.2 + i * 1.9), KID = 0.6;
+              var kid = child(f, [0, -5.2 - 0.5 * KID, 0.05], -0.05 - pump * 0.08, 0, 0, KID);
+              var ko = { sit: 'chair', seat: 0.5, hat: 'cap', hatColour: i ? '#2f4a8a' : '#c4281c', t: t,
+                         lk: -0.3 - pump * 0.6, rk: -0.3 - pump * 0.6, nod: -0.05 - pump * 0.1 };
+              var KT = trunkOf(kid, ko);
+              ko.aimL = reachOn(KT, 1, Rigs.point(f, [0.7, -4.6, 0]), Rigs.point(f, [0.7, -1.0, 0]));
+              ko.aimR = reachOn(KT, -1, Rigs.point(f, [-0.7, -4.6, 0]), Rigs.point(f, [-0.7, -1.0, 0]));
+              person(pen, kid, ko);
             }
           }
         }

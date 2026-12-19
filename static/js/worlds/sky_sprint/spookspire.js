@@ -564,8 +564,20 @@
       };
     });
 
+    /* The witch (one of the maps' mannequins: static/js/game/mannequin.js,
+       through SkySprintFolk) going round the spire on her broom: sat on it
+       side-saddle, legs down one side, turned to look the way she flies,
+       one hand on the stick ahead of her and leaning to it; for the winners
+       she takes her hat off and waves it.  She flies broom-tip first, the
+       sparkles off the bristles behind her, and her way round is wound on
+       frame by frame, so the witching hour speeding her up never makes her
+       jump. */
     Rigs.register('spookspire_witch', function (spec) {
-      var R = spec.r || 50, waved = -9, cackled = -9;
+      var R = spec.r || 50, waved = -9, cackled = -9, a = 0, last = null;
+      function hatInHand(pen, h, o) {
+        var F = global.SkySprintFolk;
+        if (F) F.HATS.witch(pen, child(h, [0, 0.35, 0.1], 0.4, 0, 0), {});
+      }
       return {
         radius: R + 100,
         event: function (kind, msg) { if (kind === 'cp' && msg && msg.finish) waved = Rigs.clock(); },
@@ -573,24 +585,36 @@
           if (t - cackled > 20 && Math.sin(t * 0.13) > 0.99) { cackled = t; if (c && c.sound) c.sound('ss_spookspire_cackle', spec.p, 0.5); }
         },
         draw: function (pen, t, c) {
-          var a = t * (twistOn(c) ? 0.5 : 0.28);
+          var dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
+          if (last === null) a = t * 0.28;
+          last = t;
+          a += (twistOn(c) ? 0.5 : 0.28) * dt;
           var p = [spec.p[0] + Math.cos(a) * R, spec.p[1] + Math.sin(t * 0.7) * 6, spec.p[2] + Math.sin(a) * R];
-          var f = frame(p, Math.atan2(-Math.sin(a), Math.cos(a)) + Math.PI, 1.4);
+          var f = frame(p, Math.atan2(-Math.sin(a), Math.cos(a)), 1.3);
           var g = child(f, [0, 0, 0], Math.sin(t * 1.4) * 0.1, 0, Math.sin(t * 1.1) * 0.15);
-          // the broom, its bristles, the witch riding it side-saddle
-          pen.part(g, 'cyl', [0, 0, 0], [0.3, 7.0, 0.3], '#6a4a2a', { rx: Math.PI / 2 });
-          pen.part(g, 'cone', [0, 0, -4.2], [1.4, 2.4, 1.4], '#c8a050', { rx: -Math.PI / 2 });
-          pen.part(g, 'box', [0, 0.9, 0.3], [1.2, 1.6, 1.0], '#2a1a3a');
-          pen.part(g, 'cone', [0, -0.4, 0.3], [2.0, 1.6, 1.6], '#2a1a3a');
-          pen.part(g, 'sph', [0, 2.0, 0.4], [0.9, 0.9, 0.9], '#8ad87a');
-          pen.part(g, 'cone', [0, 2.2, 0.75], [0.25, 0.5, 0.25], '#8ad87a', { rx: 1.2 });
-          var hat = t - waved < 2.5 ? child(g, [0.9, 2.6, 0.4], 0, 0, -0.9) : child(g, [0, 2.5, 0.3], -0.2, 0, 0);
-          pen.part(hat, 'cyl', [0, 0, 0], [2.0, 0.12, 2.0], '#1a1020');
-          pen.part(hat, 'cone', [0, 0.9, -0.2], [1.0, 1.9, 1.0], '#1a1020', { rx: -0.3 });
-          pen.part(hat, 'box', [0, 0.2, 0], [1.05, 0.2, 1.05], PURPLE_BAND);
-          var hair = Math.sin(t * 8) * 0.2;
-          pen.part(g, 'box', [0, 1.6, -0.3], [1.0, 1.4, 0.3], '#4a2a6a', { rx: 0.5 + hair });
-          pen.part(g, 'box', [0, 0.4, -0.6], [1.2, 0.4, 1.8], '#2a1a3a', { rx: -0.5 + hair });
+          // the broom: its stick, the bristles at the back, their binding
+          pen.part(g, 'cyl', [0, 0, 0.4], [0.28, 7.2, 0.28], '#6a4a2a', { rx: Math.PI / 2 });
+          pen.part(g, 'cone', [0, 0, -3.9], [1.5, 2.4, 1.5], '#c8a050', { rx: Math.PI / 2 });
+          pen.part(g, 'cyl', [0, 0, -2.8], [0.5, 0.3, 0.5], '#4a3a2a', { rx: Math.PI / 2 });
+          var M = global.Mannequin, F = global.SkySprintFolk;
+          if (M && F) {
+            // sat across the stick, facing out to its left, the stick under
+            // the backs of her thighs
+            var seat = child(g, [-0.34, 0.14, 0], 0, Math.PI / 2, 0);
+            var waving = t - waved < 2.5, sway = 0.42;
+            var o = { sit: 'chair', seat: 0, t: t, sway: sway, twist: -0.55, turn: -0.65, nod: 0.1, tilt: 0.15,
+                      lk: Math.sin(t * 2.1) * 0.12, rk: Math.sin(t * 2.1 + 0.8) * 0.12,
+                      hat: waving ? null : F.HATS.witch, kit: [{ k: 'scarf', c: '#6b2fa3' }] };
+            // her right hand on the stick ahead of her (the stick's +z is her right)
+            o.aimR = F.trunk([-2.9, -0.14, 0.34], o);
+            if (waving) {
+              var wv = M.wave(t * 1.3, 1);
+              o.la = -2.6; o.lx = wv.lx; o.holdL = hatInHand;
+            } else {
+              o.aimL = F.trunk([0.6, 0.6, 1.2], o);
+            }
+            F.person(pen, seat, o);
+          }
           if (pen.near) {
             for (var s = 1; s < 6; s++) {
               pen.part(g, 'sph', [Math.sin(t * 9 + s) * 0.4, Math.cos(t * 7 + s) * 0.4, -5 - s * 1.2], [0.4, 0.4, 0.4], '#c8a0ff', { a: 0.5 - s * 0.08, m: 'neon' });

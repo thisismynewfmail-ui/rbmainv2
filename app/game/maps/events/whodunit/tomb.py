@@ -595,15 +595,19 @@ def _rigs(b: ArenaArea, wicks: Sequence) -> None:
     rig(b, "tomb_sieve", 34.0, BASE, 16.4, -0.6, seed=2)
     # ---- the people: the director at his typewriter, the foreman, the
     # guards, the cook; the candles, the generator's smoke, the kites
-    rig(b, "wd_npc", 53.0, HF, -34.6, math.pi, act="read", look="waiter", shirt="#e8e0c8", seed=1)
-    rig(b, "wd_npc", 16.0, BASE, 37.0, 0.0, act="read", look="worker", seed=2)
-    rig(b, "wd_npc", -60.0, BASE, 8.8, 0.0, act="sit", look="worker", shirt="#3a5a8a", seed=3)
-    rig(b, "wd_npc", 6.0, UG, -17.0, -math.pi / 2.0, act="read", look="worker", seed=4)
-    rig(b, "wd_walker", -10.0, BASE, 30.0, 0.0, look="worker", carry="tray", speed=3.0, pause=4.0, seed=1,
+    # (the director typing at his desk in the dig house, the foreman over
+    # the finds, a guard on a bench against his hut, an excavator taking
+    # notes at a gilded chest)
+    rig(b, "wd_npc", 53.0, HF, -34.2, math.pi, act="work", style="type", look="excavator", seat=1.8, top=3.2, bench=1,
+        seed=1)
+    rig(b, "wd_npc", 16.0, BASE, 37.0, 0.0, act="read", look="excavator", hold="notebook", seed=2)
+    rig(b, "wd_npc", -60.0, BASE, 7.9, 0.0, act="sit", look="guard", seat=1.4, bench=5.0, hold="mug", seed=3)
+    rig(b, "wd_npc", 6.0, UG, -15.9, 0.0, act="read", look="excavator", hold="notebook", seed=4)
+    rig(b, "wd_walker", -10.0, BASE, 30.0, 0.0, look="fellah", carry="tray", speed=3.0, pause=4.0, seed=1,
         path=[(-6.0, BASE, 22.0), (-40.0, BASE, 34.0), (-50.0, BASE, 46.0)])
-    rig(b, "wd_walker", 30.0, BASE, 10.0, 0.0, look="worker", speed=3.4, pause=5.0, seed=2,
+    rig(b, "wd_walker", 30.0, BASE, 10.0, 0.0, look="fellah", speed=3.4, pause=5.0, seed=2,
         path=[(20.0, BASE, 10.0), (40.0, BASE, -6.0), (40.0, BASE, 20.0)])
-    rig(b, "wd_walker", 0.0, UG, -16.0, 0.0, look="waiter", carry="lamp", speed=2.6, pause=6.0, seed=3,
+    rig(b, "wd_walker", 0.0, UG, -16.0, 0.0, look="excavator", carry="lamp", speed=2.6, pause=6.0, seed=3,
         path=[(-12.0, UG, -16.0), (12.0, UG, -16.0)])
     rig(b, "wd_candles", 0.0, 0.0, 0.0, 0.0, pts=list(wicks))
     # ---- more hands and more light about the dig
@@ -617,13 +621,15 @@ def _rigs(b: ArenaArea, wicks: Sequence) -> None:
     rig(b, "tomb_sieve", 34.0, BASE, 11.6, 2.6, seed=4)
     rig(b, "tomb_scarabs", 18.0, UG, -31.0, 0.0, r=4.0)
     rig(b, "tomb_flag", 26.0, 8.4, 30.0, 0.5)
-    rig(b, "wd_npc", -36.0, BASE, 59.4, 0.0, act="stir", look="worker", seed=5)
-    rig(b, "wd_npc", -52.0, BASE, 13.2, 0.0, act="sit", look="worker", shirt="#3a5a8a", seed=6)
-    rig(b, "wd_npc", -20.0, UG, -14.0, math.pi / 2.0, act="sweep", look="worker", seed=7)
-    rig(b, "wd_npc", -3.6, UG, -14.0, 0.6, act="read", look="worker", shirt="#e8e0c8", seed=8)
+    # (the cook at his pot on the end of the mess table, a guard sat on the
+    # ground at the fire, a workman sweeping the annex, an excavator's notes)
+    rig(b, "wd_npc", -30.2, BASE, 62.0, -math.pi / 2.0, act="stir", look="fellah", top=1.6, pot=1, seed=5)
+    rig(b, "wd_npc", -52.0, BASE, 11.9, 0.0, act="sit", look="guard", ground=1, seed=6)
+    rig(b, "wd_npc", -20.0, UG, -14.0, math.pi / 2.0, act="sweep", look="fellah", seed=7)
+    rig(b, "wd_npc", -3.6, UG, -14.0, 0.6, act="read", look="excavator", hold="notebook", seed=8)
     rig(b, "wd_smoke", -52.0, 0.6, 16.0, 0.0, n=5, rise=8.0, spread=1.0, size=1.2, colour="#8a8a8a", a=0.3, seed=2)
     rig(b, "wd_smoke", -30.0, 2.0, 62.0, 0.0, n=4, rise=6.0, spread=1.0, size=1.0, colour="#a8a8a8", a=0.25, seed=3)
-    rig(b, "wd_walker", 20.0, BASE, 60.0, 0.0, look="worker", speed=2.8, pause=6.0, seed=4,
+    rig(b, "wd_walker", 20.0, BASE, 60.0, 0.0, look="fellah", speed=2.8, pause=6.0, seed=4,
         path=[(10.0, BASE, 60.0), (30.0, BASE, 54.0), (50.0, BASE, 40.0)])
     rig(b, "wd_birds", 40.0, 40.0, -50.0, 0.0, n=4, r=24.0, colour="#2a2420", speed=0.3, seed=3)
     rig(b, "wd_smoke", gx + 1.2, 3.8, gz, 0.0, n=6, rise=10.0, spread=1.2, size=1.4, colour="#5a5a5a", a=0.35)

@@ -346,26 +346,49 @@
       };
     });
 
+    /* The weather clerk at the dispatch desk (one of the maps' mannequins:
+       static/js/game/mannequin.js, through SkySprintFolk) in his sou'wester,
+       the day's forecast on a clipboard: he waves racers off -- and in the
+       twist takes hold of the storm lever beside him and hauls it back. */
     Rigs.register('weatherworks_clerk', function (spec) {
-      var wave = 0;
+      var wave = 0, pull = 0;
+      function clipboard(pen, h) {
+        pen.part(h, 'box', [0.05, 0.3, 0.35], [0.9, 1.2, 0.06], '#8a5a2a', { rx: -0.5 });
+        pen.part(h, 'box', [0.05, 0.32, 0.38], [0.76, 0.96, 0.03], '#f4f2ea', { rx: -0.5 });
+        pen.part(h, 'box', [0.05, 0.84, 0.12], [0.36, 0.12, 0.1], '#c8ccd4', { rx: -0.5, m: 'metal' });
+      }
       return {
         radius: 50,
-        update: function (dt, t, c) { wave = Rigs.approach(wave, near(c, spec.p, 12, 8) || twistOn(c) ? 1 : 0, 2, dt); },
+        update: function (dt, t, c) {
+          var storm = twistOn(c);
+          wave = Rigs.approach(wave, near(c, spec.p, 12, 8) && !storm ? 1 : 0, 2, dt);
+          pull = Rigs.approach(pull, storm ? 1 : 0, 1.6, dt);
+        },
         draw: function (pen, t, c) {
-          var f = frame(spec.p, spec.yaw || 0, 1.1), storm = twistOn(c);
-          pen.part(f, 'box', [-0.5, 1.0, 0], [0.9, 2.0, 0.9], '#2a3a5a');
-          pen.part(f, 'box', [0.5, 1.0, 0], [0.9, 2.0, 0.9], '#2a3a5a');
-          pen.part(f, 'box', [0, 3.0, 0], [2.1, 2.1, 1.1], '#ffd23a');
-          pen.part(f, 'box', [0, 4.6, 0], [1.2, 1.2, 1.2], '#f5cd30');
-          pen.part(f, 'cone', [0, 5.6, 0], [2.2, 1.0, 2.2], '#ffd23a');
-          var arm = child(f, [1.5, 3.8, 0], storm ? 0.6 + Math.sin(t * 8) * 0.4 : -2.6 + Math.sin(t * 6) * 0.4 * wave, 0, -0.2 * wave);
-          pen.part(arm, 'box', [0, -0.9, 0], [0.9, 2.0, 0.9], '#ffd23a');
-          pen.part(child(f, [-1.5, 3.8, 0], 0, 0, 0.2), 'box', [0, -0.9, 0], [0.9, 2.0, 0.9], '#ffd23a');
-          // the storm lever beside him
-          var lev = child(f, [2.6, 0.0, 0.6], storm ? 0.9 : -0.6, 0, 0);
+          var f = frame(spec.p, spec.yaw || 0, 1.1), storm = pull > 0.5;
+          // the storm lever beside him: pushed away, or hauled back for the storm
+          var throwAt = 0.55 - pull * 0.9 + (storm ? Math.sin(t * 8) * 0.05 : 0);
+          var lev = child(f, [2.6, 0.0, 0.6], throwAt, 0, 0);
           pen.part(f, 'box', [2.6, 0.6, 0.6], [0.8, 1.2, 0.8], '#5a6a78');
           pen.part(lev, 'box', [0, 1.6, 0], [0.2, 2.6, 0.2], STEEL);
           pen.part(lev, 'sph', [0, 2.9, 0], [0.6, 0.6, 0.6], '#e8302a');
+          var M = global.Mannequin, F = global.SkySprintFolk;
+          if (!M || !F) return;
+          var me = frame(spec.p, spec.yaw || 0, 1);
+          var o = M.merge(M.idle(t, 9), { t: t, hat: F.HATS.souwester, hold: clipboard, tip: 0.2 });
+          // the clipboard held up to read, or tucked down while he signals
+          o.aimR = [-0.75, 0.75 + (1 - wave) * 0.25, 1.6];
+          o.nod = 0.25 * (1 - wave) * (1 - pull);
+          if (pull > 0.05) {
+            // his left hand on the knob, leaning back to haul, eyes on the sky
+            var knob = F.inFrame(me, Rigs.point(lev, [0, 2.9, 0]));
+            o.lean = -0.14 * pull; o.nod = -0.35 * pull; o.turn = 0.25 * pull;
+            o.aimL = F.trunk(knob, o);
+          } else if (wave > 0.05) {
+            var wv = M.wave(t, 1);
+            o.la = -2.65 * wave; o.lx = wv.lx * wave + 0.07 * (1 - wave);
+          }
+          F.person(pen, me, o);
         }
       };
     });

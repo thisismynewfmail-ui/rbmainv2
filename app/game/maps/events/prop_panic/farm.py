@@ -472,7 +472,8 @@ def _rigs(b: ArenaArea) -> None:
     rig(b, "farm_swing", 0.0, EAVES - 0.6, -70.0)
     rig(b, "farm_farmer", -12.0, BF, -58.0, job="pitch", yaw=math.pi)
     rig(b, "farm_farmer", -4.0, 0.0, 30.0, job="feed", yaw=0.4)
-    rig(b, "farm_farmer", -60.0, 0.0, -96.0, job="pick", yaw=1.2)
+    # the apple picker under the orchard's corner tree (at -78, -90), facing it
+    rig(b, "farm_farmer", -75.0, 0.0, -91.6, job="pick", yaw=-1.08)
 
 
 # ================================================================ the pen

@@ -717,8 +717,10 @@ def _rigs(b: ArenaArea) -> None:
         skate_path=[(90.0, DINER_F, -19.0), (122.0, DINER_F, -19.0), (118.0, DINER_F, 6.0), (92.0, DINER_F, 6.0),
                     (90.0, DINER_F, -19.0)])
     rig(b, "lanes_jukebox", 84.0, DINER_F, -6.0)
+    # the crooner on his stage, the bartender behind the bar, a game on the
+    # near pool table (pool_p is that table's middle: the player at its end)
     rig(b, "lanes_lounge", 0.0, MEZZ, 30.0, crooner_p=(25.0, MEZZ + 0.8, 35.5), bar_p=(-40.0, MEZZ, 35.6),
-        pool_p=(-62.0, MEZZ, 30.0))
+        pool_p=(-62.0, MEZZ, 26.0))
     loop = [(-120.0, 0.0, 128.0), (-60.0, 0.0, 80.0), (60.0, 0.0, 80.0), (120.0, 0.0, 128.0)]
     rig(b, "lanes_cars", 0.0, 0.0, 80.0, route_path=loop, colour="#f07aa8", delay=0.0)
     rig(b, "lanes_cars", 0.0, 0.0, 80.0, route_path=[(x, y, z) for x, y, z in reversed(loop)], colour="#2ac8c0",

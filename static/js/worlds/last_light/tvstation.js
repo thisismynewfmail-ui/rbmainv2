@@ -224,33 +224,37 @@
     });
 
     /* Captain Cosmo, the kids' show host -- an animatronic astronaut on his
-       moon base: waving, his head turning, his antenna blinking, and his
-       theme tune when somebody comes near. */
+       moon base, one of the maps' mannequins (static/js/game/mannequin.js,
+       through LastLightFolk) half as big again as anybody: his glass
+       helmet with its aerial blinking, the life-support pack on his back,
+       the panel on his chest; waving, his head turning, swaying a little
+       on his stand -- and his theme tune when somebody comes near. */
     Rigs.register('tvstation_cosmo', function (spec) {
-      var p = spec.p, yaw = spec.yaw || 0, st = { heard: 0 };
+      var p = spec.p, yaw = spec.yaw || 0, st = { heard: 0 }, S = 1.45;
       return {
         radius: 50,
         update: function (dt, t, ctx) {
           if (t - st.heard > 12 && ctx.sound && viewerNear(ctx, p, 24)) { st.heard = t; ctx.sound('ll_tvstation_jingle', p, 0.6); }
         },
         draw: function (pen, t) {
+          var M = global.Mannequin, F = global.LastLightFolk;
+          if (!M || !F) return;
           var f = frame(p, yaw + Math.sin(t * 0.4) * 0.2);
-          var S = '#f2f2ee';
-          pen.part(f, 'box', [-0.7, 1.6, 0], [1.1, 3.2, 1.2], S);
-          pen.part(f, 'box', [0.7, 1.6, 0], [1.1, 3.2, 1.2], S);
-          pen.part(f, 'box', [0, 4.6, 0], [3.0, 3.2, 2.0], S);
-          pen.part(f, 'box', [0, 4.8, 1.02], [1.4, 1.0, 0.06], '#2a5ac8');
-          pen.part(f, 'box', [0, 4.2, -1.3], [2.4, 2.8, 0.8], '#c8c8c0');
-          var head = child(f, [0, 7.3, 0], 0, Math.sin(t * 0.9) * 0.6, 0);
-          pen.part(head, 'sph', [0, 0, 0], [2.6, 2.6, 2.6], '#cfe6ff', { a: 0.45 });
-          pen.part(head, 'box', [0, -0.2, 0], [1.4, 1.4, 1.4], '#f2c8a0');
-          pen.part(head, 'box', [0, 1.6, 0], [0.15, 1.4, 0.15], '#8a8a8a');
-          var blink = Math.floor(t * 3) % 2 === 0;
-          pen.part(head, 'sph', [0, 2.4, 0], [0.5, 0.5, 0.5], blink ? '#ff3a3a' : '#5a1a1a', { m: blink ? 'neon' : '' });
-          var wave = child(f, [1.8, 5.6, 0], 0, 0, 2.2 + Math.sin(t * 4) * 0.5);
-          pen.part(wave, 'box', [0, -1.4, 0], [0.9, 2.8, 0.9], S);
-          pen.part(wave, 'box', [0, -3.0, 0], [1.0, 0.8, 1.0], '#c42b2a');
-          pen.part(child(f, [-1.8, 5.6, 0], 0, 0, -0.3), 'box', [0, -1.4, 0], [0.9, 2.8, 0.9], S);
+          var wv = M.wave(t * 0.6, -1);
+          var o = { scale: S, t: t, hat: F.HATS.bubble, blink: Math.floor(t * 3) % 2 === 0,
+                    kit: [{ k: 'backpack', c: '#c8c8c0' }], turn: Math.sin(t * 0.9) * 0.6, nod: -0.05,
+                    ra: wv.ra, rx: wv.rx, la: -0.15, lx: 0.3, ll: 0, rl: 0, spread: 0.06 };
+          var fr = F.person(pen, f, o);
+          if (!fr) return;
+          var B = M.body(), z = B.torso[0].size[2] / 2 + 0.06;
+          pen.part(fr.trunk, 'rbox', [0, 1.3, z], [0.9, 0.62, 0.14], '#2a5ac8');
+          if (pen.near) {
+            for (var k = 0; k < 3; k++) {
+              var lit = Math.floor(t * 2 + k) % 3 === 0;
+              pen.part(fr.trunk, 'box', [-0.25 + k * 0.25, 1.22, z + 0.08], [0.14, 0.14, 0.04], lit ? ['#ff3a3a', '#ffd84a', '#3aff7a'][k] : '#1a2a4a',
+                       lit ? { m: 'neon' } : null);
+            }
+          }
         }
       };
     });

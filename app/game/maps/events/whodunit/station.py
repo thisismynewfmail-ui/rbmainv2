@@ -531,7 +531,7 @@ def _rigs(b: ArenaArea) -> None:
     rig(b, "station_bubbles", 0.0, 0.0, 0.0, 0.0,
         pts=[(x, 0.4, z) for x, z in ((-34.0, 40.0), (44.0, -30.0), (-60.0, -60.0), (66.0, 50.0))])
     rig(b, "station_shafts", 0.0, 120.0, 0.0, 0.0, n=7, r=70.0)
-    rig(b, "station_minisub", 3.0, D1 - 2.4, 44.0, 0.0, moored=[0.0, D1 - 2.0, 44.0], loop_r=46.0)
+    rig(b, "station_minisub", 3.0, D1 - 2.4, 44.0, 0.0, moored_p=[0.0, D1 - 2.0, 44.0], loop_r=46.0)
     rig(b, "station_sonar", 12.8 - 1.0, D2 + 3.9, 0.0, -math.pi / 2.0)
     rig(b, "station_reactor", -45.0, D1 + 3.0, 5.0, 0.0)
     rig(b, "station_tanks", 0.0, D1, 0.0, 0.0, pts=[(-9.74, D1 + 2.0, z) for z in (-56.0, -50.0, -44.0)])
@@ -558,19 +558,21 @@ def _rigs(b: ArenaArea) -> None:
     rig(b, "station_divers", 0.0, 0.0, 0.0, 0.0,
         path=[(-40.0, 0.0, 40.0), (-40.0, 0.0, -40.0), (40.0, 0.0, -40.0), (40.0, 0.0, 40.0)])
     # the crew at work, the help
-    rig(b, "wd_walker", 9.0, D1, 6.0, 0.0, shirt="#f2f0ea", pants="#3a4a6a", carry="tray", speed=4.0, pause=3.0,
+    rig(b, "wd_walker", 9.0, D1, 6.0, 0.0, look="steward", carry="tray", speed=4.0, pause=3.0,
         path=[(9.0, D1, 11.0), (-9.0, D1, 11.0), (-9.0, D1, -11.0)])
-    rig(b, "wd_npc", -12.0, D2, 0.0, -math.pi / 2.0, act="read", shirt="#e8e0c8", pants="#3a4a6a", seed=1)
-    rig(b, "wd_npc", 37.0, D1, -7.6, math.pi, act="stir", look="chef", seed=2)
-    rig(b, "wd_npc", -3.0, D1, -41.6, math.pi, act="chop", shirt="#f2f2f2", pants="#3a4a6a", seed=3)
-    rig(b, "wd_npc", -45.0, D1, -2.6, math.pi, act="read", shirt="#e8783a", pants="#3a3a40", hat="#f2c83a", seed=4)
-    rig(b, "wd_npc", 55.0, D2 + 0.4, -4.0, 0.0, act="sit", shirt="#2a4a6a", pants="#2a4a6a", seed=5)
+    # (each at what they are busy at: the instrument racks, the galley's
+    # range, the lab bench, the reactor, a bunk)
+    rig(b, "wd_npc", -10.4, D2, 0.0, -math.pi / 2.0, act="read", look="scientist", hold="clipboard", seed=1)
+    rig(b, "wd_npc", 37.0, D1, -6.9, math.pi, act="stir", look="chef", top=3.2, pot=1, seed=2)
+    rig(b, "wd_npc", -3.0, D1, -41.15, math.pi, act="chop", look="scientist", top=3.0, seed=3)
+    rig(b, "wd_npc", -45.0, D1, -2.6, 0.0, act="read", look="engineer", hold="clipboard", seed=4)
+    rig(b, "wd_npc", 55.0, D2 + 2.4, -8.6, 0.0, act="read", look="aquanaut", ground=1, seed=5)
     rig(b, "wd_fan", 0.0, C1, -12.0, 0.0, r=2.0, speed=3.0)
     rig(b, "wd_fan", 44.0, C1, 0.0, 0.0, r=2.0, speed=2.6, seed=1)
     rig(b, "wd_smoke", 36.0, D1 + 4.6, -9.6, 0.0, n=4, rise=5.0, spread=0.8, size=1.0, colour="#f0f0f0", a=0.3)
-    rig(b, "wd_npc", 0.0, D2, MODS["S"][3] - 3.6, math.pi, act="read", shirt="#e8783a", pants="#3a3a40", seed=6)
-    rig(b, "wd_npc", -50.0, D2, MODS["W"][3] - 3.4, math.pi, act="sweep", shirt="#5a7a4a", pants="#3a3a40", seed=7)
-    rig(b, "wd_walker", 0.0, D1, -40.0, 0.0, shirt="#f2f2f2", pants="#3a4a6a", speed=3.5, pause=4.0, seed=8,
+    rig(b, "wd_npc", 0.0, D2, MODS["S"][3] - 4.45, 0.0, act="read", look="engineer", hold="clipboard", seed=6)
+    rig(b, "wd_npc", -50.0, D2, MODS["W"][3] - 4.1, 0.0, act="water", look="gardener", top=3.7, seed=7)
+    rig(b, "wd_walker", 0.0, D1, -40.0, 0.0, look="scientist", speed=3.5, pause=4.0, seed=8,
         path=[(-6.0, D1, -36.0), (-6.0, D1, -54.0)])
     rig(b, "wd_clock", HUB[1] - T - 0.06, D2 + 6.4, 8.0, -math.pi / 2.0, r=1.2)
 

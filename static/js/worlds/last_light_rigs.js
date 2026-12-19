@@ -8,7 +8,16 @@
    dying, with where), 'blast' (a fuel barrel), 'roar' (a Tank), 'scream',
    'wipe', 'shot' and 'lightning'.  ctx.players() and ctx.zombies() say
    where everybody is; ctx.wave() is the wave, its phase and whether the
-   lure is sounding.  Nothing here is solid. */
+   lure is sounding.  Nothing here is solid.
+
+   The few people still about the places -- the knights riding their passes
+   at the faire, the Black Knight on his bridge, the juggler nobody booked,
+   the dead waltzing on the Delta Belle, Captain Cosmo on his moon base,
+   whoever is stuck in the caverns' lift -- are the maps' mannequins
+   (static/js/game/mannequin.js): faceless, in the mannequin's own colours,
+   saying who they are with a hat, a little kit and what they hold.  What
+   the place scripts share for them is LastLightFolk, below.  (The infected
+   are not people here: static/js/engine/zombies.js draws them.) */
 (function (global) {
   'use strict';
   var Rigs = global.Rigs;
@@ -33,6 +42,198 @@
 
   /* Heading (yaw) from a to b on the ground. */
   function heading(a, b) { return Math.atan2(b[0] - a[0], b[2] - a[2]); }
+
+  // ============================================================ the folk
+  /* LastLightFolk, for this script and the places' own (loaded after it):
+
+       person(pen, f, o)  Mannequin.draw (nobody at all without it), never
+                          squared off into blocks by an animal's rig
+       waist(o), trunk(p, o), inFrame(f, w), leg(y, z), feet(fr, o)
+                          as Sky Sprint's: where the pose puts the waist; a
+                          point in the figure's frame as aimL / aimR take it;
+                          a world point in a frame's own units; the swing and
+                          knee that put an ankle at (y, z) from its hip; the
+                          frames of the feet draw() put down
+       ghost(pen, a)      a pen that draws everything see-through and pale-
+                          glowing, ``a`` its opacity: the dead, and whatever
+                          fades when you come near
+       armless(pen)       a pen that leaves the arms off (the Black Knight)
+       HATS               helm (a knight's great helm), jester (the cap and
+                          bells), bubble (a spaceman's glass helmet),
+                          fascinator (a feather and a little veil)
+       wear.*(pen, fr, c) bowtie, tabard (a knight's surcoat), stumps */
+  var Folk = (function () {
+    function M() { return global.Mannequin; }
+    function sm(k) { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }
+    function shade(c, k) { var m = M(); return m ? m.shade(c, k) : c; }
+    function place(pen, f, t, at, k, c, anchor, o) { var m = M(); if (m) m.place(pen, f, t, at, k, c, anchor, o); }
+
+    function person(pen, f, o) {
+      var m = M();
+      if (!m || !o) return null;
+      var blocks = pen.blocks;
+      pen.blocks = false;
+      try { return m.draw(pen, f, o); } finally { pen.blocks = blocks; }
+    }
+    function waist(o) {
+      var B = M().body(), bob = o.bob || 0, w = B.waist + bob;
+      if (o.sit === 'astride') return (o.seat || 0) + 0.32 + bob;
+      if (o.sit) {
+        var e = sm(o.sitK === undefined ? 1 : o.sitK), deep = B.leg.size[2] / 2;
+        var sw = o.sit === 'chair' ? (o.seat === undefined ? 1.2 : o.seat) + deep : deep + (o.seat || 0);
+        w = w + (sw - w) * e;
+      }
+      return w;
+    }
+    function trunk(p, o) {
+      var v = [p[0], p[1] - waist(o), p[2]];
+      if (o.hipTurn) v = Rigs.local({ r: Rigs.rot(0, o.hipTurn, 0) }, v);
+      if (o.lean || o.twist || o.sway) v = Rigs.local({ r: Rigs.rot(o.lean || 0, o.twist || 0, o.sway || 0) }, v);
+      return v;
+    }
+    function inFrame(f, w) {
+      var v = Rigs.local(f, [w[0] - f.p[0], w[1] - f.p[1], w[2] - f.p[2]]);
+      return [v[0] / f.s, v[1] / f.s, v[2] / f.s];
+    }
+    function leg(y, z) {
+      var B = M().body(), half = B.leg.size[1] / 2;
+      var a = half, b = B.leg.size[1] - B.foot.size[1] / 2 - half;
+      var d = clamp(Math.hypot(y, z), Math.abs(a - b) + 1e-3, a + b - 1e-3);
+      var phi = Math.atan2(-z, -y);
+      var alpha = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
+      var inner = Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
+      return { s: phi - alpha, k: Math.PI - inner };
+    }
+    function feet(fr, o) {
+      var B = M().body(), out = [], half = B.leg.size[1] / 2, len = B.leg.size[1];
+      var legs = [[1, o.ll || 0, o.lk || 0], [-1, o.rl || 0, o.rk || 0]];
+      for (var i = 0; i < 2; i++) {
+        var sd = legs[i][0], sw = legs[i][1], kn = legs[i][2];
+        var L = child(fr.pelvis, [sd * B.leg.x, 0, 0], sw, 0, sd * (o.spread || 0));
+        if (Math.abs(kn) > 0.02) {
+          var K = child(L, [0, -half, 0], kn, 0, 0);
+          out.push(child(K, [0, -(len - B.foot.size[1] / 2 - half), 0], -(sw + kn), 0, 0));
+        } else {
+          out.push(child(L, [0, -(len - B.foot.size[1] / 2), 0], -sw, 0, 0));
+        }
+      }
+      return out;
+    }
+
+    /* Pens over a pen.  A ghost draws every part see-through and glowing
+       (the mannequin's own colours, pale with it); armless leaves out the
+       mannequin's arms -- its rounded limbs in its beige. */
+    function over(pen, part) {
+      return { near: pen.near, eye: pen.eye, blocks: false, part: part,
+               away: function (p) { return pen.away(p); },
+               rod: function (a, b, w, c, o, k) { pen.rod(a, b, w, c, o, k); } };
+    }
+    function ghost(pen, a) {
+      return over(pen, function (f, kind, at, size, c, o) {
+        var oo = {};
+        if (o) for (var k in o) if (o.hasOwnProperty(k)) oo[k] = o[k];
+        oo.a = (o && o.a !== undefined ? o.a : 1) * a;
+        oo.m = 'neon';
+        pen.part(f, kind, at, size, c, oo);
+      });
+    }
+    function armless(pen) {
+      var skin = M() && M().SKIN;
+      return over(pen, function (f, kind, at, size, c, o) {
+        if (kind === 'rlimb' && c === skin) return;
+        pen.part(f, kind, at, size, c, o);
+      });
+    }
+
+    // ------------------------------------------------------------- hats
+    /* Each on ``top``, the crown of the head (y up, the face toward +z);
+       the head is 1.46 across and 1.40 deep, its top at y = 0. */
+    var HATS = {
+      // a knight's great helm: a flat-topped pot over the whole head, the
+      // eye slit across it, breaths down the front, a crest on top in his
+      // colour (o.band); o.glow lights the slit
+      helm: function (pen, f, o) {
+        var c = o.hatColour || '#a8acb4';
+        pen.part(f, 'rbox', [0, -0.62, 0], [1.66, 1.56, 1.6], c, { m: 'metal' });
+        pen.part(f, 'cyl', [0, 0.17, 0], [1.6, 0.08, 1.54], shade(c, -0.15), { m: 'metal' });
+        pen.part(f, 'box', [0, -0.5, 0.81], [1.3, 0.13, 0.06], o.glow || '#141414', o.glow ? { m: 'neon' } : null);
+        if (pen.near !== false) {
+          pen.part(f, 'box', [0, -0.95, 0.81], [0.1, 0.5, 0.05], shade(c, -0.3), { m: 'metal' });
+          pen.part(f, 'box', [0, -0.62, 0], [1.7, 0.1, 1.64], shade(c, -0.2), { m: 'metal' });
+        }
+        if (o.band) {
+          pen.part(f, 'box', [0, 0.32, 0], [0.16, 0.34, 1.0], shade(c, -0.2), { m: 'metal' });
+          pen.part(f, 'sph', [0, 0.62, -0.1], [0.5, 0.6, 1.1], o.band);
+        }
+      },
+      // the fool's cap: a band, two floppy horns and a bell on each
+      jester: function (pen, f, o) {
+        var c = o.hatColour || '#c42b2a', c2 = o.band || '#2a5ab8';
+        pen.part(f, 'rbox', [0, -0.26, 0], [1.6, 0.36, 1.54], '#e8b83a');
+        place(pen, f, 'hemi', [0, -0.3, 0], [1.86, 1.4, 1.8], c, [0, 0, 0]);
+        var t = o.t || 0;
+        for (var s = -1; s <= 1; s += 2) {
+          var h = child(f, [s * 0.4, 0.2, 0], 0, 0, -s * (0.75 + Math.sin(t * 5 + s) * 0.08));
+          pen.part(h, 'cone', [0, 0.65, 0], [0.62, 1.4, 0.62], s < 0 ? c : c2);
+          var tip = child(h, [0, 1.3, 0], 0, 0, -s * 1.2);
+          pen.part(tip, 'cone', [0, 0.25, 0], [0.32, 0.6, 0.32], s < 0 ? c : c2);
+          pen.part(tip, 'sph', [0, 0.6, 0], [0.3, 0.3, 0.3], '#e8c83a', { m: 'metal' });
+        }
+      },
+      // a spaceman's glass bubble on its collar ring, an aerial on top
+      // with a light that blinks (o.blink)
+      bubble: function (pen, f, o) {
+        var c = o.hatColour || '#d8dce4';
+        pen.part(f, 'cyl', [0, -1.52, 0], [2.1, 0.3, 2.06], c, { m: 'metal' });
+        pen.part(f, 'sph', [0, -0.62, 0], [2.3, 2.3, 2.3], '#cfe6ff', { a: 0.4, m: 'glass' });
+        pen.part(f, 'cyl', [0, 0.95, 0], [0.12, 1.2, 0.12], '#8a8a8a', { m: 'metal' });
+        pen.part(f, 'sph', [0, 1.62, 0], [0.42, 0.42, 0.42], o.blink ? '#ff3a3a' : '#5a1a1a', o.blink ? { m: 'neon' } : null);
+      },
+      // a lady's fascinator: a little dish of a hat over one eye, a
+      // feather curling up off it
+      fascinator: function (pen, f, o) {
+        var c = o.hatColour || '#2a2a3a';
+        pen.part(f, 'cyl', [0.35, 0.02, 0.18], [0.9, 0.12, 0.8], c, { rz: -0.25, rx: 0.1 });
+        pen.part(child(f, [0.45, 0.1, 0.0], -0.4, 0, -0.5), 'sph', [0, 0.55, 0], [0.2, 1.2, 0.36], o.band || '#e8e0f0');
+      }
+    };
+
+    // ------------------------------------------------------------- wear
+    var wear = {
+      bowtie: function (pen, fr, c) {
+        var B = M().body();
+        place(pen, fr.trunk, 'bowtie', [0, B.neck.y - 0.24, B.torso[0].size[2] / 2 + 0.06], [0.62, 0.62, 0.9],
+              c || '#16161c', [0, 0, 0]);
+      },
+      // a knight's surcoat: a panel down the front and one down the back,
+      // to the knees, a belt round it, a cross on the chest (o: cross colour)
+      tabard: function (pen, fr, c, cross) {
+        var B = M().body(), T = fr.trunk, P = fr.pelvis, d = B.torso[0].size[2] / 2 + 0.05;
+        for (var s = -1; s <= 1; s += 2) {
+          pen.part(T, 'box', [0, 1.2, s * d], [1.2, 1.9, 0.06], c);
+          pen.part(P, 'box', [0, -0.45, s * (B.hips.size[2] / 2 + 0.06)], [1.1, 1.1, 0.06], c);
+        }
+        pen.part(T, 'box', [0, 0.32, 0], [B.torso[1].size[0] + 0.1, 0.16, B.torso[1].size[2] + 0.12], '#3a2a1a');
+        if (cross && pen.near !== false) {
+          pen.part(T, 'box', [0, 1.35, d + 0.04], [0.2, 1.0, 0.03], cross);
+          pen.part(T, 'box', [0, 1.5, d + 0.04], [0.8, 0.2, 0.03], cross);
+        }
+      },
+      // what is left of a pair of arms: a stub at each shoulder
+      stumps: function (pen, fr, c) {
+        var B = M().body();
+        for (var s = -1; s <= 1; s += 2) {
+          pen.part(fr.trunk, 'rlimb', [s * B.arm.x, B.arm.y - 0.22, 0], [B.arm.size[0], 0.62, B.arm.size[2]], M().SKIN);
+          pen.part(fr.trunk, 'box', [s * B.arm.x, B.arm.y - 0.55, 0], [B.arm.size[0] * 0.9, 0.08, B.arm.size[2] * 0.9], c || '#8a1a1a');
+        }
+      }
+    };
+
+    return { person: person, waist: waist, trunk: trunk, inFrame: inFrame, leg: leg, feet: feet,
+             ghost: ghost, armless: armless, HATS: HATS, wear: wear, smooth: sm };
+  })();
+  global.LastLightFolk = Folk;
+  var leg = Folk.leg;
 
   // ------------------------------------------------------- the places
   // (each new place's kinds go here)
@@ -5040,16 +5241,23 @@
 
   /* The lift, stuck in its shaft over the lobby: the cage hanging on its
      cable, its light going on and off, now and then a jolt and sparks --
-     and somebody inside knocking, when you come close. */
+     and somebody inside: the caves' guide (a mannequin through
+     LastLightFolk, in a hard hat and a lanyard), sat on the floor against
+     the back of the cage hugging their knees, who gets up when you come
+     close, waves both arms for help and bangs on the cage, and sits back
+     down once you have gone. */
   Rigs.register('stuck_elevator', function (spec) {
     var f0 = frame(spec.p, spec.yaw || 0), cable = spec.cable || 22, knocked = -10, jolted = -100;
+    var up = 0, alert = false;
     return {
       radius: 50,
       update: function (dt, t, ctx) {
-        if (t - knocked > 7 && ctx.sound && nearest(ctx.players ? ctx.players() : [], spec.p, 26)) {
+        alert = !!(ctx.players && nearest(ctx.players(), spec.p, 26));
+        if (t - knocked > 7 && ctx.sound && alert) {
           knocked = t;
           ctx.sound('ll_knock', spec.p, 1);
         }
+        up = approach(up, alert ? 1 : 0, alert ? 1.4 : 0.6, dt);
         if (Math.floor(t / 23) !== Math.floor((t - dt) / 23)) jolted = t;
       },
       draw: function (pen, t) {
@@ -5065,8 +5273,31 @@
         var on = Math.sin(t * 9) * Math.sin(t * 2.3) > -0.2;
         pen.part(car, 'box', [0, 3.0, 0], [2.0, 0.2, 2.0], on ? '#fff2d8' : '#3a3a3a', { m: on ? 'neon' : '' });
         if (on) pen.part(car, 'sph', [0, 0, 0], [6, 6, 6], '#fff2d8', { m: 'neon', a: 0.06 });
-        pen.part(car, 'box', [-1.2, -1.6, -2.0], [1.0, 2.6, 0.6], '#1a1a1e');
-        pen.part(car, 'box', [-1.2, -0.0, -2.0], [0.7, 0.7, 0.6], '#1a1a1e');
+        var M = global.Mannequin;
+        if (M) {
+          var B = M.body(), k = Folk.smooth(1 - up), standing = up > 0.9;
+          // on the floor against the back, knees up -- or up on their feet:
+          // the legs worked out so the feet stay on the floor between
+          var o = { sit: 'ground', sitK: 1 - up, t: t, hat: 'hardhat', hatColour: '#f2b01e', kit: [{ k: 'lanyard', c: '#c42b2a' }],
+                    lean: -0.12 * k, nod: 0.35 * k - 0.25 * up, bob: drop > 0.05 ? -0.06 : 0 };
+          var w = Folk.waist(o), reach = Math.acos(clamp(w / B.leg.size[1], 0, 1));
+          var auto = -Math.max((Math.PI / 2 - 0.06) * k, reach);
+          var lg = leg(-(w - B.foot.size[1] / 2), 1.35 * k);
+          o.ll = lg.s - auto; o.rl = lg.s - auto; o.lk = lg.k; o.rk = lg.k;
+          if (standing) {
+            // help! both arms going over the head, a step from foot to foot
+            var wv = Math.sin(t * 6.5);
+            o.la = -2.75 + wv * 0.35; o.ra = -2.75 - wv * 0.35; o.lx = 0.35 + wv * 0.1; o.rx = 0.35 - wv * 0.1;
+            o.nod = -0.3; o.turn = Math.sin(t * 1.3) * 0.25;
+          } else {
+            // the arms round the knees
+            var kn = Folk.trunk([0, w + 0.35, 1.15 * k + 0.6 * (1 - k)], o);
+            o.aimL = [0.6, kn[1], kn[2]]; o.aimR = [-0.6, kn[1], kn[2]];
+            if (k > 0.9) o.turn = Math.sin(t * 0.19) > 0.8 ? 0.5 : 0;
+          }
+          var fr = Folk.person(pen, child(car, [-1.0, -3.1, -3.0], 0, 0, 0), o);
+          if (fr && on && pen.near) pen.part(fr.top, 'cyl', [0, -0.25, 0.92], [0.3, 0.2, 0.3], '#fff2d8', { rx: Math.PI / 2, m: 'neon' });
+        }
         if (t - jolted < 0.8) {
           for (var s2 = 0; s2 < 6; s2++) {
             var q = (t - jolted) / 0.8;

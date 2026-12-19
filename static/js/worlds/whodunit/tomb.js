@@ -148,7 +148,7 @@
   var Rigs = global.Rigs, W = global.WdRig;
   if (Rigs && W) {
     var frame = Rigs.frame, child = Rigs.child;
-    var figure = W.figure, dist = W.dist;
+    var person = W.person, statue = W.statue, dist = W.dist, mix = W.mix, pose = W.pose, grip = W.grip;
     var Z0 = frame([0, 0, 0], 0, 1);
     function viewer(ctx) { return ctx.viewer ? ctx.viewer() : null; }
     function viewerNear(ctx, p, r) { var v = viewer(ctx); return !!(v && v.eye && dist(v.eye, p) < r); }
@@ -182,8 +182,8 @@
       return [path[0][0], path[0][1], path[0][2], 0];
     }
     function wrap(a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; }
-    var WORKER = { shirt: '#f2ece0', pants: '#f2ece0', sleeve: '#f2ece0', skin: '#8a5a3a',
-                   hat: function (pen, h) { pen.part(h, 'cyl', [0, 1.4, 0], [1.4, 0.6, 1.4], '#f2ece0'); } };
+    // the workmen in their white turbans
+    var WORKER = { hat: W.HATS.turban, hatColour: '#f2ece0', kit: [{ k: 'scarf', c: '#c8a070' }] };
 
     /* The generator: its flywheel, its chug, its exhaust. */
     Rigs.register('tomb_generator', function (spec, ctx) {
@@ -229,6 +229,7 @@
        workman pushing it. */
     Rigs.register('tomb_cart', function (spec, ctx) {
       var path = spec.path || [spec.p, spec.p];
+      var len = W.pathLength(path), steps = W.strider(2 * len, 0.45);
       return {
         radius: 80,
         at: path[0],
@@ -241,7 +242,10 @@
           [[-0.9, 1.0], [0.9, 1.0], [-0.9, -1.0], [0.9, -1.0]].forEach(function (w) {
             pen.part(child(f, [w[0], 0.5, w[1]], t * 3, 0, 0), 'cyl', [0, 0, 0], [0.9, 0.2, 0.9], '#2a2a2a', { rz: Math.PI / 2 });
           });
-          figure(pen, child(f, [0, 0, -2.4], 0, 0, 0), WORKER, { la: 1.4, ra: 1.4, lean: 0.4, ll: Math.sin(t * 6) * 0.4, rl: -Math.sin(t * 6) * 0.4 });
+          // the workman behind it, leaning into it, both hands on its back
+          // edge, his steps matched to the rails' run
+          person(pen, child(f, [0, 0, -2.75], 0, 0, 0), mix(steps(c * len), WORKER, { t: t, lean: 0.45, nod: -0.3,
+            aimL: grip(1, 0.55, 0.12, 0.45), aimR: grip(-1, -0.55, 0.12, 0.45) }));
         }
       };
     });
@@ -280,19 +284,24 @@
         radius: 50,
         draw: function (pen, t) {
           var f = frame(spec.p, spec.yaw || 0, 1);
-          figure(pen, f, { shirt: '#e8e0c8', pants: '#8a7a5a', skin: '#e8b890', hat: function (pen2, h) {
-            pen2.part(h, 'cyl', [0, 1.3, 0], [2.0, 0.12, 2.0], '#d8c898'); pen2.part(h, 'box', [0, 1.6, 0], [1.1, 0.6, 1.1], '#d8c898');
-          } }, { la: 1.5, ra: 0.9, lx: 0.2, nod: 0.3, lean: 0.15 });
+          // in his sun helmet, close up behind the camera, a hand on it, the
+          // flash-pan held up high in the other
+          var c0 = t % 11;
+          var pfr = person(pen, child(f, [0, 0, 0.6], 0, 0, 0), mix(pose('idle', t, 4), {
+            t: t, hat: W.HATS.pith, kit: [{ k: 'neckerchief', c: '#c8a040' }], lean: 0.12, nod: 0.15,
+            aimR: [-0.45, 2.5, 1.5], aimL: [0.95, 3.6, 1.1], turn: c0 < 3 ? 0 : Math.sin(t * 0.4) * 0.3 }));
+          var fl = pfr ? Rigs.point(pfr.hand.l, [0, 0.45, 0]) : Rigs.point(f, [0.8, 6.2, 2.2]);
           pen.part(f, 'box', [0, 4.6, 2.0], [1.2, 1.0, 1.4], '#2a1a12');
           pen.part(f, 'box', [0, 4.6, 2.9], [0.6, 0.6, 0.4], '#5a5a60', { m: 'metal' });
           [[-0.5, 1.6], [0.5, 1.6], [0, 2.6]].forEach(function (l) { pen.part(child(f, [l[0], 2.0, l[1]], (l[1] - 2.0) * 0.2, 0, -l[0] * 0.3), 'box', [0, 0, 0], [0.1, 4.2, 0.1], '#5a4028'); });
-          var c = t % 11;
+          var c = c0, FW = frame(fl, spec.yaw || 0, 1);
           if (c < 0.25) {
-            pen.part(f, 'sph', [0.8, 6.2, 2.2], [3.0, 3.0, 3.0], '#ffffff', { m: 'neon', a: 1 - c * 4 });
+            pen.part(FW, 'sph', [0, 0.4, 0], [3.0, 3.0, 3.0], '#ffffff', { m: 'neon', a: 1 - c * 4 });
             if (t - flashed > 5 && ctx.sound && viewerNear(ctx, spec.p, 30)) { flashed = t; ctx.sound('wd_tomb_flash', spec.p, 0.6); }
           }
-          if (c < 3) pen.part(f, 'sph', [0.8, 6.6 + c * 0.8, 2.2], [0.6 + c * 0.6, 0.6 + c * 0.6, 0.6 + c * 0.6], '#d8d8d8', { a: 0.4 * (1 - c / 3) });
-          pen.part(f, 'box', [0.8, 5.8, 2.2], [0.6, 0.1, 0.4], '#5a5a60', { m: 'metal' });
+          if (c < 3) pen.part(FW, 'sph', [0, 0.8 + c * 0.8, 0], [0.6 + c * 0.6, 0.6 + c * 0.6, 0.6 + c * 0.6], '#d8d8d8', { a: 0.4 * (1 - c / 3) });
+          pen.part(FW, 'box', [0, 0, 0], [0.6, 0.1, 0.4], '#5a5a60', { m: 'metal' });
+          pen.part(FW, 'box', [0, -0.25, 0], [0.08, 0.5, 0.08], '#3a3a40');
         }
       };
     });
@@ -366,7 +375,7 @@
                        hat: function (pen2, h) { pen2.part(h, 'box', [0, 0.8, -0.2], [1.5, 1.4, 1.4], GOLD, { m: 'metal' }); } };
           pts.forEach(function (q, i) {
             var f = frame(q, 0, 1.15);
-            figure(pen, f, LOOK, { la: 0.2, ra: 1.0, rx: 0.2, turn: turns[i], hold: function (pen2, hand, side) {
+            statue(pen, f, LOOK, { la: 0.2, ra: 1.0, rx: 0.2, turn: turns[i], hold: function (pen2, hand, side) {
               if (side > 0) pen2.part(hand, 'box', [0, -1.6, 0], [0.18, 4.6, 0.18], GOLD, { m: 'metal' });
             } });
             pen.part(f, 'box', [0, 2.4, 0.5], [1.6, 1.0, 0.1], GOLD, { m: 'metal' });
@@ -448,11 +457,21 @@
         radius: 40,
         draw: function (pen, t) {
           var f = frame(spec.p, spec.yaw || 0, 1);
-          var sh = Math.sin(t * 9) * 0.2;
-          figure(pen, f, WORKER, { la: 1.2 + sh, ra: 1.2 - sh, lean: 0.25 });
-          for (var k = 0; k < 4; k++) {
-            var u = (t * 1.5 + k / 4) % 1;
-            pen.part(Z0, 'box', [spec.p[0] + Math.sin(k) * 0.6, spec.p[1] + 2.0 - u * 2.0, spec.p[2] + 2.4], [0.1, 0.3, 0.1], '#d8b888', { a: 0.7 });
+          // the sieve held out in both hands, shaken from side to side, the
+          // sand sifting down out of it
+          var sh = Math.sin(t * 9) * 0.22;
+          var sfr = person(pen, f, mix(WORKER, { t: t, lean: 0.25, nod: 0.45, twist: sh * 0.3,
+            aimL: grip(1, 0.62 + sh, 0.75, 0.25), aimR: grip(-1, -0.62 + sh, 0.75, 0.25) }));
+          if (sfr) {
+            var mid = [(sfr.hand.l.p[0] + sfr.hand.r.p[0]) / 2, (sfr.hand.l.p[1] + sfr.hand.r.p[1]) / 2 + 0.25,
+                       (sfr.hand.l.p[2] + sfr.hand.r.p[2]) / 2];
+            var sv = frame(mid, spec.yaw || 0, 1);
+            pen.part(sv, 'cyl', [0, 0, 0.35], [2.0, 0.34, 1.6], '#8a6a44');
+            pen.part(sv, 'cyl', [0, -0.12, 0.35], [1.8, 0.04, 1.4], '#c8b888', { a: 0.75 });
+            for (var k = 0; k < 4; k++) {
+              var u = (t * 1.5 + k / 4) % 1;
+              pen.part(sv, 'box', [Math.sin(k) * 0.5, -0.3 - u * (mid[1] - spec.p[1] - 0.3), 0.35 + Math.cos(k * 1.3) * 0.4], [0.1, 0.3, 0.1], '#d8b888', { a: 0.7 });
+            }
           }
         }
       };

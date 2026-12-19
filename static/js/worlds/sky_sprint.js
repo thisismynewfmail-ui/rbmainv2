@@ -1550,7 +1550,12 @@
     var CR_LOOK = { stone: ['#c8a868', '#8a6a3a', '#3ad8a8'], toy: ['#ff5a8a', '#ffd84a', '#3ad8ff'],
                     iron: ['#5a5e66', '#2a2a2e', '#ff6a2a'], ice: ['#bfe4f4', '#7ab8e8', '#ffffff'] };
     /* A giant's boot coming down out of the sky, his trouser leg going up
-       out of sight; or his fork, held in a fist the size of a cottage. */
+       out of sight; or his fork, held in a fist the size of a cottage.  The
+       giant is one of the maps' mannequins (static/js/game/mannequin.js),
+       so his leg and his fist are in its colours. */
+    var MQ = global.Mannequin;
+    var GIANT = { legs: MQ ? MQ.LEGS : '#3a3d42', cuff: MQ ? MQ.shade(MQ.LEGS, -0.25) : '#2b2d31',
+                  skin: MQ ? MQ.SKIN : '#e8d9b8', knuckle: MQ ? MQ.shade(MQ.SKIN, -0.08) : '#d6c8a9' };
     function drawGiantCrusher(r, cr, h, time) {
       var x0 = cr.rect[0], x1 = cr.rect[1], z0 = cr.rect[2], z1 = cr.rect[3];
       var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, bot = cr.y + h, t = cr.t;
@@ -1566,9 +1571,10 @@
           put(r, 'box', cx + fx * (L * 0.08 - lc * 1.0), bot + t * 0.82 + lc * 0.5, cz + fz * (L * 0.08 - lc * 1.0), 0, yaw, 0,
               W * 0.6, 0.18, 0.3, '#e8d8a8');
         }
+        // (the giant is one of the maps' mannequins: his trousers are its charcoal)
         var legTop = cr.y + cr.up + t + 60;
-        put(r, 'cyl', cx - fx * L * 0.2, (bot + t + 8 + legTop) / 2, cz - fz * L * 0.2, 0, 0, 0, W * 1.3, legTop - bot - t - 8, W * 1.3, '#3a5a9a');
-        put(r, 'cyl', cx - fx * L * 0.2, bot + t + 8.4, cz - fz * L * 0.2, 0, 0, 0, W * 1.36, 1.2, W * 1.36, '#2a4a7a');
+        put(r, 'cyl', cx - fx * L * 0.2, (bot + t + 8 + legTop) / 2, cz - fz * L * 0.2, 0, 0, 0, W * 1.3, legTop - bot - t - 8, W * 1.3, GIANT.legs);
+        put(r, 'cyl', cx - fx * L * 0.2, bot + t + 8.4, cz - fz * L * 0.2, 0, 0, 0, W * 1.36, 1.2, W * 1.36, GIANT.cuff);
       } else {
         // the fork: four tines whose points are what comes down
         for (var k = 0; k < 4; k++) {
@@ -1579,9 +1585,10 @@
         put(r, 'box', cx, bot + t + 0.4, cz, 0, yaw, 0, 1.0, 1.2, L, '#d8dce4', 1, 1);
         put(r, 'box', cx, bot + t + 4.0, cz, 0, yaw, 0, 1.2, 6.0, 2.0, '#d8dce4', 1, 1);
         put(r, 'cyl', cx, bot + t + 16, cz, 0, 0, 0, 1.6, 18, 1.6, '#c8a040', 1, 1);
-        put(r, 'sph', cx, bot + t + 26, cz, 0, 0, 0, 9, 8, 7, '#f0c8a0');
-        for (var fg = 0; fg < 4; fg++) put(r, 'sph', cx + 3.4, bot + t + 23 + fg * 1.6, cz - 1.5 + fg * 1.0, 0, 0, 0, 3, 2, 2.4, '#e8b890');
-        put(r, 'cyl', cx, bot + t + 40, cz, 0, 0, 0, 8, 22, 8, '#3a5a9a');
+        // (his fist and his forearm are the mannequin's beige)
+        put(r, 'sph', cx, bot + t + 26, cz, 0, 0, 0, 9, 8, 7, GIANT.skin);
+        for (var fg = 0; fg < 4; fg++) put(r, 'sph', cx + 3.4, bot + t + 23 + fg * 1.6, cz - 1.5 + fg * 1.0, 0, 0, 0, 3, 2, 2.4, GIANT.knuckle);
+        put(r, 'cyl', cx, bot + t + 40, cz, 0, 0, 0, 8, 22, 8, GIANT.skin);
       }
     }
     function drawCrushers(r, time) {

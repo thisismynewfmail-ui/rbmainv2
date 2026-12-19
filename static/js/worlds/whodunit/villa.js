@@ -142,7 +142,8 @@
   var Rigs = global.Rigs, W = global.WdRig;
   if (Rigs && W) {
     var frame = Rigs.frame, child = Rigs.child, hash = Rigs.hash;
-    var figure = W.figure, dist = W.dist;
+    var person = W.person, statue = W.statue, dist = W.dist, mix = W.mix, pose = W.pose, grip = W.grip;
+    var HATS = W.HATS, WEAR = W.WEAR, PROPS = W.PROPS;
     var Z0 = frame([0, 0, 0], 0, 1);
     var STONE_LOOK = { skin: MARBLE, shirt: MARBLE, pants: MARBLE, shoes: MARBLE, hands: MARBLE, hair: '#e2ddd2',
                        eyes: '#d8d2c6', mouth: '#d8d2c6' };
@@ -221,7 +222,7 @@
               pen2.part(hand, 'box', [0, 3.4, 0], [1.1, 0.14, 0.14], MARBLE);
             };
           }
-          figure(pen, f, STONE_LOOK, po);
+          statue(pen, f, STONE_LOOK, po);
           pen.part(f, 'box', [0.2, 2.4, 0.05], [2.2, 1.4, 1.2], '#e8e4dc', { rz: 0.25 });
           pen.part(f, 'box', [-0.6, 3.6, 0.1], [0.9, 2.2, 1.1], '#e8e4dc', { rz: -0.3 });
         }
@@ -255,7 +256,7 @@
         draw: function (pen, t) {
           var q = along(path, st.u);
           var f = frame([q[0], q[1], q[2]], q[3] + Math.PI, 1.15);
-          var h = figure(pen, f, LOOK, { la: 2.5, ra: 2.5, lx: -0.5, rx: -0.5, nod: 0.5 });
+          var h = statue(pen, f, LOOK, { la: 2.5, ra: 2.5, lx: -0.5, rx: -0.5, nod: 0.5 });
           pen.part(f, 'box', [0, 1.4, 0], [2.4, 2.8, 1.6], '#c8c4bc');
           pen.part(child(f, [-0.8, 4.4, -0.6], 0.3, -0.5, 0.4), 'box', [0, 0.6, -1.6], [0.3, 3.6, 3.0], '#d0ccc4');
           pen.part(child(f, [0.8, 4.4, -0.6], 0.3, 0.5, -0.4), 'box', [0, 0.6, -1.6], [0.3, 3.6, 3.0], '#d0ccc4');
@@ -439,18 +440,31 @@
 
     /* A fisherman rowing slowly round, his line out. */
     Rigs.register('villa_rowboat', function (spec) {
-      var LOOK = { shirt: '#f2efe8', pants: '#3a3a4a', hat: '#c8b070' };
+      // the fisherman in his straw hat on the thwart, facing the stern as
+      // a rower does, pulling on both oars (they pivot in their rowlocks,
+      // the blades dipping on the pull)
+      var LOOK = { hat: 'sunhat', hatColour: '#d8c898', band: '#3a3a4a', kit: [{ k: 'neckerchief', c: '#2a5a9a' }] };
       return {
         radius: 120,
         at: spec.p,
         draw: function (pen, t) {
           var a = t * 0.04, x = spec.p[0] + Math.cos(a) * 14, z = spec.p[2] + Math.sin(a) * 9;
-          var f = frame([x, spec.p[1] + Math.sin(t * 1.2) * 0.08, z], a + Math.PI, 1);
+          var head = Math.atan2(-Math.sin(a) * 14, Math.cos(a) * 9);
+          var f = frame([x, spec.p[1] + Math.sin(t * 1.2) * 0.08, z], head, 1);
           pen.part(f, 'box', [0, 0.3, 0], [2.6, 1.0, 7.0], '#6a4a2a');
-          var stroke = Math.sin(t * 2.2);
-          figure(pen, frame([x, spec.p[1] - 1.6, z], a + Math.PI, 1), LOOK, { ll: 1.4, rl: 1.4, la: 1.2 + stroke * 0.5, ra: 1.2 + stroke * 0.5, lean: stroke * 0.2 });
+          pen.part(f, 'box', [0, 0.32, 0.7], [2.4, 0.16, 0.9], '#8a6a4a');
+          var stroke = Math.sin(t * 2.2), pull = Math.cos(t * 2.2);
+          var fr = person(pen, child(f, [0, -0.2, 0.7], 0, Math.PI, 0), mix(LOOK, { t: t, sit: 'chair', seat: 0.6,
+            lean: -stroke * 0.25, nod: 0.05,
+            aimL: [0.55, 0.25 + pull * 0.1, 1.1 + stroke * 0.4], aimR: [-0.55, 0.25 + pull * 0.1, 1.1 + stroke * 0.4] }));
           for (var sd = -1; sd <= 1; sd += 2) {
-            pen.part(child(f, [sd * 1.3, 0.9, 0], 0, sd * stroke * 0.5, sd * 0.3), 'box', [sd * 2.0, 0, 0], [4.0, 0.12, 0.3], '#8a6a4a');
+            // each oar from the hand out to its blade in the water (in on the
+            // pull, lifted clear on the way back), over its rowlock
+            var hand = fr ? fr.hand[sd > 0 ? 'r' : 'l'].p : Rigs.point(f, [sd * 0.5, 1.4, -0.4]);
+            var blade = Rigs.point(f, [sd * 4.4, pull > 0 ? -0.1 : 0.35, -0.4 - stroke * 1.6]);
+            pen.rod(hand, blade, 0.14, '#8a6a4a');
+            pen.part(frame(blade, head, 1), 'box', [0, 0, 0], [0.9, 0.08, 0.45], '#8a6a4a', { rz: sd * 0.25 });
+            pen.part(f, 'cyl', [sd * 1.3, 0.95, -0.4], [0.12, 0.3, 0.12], '#3a3a40', { m: 'metal' });
           }
         }
       };
@@ -492,16 +506,17 @@
        flying at every blow of the mallet. */
     Rigs.register('villa_sculptor', function (spec, ctx) {
       var block = spec.block, tapped = -99;
-      var LOOK = { shirt: '#f2efe8', pants: '#5a4a3a', hat: function (pen, h) {
-        pen.part(h, 'cyl', [0, 1.3, -0.1], [1.5, 0.4, 1.5], '#2a2a30', { rx: 0.2 });
-      } };
+      // the sculptor in his beret and smock-apron: the chisel held to the
+      // marble in his left hand, the mallet coming down on it in his right
+      var LOOK = { hat: 'beret', hatColour: '#2a2a30', kit: [{ k: 'apron', c: '#e8e4dc' }] };
       return {
         radius: 40,
         draw: function (pen, t) {
           var blow = Math.max(0, Math.sin(t * 5));
           var f = frame(spec.p, spec.yaw || 0, 1);
-          var h = figure(pen, f, LOOK, { la: 1.5, lx: -0.2, ra: 1.9 - blow * 0.9, rx: -0.2, lean: 0.15, nod: 0.25 });
-          pen.part(h, 'box', [0, 0.45, 0.62], [0.7, 0.12, 0.06], '#7a7a7a');
+          var lf = [0.25, 1.75, 1.5], rf = [-0.1, 2.15 + (1 - blow) * 0.7, 1.15 - (1 - blow) * 0.2];
+          person(pen, f, mix(LOOK, { t: t, lean: 0.1, nod: 0.05, twist: 0.1, aimL: lf, holdL: PROPS.chisel, tipL: -0.4,
+                                     aimR: rf, hold: PROPS.mallet, tip: 1.2 - blow * 0.6 }));
           // the half-made figure rising out of the block
           var bf = frame(block, Math.PI, 1);
           pen.part(bf, 'box', [0, 1.6, 0], [1.9, 1.8, 1.0], MARBLE);
@@ -521,14 +536,18 @@
 
     /* The pianist at the grand piano in the music room. */
     Rigs.register('villa_pianist', function (spec, ctx) {
-      var played = -99, LOOK = { shirt: '#f2f0ea', vest: '#1a1a1e', pants: '#1a1a1e', tie: '#1a1a1e', hair: '#e8e4dc' };
+      var played = -99, LOOK = { wear: [WEAR.bowtie('#1a1a1e'), WEAR.waistcoat('#1a1a1e')] };
       return {
         radius: 40,
         draw: function (pen, t) {
-          var f = frame([spec.p[0], spec.p[1] - 0.8, spec.p[2]], spec.yaw || 0, 1);
-          figure(pen, f, LOOK, statuesOn(ctx) ? { ll: 1.5, rl: 1.5, la: 1.2, ra: 1.2 } :
-                 { ll: 1.5, rl: 1.5, la: 1.25 + Math.sin(t * 7) * 0.12, ra: 1.25 + Math.cos(t * 9) * 0.12, lx: Math.sin(t * 1.3) * 0.2,
-                   nod: 0.2 + Math.sin(t * 1.1) * 0.1, lean: 0.1 });
+          // on the bench (its top 1.8 up) at the keys (3.4 up), playing --
+          // and in the statues' hour, hands still on them
+          var f = frame(spec.p, spec.yaw || 0, 1);
+          var still = statuesOn(ctx), tt = still ? 0 : t;
+          person(pen, f, mix(LOOK, { t: t, sit: 'chair', seat: 1.8, lean: 0.1, nod: 0.22 + Math.sin(tt * 1.1) * 0.08,
+            sway: Math.sin(tt * 0.8) * 0.05,
+            aimL: grip(1, 0.45 + Math.sin(tt * 1.3) * 0.3, 1.2 + (still ? 0 : Math.max(0, Math.sin(t * 7)) * 0.12), 0.1),
+            aimR: grip(-1, -0.45 + Math.sin(tt * 0.9) * 0.3, 1.2 + (still ? 0 : Math.max(0, Math.cos(t * 9)) * 0.12), 0.1) }));
           if (!statuesOn(ctx) && ctx.sound && t - played > 5.6 && viewerNear(ctx, spec.p, 40)) {
             played = t; ctx.sound('wd_villa_piano', spec.p, 0.6);
           }
@@ -541,24 +560,34 @@
     Rigs.register('villa_dinner', function (spec, ctx) {
       var p = spec.p, clinked = -99;
       var seats = [[-3.0, -5.4, 1], [-3.0, -1.8, 1], [-3.0, 1.8, 1], [3.0, -1.8, -1], [3.0, 1.8, -1], [3.0, 5.4, -1]];
-      var looks = [
-        { shirt: '#1a1a1e', pants: '#1a1a1e', tie: '#f2f0ea', hair: '#3a2a1a' },
-        { shirt: '#c86a8a', pants: '#c86a8a', sleeve: '#f5cd30', hair: '#6a3a1a' },
-        { shirt: '#1a1a1e', pants: '#1a1a1e', tie: '#f2f0ea', hair: '#c8c8c8' },
-        { shirt: '#5a8ab8', pants: '#5a8ab8', sleeve: '#f5cd30', hair: '#1a1a1e' },
-        { shirt: '#1a1a1e', pants: '#1a1a1e', tie: '#f2f0ea', hair: '#5a3a1a' },
-        { shirt: '#e8d8a8', pants: '#e8d8a8', sleeve: '#f5cd30', hair: '#d8b878' }
-      ];
+      // black tie: the gents' bow ties, the ladies' pearls and the flowers
+      // in their hair
+      function bloom(c) {
+        return function (pen, f) {
+          pen.part(f, 'rbox', [0, -0.3, 0], [1.56, 0.12, 1.5], '#1a1a1e');
+          pen.part(f, 'sph', [0.6, -0.22, 0.42], [0.46, 0.4, 0.3], c);
+        };
+      }
+      var GENT = { wear: [WEAR.bowtie('#1a1a1e')] };
+      var looks = [GENT, { hat: bloom('#e83a5a'), wear: [WEAR.pearls] }, GENT, { hat: bloom('#f2f0ea'), wear: [WEAR.pearls] },
+                   GENT, { hat: bloom('#e8b83a'), wear: [WEAR.pearls] }];
       return {
         radius: 50,
         draw: function (pen, t) {
           var still = statuesOn(ctx);
           seats.forEach(function (s, i) {
-            var f = frame([p[0] + s[0], p[1] - 0.8, p[2] + s[1]], s[2] > 0 ? Math.PI / 2 : -Math.PI / 2, 1);
-            var talk = still ? 0 : Math.sin(t * 2 + i * 1.7);
-            var toast = !still && ((t + i * 3) % 14) < 1.2;
-            figure(pen, f, looks[i], { ll: 1.5, rl: 1.5, la: 0.9, ra: toast ? 2.4 : 1.0 + talk * 0.25, nod: talk * 0.12,
-                                        turn: still ? 0 : Math.sin(t * 0.5 + i) * 0.4 });
+            // on the stools (1.8 up) along the table, a glass each, talking
+            // across it and now and then a toast -- all still as stone in
+            // the statues' hour
+            var f = frame([p[0] + s[0], p[1], p[2] + s[1]], s[2] > 0 ? Math.PI / 2 : -Math.PI / 2, 1);
+            var tt = still ? 3.3 : t;
+            var toast = !still && ((t + i * 3) % 14) < 1.6;
+            var sp = pose('sip', tt, i, -1), tk = pose('talk', tt, i, 1);
+            var o = mix(looks[i], { t: t, sit: 'chair', seat: 1.8, hold: PROPS.coupe, nod: (sp.nod || 0) + (tk.nod || 0),
+                                    turn: Math.sin(tt * 0.5 + i) * 0.45, tilt: tk.tilt });
+            if (toast) { o.aimR = [-0.9, 3.1, 1.2]; o.tip = 0; } else { o.aimR = sp.aimR; o.tip = sp.tip; }
+            o.la = tk.la; o.lx = tk.lx;
+            person(pen, f, o);
           });
           if (!still && ctx.sound && t - clinked > 9 && viewerNear(ctx, p, 30)) { clinked = t; ctx.sound('wd_villa_clink', p, 0.4); }
         }

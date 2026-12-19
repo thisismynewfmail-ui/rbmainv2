@@ -982,7 +982,7 @@ def _life(isle: Isle) -> None:
         b.rig("sirenreef_oysters", sgn * 62.0, LAGOON_BED, -12.0, w=8.0, d=10.0, n=6, seed=sgn * 13.0)
         b.rig("sirenreef_oysters", sgn * 82.0, LAGOON_BED, 9.0, w=5.0, d=10.0, n=5, seed=sgn * 17.0)
         b.rig("sirenreef_diver", sgn * 72.0, SEA_TOP, -12.0, raft_p=(sgn * 78.2, -0.3, -12.6), yaw=0.0,
-              seed=sgn * 0.4 + 1.0)
+              seed=sgn * 0.4 + 1.0, bed=LAGOON_BED)
         # puffins on the Teeth, the headland's edge
         for x, z, n, r in ((76.0, -62.0, 4, 1.2), (40.0, -104.0, 5, 3.0), (30.0, -88.0, 3, 2.0)):
             b.rig("sirenreef_puffins", sgn * x, isle.top(sgn * x, z, 40.0), z, n=n, r=r, seed=sgn * x + z)
@@ -1011,7 +1011,7 @@ def _life(isle: Isle) -> None:
     b.rig("sirenreef_eyes", 0.0, 14.9, -61.3)
     # the chapel's bell, the sailor on the Pulpit
     b.rig("sirenreef_bell", 0.0, CHAPEL_Y + 10.6, CHAPEL[3] - 1.2)
-    b.rig("sirenreef_sailor", 3.6, 9.6, 109.0, yaw=math.pi)
+    b.rig("sirenreef_sailor", 3.6, 9.6, 109.0, yaw=math.pi, mast_p=(3.6, 9.6, 110.0))
     # the storm going away, the rainbow behind it, the gulls, the last of the rain
     b.rig("sirenreef_storm", -320.0, 4.0, -380.0, w=420.0, yaw=0.7, seed=5.0)
     b.rig("sirenreef_storm", 360.0, 0.0, 360.0, w=320.0, yaw=-2.3, seed=9.0)

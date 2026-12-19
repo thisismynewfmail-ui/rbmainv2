@@ -281,24 +281,39 @@
       },
       draw: function (renderer, dt, time) {
         if (!on) return;
-        var light = api.rgb('#fff1b8'), blue = api.rgb('#1e2a4a'), skin = api.rgb('#f5cd30');
+        var light = api.rgb('#fff1b8');
+        var W = global.WdRig, R = global.Rigs;
+        var pen = W && R ? new R.Pen(renderer) : null;
+        if (pen) { pen.near = true; pen.eye = null; }
         shown.forEach(function (b, i) {
-          // the pool on the floor, the copper behind his flashlight, the cone
+          // the pool on the floor, and the copper going round it with his
+          // flashlight on it: one of the map's mannequins in his peaked cap,
+          // walking his circle (his stride matched to it), his torso turned
+          // in and his arm pointing the light down at the pool
           renderer.pushRaw('cyl', b[0], b[1] + 0.07, b[2], 0, 0, 0, 12, 0.05, 12, light, 0.4, 0, 2, 0, null);
           var ang = time * 0.7 + i * 2.1;
           var hx = b[0] + Math.cos(ang) * 4.2, hz = b[2] + Math.sin(ang) * 4.2;
-          var face = Math.atan2(b[0] - hx, b[2] - hz);
-          renderer.pushRaw('box', hx, b[1] + 1.3, hz, 0, face, 0, 1.8, 2.6, 0.9, blue, 1, 0, 0, 0, null);
-          renderer.pushRaw('box', hx, b[1] + 3.6, hz, 0, face, 0, 2.0, 2.0, 1.0, blue, 1, 0, 0, 0, null);
-          renderer.pushRaw('box', hx, b[1] + 5.2, hz, 0, face, 0, 1.2, 1.2, 1.2, skin, 1, 0, 0, 0, null);
-          renderer.pushRaw('cyl', hx, b[1] + 6.0, hz, 0, 0, 0, 1.5, 0.6, 1.5, blue, 1, 0, 0, 0, null);
-          var dx = b[0] - hx, dz = b[2] - hz, dy = -(b[1] + 4.0 - b[1]);
+          var heading = Math.atan2(-Math.sin(ang), Math.cos(ang));
+          var src = [hx, b[1] + 4.0, hz];
+          if (pen) {
+            var o = W.mix(W.pose('walk', ang * 4.2 / 1.9 * Math.PI, 0.5), W.ROLES.copper, {
+              t: time, twist: -0.45, turn: -0.5, nod: 0.35, aimR: [-4.0, -1.7, 0.9] });
+            var fr = W.person(pen, R.frame([hx, b[1], hz], heading, 1), o);
+            if (fr) {
+              var A = fr.arm.r;
+              pen.part(A, 'cyl', [0, -2.0, 0], [0.34, 0.9, 0.34], '#2a2a2e', { m: 'metal' });
+              pen.part(A, 'cyl', [0, -2.48, 0], [0.46, 0.12, 0.46], '#fff4c8', { m: 'neon' });
+              src = R.point(A, [0, -2.5, 0]);
+            }
+          }
+          var dx = b[0] - src[0], dz = b[2] - src[2], dy = b[1] - src[1];
           var len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          var face = Math.atan2(dx, dz);
           var pitch = Math.atan2(Math.sqrt(dx * dx + dz * dz), dy);
           for (var s = 0; s < 5; s++) {
             var u = (s + 0.5) / 5;
             var w = 0.6 + u * 9.0;
-            renderer.pushRaw('cyl', hx + dx * u, b[1] + 4.0 + dy * u, hz + dz * u, pitch, face, 0,
+            renderer.pushRaw('cyl', src[0] + dx * u, src[1] + dy * u, src[2] + dz * u, pitch, face, 0,
                              w, len / 5, w, light, 0.06, 0, 2, 0, null);
           }
         });

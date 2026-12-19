@@ -228,7 +228,8 @@ def _rigs(b: kit.RelayArea) -> None:
                   w=14.0, seed=sz * 2.0 + h.sx)
         b.rig("stepwells_sleeper", h.x(100.0), 1.6, 44.0, yaw=math.pi / 2.0)
         b.rig("stepwells_sleeper", h.x(148.0), 1.6, -44.0, yaw=-math.pi / 2.0)
-        b.rig("stepwells_chai", h.x(113.6), 0.4, -7.6, yaw=math.pi)
+        # the chaiwala in front of his counter, his stove on it
+        b.rig("stepwells_chai", h.x(109.6), 0.4, -7.4, yaw=math.pi)
         b.rig("stepwells_monkeys", h.x(150.0), 13.4, 14.0,
               points=[b.at(h.x(x), 13.4, sz * 13.4) for x, sz in ((133.0, 1), (143.0, 1), (163.0, 1),
                                                               (178.0, 1), (178.0, -1), (163.0, -1))])
@@ -1127,7 +1128,9 @@ def _centre(b: kit.RelayArea) -> None:
     for sx in (-1, 1):
         b.box([sx * 4.6, 7.8, -80.0], [0.4, 7.6, 0.4], WOOD_DARK)
     b.box([0.0, 11.8, -80.0], [10.4, 0.4, 4.0], "#c83a3a", decal="stepwells_awning")
-    b.rig("stepwells_cobra", 0.0, 4.0, -60.5)
+    # the snake charmer sat on the kite ground's lower step, his basket in
+    # front of him (both on it, not floating off its edge)
+    b.rig("stepwells_cobra", 0.0, 2.0, -62.5)
 
 
 def _cenotaphs(b: kit.RelayArea) -> None:

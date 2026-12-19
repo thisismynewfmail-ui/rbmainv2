@@ -1474,11 +1474,11 @@ def _rigs(b: ArenaArea) -> None:
     rig(b, "wd_clock", 0.0, ARCH_TOP + 5.0, ZP + H + 0.6, r=2.4)
     for k, (x, thing) in enumerate(((-16.0, "violin"), (-11.0, "violin"), (-6.0, "cello"), (6.0, "horn"),
                                      (11.0, "violin"), (16.0, "violin"))):
-        rig(b, "wd_npc", x, 0.6, -46.4, 0.0, act="play", thing=thing, seed=k, shirt="#1a1a1e",
-            pants="#1a1a1e", tie="#f2f0ea")
-    rig(b, "wd_npc", 19.0, 0.6, -45.0, 0.0, act="play", thing="drum", seed=7, shirt="#1a1a1e", pants="#1a1a1e")
-    rig(b, "wd_npc", 0.0, 1.6, -42.3, math.pi, act="conduct", seed=3, shirt="#1a1a1e", pants="#1a1a1e",
-        tie="#f2f0ea", hair="#d8d8d8")
+        # each perched against the front of a stool, facing the conductor
+        rig(b, "wd_npc", x, 0.6, -46.85, 0.0, act="play", thing=thing, seed=k, look="musician")
+    # the timpanist in front of his drum (its head 2.85 up), his back to the house
+    rig(b, "wd_npc", 19.0, 0.6, -44.9, math.pi, act="play", thing="drum", top=2.85, seed=7, look="musician")
+    rig(b, "wd_npc", 0.0, 1.6, -42.3, math.pi, act="conduct", seed=3, look="musician")
     # ---- the boards, the flies, the effects
     rig(b, "opera_ballet", 8.0, STAGE, -70.0, n=3, r=5.0)
     rig(b, "opera_flies", 0.0, FLY_TOP - 2.0, -66.0, zs=[-60.0, -69.0, -78.0], w=44.0, top=FLY_TOP - 4.0,
@@ -1487,8 +1487,8 @@ def _rigs(b: ArenaArea) -> None:
         pts=[(sx * 24.9, F3 + 2.0, z) for sx in (-1.0, 1.0) for z in (-77.0, -71.0, -65.0, -59.0, -53.0)])
     rig(b, "opera_thunder", 50.0, STAGE, -54.0, q=(42.0, STAGE, -54.0))
     rig(b, "opera_cuelights", -37.6, STAGE + 4.6, -53.6, n=6)
-    rig(b, "wd_walker", -10.0, STAGE, -79.0, path=[(-20.0, STAGE, -79.0), (20.0, STAGE, -79.0)], speed=5.0,
-        look="worker", shirt="#3a3a40", carry="mop", seed=2)
+    rig(b, "wd_walker", -10.0, STAGE, -79.0, path=[(-20.0, STAGE, -79.0), (20.0, STAGE, -79.0)], speed=2.4,
+        look="stagehand", carry="mop", seed=2)
     rig(b, "wd_birds", 0.0, FLY_TOP - 8.0, -66.0, n=4, r=12.0, bats=True, seed=4)
     # ---- under the stage
     rig(b, "opera_lift", 0.0, CELLAR, -63.0, travel=12.0)
@@ -1503,19 +1503,21 @@ def _rigs(b: ArenaArea) -> None:
     rig(b, "opera_rats", 40.0, CELLAR, -51.2, path=[(28.0, CELLAR, -51.2), (50.0, CELLAR, -51.2)], n=3)
     # ---- the front of the house and upstairs
     rig(b, "opera_mask", -33.6, F2 + 4.6, -46.2, math.pi / 2.0)
-    rig(b, "wd_walker", 0.0, F2, 30.0, path=[(-32.0, F2, 29.0), (32.0, F2, 29.0)], speed=4.0, look="porter",
+    rig(b, "wd_walker", 0.0, F2, 30.0, path=[(-32.0, F2, 29.0), (32.0, F2, 29.0)], speed=4.0, look="usher",
         carry="lamp", seed=5)
     rig(b, "wd_walker", -44.0, F1, 2.0, path=[(-50.0, F1, -2.0), (-38.0, F1, 6.0)], speed=4.0, look="waiter",
         carry="tray", seed=8)
-    rig(b, "wd_npc", 34.2, F3, 24.0, -math.pi / 2.0, act="play", thing="piano", seed=6, shirt="#2a2a30",
-        pants="#2a2a30", hair="#8a8a8a")
+    # the rehearsal pianist on his bench at the grand's keys (x 35.2, 3.4 up)
+    rig(b, "wd_npc", 36.65, F3, 24.0, -math.pi / 2.0, act="play", thing="piano", seat=1.8, top=3.4, bench=1, seed=6,
+        look="musician")
     rig(b, "opera_ballet", -4.0, F3, 25.7, n=2, r=7.0)
     rig(b, "opera_sewing", 42.0, F2 + TABLE_TOP, -69.0,
         pts=[(39.0, F2 + TABLE_TOP, -74.0), (45.0, F2 + TABLE_TOP, -74.0), (39.0, F2 + TABLE_TOP, -64.0),
              (45.0, F2 + TABLE_TOP, -64.0)])
-    for k, x in enumerate((36.6, 47.4)):
-        rig(b, "wd_npc", x, F2, -77.0, 0.0, act="sit", seed=10 + k, shirt="#5a3a5a", pants="#2a2a30",
-            hair="#6a4a2a")
+    # the seamstresses on their stools at the near machines
+    for k, x in enumerate((39.0, 45.0)):
+        rig(b, "wd_npc", x, F2, -76.6, 0.0, act="work", style="sew", seat=1.8, top=TABLE_TOP, bench=1, seed=10 + k,
+            look="maid")
     # ---- the roof and the square
     for x, z in ((-46.0, -30.0), (46.0, -30.0), (-46.0, 24.0), (46.0, 24.0)):
         rig(b, "wd_smoke", x, ROOF + 6.4, z, n=6, rise=14.0, size=2.0, colour="#c8c8d0", a=0.35,

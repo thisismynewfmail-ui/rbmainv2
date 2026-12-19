@@ -118,7 +118,8 @@
   var Rigs = global.Rigs, W = global.WdRig;
   if (Rigs && W) {
     var frame = Rigs.frame, child = Rigs.child, hash = Rigs.hash;
-    var figure = W.figure, flame = W.flame, along = W.along, dist = W.dist;
+    var person = W.person, flame = W.flame, along = W.along, dist = W.dist, mix = W.mix;
+    var HATS = W.HATS, WEAR = W.WEAR;
     var GILT = '#d8b040', VELVET = '#8a1a24', IVORY = '#f4ecd8';
     function playersNear(ctx, p, r) {
       var list = ctx.players ? ctx.players() : [];
@@ -219,11 +220,12 @@
             var x = spec.p[0] + Math.cos(a) * R, z = spec.p[2] + Math.sin(a) * R * 0.6;
             var spin = tt * 5 + i;
             var leap = Math.max(0, Math.sin(tt * 2.2 + i)) * 0.9;
-            var f = frame([x, spec.p[1] + leap, z], spin, 1);
-            figure(pen, f, { shirt: '#f2d8e0', pants: '#f2d8e0', skin: '#f5cd30', hair: '#3a2a1e', shoes: '#f0c8d0' },
-                   { la: 2.7, ra: 2.5, lx: 0.4, rx: 0.4, ll: Math.sin(tt * 4 + i) * 0.5, rl: 0.9 });
-            pen.part(f, 'cyl', [0, 2.7, 0], [3.6, 0.3, 3.6], tutus[i % tutus.length]);
-            pen.part(f, 'cyl', [0, 2.95, 0], [3.0, 0.25, 3.0], tutus[(i + 1) % tutus.length]);
+            var f = frame([x, spec.p[1], z], spin, 1);
+            // a dancer in her tutu and tiara: arms up over the head, one leg
+            // drawn up behind, rising onto the toes and leaping
+            person(pen, f, { t: tt, hat: HATS.tiara, wear: [WEAR.tutu(tutus[i % tutus.length])],
+                             la: -2.75, ra: -2.6, lx: 0.32, rx: 0.32, ll: Math.sin(tt * 4 + i) * 0.35, rl: 0.95, rk: 0.8,
+                             bob: leap + 0.12, nod: -0.1, tilt: Math.sin(tt * 2 + i) * 0.1 });
           }
         }
       };
@@ -456,9 +458,20 @@
             pen.part(wf, 'box', [0, 0, 0], [3.4, 0.32, 0.3], '#d8b040', { m: 'metal' });
           }
           for (var s2 = -1; s2 <= 1; s2 += 2) pen.part(f, 'box', [s2 * 2.5, 5.0, 3.6], [0.5, 0.8, 0.5], '#ffd27a', { m: 'neon' });
-          // the coachman up on his box
-          figure(pen, child(f, [0, 4.6, 4.0], 0, 0, 0), { shirt: '#1a1a24', pants: '#1a1a24', hat: '#1a1a1a' },
-                 { la: 1.2, ra: 1.2, ll: 1.4, rl: 1.4 });
+          // the coachman up on his box, his feet on the board, in his top
+          // hat and muffler, the reins out to the horses' heads
+          pen.part(f, 'box', [0, 5.85, 4.1], [3.0, 0.3, 1.5], '#2a2a34');
+          pen.part(f, 'box', [0, 5.0, 5.15], [3.0, 0.16, 0.9], '#2a2a34');
+          pen.part(f, 'box', [0, 5.4, 3.55], [3.0, 1.0, 0.2], '#1a1a24');
+          var jog = Math.abs(Math.sin(t * 9)) * 0.05;
+          var cm = person(pen, child(f, [0, jog, 3.95], 0, 0, 0), {
+            t: t, sit: 'chair', seat: 6.0, hat: 'tophat', kit: [{ k: 'scarf', c: '#7a1a24' }],
+            aimL: W.grip(1, 0.5, 0.9), aimR: W.grip(-1, -0.5, 0.9), nod: 0.05, turn: Math.sin(t * 0.3) * 0.3 });
+          if (cm && pen.near) {
+            for (var rs = -1; rs <= 1; rs += 2) {
+              pen.rod(cm.hand[rs < 0 ? 'r' : 'l'].p, Rigs.point(f, [rs * 1.3, 5.3, 10.4]), 0.06, '#2a1a12');
+            }
+          }
           if (ctx.sound && pen.near && t - rang > 3) { rang = t; ctx.sound('wd_opera_bells', at, 0.5); }
         }
       };
@@ -477,10 +490,12 @@
             var dx = Math.cos(a) * rx, dz = 2 * Math.cos(a * 2) * rz;
             var yaw = Math.atan2(dx, dz), lean = Math.sin(a * 2) * 0.2;
             var f = child(frame([x, spec.p[1], z], yaw, 1), [0, 0, 0], 0.15, 0, lean);
-            var glide = Math.sin(t * 2.4 + i) * 0.5;
-            figure(pen, f, { shirt: ['#5a2a3a', '#2a3a5a', '#3a4a2a'][i % 3], pants: '#2a2a30', hat: scarves[i % 4] },
-                   { la: 0.6, ra: -0.4, lx: 0.6, rx: 0.6, ll: glide, rl: -glide });
-            pen.part(child(f, [0, 4.6, -0.6], -0.6, 0, 0), 'box', [0, 0, -0.8], [0.5, 0.2, 1.8], scarves[i % 4]);
+            // a skater in a woolly hat, the scarf streaming out behind, the
+            // arms out for balance, gliding from blade to blade
+            var glide = Math.sin(t * 2.4 + i) * 0.42;
+            person(pen, f, { t: t * 0.6, hat: 'beanie', hatColour: scarves[i % 4], wear: [WEAR.windscarf(scarves[(i + 2) % 4])],
+                             la: -0.5, ra: 0.3, lx: 0.65, rx: 0.65, ll: glide, rl: -glide,
+                             bob: -2.0 * (1 - Math.cos(glide)) * 0.9, nod: 0.05, twist: -glide * 0.3 });
           }
         }
       };
