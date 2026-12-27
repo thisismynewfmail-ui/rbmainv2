@@ -1,0 +1,246 @@
+BUILDING A POCKET WORLD
+=======================
+
+The Pocket Worlds are the phone's and the tablet's own game worlds.  A phone is
+shown these where a computer is shown the desktop worlds.  Each is a server
+world like the others -- a rotation of maps with a live one that changes every
+eight minutes for everybody, boards, stars, badges, saves -- but the game runs
+in the phone, is played with thumbs, and a run lasts a minute or three.
+
+A world is three things:
+
+  app/models/pocket_worlds/<id>.py        what the site knows: names, maps,
+                                          star scores, badges, the parents' note
+  static/js/pocket/worlds/<id>.js         the game: PK.game('<id>', {...})
+  static/js/pocket/worlds/<id>/*.js       its maps: PK.map('<id>', '<map>', {...})
+
+and it stands on the engine in static/js/pocket/.  Every engine file opens with
+a comment that is its manual; read those first.  tools/pocket/example.js is a
+whole world in 130 lines.
+
+  core.js     PK.clamp/lerp/remap/smooth/approach/wrapAngle, PK.ease.*, PK.rng,
+              PK.noise, PK.color, PK.v3, PK.xf (3x4 transforms), PK.Tweens, PK.Spring
+  gfx.js      PK.Gfx: groups (baked), prefabs (stamped), quick shapes, light,
+              shadows, the bend, paint, camera, project/ray/onPlane, ribbons.
+              Ground under a bend must be cut up: use 'slab' or 'strip' for 'box'
+  fx.js       PK.FX: bricks, rings, trails, weather, puff/dust/sparks/stars/confetti
+  actors.js   PK.Puppet (avatars with joints, ~80 poses in PK.POSES), PK.FACES,
+              PK.mannequin, PK.PetActor, PK.animal
+  touch.js    PK.Touch: press release tap double hold drag swipe pinch; stick,
+              ball, steer, path, pads, buffer; input.fake for autopilots
+  sound.js    PK.Sound: 125 effects, 30 bands that compose their own songs, songs
+              written by hand, intensity, the beat; PK.compose
+  ui.js       PK.UI: score, combo, hearts, timer, chip, meter, progress, call, pop,
+              toast, banner, coach, button, choice, sheet, countdown, ink, flash,
+              vignette, letterbox, caption
+  kit.js      PK.kit(): 926 props by name, and the bricks to build your own;
+              kit_places.js and kit_things.js hold most of them
+  phys2d.js   PK.Phys2D: rigid bodies, deterministic (ask for it: needs: ['phys2d'])
+  app.js      PK.App: the shell; the comment at its top lists everything in ctx
+
+
+THE WORKBENCH
+-------------
+  python3 tools/pocket/serve.py --port 8120
+      http://127.0.0.1:8120/play/<id>            the real page, offline
+      ?map=<map>  ?look=N (who you are)
+  node tools/pocket/play.js <id> --map a,b --at 2,8,20 --out DIR     pictures
+  node tools/pocket/play.js <id> --sheet --at 8 --out DIR            every map at once
+  node tools/pocket/play.js <id> --title --out DIR                   the title
+  node tools/pocket/play.js <id> --check [--seeds 3]                 every map played
+      by its autopilot to the end: errors, scores, stars, CPU per frame
+  add --size 844x390 (on its side) or --size 820x1180 (a tablet)
+  node tools/pocket/studio.js <id> [--map a,b]                       the site's pictures
+  node tools/pocket/kitsheet.js --list                               every prop: size,
+      parts, tags, options.  --tag "food small" or --only oak,bus draws them
+      (--out DIR); --only bus --turns from all sides; --shapes the kit's own meshes
+  node tools/pocket/soundcheck.js --only styles --styles lofi --wav DIR   to listen
+LOOK AT THE PICTURES.  A map is not finished because it runs.
+
+
+THE GAME FILE
+-------------
+  PK.game('my_world', {
+    howto: [{g: 'swipe-up', text: 'Swipe up to jump', sub: '...'}],   // 3-5 cards
+    menu:  [{id, label, icon, open: function (app) {...}}],           // logbook, shop...
+    orientation: 'portrait' | 'any',                                  // 'any' if it can
+    create: function (ctx) { ... return {start, update, draw, auto, resize, dispose, photo}; }
+  });
+
+  * create() builds the map: g.look(...), bake the still things into groups, make
+    actors, bind input.  It runs behind a 0.3 s curtain, so keep it under ~150 ms
+    on a desktop (a phone is four times slower): bake chunks lazily if there is a lot.
+  * update(dt) has slow motion in it already; never read the clock yourself
+    (ctx.time is the run's own).  Use ctx.rng for anything that matters to play and
+    Math.random only for sparkle.
+  * draw(g) pushes what moves: a.draw(g), g.stamp(prefab, x, y, z, {...}), g.box(...).
+    Groups draw themselves; move them by .pos .rot .scl.
+  * auto(dt) plays the map well enough to be shown off behind the title and to prove
+    it can be finished.  Go through ctx.input.fake where you can, so it tests the real
+    controls.  Every map must reach a finish or keep scoring for the check.
+  * photo(what) sets the map's portrait, 1280 x 720.  The studio (tools/pocket/studio.js)
+    plays the map by itself for a few seconds -- PK.map(..., {photo: {at: 6, seed: 7}}) --
+    and then calls photo(<map id>): place ctx.cam (and nudge poses, effects, props) for
+    the most tempting picture there is: hero big enough to know, something happening,
+    the landmark behind, a clear foreground, middle and far.  photo('card') is the
+    world's own picture, on the map named by PK.game(..., {card: {map, at, seed}}).
+  * ctx.finish({score, won, title, lines: [['Distance', '812 m'], ...], delay, hold,
+    actions}) ends the run.  Call it the moment the score is settled (and after every
+    ctx.stat): the score is safe from then on, whatever the player does next.  Then
+    play your ending.  The game goes on being updated and drawn, before the results
+    card and behind it, so the last scene should be alive and worth looking at.
+      - with a delay over 1.2 s the shell shows an Again button at once
+      - the card covers the lower 40-45% of a phone (the right half on its side) and
+        slides the picture up into the rest: keep the hero near the middle
+      - ctx.results() brings the card early (a tap, say); hold: function () {return
+        true while a thumb is busy} keeps it waiting
+      - up to four short facts in lines, up to two buttons of your own in actions:
+        [{icon: 'bolt', label: 'Reshoot', run: function () { ctx.again({scene: 2}); }}]
+      - ctx.again(opts) and app.start(mapId, {opts: opts}) start a run that finds
+        them in ctx.opts: a difficulty, one scene, somebody to race
+      - touches outside the card still reach ctx.input
+  * The demo is the same game with ctx.demo true: no coach, no waiting for input.
+  * Nothing may survive dispose(): the shell clears groups, tweens, effects, listeners
+    on ctx.input; you clear loops from ctx.sound.loop and anything on window (don't).
+
+
+FEEL: WHAT EVERY WORLD OWES A PLAYER
+------------------------------------
+  * An answer on the same frame as the touch: a pose, a squash, a sound, a buzz.
+  * Forgiveness: buffer a jump asked for 0.15 s early, allow one 0.1 s late, round
+    corners in the player's favour, never kill for something off screen.
+  * The big moments get everything at once and then quiet: ctx.freeze(0.05),
+    cam.shake(0.4), fx.bricks, ui.call, a sound, a buzz -- and small ones get little.
+  * Escalate: a combo climbs in pitch (sound.play('coin', {step: n})), in colour, in
+    music (sound.intensity), in camera (zoomKick), and its loss is felt but short.
+  * Again in one tap.  Nothing between a failure and the next go.
+  * Show, don't tell: ui.coach once per gesture, on the first run only
+    (ctx.progress.plays === 0), gone the moment it is done right.  No paragraphs.
+  * One hand's thumb reaches the lower 60% of the screen; nothing important sits under
+    the finger that is doing the work.  Buttons are 58 px or more.
+  * Readable in half a second: hazards share a look, prizes share another, and both
+    stand off their background in value as well as hue.
+  * It must look like the platform: studs, blocks, primary plastic, chunky avatars,
+    PK.kit props, the same light.  No photoreal, no neon mush, no bare grey boxes.
+  * Every map is a place: ground that is not one flat colour, a middle distance, a
+    horizon, a landmark you would describe to a friend, weather, things that move for
+    their own reasons, people about (PK.mannequin, ctx.actor), and a joke.
+  * And it plays differently: the map's TWIST is a rule, not a skin.
+  * One Golden Nooger a map (ctx.golden(pos)); found by curiosity, not by luck.
+  * Nothing manipulative: no pay, no gambling, no nagging, no lost progress.  Runs are
+    short, stopping is always easy, and a family's play-time rules are enforced by the
+    shell.  Spooky is cute, crashes are comic, nobody is ever hurt.
+
+
+PROPS AND PLACES
+----------------
+  var b = PK.kit(seed);                               a builder: chained calls add parts
+  b.put('cottage', x, y, z, {yaw: 1, k: 1.2, lit: 1})     a prop, with its own options
+  b.scatter({names: ['oak', 'birch'], n: 20, area: {x0, x1, z0, z1}, avoid: fn, y: 0})
+  b.row / b.round / b.stringLights / b.bunting / b.rope   along, around, between
+  b.box / b.up / b.rod / b.sign / b.face                  your own things, block by block
+  g.group(b.parts, {pos: [...]})                      bake it
+  PK.Kit.stage(g, b, {most: 3})                       bake it and keep its movers moving
+  g.stamp(g.prefab(PK.Kit.parts('teapot')), x, y, z, {yaw, s})    many of one thing
+  Sizes are true beside a 5.4 avatar; the ones tagged giant are for a toy-sized player.
+  Names: node tools/pocket/kitsheet.js --list.  When a map wants something the kit has
+  not got, build it: 5 to 40 blocks, studs on top, two or three tones, a face if it is
+  alive.  Do not put up with the nearest thing.
+
+MUSIC
+-----
+  PK.map(..., {music: {style: 'swing', key: 'F', bpm: 112, seed: 4, mood: 0.6}}): the shell
+  plays it.  sound.intensity(0..1) follows the heat of the run.  sound.beat for anything
+  that can move in time: lamps, crowds, clouds, hazards.  A tune of a map's own can be
+  written as data: see SONGS AS DATA at the top of sound.js.  Styles: chip lofi orchestral
+  march latin samba funk disco spooky western surf swing reggae synthwave folk celtic
+  eastasian desert waltz tango jungle ambient toybox pirate space circus carnival medieval
+  bossa gospel.
+
+SPEED
+-----
+  Budget on a mid-range phone: 16 ms.  In headless Chromium on a desktop aim for under
+  1.5 ms of CPU per frame in --check, no frame over 30 ms, under 180 draw calls and
+  9,000 instances (pocket.g.stats).  Bake what does not move.  One group per chunk of
+  scenery, freed when it is behind you.  Prefer few mesh kinds per group (each kind is a
+  draw call).  No allocation storms: reuse arrays in hot loops.  Atlas cells are few
+  (256 in all): a handful of signs a map.
+
+
+THE SITE'S FILE
+---------------
+  WORLD = {
+      "id": "my_world", "name": "My World", "genre": "Pop-up Runner", "added": "2026-12-27",
+      "tagline": "...", "description": "...80 to 130 words...", "colors": ["#..", "#..", "#.."],
+      "features": ["16 maps", "..."],                         # 5-7 short chips
+      "howto": [{"title": "Swipe to steer", "text": "..."}],   # the world page
+      "guide": {"intensity": "gentle", "kind": "Endless runner",
+                "note": "What a parent should know, in two sentences."},
+      "scripts": ["/static/js/pocket/worlds/my_world.js",
+                  "/static/js/pocket/worlds/my_world/maps_a.js", ...],
+      "needs": ["phys2d"],                                     # only if used
+      "score_rate": 400, "score_burst": 5000,                  # the honest maximum a second
+      "maps": [{"id": "...", "name": "...", "blurb": "up to 200 characters, funny",
+                "twist": "the map's rule in under 90 characters", "difficulty": 1,
+                "stars": [1500, 4000, 9000]}, ...],            # at least 15
+  }
+  FAMILY = ("pk_my_world", {"mesh": "star", "face": "#...", "ribbon": "#...", "wing": "#...",
+                            "wing_mesh": "wing"})              # see badges._build
+  BADGES = [("mw_runs", "Name", "mw_runs", [1, 10, 30, 80, 200, 500],
+             ["Rank", ... six], "What it counts.", "em_trophy", "runs"), ...]   # eight
+  DERIVED = {}
+
+  Badge stats are sent with ctx.stat('mw_coins', 12) (or 'max' as a third argument for a
+  record).  The emblems are the platform's (Textures.emblems); a world may add its own with
+  Textures.registerEmblem in static/js/engine/pocket_emblems.js.
+  The maps' stars live here and only here: the game reads ctx.map.stars, and the server
+  works the stars out from the score itself.
+
+      python3 tools/pockettests.py worlds
+
+  reads the file back and says what is missing, too long or misspelt: ids, stars, blurbs,
+  the parent's guide, badges (their steps, stats and pictures) and scripts.  Until a file
+  imports and has an id, a name and a map, the site does without that world, and says so
+  on the console.
+
+
+THE SERVER'S HALF (app/pocket/)
+-------------------------------
+  /<id>                    the game page (templates/pocket.html)
+  /api/pocket/start        a run begins: checks the family's rules, hands out a signed run
+                           token, today's seed, the live map, a cast of players, ghosts
+  /api/pocket/beat         every eight seconds: presence, play time, notices, a kind goodbye
+  /api/pocket/finish       the score, checked against the token and the world's honest rate;
+                           stars, places among friends, badges
+  /api/pocket/save         the world's save blob (32 KB)
+  /api/pocket/scores       the boards
+  tools/pockettests.py     holds all of it to its rules, with no server running
+
+What it makes of what a game sends, and what a game gets from it:
+
+  * score_rate and score_burst decide whether a run counts.  A score past
+    score_rate x (seconds since the start, five at least) + score_burst is booked
+    as a go and earns nothing -- no stars, no place, no badges -- so be generous:
+    two or three times the best the autopilot does in --check.  Every run turned
+    away leaves a "pocket.unranked" line in the administrator's log.
+  * ctx.stat: only stats your own BADGES watch are kept.  One run may add up to a
+    badge's third threshold or a fifth of its last, whichever is more; a record
+    ('max') is kept up to ten times the last.
+  * DERIVED = {"mw_maps": "mw_map_"} is a stat counted from marks: a badge watches
+    mw_maps, the game sends ctx.stat('mw_map_' + ctx.mapId, 1, 'max') and never
+    mw_maps itself.  What follows the prefix is a-z, 0-9 and _ (32 at most, and
+    48 with the prefix), and no other world's stats may begin with the prefix.
+  * The badges every pocket world shares -- stars, maps with three, Golden
+    Noogers, live runs, worlds played -- are counted by the server.
+  * ctx.trace: up to 6,000 plain characters.  JSON is fine; < > & ' ` \ and
+    accented letters are not, and one of them loses the lot.
+  * ctx.ghosts: up to three of today's runs that kept a trace, nearest first (a
+    friend just above you, anybody just above you, today's leader):
+    [{name, score, trace, friend, avatar}] -- new PK.Puppet(ghost.avatar).
+    They ran today: lay a course out from ctx.daily (everybody's dice until midnight
+    UTC), or from nothing random, wherever a ghost is to be raced.
+  * ctx.save: an object, 32 KB of JSON at most.  One too big, or with a NaN in
+    it, is not kept, and the last good one stays.
+  * BH.metered is 1 for a child whose family has set a limit or quiet hours.  Play
+    is only counted, and only ended, while the server hears the beats, so the
+    shell should not begin or carry on a run of theirs without a signal.
