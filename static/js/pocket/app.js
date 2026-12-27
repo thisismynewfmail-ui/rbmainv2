@@ -55,7 +55,10 @@
      lift     the card stands on the lower half (on its side, the right) and the
               picture slides up into what is left; 0 if the game would rather not
    ctx.results() brings the card at once, ctx.again(opts) starts over.  The
-   part of the screen the card leaves free still sends its touches to ctx.input. */
+   part of the screen the card leaves free still sends its touches to ctx.input.
+   ctx.card(false) puts the card out of the way so that something in the ending
+   can be played with, ctx.card(true) brings it back as it was; ctx.ui.show(true)
+   if the HUD is wanted meanwhile.  A Golden Nooger found after the finish counts. */
 (function (global) {
   'use strict';
   var PK = global.PK;
@@ -117,6 +120,7 @@
       secret: function (at) { self.secret(at); },
       finish: function (r) { self.finish(r || {}); },
       results: function () { self.rush = true; self.endT = 0; },
+      card: function (on) { if (!self.demo && app.run === self) app.card(on !== false); },
       again: function (opts) { if (!self.demo) app.start(self.mapId, { opts: opts }); }
     };
     this.inst = def.create(c);
@@ -147,7 +151,8 @@
     PK.device.buzz([20, 60, 20, 60, 40]);
     if (at) { app.fx.stars(at, '#ffd95e', 26, 1.4); app.fx.confetti(at, 24, 0.9, ['#ffd95e', '#fff3b0', '#ffb347']); }
     app.ui.call(first ? 'GOLDEN NOOGER!' : 'Found again!', { color: '#ffd95e', icon: 'noog', big: first, sub: first ? 'This map\u2019s secret is yours' : '' });
-    if (first) { this.ctx.stat('pk_secrets', 1); app.progressOf(this.mapId).secret = 1; }
+    if (first) app.progressOf(this.mapId).secret = 1;
+    if (this.over) app.sendSecret(this);
   };
   Run.prototype.finish = function (r) {
     if (this.over) return;
@@ -286,7 +291,7 @@
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (self.ui.openSheets && self.ui.openSheets.length) self.ui.openSheets[self.ui.openSheets.length - 1].close();
         else if (self.phase === 'play') { if (self.paused) self.resume(); else self.pause(); }
-      } else if (e.code === 'Enter' && self.run && self.run.over && !self.run.demo) self.again();
+      } else if (e.code === 'Enter' && self.run && self.run.over && !self.run.demo && !self.cardAway) self.again();
     });
     // nothing in here scrolls but the sheets: focus must not slide the stage
     r.addEventListener('scroll', function () { r.scrollTop = 0; r.scrollLeft = 0; });
@@ -401,7 +406,7 @@
     this.ui.closeSheets();
     if (this.run) { this.run.dispose(); this.run = null; }
     this.tw.clear();
-    this.paused = false;
+    this.paused = false; this.cardAway = false;
     this.root.classList.remove('is-paused');
     this.screen.innerHTML = ''; this.screen.className = 'pk-screen'; this.liveNode = null;
   };
@@ -701,9 +706,7 @@
     });
     var nodes = s.querySelectorAll('.pk-bigstars b'), num = s.querySelector('[data-n="num"]'), tw = this.tw;
     // the picture slides into what the card leaves free
-    var card = s.firstChild, W = this.root.clientWidth, H = this.root.clientHeight, cam = this.g.cam, side = this.root.classList.contains('is-wide');
-    var k = r.lift === undefined ? 1 : r.lift, to = side ? [-k * PK.clamp01(card.offsetWidth / W), 0] : [0, k * PK.clamp01(card.offsetHeight / H) * 0.94], from = cam.lift.slice();
-    tw.run(0.55, function (q) { cam.lift[0] = PK.lerp(from[0], to[0], q); cam.lift[1] = PK.lerp(from[1], to[1], q); }, 'inOutCubic');
+    this.lift(r.lift === undefined ? 1 : r.lift);
     // the stars land one by one; the buttons are live from the first frame
     function star(i) { nodes[i].classList.add('on'); PK.sound.play('star', { step: i + 1 }); PK.device.buzz(20 + i * 12); }
     for (var i = 0; i < stars; i++) tw.after(0.35 + i * 0.34, star.bind(null, i));
@@ -714,6 +717,22 @@
       self.showReply(run);
     });
     this.showReply(run);
+  };
+  App.prototype.lift = function (k) {
+    var card = this.screen.firstChild, W = this.root.clientWidth, H = this.root.clientHeight, cam = this.g.cam;
+    var to = this.root.classList.contains('is-wide') ? [-k * PK.clamp01(card.offsetWidth / W), 0] : [0, k * PK.clamp01(card.offsetHeight / H) * 0.94], from = cam.lift.slice();
+    this.tw.run(0.55, function (q) { cam.lift[0] = PK.lerp(from[0], to[0], q); cam.lift[1] = PK.lerp(from[1], to[1], q); }, 'inOutCubic');
+  };
+  /* the results card out of the way (something in the ending is being played
+     with), and back as it was */
+  App.prototype.card = function (on) {
+    if (this.phase !== 'over' || !this.run || !this.run.shown || on === !this.cardAway) return;
+    this.cardAway = !on;
+    this.cardAt = performance.now();
+    this.screen.classList.toggle('away', !on);
+    var r = this.run.result;
+    this.lift(on ? (r.lift === undefined ? 1 : r.lift) : 0);
+    if (on) this.ui.show(false);
   };
   function starsFor(score, goals) {
     var n = 0;
@@ -753,6 +772,7 @@
     if (run.secretFound) p.secret = 1;
     var body = { world: this.world.id, map: run.mapId, run: this.token, score: c.score, won: run.result.won === undefined ? stars > 0 : !!run.result.won, seconds: Math.round(run.time),
                  stats: run.stats, secret: !!run.secretFound, trace: String(c.trace || '').slice(0, 6000), save: this.saveDirty ? this.save : undefined };
+    run.sent = body;
     if (this.net.off) return;
     this.saveDirty = false;
     this.net.call('/api/pocket/finish', body).then(function (r) {
@@ -767,6 +787,28 @@
         q.push(body);
         store(self.keys.queue, q.slice(-12));
       }
+    });
+  };
+  /* The map's Golden Nooger turned up while the ending was playing, after the
+     score had gone: the same run is handed in once more with it on.  The
+     server books nothing twice, whichever of the two gets there first. */
+  App.prototype.sendSecret = function (run) {
+    var b = run.sent, q;
+    if (!b || this.net.off) return;
+    b.secret = true;                            // (if the first is still waiting in the queue, that is this one)
+    q = store(this.keys.queue) || [];
+    if (q.some(function (x) { return x.run && x.run === b.run; })) {
+      q.forEach(function (x) { if (x.run === b.run) x.secret = true; });
+      store(this.keys.queue, q);
+      return;
+    }
+    var again = {}, self = this;
+    for (var k in b) if (k !== 'save') again[k] = b[k];
+    this.net.call('/api/pocket/finish', again).then(function (r) {
+      if (r.ok || (!r.offline && r.status < 500)) return;
+      var l = store(self.keys.queue) || [];
+      l.push(again);
+      store(self.keys.queue, l.slice(-12));
     });
   };
   /* the server is out of reach: the save waits in the phone, with its time on it */
