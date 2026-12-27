@@ -11,6 +11,9 @@
          scores nothing, or one that throws
      node tools/pocket/play.js page_turner --sheet        one contact sheet of
          every map in play (--at 6)
+     node tools/pocket/play.js page_turner --leak         each map (or --map) played
+         ten times over, six seconds a go (--seconds): what is left behind afterwards
+         in the graphics memory, in the page's own and on the page; exits 1 on a leak
    Options: --port 8120  --size 390x844 | 844x390 | 820x1180  --dpr 1  --seed 7
      --look 4  --noauto  --live (real clock, for the HUD's own animations)
      --eval "js"  run in the page after each shot (window.pocket is the app)
@@ -26,7 +29,7 @@ let pw; for (const p of ['playwright', '/opt/node22/lib/node_modules/playwright'
   if (!world || world.startsWith('--')) { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(2); }
   const port = arg('port', process.env.POCKET_PORT || '8120'), [W, H] = String(arg('size', '390x844')).split('x').map(Number);
   const out = String(arg('out', path.join(process.cwd(), 'shots'))), dpr = Number(arg('dpr', 1));
-  const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const browser = await pw.chromium.launch({ args: ['--js-flags=--expose-gc', '--enable-precise-memory-info', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true });
   let bad = 0;
   async function open(q) {
@@ -61,6 +64,35 @@ let pw; for (const p of ['playwright', '/opt/node22/lib/node_modules/playwright'
     const zero = rows.filter(r => !r.error && !(r.score > 0));
     if (zero.length) { bad++; console.error('no score on: ' + zero.map(r => r.map).join(', ')); }
     console.log(bad ? `FAILED (${bad})` : `ok: ${rows.length} runs`);
+    await browser.close();
+    process.exit(bad ? 1 : 0);
+  }
+
+  if (arg('leak', false)) {
+    const page = await open({ test: 1, look });
+    const maps = arg('map', null) ? String(arg('map')).split(',') : await page.evaluate(() => pocket.world.maps.map(m => m.id));
+    await page.evaluate(() => {
+      const gl = pocket.g.gl, live = window.alive = {};
+      ['Buffer', 'VertexArray', 'Texture', 'Framebuffer', 'Renderbuffer', 'Program'].forEach(n => {
+        const make = gl['create' + n], drop = gl['delete' + n];
+        if (!make) return;
+        live[n] = 0;
+        gl['create' + n] = function () { live[n]++; return make.apply(gl, arguments); };
+        gl['delete' + n] = function (o) { if (o) live[n]--; return drop.apply(gl, arguments); };
+      });
+      window.goes = (map, times, sec) => {
+        for (let i = 0; i < times; i++) { pocket.test.play(map, { seed: 7 + i }); pocket.test.step(sec); pocket.test.draw(); }
+        pocket.title(map, true); pocket.clear(); gc();
+        return { heap: performance.memory.usedJSHeapSize / 1024, gl: Object.values(live).reduce((a, b) => a + b, 0), groups: pocket.g.groups.length, nodes: document.getElementsByTagName('*').length };
+      };
+    });
+    const secs = Number(arg('seconds', 6)), many = Number(arg('times', 10));
+    for (const m of maps) {
+      const a = await page.evaluate(([m, s]) => goes(m, 4, s), [m, secs]), b = await page.evaluate(([m, n, s]) => goes(m, n, s), [m, many, secs]);
+      const kb = (b.heap - a.heap) / many, wrong = b.gl > a.gl || b.groups > 0 || kb > 150 || b.nodes > a.nodes + 8;
+      if (wrong) bad++;
+      console.log(`${m.padEnd(22)} ${wrong ? 'LEAKS' : 'clean'}  heap ${kb >= 0 ? '+' : ''}${kb.toFixed(0)} KB a run, graphics objects ${b.gl - a.gl >= 0 ? '+' : ''}${b.gl - a.gl}, groups left ${b.groups}, page elements ${b.nodes - a.nodes >= 0 ? '+' : ''}${b.nodes - a.nodes}`);
+    }
     await browser.close();
     process.exit(bad ? 1 : 0);
   }

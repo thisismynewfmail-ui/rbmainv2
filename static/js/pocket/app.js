@@ -102,10 +102,10 @@
       pet: function () { return app.BH.avatar && app.BH.avatar.pet ? new PK.PetActor(app.BH.avatar.pet) : null; },
       actor: function (i, q) { var m = app.cast.length ? app.cast[i % app.cast.length] : null; return new PK.Puppet(m ? m.avatar : PK.standIn(i + 1), q); },
       keep: function () { app.saveSoon(); },
-      setScore: function (n) { c.score = Math.max(0, Math.round(n)); if (!self.demo) app.ui.score(c.score); },
+      setScore: function (n) { if (self.over) return; c.score = Math.max(0, Math.round(n)); if (!self.demo) app.ui.score(c.score); },
       add: function (n, at, q) {
         n = Math.round(n);
-        c.score = Math.max(0, c.score + n);
+        if (!self.over) c.score = Math.max(0, c.score + n);   // once a run is over its score has been told
         if (self.demo) return;
         app.ui.score(c.score);
         if (at) app.ui.pop((q && q.label ? q.label + ' ' : '') + (n > 0 ? '+' : '') + PK.comma(n), at, q);
@@ -215,6 +215,12 @@
     this.progress = BH.progress || { maps: {} };
     if (!this.progress.maps) this.progress.maps = {};
     this.save = BH.save || {};
+    this.skew = BH.now ? Date.now() / 1000 - BH.now : 0;
+    var who = BH.user ? BH.user.id : 0, kept;
+    this.keys = { queue: 'queue.' + who, save: 'save.' + who + '.' + BH.world.id };
+    // a save this phone never managed to send, unless another device has saved since
+    kept = this.net.off ? null : store(this.keys.save);
+    if (kept && kept.save && !(BH.saved > kept.at)) { this.save = kept.save; this.saveDirty = true; }
     this.cast = BH.cast || [];
     this.live = BH.live || null;
     this.phase = 'boot'; this.paused = false; this.autoplay = false; this.last = 0;
@@ -267,7 +273,11 @@
     global.addEventListener('resize', function () { self.resize(); });
     if (global.visualViewport) visualViewport.addEventListener('resize', function () { self.resize(); });
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { if (self.phase === 'play' && !self.paused) self.pause(); PK.sound.suspend(); }
+      if (document.hidden) {
+        if (self.phase === 'play' && !self.paused) self.pause();
+        PK.sound.suspend();
+        if (self.saveDirty && !self.net.off) { self.saveLater(); self.saveNow(); }     // it may never come back
+      }
       else { self.last = 0; PK.sound.resume(); }
     });
     // sound may only start inside a touch
@@ -403,13 +413,14 @@
   };
 
   App.prototype.start = function (mapId, o) {
-    var self = this, info = this.net.off ? {} : null, waiting = null;
+    var self = this, info = this.net.off ? {} : null, waiting = null, go;
     o = o || {};
     if (this.blocked) { this.sorry(this.blocked); return; }
     if (this.covering) return;
     mapId = mapId || this.mapId;
     this.fullscreen();
     PK.sound.unlock();
+    go = this.goes = (this.goes || 0) + 1;
     function answered(r) { if (!info) { info = r; if (waiting) waiting(); } }
     if (!info) {
       // the round trip hides under the wipe, and a slow one never holds the start up
@@ -419,7 +430,7 @@
         if (r.live) self.live = r.live;
         if (r.status === 401) { location.href = '/login?next=/' + self.world.id; return; }
         if (r.status === 403) { if (info) self.sorry(r.error); else answered({ sorry: r.error || '' }); return; }
-        if (info) { if (r.run) self.token = r.run; return; }       // late: only the token matters now
+        if (info) { if (r.run && go === self.goes) self.token = r.run; return; }   // late: only the token matters now
         answered(r.ok ? r : {});
       });
     }
@@ -742,25 +753,34 @@
     if (run.secretFound) p.secret = 1;
     var body = { world: this.world.id, map: run.mapId, run: this.token, score: c.score, won: run.result.won === undefined ? stars > 0 : !!run.result.won, seconds: Math.round(run.time),
                  stats: run.stats, secret: !!run.secretFound, trace: String(c.trace || '').slice(0, 6000), save: this.saveDirty ? this.save : undefined };
-    this.saveDirty = false;
     if (this.net.off) return;
+    this.saveDirty = false;
     this.net.call('/api/pocket/finish', body).then(function (r) {
       if (r.ok) {
+        if (body.save) store(self.keys.save, null);
         run.reply = r;
         if (r.progress) { p.best = Math.max(p.best, r.progress.best || 0); p.stars = Math.max(p.stars, r.progress.stars || 0); }
         self.showReply(run);
       } else if (r.offline || r.status >= 500) {
-        var q = store('queue') || [];
+        var q = store(self.keys.queue) || [];
+        if (body.save) { delete body.save; self.saveLater(); }
         q.push(body);
-        store('queue', q.slice(-12));
+        store(self.keys.queue, q.slice(-12));
       }
     });
   };
+  /* the server is out of reach: the save waits in the phone, with its time on it */
+  App.prototype.saveLater = function () {
+    this.saveDirty = true;
+    store(this.keys.save, { at: Math.floor(Date.now() / 1000 - this.skew), save: this.save });
+  };
   App.prototype.flushQueue = function () {
-    var q = store('queue');
-    if (!q || !q.length || this.net.off) return;
+    if (this.net.off) return;
+    if (this.saveDirty) this.saveSoon();
+    var q = store(this.keys.queue);
+    if (!q || !q.length) return;
     var self = this;
-    store('queue', []);
+    store(this.keys.queue, []);
     q.forEach(function (b) { b.late = true; self.net.call('/api/pocket/finish', b); });
   };
   App.prototype.saveSoon = function () {
@@ -773,7 +793,7 @@
     if (!this.saveDirty || this.net.off) return;
     this.saveDirty = false;
     var self = this;
-    this.net.call('/api/pocket/save', { world: this.world.id, save: this.save }).then(function (r) { if (!r.ok) self.saveDirty = true; });
+    this.net.call('/api/pocket/save', { world: this.world.id, save: this.save }).then(function (r) { if (r.ok) store(self.keys.save, null); else if (r.offline || r.status >= 500) self.saveLater(); });
   };
   /* "still here": presence, play time and a family's rules */
   App.prototype.beat = function (dt) {
@@ -784,7 +804,7 @@
     var self = this;
     this.net.call('/api/pocket/beat', { world: this.world.id, map: this.mapId, state: this.phase === 'play' && !this.paused ? 'playing' : 'menu' }).then(function (r) {
       if (!r.ok) { if (r.status === 401) location.href = '/login?next=/' + self.world.id; return; }
-      if (r.now) { var skew = Date.now() / 1000 - r.now; if (r.live) { self.live = r.live; self.live.skew = skew; } }
+      if (r.now) { self.skew = Date.now() / 1000 - r.now; if (r.live) { self.live = r.live; self.live.skew = self.skew; } }
       (r.notices || []).forEach(function (t) { self.ui.toast(t, { icon: 'clock', hold: 5 }); self.ui.show(self.phase === 'play' || true); });
       if (r.kick) self.sorry(r.kick);
     });

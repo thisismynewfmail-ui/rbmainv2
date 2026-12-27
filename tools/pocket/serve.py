@@ -16,10 +16,12 @@ database, no game host and no privileges; it touches nothing.
 from __future__ import annotations
 
 import argparse
+import importlib
 import mimetypes
 import os
 import random
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -73,11 +75,20 @@ EXAMPLE = {"id": "example", "name": "Star Picnic", "genre": "Example", "tagline"
                {"id": "dusk", "name": "Mushroom Dusk", "twist": "The same picnic, by the light of the mushrooms", "stars": [600, 2500, 6000]}]}
 
 
+#: one request at a time may be reading the registry again
+READING = threading.Lock()
+
+
 def find(world_id):
-    pocket_worlds.reload()
     if world_id == "example":
         return pocket_worlds._define(type("Example", (), {"WORLD": EXAMPLE}), 0)
     return pocket_worlds.get(world_id)
+
+
+def fresh():
+    """Read the worlds, and the registry they stand in, as they are on disk now."""
+    pocket_worlds.reload()
+    importlib.reload(pocket_worlds)
 
 
 def boot(world, query):
@@ -113,15 +124,17 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         query = {k: v[-1] for k, v in parse_qs(url.query).items()}
         if url.path == "/":
-            pocket_worlds.reload()
-            return self.send("<h1>Pocket Worlds</h1><ul>%s</ul>" % "".join(
-                "<li><a href='/play/%s'>%s</a> (%d maps)</li>" % (w["id"], w["name"], len(w["maps"])) for w in pocket_worlds.defs()))
+            with READING:
+                fresh()
+                return self.send("<h1>Pocket Worlds</h1><ul>%s</ul>" % "".join(
+                    "<li><a href='/play/%s'>%s</a> (%d maps)</li>" % (w["id"], w["name"], len(w["maps"])) for w in pocket_worlds.defs()))
         if url.path.startswith("/play/"):
-            world = find(url.path[6:].strip("/"))
-            if world is None:
-                return self.send("no such world", status=404)
-            return self.send(templating.render("pocket.html", world=world, ui=query.get("ui", "modern"), to_json=to_json,
-                                               boot=boot(world, query), scripts=pocket_worlds.scripts(world)))
+            with READING:
+                fresh()
+                world = find(url.path[6:].strip("/"))
+                page = world and templating.render("pocket.html", world=world, ui=query.get("ui", "modern"), to_json=to_json,
+                                                   boot=boot(world, query), scripts=pocket_worlds.scripts(world))
+            return self.send(page) if page else self.send("no such world", status=404)
         full = os.path.realpath(os.path.join(ROOT, url.path.lstrip("/")))
         if full.startswith(ROOT + os.sep) and os.path.isfile(full) and "/data/" not in full and "/certs/" not in full:
             with open(full, "rb") as fh:
