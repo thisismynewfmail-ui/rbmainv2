@@ -25,6 +25,8 @@ import datetime as _dt
 import re
 from typing import Any, Dict, List, Optional
 
+from ..models import pocket_worlds
+
 # What a parent reads about each world, and how intense it is.  New worlds
 # fall back to "action" with their own tagline until somebody writes them a
 # line here.
@@ -64,6 +66,9 @@ WORLD_GUIDE: Dict[str, Dict[str, str]] = {
         "note": "Secret roles: one player is secretly the culprit, one is the "
                 "detective, everyone else gathers clues. Suspense and mystery themes."},
 }
+# The pocket worlds (played on a phone or a tablet) carry their own.
+WORLD_GUIDE.update({world["id"]: dict(world["guide"]) for world in pocket_worlds.defs()
+                    if world.get("guide")})
 
 MINUTE_CHOICES = [15, 30, 45, 60, 90, 120, 180, 240]
 MAX_MINUTES = 16 * 60
@@ -260,4 +265,6 @@ def world_guide(world: Dict[str, Any]) -> Dict[str, Any]:
     level = INTENSITY.get(guide["intensity"], INTENSITY["action"])
     guide["intensity_label"] = level["label"]
     guide["intensity_blurb"] = level["blurb"]
+    # where it is played: "desktop", or "pocket" for a phone or a tablet
+    guide["platform"] = world.get("platform") or "desktop"
     return guide

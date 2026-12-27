@@ -49,13 +49,16 @@
             {% else %}<canvas class="world-shot" width="640" height="360" data-world="{{ npw.thumb }}"
                     data-world-script="{{ npw.get('thumb_script') or '' }}" data-colors="{{ to_json(npw.colors) }}"
                     data-name="{{ npw.name }}"></canvas>{% endif %}
-            <span class="p-now-live"><span class="dot game"></span>Server #{{ now_playing.instance }}</span>
+            <span class="p-now-live"><span class="dot game"></span>{{ 'On a phone' if npw.get('platform') == 'pocket' else 'Server #%s' % now_playing.instance }}</span>
             <span class="p-now-genre">{{ npw.genre }}</span>
           </a>
           <div class="p-now-row">
             <div class="p-now-what"><a href="/worlds/{{ npw.id }}">{{ npw.name }}</a>
-              <div class="tiny muted">{{ 'You are' if is_self else profile.username + ' is' }} in this round</div></div>
-            {% if user and not is_self %}
+              <div class="tiny muted">{{ 'You are' if is_self else profile.username + ' is' }} {{ 'playing it now' if npw.get('platform') == 'pocket' else 'in this round' }}</div></div>
+            {% if npw.get('platform') == 'pocket' %}
+            {# played alone, so there is nothing to join: the same world, on this visitor's own phone #}
+            {% if user and not is_self %}<a class="btn go" href="/{{ npw.id }}"{% if device == 'touch' %} data-play="{{ npw.id }}" data-play-name="{{ npw.name }}" data-play-genre="{{ npw.genre }}"{% endif %}>Play it too</a>{% endif %}
+            {% elif user and not is_self %}
             <a class="btn go no-mobile" href="/{{ npw.id }}?instance={{ now_playing.instance }}" data-play="{{ npw.id }}" data-play-instance="{{ now_playing.instance }}"
                data-play-name="{{ npw.name }}" data-play-genre="{{ npw.genre }}"><span class="wc-play" aria-hidden="true">&#9658;</span> Join</a>
             {% endif %}
@@ -321,7 +324,8 @@
           <a class="p-fav-shot" href="/worlds/{{ w.id }}" data-play-shot="{{ w.id }}" tabindex="-1" aria-hidden="true">{% if fav_pic %}<img src="{{ fav_pic }}" width="640" height="360" alt="" decoding="async" loading="lazy">{% endif %}</a>
           <div class="p-fav-what"><a href="/worlds/{{ w.id }}">{{ w.name }}</a>
             <div class="tiny muted">{{ w.genre }}</div></div>
-          {% if user %}<a class="btn small go no-mobile" href="/{{ w.id }}" data-play="{{ w.id }}" data-play-name="{{ w.name }}" data-play-genre="{{ w.genre }}">Load</a>{% endif %}
+          {% if user and w.get('platform') == 'pocket' %}<a class="btn small go" href="/{{ w.id }}"{% if device == 'touch' %} data-play="{{ w.id }}" data-play-name="{{ w.name }}" data-play-genre="{{ w.genre }}"{% endif %}>Play</a>
+          {% elif user %}<a class="btn small go no-mobile" href="/{{ w.id }}" data-play="{{ w.id }}" data-play-name="{{ w.name }}" data-play-genre="{{ w.genre }}">Load</a>{% endif %}
         </div>
         {% endfor %}
       </div>

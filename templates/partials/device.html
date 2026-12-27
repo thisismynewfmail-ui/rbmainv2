@@ -1,0 +1,29 @@
+{# The first thing in a page's head: is this really a computer?  An iPad says
+   it is a Mac and a large Android tablet says it is a Linux desktop, so when
+   the server took this browser for one (data-device="desk" on <html>) and it
+   turns out to be a touch screen with nothing finer attached, the page puts
+   that in the bh_device cookie and loads itself again, once, before anything
+   is drawn (app/pocket/device.py).
+     * only that way round: a phone the server knew for a phone is left alone,
+       and so is a touch-screen laptop with its trackpad or a mouse
+     * any-pointer: fine is also an Apple Pencil, and no Mac has a touch
+       screen, so a "Mac" with touch points is an iPad whatever is paired
+     * never against a choice already made (any bh_device cookie), never twice
+       (sessionStorage), and never when the cookie does not stick #}
+<script>
+(function () {
+  var html = document.documentElement;
+  if (html.getAttribute('data-device') !== 'desk') return;
+  try {
+    if (/(^|;\s*)bh_device=/.test(document.cookie) || sessionStorage.getItem('bh.device')) return;
+    if (!(navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches)) return;
+    if (matchMedia('(any-pointer: fine)').matches && !/^Mac/.test(navigator.platform)) return;
+    sessionStorage.setItem('bh.device', 'touch');
+    document.cookie = 'bh_device=touch; Path=/; Max-Age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+    if (!/(^|;\s*)bh_device=touch/.test(document.cookie)) return;
+    html.style.visibility = 'hidden';
+    setTimeout(function () { html.style.visibility = ''; }, 4000);
+    location.reload();
+  } catch (e) { /* no storage, no cookies: it stays as it was served */ }
+})();
+</script>

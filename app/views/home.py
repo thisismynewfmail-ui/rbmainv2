@@ -9,7 +9,8 @@ from .. import db
 from ..http import router as R
 from ..http.router import Request
 from ..game import registry as game_registry
-from ..models import avatars, events, users, worlds
+from ..models import avatars, events, pocket_worlds, users, worlds
+from ..pocket import device as pocket_device
 from ..social import feed, friends, posts
 from .base import ago, render, router
 
@@ -195,8 +196,12 @@ def search(req: Request):
     from ..models import market
     items = market.listing(None, "featured", term)[:24] if term else []
     people_rows = users.search(term, 12) if term else []
-    world_rows = [w for w in worlds.all_worlds()
-                  if term.lower() in w["name"].lower()] if term else []
+    # a phone finds its own worlds first, and a computer's by name as well
+    # (their pages say where they are played); a computer finds its own
+    listed = worlds.all_worlds()
+    if pocket_device.touch_device(req):
+        listed = pocket_worlds.defs() + listed
+    world_rows = [w for w in listed if term.lower() in w["name"].lower()] if term else []
     return render(req, "search.html", term=term, items=items,
                   people=people_rows, worlds=world_rows,
                   newest=[] if term else users.recent(NEWEST_LIMIT))

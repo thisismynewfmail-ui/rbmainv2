@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ theme }}" data-ui="{{ 'modern' if ui == 'modern' else 'classic' }}"{% if season %} data-season="{{ season.holiday }}"{% if season.lite %} data-season-lite="1"{% endif %}{% if season.calm %} data-season-calm="1"{% endif %}{% endif %}>
+<html lang="en" data-theme="{{ theme }}" data-ui="{{ 'modern' if ui == 'modern' else 'classic' }}" data-device="{{ device }}"{% if season %} data-season="{{ season.holiday }}"{% if season.lite %} data-season-lite="1"{% endif %}{% if season.calm %} data-season-calm="1"{% endif %}{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{% include "partials/device.html" %}
 <meta name="theme-color" content="{{ season.theme_light if season else '#14548e' }}" data-light="{{ season.theme_light if season else '#14548e' }}" data-dark="{{ season.theme_dark if season else '#0a2b48' }}" data-modern-light="#f4f6fc" data-modern-dark="#0b1020">
 <title>{{ page_title }} | {{ SITE_NAME }}</title>
 <link rel="stylesheet" href="{{ asset('/static/css/site.css') }}">
@@ -82,6 +83,7 @@ window.BH = {
   ui: "{{ ui }}",
   uiChosen: "{{ ui_chosen }}",
   uiDefault: "{{ ui_default }}",
+  device: "{{ device }}",
   season: {{& to_json(season.client) if season else 'null' }}
 };
 /* Applied before first paint so a dark-theme reload never flashes white.

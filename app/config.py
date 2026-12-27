@@ -124,6 +124,12 @@ FAMILY_COMMUNITY_BOTS = os.environ.get("BLOCKHAVEN_COMMUNITY_BOTS", "1").strip()
 
 # ---------------------------------------------------------------- gameplay
 VISIT_THRESHOLD_SECONDS = 30  # 30s of playtime == one recorded visit
+# Whether the synthetic players have a go on the pocket worlds too
+# (app/pocket/bots.py), so the phones' boards and player counts have the life
+# the desktop worlds' have.  BLOCKHAVEN_POCKET_BOTS=0 leaves the pocket worlds
+# to people; BLOCKHAVEN_BOTS=0 switches the bots off altogether.
+POCKET_BOTS = os.environ.get("BLOCKHAVEN_POCKET_BOTS", "1").strip().lower() \
+    not in ("0", "false", "no", "off")
 TICK_RATE = 20                # server simulation / broadcast rate
 SHUFFLE_VOTE_SECONDS = 30
 SHUFFLE_VOTE_RATIO = 0.80

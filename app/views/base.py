@@ -11,6 +11,7 @@ from ..http import router as R
 from ..http import templating
 from ..http.router import Request, Response
 from ..models import pets, users
+from ..pocket import device as pocket_device
 from ..social import friends, messages
 
 router = R.Router()
@@ -23,6 +24,8 @@ templating.register_global("season", None)
 templating.register_global("nav_pet", False)
 # ...and the family play-time strip, which only a child account sees.
 templating.register_global("family_kid", None)
+# ...and which side of the site it is, a phone's or a computer's.
+templating.register_global("device", pocket_device.DESK)
 # A world's rendered pictures (tools/thumbstudio): its card, at full size and
 # card size, and its maps' -- "" for one not rendered (the page draws the live
 # diorama instead).
@@ -113,6 +116,9 @@ def site_ticker() -> str:
             bits.append("%s: %d playing across %d instance%s"
                         % (world["name"], status["players"], status["instances"],
                            "" if status["instances"] == 1 else "s"))
+    pocketed = game_registry.pocket_players()
+    if pocketed:
+        bits.append("%d playing the Pocket Worlds on phones and tablets" % pocketed)
     bits.append("Hats come out of crates now -- every crate can be an Unusual")
     bits.append("New here? You start with 2,000 Noogets: a crate and a key are 1,000")
     text = "  \u2022  ".join(bits)
@@ -263,6 +269,9 @@ def context(req: Request, **extra: Any) -> Dict[str, Any]:
         "is_admin": bool(user and user["is_admin"]),
         "prefs": users.prefs_of(user) if user else dict(users.PREF_DEFAULTS),
         "theme": theme_for(req),
+        # "touch" on a phone or a tablet, which is shown the pocket worlds,
+        # "desk" on a computer (app/pocket/device.py); <html data-device>
+        "device": pocket_device.kind(req),
         # "classic", "modern", or "" (never chosen: renders classic)
         "ui": ui_for(req),
         "ui_chosen": ui_choice(req),

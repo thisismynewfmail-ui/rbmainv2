@@ -6,9 +6,10 @@ browser, previews) and by the game host processes (round rules, capacity).
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 from .. import db
+from . import pocket_worlds
 
 def area_scripts(areas: List[Dict[str, Any]]) -> List[str]:
     """The client scripts of a world's areas that bring their own: a map
@@ -651,7 +652,10 @@ def reel_sheet(world_id: str) -> Optional[Dict[str, Any]]:
 
 
 def area_kind(world: Dict[str, Any], area: Dict[str, Any]) -> str:
-    """The live diorama a map falls back to (static/js/ui/thumbs.js)."""
+    """The live diorama a map falls back to (static/js/ui/thumbs.js); "" for
+    a pocket world's, which has its picture or nothing."""
+    if world.get("platform") == "pocket":
+        return ""
     return area.get("thumb") or ("ll_" + area["id"])
 
 
@@ -664,6 +668,7 @@ def reel(world: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "world": world["id"],
         "name": world["name"],
+        "pocket": is_pocket(world),         # no servers in it, only maps
         "genre": world.get("genre", ""),
         "colors": list(world.get("colors") or [])[:3],
         "card": thumb_url(world["id"]),
@@ -681,16 +686,36 @@ def reel(world: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def get(world_id: str) -> Optional[Dict[str, Any]]:
-    """A world that is open to play, or None (unknown or hidden)."""
+    """A *desktop* world that is open to play, or None (unknown or hidden).
+
+    This, ``all_worlds`` and ``WORLDS`` are the worlds with a game host: the
+    supervisor starts one for each and the bot director indexes them.  The
+    phones' own worlds (app/models/pocket_worlds/) are not among them; what
+    may be handed either kind asks :func:`find`."""
     if world_id in HIDDEN_WORLDS:
         return None
     return WORLDS_BY_ID.get(world_id)
 
 
+def find(world_id: str) -> Optional[Dict[str, Any]]:
+    """A world somebody can play, on whichever device it is for: a desktop
+    world or a pocket world (its ``platform`` is ``"pocket"``).  For anything
+    kept or shown per world -- a vote, a favourite, a page, a name."""
+    return get(world_id) or pocket_worlds.get(world_id)
+
+
+def is_pocket(world: Any) -> bool:
+    """Is this world (or world id) one of the phones' own?"""
+    if isinstance(world, dict):
+        return world.get("platform") == "pocket"
+    return pocket_worlds.get(str(world or "")) is not None
+
+
 def get_any(world_id: str) -> Optional[Dict[str, Any]]:
-    """Any world in the registry, hidden or not -- for development tools that
+    """Any world there is, hidden or not and of either kind: for the name of
+    a world something was once booked under, and for development tools that
     deliberately run a retired world's rules headless."""
-    return WORLDS_BY_ID.get(world_id)
+    return WORLDS_BY_ID.get(world_id) or pocket_worlds.get(world_id)
 
 
 def is_open(world_id: str) -> bool:
@@ -698,23 +723,29 @@ def is_open(world_id: str) -> bool:
 
 
 def all_worlds() -> List[Dict[str, Any]]:
-    """Every world that is open to play, in display order (``display_order``,
-    then registry order): Last Light, then Blackout Relay."""
+    """Every desktop world that is open to play, in display order
+    (``display_order``, then registry order): Last Light, then Blackout
+    Relay."""
     open_worlds = [w for w in WORLDS if w["id"] not in HIDDEN_WORLDS]
     return sorted(open_worlds, key=lambda w: (int(w.get("display_order") or 99),
                                              WORLDS.index(w)))
 
 
 def every_world() -> List[Dict[str, Any]]:
-    """The whole registry, hidden worlds included."""
+    """The whole desktop registry, hidden worlds included."""
     return list(WORLDS)
+
+
+def both_kinds() -> List[Dict[str, Any]]:
+    """Every world anybody can play: the desktop's, then the phones'."""
+    return all_worlds() + pocket_worlds.defs()
 
 
 # ------------------------------------------------------------------- stats
 
 def ensure_rows() -> None:
     now = int(time.time())
-    for world in WORLDS:
+    for world in WORLDS + pocket_worlds.defs():
         db.execute("INSERT OR IGNORE INTO world_stats(world_id, updated_at)"
                    " VALUES(?,?)", (world["id"], now))
 
@@ -754,7 +785,7 @@ def note_peak(world_id: str, players: int) -> None:
 
 
 def vote(world_id: str, user_id: int, like: bool) -> Dict[str, Any]:
-    if world_id not in WORLDS_BY_ID:
+    if get_any(world_id) is None:
         raise ValueError("Unknown world")
     value = 1 if like else -1
     with db.transaction() as conn:
@@ -856,11 +887,17 @@ def player_stats(user_id: int) -> Dict[str, Any]:
     return {"total": total, "worlds": per_world}
 
 
-def leaderboard(world_id: Optional[str] = None, limit: int = 10) -> List[Dict[str, Any]]:
+def leaderboard(world_id: Optional[str] = None, limit: int = 10,
+                leave_out: Iterable[int] = ()) -> List[Dict[str, Any]]:
+    """The biggest career scores, in one world or altogether.  ``leave_out``
+    are accounts whoever is reading may not be shown (a pocket world's page
+    asks app/pocket/scores.py who they are)."""
     if world_id:
+        hidden = ",".join(str(int(uid)) for uid in leave_out)
         rows = db.query(
             "SELECT g.*, u.username FROM game_stats g JOIN users u ON u.id=g.user_id"
-            " WHERE g.world_id=? ORDER BY g.score DESC, g.kills DESC LIMIT ?",
+            " WHERE g.world_id=?" + (" AND g.user_id NOT IN (%s)" % hidden if hidden else "")
+            + " ORDER BY g.score DESC, g.kills DESC LIMIT ?",
             (world_id, limit))
     else:
         rows = db.query(

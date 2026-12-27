@@ -1,4 +1,9 @@
-"""World browser, world detail pages and the in-browser Game View."""
+"""World browser, world detail pages and the in-browser Game View.
+
+The pocket worlds, which are played on a phone, have their own game pages
+(app/pocket/views.py); what is here for a world by its id -- its page, its
+pictures, votes and favourites, where Load would go -- answers for both kinds.
+"""
 from __future__ import annotations
 
 import re
@@ -8,7 +13,8 @@ from ..game import admin_tools
 from ..game import registry as game_registry
 from ..http import router as R
 from ..http.router import Request
-from ..models import avatars, users, worlds
+from ..models import avatars, pocket_worlds, users, worlds
+from ..pocket import scores as pocket_scores
 from .base import api_error, api_ok, login_required, render, router
 
 
@@ -39,7 +45,7 @@ def world_browser(req: Request):
 
 @router.get("/worlds/<world_id>")
 def world_detail(req: Request, world_id: str = ""):
-    world = worlds.get(world_id)
+    world = worlds.find(world_id)
     if world is None:
         return R.not_found("That world does not exist.")
     viewer = int(req.user["id"]) if req.user else 0
@@ -50,11 +56,18 @@ def world_detail(req: Request, world_id: str = ""):
     kids = family_children.directory.ids()
     players = [p for p in game_registry.players_in(world_id, 60)
                if int(p.get("user_id", 0) or 0) not in kids]
+    pocket = worlds.is_pocket(world)
     return render(req, "world_detail.html", world=world, status=status,
+                  # a pocket world's live map, how many minutes one lasts,
+                  # and its maps' names by id
+                  live=pocket_worlds.live(world_id) if pocket else None,
+                  live_minutes=pocket_worlds.ROTATE // 60,
+                  map_names={m["id"]: m["name"] for m in world["maps"]} if pocket else {},
                   stats=worlds.stats(world_id),
                   favourite=worlds.is_favourite(world_id, viewer) if viewer else False,
                   vote=worlds.user_vote(world_id, viewer) if viewer else 0,
-                  leaderboard=worlds.leaderboard(world_id, 10),
+                  leaderboard=worlds.leaderboard(
+                      world_id, 10, pocket_scores.hidden_from(viewer) if pocket else ()),
                   players=players,
                   recent_visits=db.rows_to_dicts(db.query(
                       "SELECT v.created_at, u.username FROM world_visits v"
@@ -114,7 +127,7 @@ PLAN_TTL = 180
 def world_maps(req: Request, world_id: str = ""):
     """The pictures the join shuffle spins through, so a card can load them
     while the pointer is still on its way to the Load button."""
-    world = worlds.get(world_id)
+    world = worlds.find(world_id)
     if world is None:
         return api_error("Unknown world.", 404)
     return api_ok(reel=worlds.reel(world))
@@ -129,15 +142,18 @@ def join_destination(req: Request):
     shuffle did (a fresh round is opened on the map it showed)."""
     data = req.data()
     world_id = str(data.get("world_id", ""))
-    world = worlds.get(world_id)
+    world = worlds.find(world_id)
     if world is None:
         return api_error("Unknown world.", 404)
-    if game_registry.backend_for(world_id) is None:
+    if not worlds.is_pocket(world) and game_registry.backend_for(world_id) is None:
         return api_error("That world's server is still starting up. Try again "
                          "in a moment.", 503)
     uid = int(req.user["id"])
     if not db.rate_limit("dest:%d" % uid, 40, 300):
         return api_error("You are joining servers too quickly.")
+    if worlds.is_pocket(world):
+        from ..pocket import views as pocket_views
+        return pocket_views.destination(req, world, str(data.get("map", "") or ""))
     from ..family import guard as family_guard
     refused = family_guard.check_join(uid, world_id)
     if refused:
@@ -187,6 +203,10 @@ def _join_plan(raw: str, uid: int, world_id: str):
 def join_ticket(req: Request):
     data = req.data()
     world_id = str(data.get("world_id", ""))
+    if worlds.is_pocket(world_id):
+        # its game runs in the phone: there is no server of it to join
+        return api_error("%s is played on a phone or a tablet. Open /%s there!"
+                         % (worlds.find(world_id)["name"], world_id))
     world = worlds.get(world_id)
     if world is None:
         return api_error("Unknown world.", 404)
@@ -296,7 +316,7 @@ def save_controls(req: Request):
 @router.get("/api/worlds/status")
 def worlds_status(req: Request):
     payload = {}
-    for world in worlds.all_worlds():
+    for world in worlds.both_kinds():
         status = game_registry.world_status(world["id"])
         stats = worlds.stats(world["id"])
         payload[world["id"]] = {
@@ -312,6 +332,9 @@ def worlds_status(req: Request):
                 for i in status.get("instance_list", [])],
             "instances_hidden": status.get("instances_hidden", 0),
         }
+        if worlds.is_pocket(world):
+            # the map every phone is on, and when it changes
+            payload[world["id"]]["live"] = pocket_worlds.live(world["id"])
     return api_ok(worlds=payload, total=game_registry.total_players())
 
 
@@ -320,7 +343,7 @@ def worlds_status(req: Request):
 def world_vote(req: Request):
     data = req.data()
     world_id = str(data.get("world_id", ""))
-    if worlds.get(world_id) is None:
+    if worlds.find(world_id) is None:
         return api_error("Unknown world.")
     stats = worlds.vote(world_id, int(req.user["id"]),
                         str(data.get("vote", "up")) == "up")
@@ -332,7 +355,7 @@ def world_vote(req: Request):
 @login_required
 def world_favourite(req: Request):
     world_id = str(req.data().get("world_id", ""))
-    if worlds.get(world_id) is None:
+    if worlds.find(world_id) is None:
         return api_error("Unknown world.")
     state = worlds.toggle_favourite(world_id, int(req.user["id"]))
     return api_ok(favourite=state, stats=worlds.stats(world_id))

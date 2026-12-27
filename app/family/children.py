@@ -232,8 +232,9 @@ def _apply_look(uid: int, look: Dict[str, Any]) -> None:
 
 
 def _world_ids() -> List[str]:
+    """Every world a parent can switch off, the phones' as well."""
     from ..models import worlds
-    return [w["id"] for w in worlds.all_worlds()]
+    return [w["id"] for w in worlds.both_kinds()]
 
 
 # ---------------------------------------------------------------- reading

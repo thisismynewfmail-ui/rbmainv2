@@ -15,7 +15,7 @@ from .. import config, db
 from ..game import registry as game_registry
 from ..http import router as R
 from ..http.router import Request
-from ..models import avatars, catalog, economy, inventory, users, worlds
+from ..models import avatars, catalog, economy, inventory, pocket_worlds, users, worlds
 from ..social import comments, feed, posts
 from .base import admin_required, api_error, api_ok, render, router
 
@@ -43,6 +43,8 @@ def _live_payload() -> Dict[str, Any]:
             "tick_ms": status.get("tick_ms", 0),
             "instance_list": status.get("instance_list", []),
         })
+    if pocket_worlds.defs():
+        world_rows.append(_pocket_row())
     snapshot = feed.stats_snapshot()
     money = economy.totals()
     return {
@@ -56,6 +58,18 @@ def _live_payload() -> Dict[str, Any]:
         # NOTE: not called "items" -- that name collides with dict.items in templates
         "item_stats": inventory.global_stats(),
     }
+
+
+def _pocket_row() -> Dict[str, Any]:
+    """The phones' worlds as one row of the worlds table: they have no host to
+    watch over and no rounds to count, only players.  ``instances`` is how
+    many of the worlds somebody is playing."""
+    rows = [(game_registry.world_status(w["id"]), worlds.stats(w["id"])) for w in pocket_worlds.defs()]
+    return {"id": "pocket", "name": "Pocket Worlds (%d, on phones)" % len(rows), "href": "/worlds",
+            "players": sum(s["players"] for s, _ in rows), "humans": sum(s["humans"] for s, _ in rows),
+            "bots": sum(s["bots"] for s, _ in rows), "instances": sum(1 for s, _ in rows if s["players"]),
+            "live_instances": 0, "capacity": 1, "online": True, "visits": sum(v["visits"] for _, v in rows),
+            "rating": 0, "tick_ms": 0, "instance_list": []}
 
 
 GRANT_GROUPS = [("key", "Keys"), ("crate", "Crates"), ("hat", "Hats"),
@@ -175,7 +189,7 @@ def _network_payload() -> Dict[str, Any]:
     in_game = {}
     from ..bots import director as bot_director
     director = bot_director.running()
-    for world in worlds.all_worlds():
+    for world in worlds.both_kinds():
         for player in game_registry.players_in(world["id"], 400):
             in_game[int(player.get("user_id", 0))] = world["name"]
     names_by_world = {w["id"]: w["name"] for w in worlds.all_worlds()}

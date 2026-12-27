@@ -34,8 +34,8 @@ def _local(info: Dict[str, Any], at: Optional[float] = None) -> _dt.datetime:
 
 
 def _world_names() -> Dict[str, Dict[str, Any]]:
-    from ..models import worlds
-    return {w["id"]: w for w in worlds.every_world()}
+    from ..models import pocket_worlds, worlds
+    return {w["id"]: w for w in worlds.every_world() + pocket_worlds.defs()}
 
 
 def _clock(info: Dict[str, Any], at: Any) -> str:
@@ -188,6 +188,7 @@ def playtime(child: Dict[str, Any]) -> Dict[str, Any]:
             "share": round(100.0 * seconds / total_worlds, 1),
             "color": (world.get("colors") or ["#6aa6e8"])[0],
             "intensity": guide["intensity"], "intensity_label": guide["intensity_label"],
+            "platform": guide.get("platform", "desktop"),
         })
 
     heat_since = (today - _dt.timedelta(days=DAYS_HEAT - 1)).strftime("%Y-%m-%d")
@@ -508,19 +509,27 @@ def achievements(child: Dict[str, Any]) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------- controls
 
-def controls_view(child: Dict[str, Any]) -> Dict[str, Any]:
+def world_choices() -> List[Dict[str, Any]]:
+    """Every world with its parent's guide, for the switches in the rules
+    editor and the set-up wizard: the ones played on a computer, then the ones
+    on phones and tablets (``platform`` says which)."""
     from ..models import worlds
-    info = _info(child)
-    c = info["controls"]
     rows = []
-    for world in worlds.all_worlds():
+    for world in worlds.both_kinds():
         guide = rules.world_guide(world)
         rows.append({"id": world["id"], "name": world["name"],
                      "kind": guide["kind"], "note": guide["note"],
                      "intensity": guide["intensity"],
                      "intensity_label": guide["intensity_label"],
-                     "color": (world.get("colors") or ["#6aa6e8"])[0],
-                     "allowed": world["id"] not in c["worlds_blocked"]})
+                     "platform": guide["platform"],
+                     "color": (world.get("colors") or ["#6aa6e8"])[0]})
+    return rows
+
+
+def controls_view(child: Dict[str, Any]) -> Dict[str, Any]:
+    info = _info(child)
+    c = info["controls"]
+    rows = [dict(row, allowed=row["id"] not in c["worlds_blocked"]) for row in world_choices()]
     return {"values": c, "worlds": rows, "minute_choices": rules.MINUTE_CHOICES,
             "labels": rules.LABELS, "help": rules.HELP,
             "intensity": rules.INTENSITY}

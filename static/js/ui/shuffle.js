@@ -21,7 +21,11 @@
    for less motion: the world's picture turns into the map's.  A refusal (a
    family rule, joining too fast, a server still starting) stays on the
    stage with what to do about it; nothing navigates.  Signed out, Load is
-   an ordinary link (the Game View asks you to sign in). */
+   an ordinary link (the Game View asks you to sign in).
+
+   A pocket world (a phone's own: app/pocket) has no servers and nobody to
+   share a round with; its answer says ``pocket: true``, the reel lands on
+   the live map (or the one asked for) and the facts say so instead. */
 (function () {
   'use strict';
   var doc = document;
@@ -436,8 +440,11 @@
   function say(r, phase) {
     var a = r.answer, w = r.reel;
     if (phase === 'seek') {
-      setText(drop.live, 'Finding your server');
-      setText(drop.status, 'Finding you a server in ' + w.name + '\u2026');
+      setText(drop.live, w.pocket ? 'Shuffling the maps' : 'Finding your server');
+      setText(drop.status, w.pocket ? 'Seeing which map is live\u2026' : 'Finding you a server in ' + w.name + '\u2026');
+    } else if (a && a.pocket && phase !== 'exit') {
+      setText(drop.live, a.live && a.area && a.live.map === a.area.id ? 'Live map' : 'Your pick');
+      setText(drop.status, phase === 'landed' ? 'Dropping you into ' + (a.area ? a.area.name : w.name) + '.' : 'Nearly there\u2026');
     } else if (phase === 'landing' && a) {
       setText(drop.live, a.fresh ? 'Opening server #' + a.instance : 'Server #' + a.instance + ' \u00b7 ' + a.round.count + '/' + a.round.max + ' playing');
       setText(drop.status, a.fresh ? 'Opening a fresh round\u2026' : 'Found you a seat\u2026');
@@ -481,11 +488,11 @@
       setText(drop.count, idx >= 0 ? 'Map ' + (idx + 1) + ' of ' + maps.length : plural(maps.length, 'map'));
       drop.root.classList.add('has-map');
     }
-    setText(drop.fServer, '#' + a.instance);
-    setText(drop.fServer2, a.fresh ? 'New round' : 'Live now');
+    setText(drop.fServer, a.pocket ? 'Right here' : '#' + a.instance);
+    setText(drop.fServer2, a.pocket ? 'On this device' : a.fresh ? 'New round' : 'Live now');
     var count = a.round.count || 0, max = a.round.max || (a.world && a.world.max_players) || 0;
-    setText(drop.fPlayers, count + ' / ' + max);
-    setText(drop.fPlayers2, count ? '+ you' : 'You\u2019re first in');
+    setText(drop.fPlayers, max ? count + ' / ' + max : String(count));
+    setText(drop.fPlayers2, a.pocket ? 'playing now' : count ? '+ you' : 'You\u2019re first in');
     drop.meter.style.width = (max ? clamp(count / max * 100, 0, 100) : 0) + '%';
     var rf = roundFact(a);
     setText(drop.fRoundLabel, rf.dt);

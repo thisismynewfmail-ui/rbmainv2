@@ -40,7 +40,7 @@
           <tr><th>World</th><th>Players</th><th>Instances</th><th>Capacity</th><th>Visits</th><th>Tick</th><th>Status</th></tr>
           {% for w in live.worlds %}
           <tr data-world-row="{{ w.id }}">
-            <td><a href="/worlds/{{ w.id }}">{{ w.name }}</a></td>
+            <td><a href="{{ w.get('href') or '/worlds/' + w.id }}">{{ w.name }}</a></td>
             <td class="p">{{ w.players }}</td>
             <td class="i">{{ w.instances }}</td>
             <td>{{ w.capacity }}/round</td>

@@ -798,7 +798,8 @@ class Director:
                     return WORLD_IDS[self.world[j]], int(self.inst[j])
                 continue
             where = registry.human_place(fid)
-            if where:
+            # (a friend on a pocket world is playing alone, on a phone)
+            if where and where[0] in OPEN_WORLDS:
                 return where
         return None
 
@@ -1948,6 +1949,16 @@ class Director:
                     if len(out) >= limit:
                         break
             return out
+
+    def idle_sample(self, limit: int) -> List[Tuple[int, float]]:
+        """(account id, skill) of a few bots that are online and between
+        games, the keener players likelier -- for the pocket worlds
+        (app/pocket/bots.py).  A bounded number of looks, so it costs the
+        same whatever the population."""
+        with self.lock:
+            picked = self._sample(limit, lambda i: self.state[i] == IDLE,
+                                  lambda i: self.traits["gamer"][i], limit * 40)
+            return [(int(self.uids[i]), float(self.traits["skill"][i])) for i in picked]
 
     def plan(self, now: int, back_hours: int = 6, ahead_hours: int = 2) -> List[Dict[str, int]]:
         """The target line for the activity chart, every ten minutes."""

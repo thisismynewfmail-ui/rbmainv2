@@ -15,7 +15,10 @@ running bot director), at most a minute old.  What counts:
     so they are people either way
 
   * the maps are every area of every open world, counted one by one (a
-    world with no separate areas is one map), the worlds beneath them
+    world with no separate areas is one map), the worlds beneath them.  The
+    phones' own worlds and their maps are counted beside these rather than
+    among them (``pocket_worlds``, ``pocket_maps``), so a page can say which
+    are which; who is online and the rounds played count on either.
 
 Nothing is rounded up or estimated, and a number that is zero is simply
 left out.
@@ -77,7 +80,7 @@ def _joined_week(now: int, players: str) -> int:
 
 
 def _snapshot(bots: bool) -> Dict[str, Any]:
-    from ..models import users, worlds
+    from ..models import pocket_worlds, users, worlds
     now = int(time.time())
     players = _players(bots)
     online = _count("SELECT COUNT(*) FROM users WHERE is_bot=0 AND " + _NOT_TEST + " AND last_seen>?",
@@ -99,6 +102,8 @@ def _snapshot(bots: bool) -> Dict[str, Any]:
         "rounds": _count(rounds_sql),
         "worlds": len(worlds.all_worlds()),
         "maps": total_maps(),
+        "pocket_worlds": len(pocket_worlds.defs()),
+        "pocket_maps": pocket_worlds.map_count(),
         "bots_counted": bots,
         "at": now,
     }
@@ -158,4 +163,5 @@ def for_landing(brand: str = "") -> Dict[str, Any]:
             for k in ("online", "noogers") if int(s.get(k) or 0) >= LINE_MIN[k]]
     return {"tiles": tiles, "line": line, "at": s["at"], "brand": brand,
             "maps": int(s.get("maps") or 0), "worlds": int(s.get("worlds") or 0),
+            "pocket_maps": int(s.get("pocket_maps") or 0), "pocket_worlds": int(s.get("pocket_worlds") or 0),
             "bots_counted": bool(s.get("bots_counted"))}

@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import math
 import time
+import traceback
 from typing import Any, Dict, Iterable, List, Optional
 
 from .. import db
@@ -93,6 +94,13 @@ from . import event_worlds as _event_worlds  # noqa: E402
 for _module in _event_worlds.modules():
     FAMILIES[_module.FAMILY[0]] = dict(_module.FAMILY[1])
     GAMES[_module.WORLD["id"]] = _module.WORLD["name"]
+
+# ...and so does every pocket world, the phones' own (app/models/
+# pocket_worlds/).  The badges they share are struck on a phone.
+from . import pocket_worlds as _pocket_worlds  # noqa: E402
+
+FAMILIES["pocket"] = {"face": "#2a49b8", "ribbon": "#ff5c7a", "wing": "#e6ecff", "wing_mesh": "wing"}
+GAMES["pocket"] = "Pocket Worlds"
 
 
 def _badge(badge_id: str, name: str, game: str, stat: str, thresholds: List[int],
@@ -271,10 +279,57 @@ def _world_badges() -> List[Dict[str, Any]]:
 
 
 BADGES_LIST.extend(_world_badges())
-BADGES: Dict[str, Dict[str, Any]] = {b["id"]: b for b in BADGES_LIST}
-BY_STAT: Dict[str, List[Dict[str, Any]]] = {}
-for _b in BADGES_LIST:
-    BY_STAT.setdefault(_b["stat"], []).append(_b)
+
+# The five every pocket world counts towards.  Their stats are worked out by
+# the server from the scores it has booked (app/pocket/stats.py).
+BADGES_LIST.extend([
+    _badge("pk_stars", "Pocketful of Stars", "pocket", "pk_stars", [3, 20, 60, 150, 300, 500],
+           ["Twinkle", "Glimmer", "Constellation", "Meteor Shower", "Galaxy", "Pocket Universe"],
+           "Adds up every star you have earned, on every map of every pocket world.",
+           "em_pk_star", "pocket", "stars"),
+    _badge("pk_clean_sweep", "Clean Sweep", "pocket", "pk_maps3", [1, 10, 30, 70, 120, 180],
+           ["Neat", "Tidy", "Spotless", "Gleaming", "Immaculate", "Not a Crumb Left"],
+           "Counts the maps you have taken all three stars on.",
+           "em_pk_three", "pocket", "maps with three stars"),
+    _badge("pk_finders", "Finders Keepers", "pocket", "pk_secrets", [1, 8, 25, 60, 110, 180],
+           ["Peeker", "Snooper", "Rummager", "Nose for Gold", "X-Ray Eyes", "Nothing Stays Hidden"],
+           "Found the Golden Noogers: one is hidden in every map, where nobody looks.",
+           "em_pk_noog", "pocket", "Golden Noogers"),
+    _badge("pk_live", "Right Here, Right Now", "pocket", "pk_live", [1, 10, 50, 150, 400, 1000],
+           ["On Time", "Tuned In", "In the Moment", "Headliner", "Prime Time", "Never Off Air"],
+           "Finished runs on a live map, the one everybody is on until it changes.",
+           "em_pk_live", "pocket", "live runs"),
+    _badge("pk_deep_pockets", "Deep Pockets", "pocket", "pk_worlds", [2, 4, 6, 8, 10, 12],
+           ["Loose Change", "Pocket Map", "Well-Travelled", "Cargo Shorts", "Globetrouser",
+            "The World in Your Pocket"],
+           "Counts the different pocket worlds you have played.",
+           "em_pk_pocket", "pocket", "pocket worlds"),
+])
+
+
+def _pocket_badges() -> List[Dict[str, Any]]:
+    """Each pocket world's ladders, on its own plate.  One whose badges do
+    not add up goes without them, its traceback on the console, rather than
+    taking the site down; ``tools/pockettests.py`` fails on it."""
+    out = []
+    for module in _pocket_worlds.modules():
+        if module.WORLD.get("hidden"):
+            continue
+        world_id = module.WORLD["id"]
+        try:
+            family, look = module.FAMILY
+            ladders = [_badge(spec[0], spec[1], world_id, spec[2], list(spec[3]), list(spec[4]),
+                              spec[5], spec[6], family, spec[7], **(spec[8] if len(spec) > 8 else {}))
+                       for spec in module.BADGES]
+        except Exception:
+            traceback.print_exc()
+            continue
+        FAMILIES[family] = dict(look)
+        GAMES[world_id] = module.WORLD["name"]
+        DERIVED.update(getattr(module, "DERIVED", None) or {})
+        out.extend(ladders)
+    return out
+
 
 # Stats that are not counted directly but worked out from others: the Grand
 # Tour is the number of areas with an ``ll_area_<id>`` mark, the
@@ -282,6 +337,12 @@ for _b in BADGES_LIST:
 DERIVED = {"ll_areas": "ll_area_", "br_maps": "br_map_"}
 for _module in _event_worlds.modules():
     DERIVED.update(getattr(_module, "DERIVED", None) or {})
+BADGES_LIST.extend(_pocket_badges())
+
+BADGES: Dict[str, Dict[str, Any]] = {b["id"]: b for b in BADGES_LIST}
+BY_STAT: Dict[str, List[Dict[str, Any]]] = {}
+for _b in BADGES_LIST:
+    BY_STAT.setdefault(_b["stat"], []).append(_b)
 
 
 # ------------------------------------------------------------------ levels
@@ -622,6 +683,14 @@ def _build(badge: Dict[str, Any], level: int) -> List[Dict[str, Any]]:
     elif family == "flake":
         parts.append(place("snowflake", [0, 0, 0], [1.20, 1.20, 1.4], body, m="metal"))
         face_r = 0.30
+        parts.append(place("disc", [0, 0, 0.045], [face_r * 2, face_r * 2, 0.5], face))
+    elif family == "pocket":
+        # a phone: its glass, the slot it speaks through and the button below
+        parts.append(place("rbox", [0, 0, 0], [0.80, 1.20, 0.10], body, m="metal"))
+        parts.append(part("rbox", [0, 0.01, 0.035], [0.70, 0.92, 0.06], "#0b1230"))
+        parts.append(part("rbox", [0, 0.53, 0.045], [0.20, 0.035, 0.03], trim, m="metal"))
+        parts.append(part("cyl", [0, -0.525, 0.045], [0.09, 0.04, 0.09], trim, r=[HALF_PI, 0, 0], m="metal"))
+        face_r = 0.32
         parts.append(place("disc", [0, 0, 0.045], [face_r * 2, face_r * 2, 0.5], face))
     elif fam.get("mesh"):
         # an event world's plate: any flat mesh, with a disc of enamel on it

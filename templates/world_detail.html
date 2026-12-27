@@ -1,4 +1,7 @@
 {% include "partials/head.html" %}
+{# A pocket world (app/models/pocket_worlds) is played alone, on a phone or a
+   tablet: no instances, no teams, and a live map everybody is on at once. #}
+{% set pocket = world.get('platform') == 'pocket' %}
 <div class="row wd-row">
   <div class="col">
     <div class="panel wd-hero" data-play-box>
@@ -19,8 +22,13 @@
             <div class="muted">by <b>{{ world.creator }}</b> &bull; {{ world.genre }}</div>
           </div>
           <div class="right">
+            {% if pocket %}
+            {% if device == 'touch' %}<a class="btn go big m-shine" href="/{{ world.id }}" data-play="{{ world.id }}" data-play-name="{{ world.name }}" data-play-genre="{{ world.genre }}"><span class="wc-play" aria-hidden="true">&#9658;</span> Play</a>
+            {% else %}<a class="btn go big m-shine" href="/{{ world.id }}">Play it on a phone</a>{% endif %}
+            {% else %}
             <a class="btn go big no-mobile m-shine" href="/{{ world.id }}" data-play="{{ world.id }}" data-play-name="{{ world.name }}" data-play-genre="{{ world.genre }}"><span class="wc-play" aria-hidden="true">&#9658;</span> Load</a>
             <span class="pill only-mobile">Desktop only for now</span>
+            {% endif %}
           </div>
         </div>
         <p class="wd-desc" style="margin-top:10px;font-size:12px">{{ world.description }}</p>
@@ -31,9 +39,15 @@
         {# modern only: the three facts a player looks for first #}
         {% set wd_teams = world.get('team_count', 2) %}
         <dl class="m-only wd-facts">
+          {% if pocket %}
+          <div><dt>Played on</dt><dd>Phones and tablets</dd></div>
+          <div><dt>Players</dt><dd>One, against the boards</dd></div>
+          <div><dt>Live now</dt><dd>{{ live.name }}</dd></div>
+          {% else %}
           <div><dt>Players</dt><dd>Up to {{ world.max_players }}</dd></div>
           <div><dt>Mode</dt><dd>{{ ('%d teams' % wd_teams) if wd_teams >= 2 else ('Co-op' if wd_teams == 1 else 'Free-for-all') }}</dd></div>
           {% if world.get('round_label') %}<div><dt>Round</dt><dd>{{ world.round_label }}</dd></div>{% endif %}
+          {% endif %}
         </dl>
       </div>
       <div class="panel-foot spread wd-actions">
@@ -51,7 +65,7 @@
 
     {% if world.get('areas') %}
     <div class="panel wd-places">
-      <div class="panel-head"><span role="heading" aria-level="2">Locations</span> <span class="muted tiny">&mdash; a new one every round</span></div>
+      <div class="panel-head"><span role="heading" aria-level="2">{{ 'Maps' if pocket else 'Locations' }}</span> <span class="muted tiny">&mdash; {{ 'a new live one every %d minutes' % live_minutes if pocket else 'a new one every round' }}</span></div>
       <div class="panel-body">
         <div class="ll-places">
           {% for area in world.areas %}
@@ -66,9 +80,10 @@
           </div>
           {% endfor %}
         </div>
-        <button class="m-only m-morebtn" type="button" data-m-fold="6" aria-expanded="false" hidden>Show all {{ len(world.areas) }} locations</button>
+        <button class="m-only m-morebtn" type="button" data-m-fold="6" aria-expanded="false" hidden>Show all {{ len(world.areas) }} {{ 'maps' if pocket else 'locations' }}</button>
       </div>
-      <div class="panel-foot tiny">{% if world.get('areas_note') %}{{ world.areas_note }}{% else %}Every area has its own safe room, ammunition crates, first-aid
+      <div class="panel-foot tiny">{% if world.get('areas_note') %}{{ world.areas_note }}{% elif pocket %}Everybody&rsquo;s phone is on the same live map, and any map can be played
+        at any time. Three stars and one Golden Nooger wait on each.{% else %}Every area has its own safe room, ammunition crates, first-aid
         cabinets, fuel barrels and one noise-maker that draws the whole horde to it.{% endif %}</div>
     </div>
     {% endif %}
@@ -107,6 +122,7 @@
     </div>
     {% endif %}
 
+    {% if not pocket %}
     <div class="panel wd-live">
       <div class="panel-head green" role="heading" aria-level="2">Live instances</div>
       <div class="panel-body flush">
@@ -132,6 +148,7 @@
       <div class="panel-foot">Server capacity is <b>{{ world.max_players }}</b> players per instance.
         When an instance fills, the host opens another one automatically.</div>
     </div>
+    {% endif %}
   </div>
 
   <div class="col-narrow">
@@ -140,11 +157,12 @@
       <div class="panel-body">
         <dl class="stats">
           <div><dt>Playing</dt><dd data-live-players="{{ world.id }}" title="{{ status.players }}">{{ status.players }}</dd></div>
-          <div><dt>Instances</dt><dd data-live-instances="{{ world.id }}" title="{{ status.instances }}">{{ status.instances }}</dd></div>
+          {% if pocket %}<div><dt>Maps</dt><dd>{{ len(world.maps) }}</dd></div>
+          {% else %}<div><dt>Instances</dt><dd data-live-instances="{{ world.id }}" title="{{ status.instances }}">{{ status.instances }}</dd></div>{% endif %}
           <div><dt>Visits</dt><dd title="{{ fmt_num(stats.visits) }}" data-m-count>{{ fmt_num(stats.visits) }}</dd></div>
           <div><dt>Favourites</dt><dd title="{{ fmt_num(stats.favourites) }}" data-m-count>{{ fmt_num(stats.favourites) }}</dd></div>
           <div><dt>Peak</dt><dd title="{{ fmt_num(stats.peak_players) }}" data-m-count>{{ fmt_num(stats.peak_players) }}</dd></div>
-          <div><dt>Max/round</dt><dd title="{{ world.max_players }}">{{ world.max_players }}</dd></div>
+          {% if not pocket %}<div><dt>Max/round</dt><dd title="{{ world.max_players }}">{{ world.max_players }}</dd></div>{% endif %}
         </dl>
       </div>
     </div>
@@ -155,7 +173,7 @@
         {% for p in players %}
         <div class="spread" style="padding:3px 0">
           <a href="/profile/{{ p.name }}">{{ p.name }}</a>
-          <span class="tiny muted">#{{ p.instance }}</span>
+          <span class="tiny muted">{{ map_names.get(p.get('map'), '') if pocket else '#%s' % p.instance }}</span>
         </div>
         {% endfor %}
         {% if not players %}<p class="muted tiny">Nobody in game.</p>{% endif %}

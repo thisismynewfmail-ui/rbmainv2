@@ -3,6 +3,10 @@
 Game hosts are separate processes.  They push a heartbeat into the web server
 every couple of seconds describing their instances; the world browser, the
 profile presence badge and the admin dashboard all read from this cache.
+
+The pocket worlds (app/pocket/) have no host -- the game runs in the phone --
+but whoever is playing one is reported here in the same words, one instance
+per world, so everything that reads this cache counts them too.
 """
 from __future__ import annotations
 
@@ -74,7 +78,10 @@ def world_status(world_id: str) -> Dict[str, Any]:
     """
     data = raw(world_id)
     if not data:
-        return AttrDict({"online": False, "players": 0, "instances": 0,
+        # Silence means a desktop world's host is down.  A pocket world runs
+        # in its players' phones: there it only means nobody is playing.
+        from ..models import worlds
+        return AttrDict({"online": worlds.is_pocket(world_id), "players": 0, "instances": 0,
                          "instance_list": [], "instances_hidden": 0, "humans": 0, "bots": 0,
                          "live_instances": 0, "sleeping_instances": 0})
     live = [dict(i) for i in data.get("instances", [])]
@@ -119,22 +126,30 @@ def world_status(world_id: str) -> Dict[str, Any]:
 
 
 def all_status() -> Dict[str, Dict[str, Any]]:
+    """Every world's status, the desktop's and the phones' alike."""
     from ..models import worlds
-    return {w["id"]: world_status(w["id"]) for w in worlds.all_worlds()}
+    return {w["id"]: world_status(w["id"]) for w in worlds.both_kinds()}
 
 
 def total_players() -> int:
     return sum(s["players"] for s in all_status().values())
 
 
+def pocket_players() -> int:
+    """Everybody on the pocket worlds, for a line that has no room for
+    thirteen of them."""
+    from ..models import pocket_worlds
+    return sum(world_status(world_id)["players"] for world_id in pocket_worlds.ids())
+
+
 def player_world(user_id: int) -> Optional[str]:
     from ..models import worlds
     director = _director()
     if director is not None and director.is_bot(user_id):
-        world_id = director.bot_world(user_id)
+        world_id = director.bot_world(user_id) or _pocket_world(user_id)
         if not world_id or not raw(world_id):
             return None
-        world = worlds.get(world_id)
+        world = worlds.find(world_id)
         return world["name"] if world else world_id
     for world_id in list(_hosts.keys()):
         data = raw(world_id)
@@ -143,9 +158,16 @@ def player_world(user_id: int) -> Optional[str]:
         for inst in data.get("instances", []):
             for player in inst.get("players", []):
                 if int(player.get("user_id", 0)) == int(user_id):
-                    world = worlds.get(world_id)
+                    world = worlds.find(world_id)
                     return world["name"] if world else world_id
     return None
+
+
+def _pocket_world(user_id: int) -> Optional[str]:
+    """The pocket world somebody is playing, asked of the runs themselves:
+    the director only knows where a bot is among the desktop worlds."""
+    from ..pocket import play
+    return play.world_of(user_id)
 
 
 def players_in(world_id: str, limit: int = 0) -> List[Dict[str, Any]]:
@@ -271,6 +293,8 @@ def player_place(user_id: int) -> Optional[Tuple[str, int]]:
     director = _director()
     if director is not None and director.is_bot(user_id):
         world_id, inst = director.bot_place(user_id)
+        if not world_id:
+            world_id, inst = _pocket_world(user_id), 1
         if not world_id or not inst or not raw(world_id):
             return None
         return world_id, int(inst)
@@ -324,7 +348,8 @@ def control(world_id: str, message: Dict[str, Any],
 
 def drop_user_everywhere(user_id: int, reason: str = "",
                          timeout: float = 1.5) -> int:
-    """Pull one account out of every running world, now.
+    """Pull one account out of every running world, now -- the pocket world
+    on their phone included.
 
     Hosts are separate processes, so this is a short signed POST to each
     host's own port -- the same HMAC the heartbeat uses.  It is synchronous on
@@ -342,10 +367,11 @@ def drop_user_everywhere(user_id: int, reason: str = "",
 
     if int(user_id or 0) <= 0:
         return 0
+    from ..pocket import play
+    dropped = play.drop_user(int(user_id), reason)
     body = json.dumps({"action": "drop", "user_id": int(user_id),
                        "reason": reason}).encode()
     signature = security.service_signature(body)
-    dropped = 0
     for world_id, (host, port) in all_backends().items():
         conn = None
         try:

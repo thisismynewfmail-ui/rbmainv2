@@ -22,9 +22,13 @@ from .family import views as family_views
 # Payments tab switches them on)
 from .family import membership as family_membership  # noqa: F401
 from .views import payments_admin  # noqa: F401
+# The Pocket Worlds, the phones' own games (app/pocket)
+from .pocket import device as pocket_device
+from .pocket import views as pocket_views
 
 router = views_base.router
 worlds_view.register_world_routes()
+pocket_views.register_world_routes()
 
 SAFE_METHODS = ("GET", "HEAD")
 # /api/stripe/ is Stripe's webhook: no browser, no session, and every
@@ -123,7 +127,8 @@ def _dispatch(req: Request) -> Response:
     if isinstance(response, Response):
         if req.method not in SAFE_METHODS:
             response.no_cache()
-        return response
+        # ?device=touch or ?device=desk, on any page, is kept in a cookie
+        return pocket_device.remember(req, response)
     if isinstance(response, str):
         return R.html(response)
     return R.error(500, "Handler returned an unexpected value.")

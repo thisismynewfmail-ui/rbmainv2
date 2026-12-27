@@ -307,6 +307,9 @@ def main(argv=None) -> int:
         from app.bots import director as bot_director
         bots = bot_director.get()
         bots.start()
+        # ...and a few of them have a go on the phones' worlds now and then
+        from app.pocket import bots as pocket_bots
+        pocket_bots.start()
 
     supervisor = None
     if not args.no_games:
@@ -362,6 +365,10 @@ def main(argv=None) -> int:
         dashboard.note("supervising %d game host%s"
                        % (len(world_registry.all_worlds()),
                           "" if len(world_registry.all_worlds()) == 1 else "s"))
+    from app.models import pocket_worlds
+    if pocket_worlds.defs():
+        dashboard.note("%d pocket worlds, %d maps, on phones and tablets"
+                       % (len(pocket_worlds.defs()), pocket_worlds.map_count()))
     if args.status_interval and args.status_interval > 0:
         dashboard.start()
 

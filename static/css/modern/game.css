@@ -1945,22 +1945,30 @@ html[data-ui="modern"] #mobile-block .back:visited {
   font: 700 15px/1.2 var(--m-font); text-decoration: none; -webkit-tap-highlight-color: transparent;
   transition: transform var(--m-dur-1) var(--m-ease), filter var(--m-dur-2) var(--m-ease), background-color var(--m-dur-2) var(--m-ease);
 }
-/* the one thing a phone can do for this world: keep it for the computer
-   (hud.js puts it in the player's Favourites) -- the card's primary action */
+/* what a phone can play instead, the pocket worlds: the card's primary
+   action -- and under it, keep this world for the computer (hud.js puts it
+   in the player's Favourites) */
+html[data-ui="modern"] #mobile-block .m-mb-play,
+html[data-ui="modern"] #mobile-block .m-mb-play:visited,
 html[data-ui="modern"] #mobile-block .m-mb-save {
   position: relative; overflow: hidden; isolation: isolate;
   display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 52px; margin: 0 0 10px; padding: 0 20px;
-  border: 0; border-radius: var(--m-r-pill); cursor: pointer; color: var(--m-on-accent);
+  border: 0; border-radius: var(--m-r-pill); cursor: pointer; color: var(--m-on-accent); box-sizing: border-box;
   background: var(--m-grad-primary); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), var(--m-glow-primary);
   font: 750 15.5px/1.2 var(--m-font); -webkit-tap-highlight-color: transparent;
   transition: transform var(--m-dur-1) var(--m-ease), filter var(--m-dur-2) var(--m-ease), background-color var(--m-dur-3) var(--m-ease), box-shadow var(--m-dur-3) var(--m-ease);
 }
+html[data-ui="modern"] #mobile-block .m-mb-save {
+  min-height: 48px; color: var(--m-ink); font-size: 14.5px;
+  background: color-mix(in srgb, var(--m-surface-2) 70%, transparent); box-shadow: inset 0 0 0 1px var(--m-line-2);
+}
+html[data-ui="modern"] #mobile-block .m-mb-play svg,
 html[data-ui="modern"] #mobile-block .m-mb-save svg { width: 19px; height: 19px; flex: 0 0 auto; fill: currentColor; }
-html[data-ui="modern"] #mobile-block .m-mb-save::before {
+html[data-ui="modern"] #mobile-block .m-mb-play::before {
   content: ""; position: absolute; inset: 0; z-index: -1; background: var(--m-grad-sheen); transform: translateX(-130%);
 }
 @media (prefers-reduced-motion: no-preference) {
-  html[data-ui="modern"] #mobile-block .m-mb-save:not(.is-saved)::before { animation: m-sheen 6s var(--m-ease-in-out) 1.4s infinite; }
+  html[data-ui="modern"] #mobile-block .m-mb-play::before { animation: m-sheen 6s var(--m-ease-in-out) 1.4s infinite; }
   html[data-ui="modern"] #mobile-block .m-mb-save.is-saved svg { animation: hud-again 520ms var(--m-ease-spring); }
 }
 html[data-ui="modern"] #mobile-block .m-mb-save:active { transform: scale(.97); }

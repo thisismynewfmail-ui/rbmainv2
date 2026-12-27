@@ -409,6 +409,23 @@ class Dashboard:
         except Exception:
             pass
 
+        # the phones' own worlds, all of them on one line
+        pocket = {"worlds": 0, "maps": 0, "humans": 0, "bots": 0, "busiest": ""}
+        try:
+            from .models import pocket_worlds
+            crowds = []
+            for world in pocket_worlds.defs():
+                status = game_registry.world_status(world["id"])
+                pocket["worlds"] += 1
+                pocket["maps"] += len(world["maps"])
+                pocket["humans"] += int(status["humans"])
+                pocket["bots"] += int(status["bots"])
+                crowds.append((status["players"], world["name"]))
+            if crowds and max(crowds)[0]:
+                pocket["busiest"] = max(crowds)[1]
+        except Exception:
+            pass
+
         hosts = []
         if self.supervisor is not None:
             try:
@@ -453,11 +470,12 @@ class Dashboard:
             "transactions": money.get("transactions", 0),
             "market_buys": market,
             "worlds": world_rows,
+            "pocket": pocket,
             "hosts": hosts,
             "db_bytes": db_bytes,
-            "in_game": sum(w["players"] for w in world_rows),
-            "in_game_people": sum(w["humans"] for w in world_rows),
-            "in_game_bots": sum(w["bots"] for w in world_rows),
+            "in_game": sum(w["players"] for w in world_rows) + pocket["humans"] + pocket["bots"],
+            "in_game_people": sum(w["humans"] for w in world_rows) + pocket["humans"],
+            "in_game_bots": sum(w["bots"] for w in world_rows) + pocket["bots"],
         }
         # Feed the sparklines.  Twenty-four samples is two minutes at the
         # four second refresh -- long enough to show a shape, short enough to
@@ -518,6 +536,7 @@ class Dashboard:
         rows.append(rule(width))
         rows.extend(self._stat_lines(data, width))
         rows.extend(self._world_lines(data, width))
+        rows.extend(self._pocket_line(data, width))
         rows.extend(self._host_line(data, width))
 
         # Events take whatever is left over, newest last, and vanish entirely
@@ -715,6 +734,19 @@ class Dashboard:
             out.append(self._pair("", dim("%s people  %s bots  %s free   people+bots/room"
                                           % (METER_ON, METER_BOT, METER_OFF)), width))
         return out
+
+    def _pocket_line(self, data: Dict[str, Any], width: int) -> List[str]:
+        """The pocket worlds: nothing of theirs can be up or down, so what
+        there is to say is who is playing."""
+        pocket = data["pocket"]
+        if not pocket["worlds"]:
+            return []
+        playing = cyan(str(pocket["humans"])) + \
+            (magenta("+" + short(pocket["bots"])) if pocket["bots"] else "")
+        return [self._pair("pocket", self._join(
+            "%d worlds" % pocket["worlds"], "" if width < 60 else dim("%d maps" % pocket["maps"]),
+            playing + " on phones",
+            dim("most in " + pocket["busiest"]) if pocket["busiest"] and width >= 70 else ""), width)]
 
     def _host_line(self, data: Dict[str, Any], width: int) -> List[str]:
         hosts = data["hosts"]

@@ -405,6 +405,15 @@ def check_join(uid: int, world_id: str) -> Optional[str]:
     return reason
 
 
+def metered(uid: int) -> bool:
+    """Does this child's day have an end to it, a play-time limit or quiet
+    hours?  A pocket world runs in the phone and can play on without a
+    signal; for them it must not, or a phone in aeroplane mode has no rules."""
+    info = child(uid)
+    c = info["controls"] if info else {}
+    return bool(c.get("quiet")) or any(c.get(k) is not None for k in ("weekday_minutes", "weekend_minutes"))
+
+
 def ticket_flags(uid: int) -> Optional[Dict[str, Any]]:
     """What the game host needs to know about a child: their chat setting.
     Rides in the signed join ticket, so it cannot be forged."""

@@ -625,14 +625,6 @@ def setup(req: Request, fam: Dict[str, Any], name: str = ""):
         return R.redirect(_home_of(parent) + "?msg=%s" % quote(
             "You've set up all %d child accounts a family can have."
             % config.FAMILY_MAX_CHILDREN))
-    from ..models import worlds
-    world_rows = []
-    for world in worlds.all_worlds():
-        guide = rules.world_guide(world)
-        world_rows.append({"id": world["id"], "name": world["name"], "kind": guide["kind"],
-                           "note": guide["note"], "intensity": guide["intensity"],
-                           "intensity_label": guide["intensity_label"],
-                           "color": (world.get("colors") or ["#3d7fb4"])[0]})
     this_year = time.gmtime().tm_year
     from ..models import avatars
     return render(req, "setup.html", fam, page_title="Set up your child's account",
@@ -651,7 +643,7 @@ def setup(req: Request, fam: Dict[str, Any], name: str = ""):
                       "parts": catalog.BODY_PARTS,
                       "defaults_by_age": {str(a): rules.defaults(a) for a in range(4, 19)},
                       "defaults_unknown": rules.defaults(None),
-                      "worlds": world_rows,
+                      "worlds": insights.world_choices(),
                       "minutes": rules.MINUTE_CHOICES,
                       "labels": rules.LABELS,
                       "help": rules.HELP,

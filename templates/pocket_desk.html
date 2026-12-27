@@ -1,0 +1,69 @@
+{# A pocket world opened on a computer: the "Desktop only" card of the Game
+   View (templates/game.html #mobile-block) the other way round.  This world
+   is played with thumbs, so the page says so and hands its address over: in
+   letters, and as a square for a phone's camera (app/pocket/qr.py).
+   A tablet that calls itself a computer never sees it for long -- the script
+   in the head finds the touch screen and loads the game instead. #}
+<!DOCTYPE html>
+<html lang="en" data-ui="{{ 'modern' if ui == 'modern' else 'classic' }}" data-device="{{ device }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "partials/device.html" %}
+<title>{{ world.name }} | {{ SITE_NAME }}</title>
+<link rel="stylesheet" href="{{ asset('/static/css/game.css') }}">
+<link rel="stylesheet" href="{{ asset('/static/css/modern/core.css') }}">
+<link rel="stylesheet" href="{{ asset('/static/css/modern/game.css') }}">
+<link rel="stylesheet" href="{{ asset('/static/css/pocket/desk.css') }}">
+<link rel="icon" href="{{ asset('/static/img/favicon.svg') }}" type="image/svg+xml">
+</head>
+<body class="pocket-desk" style="--w1:{{ world.colors[0] }};--w2:{{ world.colors[1] }};--w3:{{ world.colors[2] }}">
+<main id="mobile-block">
+  <div class="card">
+    <div class="pd-copy">
+      {# a phone in the hand, with the world on its screen #}
+      <div class="pd-phone" aria-hidden="true">
+        <i class="pd-glow"></i>
+        <span class="pd-screen">{% if picture %}<img src="{{ picture }}" alt="" width="1280" height="720" decoding="async">{% endif %}<b></b><b></b><b></b></span>
+        <svg class="pd-thumb" viewBox="0 0 64 64" focusable="false"><path d="M24 58c-7-5-13-14-15.5-20.5-1-2.7.4-4.9 2.6-5.3 2.2-.4 4 .8 5.5 3L20 40V12.5C20 9.5 22 8 24.2 8s4.2 1.5 4.2 4.5V28c.3-2.4 2-3.7 4.2-3.7s4 1.5 4.1 4c.5-2 2.1-3.2 4.2-3.2 2.3 0 4 1.6 4 4.2.7-1.5 2-2.3 3.7-2.3 2.3 0 3.9 1.7 3.9 4.3V42c0 7-2.5 12-6.5 16z" fill="#fff" stroke="#1b2440" stroke-width="3" stroke-linejoin="round"/></svg>
+      </div>
+      <span class="pd-eyebrow">Plays on a phone or a tablet</span>
+      <h1>{{ world.name }}</h1>
+      <p class="pd-tag">{{ world.tagline }}</p>
+      <p>This one is played with your thumbs. Open it on your phone or tablet and sign in there:
+        your avatar, your stars and your badges come along.</p>
+    </div>
+    <div class="pd-open">
+      {% if code %}
+      <figure class="pd-code">
+        <div class="pd-qr" role="img" aria-label="A code for a phone's camera that opens {{ world.name }}">{{& code }}</div>
+        <figcaption>Point your phone&rsquo;s camera at this</figcaption>
+      </figure>
+      {% endif %}
+      <p class="pd-or">{{ 'or type this into its browser' if code else 'Type this into its browser' }}</p>
+      <p class="pd-address"><span id="pd-address">{{ shown }}</span>
+        <button type="button" id="pd-copy" data-address="{{ address }}" hidden>Copy</button></p>
+      <div class="pd-links">
+        <a class="back" href="/worlds">Worlds for this computer</a>
+        <a class="back" href="/"><span class="m-hide">Back to {{ SITE_NAME }}</span><span class="m-only">Back to NoogBlock</span></a>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+/* Copying needs a secure page; anywhere else the button stays away and the
+   address is there to be read. */
+(function () {
+  var button = document.getElementById('pd-copy');
+  if (!navigator.clipboard) return;
+  button.hidden = false;
+  button.addEventListener('click', function () {
+    navigator.clipboard.writeText(button.getAttribute('data-address')).then(function () {
+      button.textContent = 'Copied';
+      setTimeout(function () { button.textContent = 'Copy'; }, 1800);
+    }, function () {});
+  });
+})();
+</script>
+</body>
+</html>

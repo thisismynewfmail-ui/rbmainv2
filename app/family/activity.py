@@ -19,7 +19,16 @@ it cannot be paused by a closed laptop lid or a doctored page: a stretch
 between two sightings counts only up to GAP_CAP seconds, so a host that
 stalls never books time nobody played.  Writes are batched (every
 FLUSH_EVERY seconds), and the joins check (`play_block`) adds the
-not-yet-written seconds, so the limit is exact either way.
+not-yet-written seconds, so the limit is exact either way.  What is counted
+is the time on the clock: a child in two worlds at once, on a phone and on a
+computer, spends it once.
+
+The pocket worlds, which have no host, are reported here by
+``app/pocket/play.py`` in the same words, with one more: a player it calls
+``idle`` is in a world's menus -- the title, the results, paused -- where
+nothing is being played.  That time is not counted, but a run that follows
+within SESSION_GAP is still the same sitting, so ten short runs read as one
+session on the parent's timeline rather than ten.
 """
 from __future__ import annotations
 
@@ -34,6 +43,9 @@ from . import children, controls as rules
 
 FLUSH_EVERY = 15.0
 GAP_CAP = 10.0
+# Two sightings this close together are one stretch of play, whichever worlds
+# they were in (a host reports every couple of seconds).
+NEARBY = 4.0
 SESSION_GAP = 25.0
 REKICK_AFTER = 8.0
 WARN_AT = (300, 60)
@@ -98,14 +110,22 @@ class Tracker:
         if sess and sess["world"] == world_id and at - sess["last"] <= SESSION_GAP:
             sess["last"] = at
             return
+        if sess and sess["world"] != world_id and at - sess["last"] <= NEARBY:
+            return              # two worlds at once: one line on the timeline, not two by turns
         if sess:
             self._close(uid)
         self._open(uid, world_id, at)
+
+    def _elsewhere(self, uid: int, world_id: str, now: float) -> bool:
+        """Was this child in another world only a moment ago?"""
+        prev = self.seen.get(uid)
+        return prev is not None and prev[0] != world_id and now - prev[1] <= NEARBY
 
     # ------------------------------------------------------------- the beat
     def on_heartbeat(self, world_id: str, payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         now = time.time()
         present: List[Tuple[int, Dict[str, Any]]] = []
+        idle: List[int] = []
         for inst in payload.get("instances") or []:
             for player in inst.get("players") or []:
                 if player.get("bot"):
@@ -115,14 +135,23 @@ class Tracker:
                 except (TypeError, ValueError):
                     continue
                 info = children.directory.get(uid)
-                if info is not None:
+                if info is None:
+                    continue
+                if player.get("idle"):
+                    idle.append(uid)
+                else:
                     present.append((uid, info))
         kicks: List[Dict[str, Any]] = []
         notices: List[Dict[str, Any]] = []
         with self.lock:
+            for uid in idle:
+                # play that resumes is counted from here, not from before
+                # (nor is play going on somewhere else wiped out by a menu)
+                if not self._elsewhere(uid, world_id, now):
+                    self.seen[uid] = (world_id, now)
             for uid, info in present:
                 prev = self.seen.get(uid)
-                if prev and prev[0] == world_id:
+                if prev and (prev[0] == world_id or self._elsewhere(uid, world_id, now)):
                     elapsed = max(0.0, min(GAP_CAP, now - prev[1]))
                     if elapsed:
                         self._add(uid, info, world_id, elapsed, now)
@@ -134,12 +163,12 @@ class Tracker:
                         self.kicked[uid] = now
                         kicks.append({"uid": uid, "reason": reason})
                         sess = self.sessions.get(uid)
-                        if sess:
+                        if sess and sess["world"] == world_id:
                             sess["ended_by"] = kind
                         self._note_kick(uid, info, kind, world_id, now)
                     continue
                 notices.extend(self._warnings(uid, info, now))
-            here = {uid for uid, _ in present}
+            here = {uid for uid, _ in present} | set(idle)
             for uid, sess in list(self.sessions.items()):
                 if sess["world"] == world_id and uid not in here and now - sess["last"] > 4:
                     self._close(uid)

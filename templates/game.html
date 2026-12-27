@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-ui="{{ 'modern' if ui == 'modern' else 'classic' }}">
+<html lang="en" data-ui="{{ 'modern' if ui == 'modern' else 'classic' }}" data-device="{{ device }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "partials/device.html" %}
 <title>{{ world.name }} | {{ SITE_NAME }}</title>
 <link rel="stylesheet" href="{{ asset('/static/css/game.css') }}">
 {# the modern HUD (the "M" button's look), scoped to html[data-ui="modern"]:
@@ -84,6 +85,10 @@ window.BH = {
        lock, none of which a phone can provide yet.</p>
     <p class="m-hide">Everything else on {{ SITE_NAME }} works here &mdash; your profile, avatar editor,
        inventory, market and messages.</p>
+    {# what does play here: the phone's own worlds (app/pocket) #}
+    <a class="back m-mb-play" href="/worlds">
+      <svg class="m-only" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M8.2 5.4c0-.8.9-1.3 1.6-.9l9.5 6.1c.6.4.6 1.4 0 1.8l-9.5 6.1c-.7.4-1.6-.1-1.6-.9z"/></svg>
+      <span>Play the pocket worlds</span></a>
     {# modern: keep it for later -- into the player's Favourites (hud.js) #}
     <button type="button" class="m-only m-mb-save" data-m-save="{{ world.id }}">
       <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m12 3.2 2.7 5.5 6 .9-4.35 4.25 1.03 6-5.38-2.83-5.38 2.83 1.03-6L3.3 9.6l6-.9z"/></svg>
@@ -312,6 +317,7 @@ window.BH = {
 <script src="{{ asset('/static/js/engine/shapes.js') }}"></script>
 <script src="{{ asset('/static/js/engine/textures.js') }}"></script>
 <script src="{{ asset('/static/js/engine/world_emblems.js') }}"></script>
+<script src="{{ asset('/static/js/engine/pocket_emblems.js') }}"></script>
 <script src="{{ asset('/static/js/engine/renderer.js') }}"></script>
 <script src="{{ asset('/static/js/engine/avatar.js') }}"></script>
 <script src="{{ asset('/static/js/engine/pet.js') }}"></script>

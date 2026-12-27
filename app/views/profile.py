@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..http import router as R
 from ..http.router import Request
 from ..game import registry as game_registry
-from ..models import avatars, badges, event_worlds, inventory, pets, users, worlds
+from ..models import avatars, badges, event_worlds, inventory, pets, pocket_worlds, users, worlds
 from ..social import comments, follows, friends, posts
 from . import editor_nav
 from .base import (api_error, api_ok, flash_redirect, login_required, render,
@@ -44,7 +44,7 @@ def profile(req: Request, username: str = ""):
     now_playing = None
     if playing:
         place = game_registry.player_place(pid)
-        place_world = worlds.get(place[0]) if place else None
+        place_world = worlds.find(place[0]) if place else None
         if place_world is not None:
             now_playing = {"world": place_world, "instance": int(place[1])}
 
@@ -101,8 +101,8 @@ def profile(req: Request, username: str = ""):
         show_stats=visible("stats"),
         inventory_summary=inventory.summary(pid),
         stats=worlds.player_stats(pid),
-        favourites=[worlds.get(w) for w in worlds.favourites_of(pid)
-                    if worlds.get(w)],
+        favourites=[worlds.find(w) for w in worlds.favourites_of(pid)
+                    if worlds.find(w)],
     )
 
 
@@ -154,7 +154,8 @@ def edit_profile(req: Request):
     earned_cards = [b for b in badges.collection(uid) if b["earned"]]
     games = [("blackout_relay", "Blackout Relay"), ("last_light", "Last Light")] + \
         [(world_id, badges.GAMES.get(world_id, world_id))
-         for world_id in event_worlds.ids()] + [("market", "Crates"), ("event", "Events")]
+         for world_id in event_worlds.ids() + ["pocket"] + pocket_worlds.ids()] + \
+        [("market", "Crates"), ("event", "Events")]
     return render(req, "profile_edit.html", page_title="Edit Profile",
                   privacy=users.privacy_of(fresh),
                   privacy_labels=users.PRIVACY_LABELS,
