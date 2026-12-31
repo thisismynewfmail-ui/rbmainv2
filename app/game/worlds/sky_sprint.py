@@ -812,7 +812,7 @@ class SkySprintWorld(ArenaWorld):
     def _machines_tick(self, dt: float, moment: float) -> None:
         """The clocks have moved on, and the machines with them: whoever of the
         bots stands on one goes with it (a person's browser does theirs)."""
-        self.mach.twist(self.twist["on"])
+        self.mach.twist(self.twist["on"], self.ht)
         clocks = sky_machines.Clocks(self.ht, self.hc, self.lc, self.bt,
                                      (self._rate("hammer"), self._rate("laser"), self._rate("beat")))
         self.mach.step(clocks, [self._body(p) for p in self.playing()
@@ -1603,18 +1603,21 @@ class SkySprintWorld(ArenaWorld):
             if i + 1 >= len(route):
                 return False
             node = route[i]
-            if node.get("on") is not None and (body.on is None or body.on[0] != node["on"][0]):
+            springy = body.bounced if body.bounced and self.ht - body.bounced[2] < 0.2 else None
+            here = body.on or springy
+            if node.get("on") is not None and (here is None or here[0] != node["on"][0]):
                 if not brain.airborne:
                     # bound for something it has been knocked off: from the last
                     # mark that stands still
                     mind["i"] = self._nearest_node(player.pos, int(player.extra.get("ss_cp", 0)) + 1)
                 return False
-            if not course.runs(node, route[i + 1]) or brain.airborne:
+            if not course.runs(node, route[i + 1]) or (brain.airborne and springy is None):
                 return False
-            at = course.live(node, course.T)
-            if math.hypot(at[0] - player.pos[0], at[2] - player.pos[2]) > 1.6 or abs(at[1] - player.pos[1]) > 2.6:
+            at = course.live(node, course.T, here[1] if here is not None else None)
+            reach = 1.6 if node.get("on") is None else 6.0
+            if math.hypot(at[0] - player.pos[0], at[2] - player.pos[2]) > reach or abs(at[1] - player.pos[1]) > 3.0:
                 return False
-            leg = mind["leg"] = sky_machines.Leg(course, route, i)
+            leg = mind["leg"] = sky_machines.Leg(course, route, i, body)
         if leg.stage == "wait" and any(leg.a.get(k) is not None for k in ("haz", "blink", "crumble", "colour")) and \
                 not self._clear_to_go(player, leg.a, leg.b, moment):
             brain.waypoints = []
@@ -2685,9 +2688,12 @@ class SkySprintWorld(ArenaWorld):
         out["pw"] = [[k, s["kind"]] for k, s in enumerate(self.spots) if s["kind"]]
         if self.twist["on"]:
             out["tw"] = self.twist["kind"]
-        machines = self.mach.snapshot()
-        if machines:
-            out["m"] = machines
+        if self.mach:
+            machines = self.mach.snapshot()
+            if machines:
+                out["m"] = machines
+            if self.mach.twisting[1] >= 0.0:
+                out["mt"] = [int(self.mach.twisting[0]), round(self.mach.twisting[1], 3)]
         return out
 
     def _flags(self, player: Player) -> int:

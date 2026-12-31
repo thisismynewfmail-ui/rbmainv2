@@ -67,6 +67,7 @@ TICK = 0.05
 HALF_W, HALF_D, HEIGHT = body_module.HALF_W, body_module.HALF_D, body_module.HEIGHT
 STEP = body_module.STEP_HEIGHT
 MIDDLE = 2.7                # a body's middle over its feet
+TWIST_EASE = 1.2            # seconds a machine's twist numbers take to come in and go
 LEAP = 6.0                  # a body that moves further than this in a tick was put there
 FLING_LEGS = 0.25
 CLOCKS = ("hazard", "hammer", "laser", "beat")
@@ -229,6 +230,7 @@ class Machine:
         self.id = int(spec.get("id", 0))
         self.clock = spec.get("clock") or type(self).clock
         self.twisted = False        # the course's twist is on
+        self.mix = 0.0              # how far its ``twist`` numbers have come in, 0 to 1
         self.bodies = 0             # how many solid bodies it has
         self.box: List[float] = []
         self.setup()
@@ -250,12 +252,16 @@ class Machine:
 
     def p(self, key: str, default: Any = None) -> Any:
         """A number of its spec -- or, while the twist is on, of its
-        ``twist`` overrides."""
-        if self.twisted:
+        ``twist`` overrides (eased from the one to the other as it starts and
+        ends, so that nothing jumps)."""
+        value = self.s.get(key, default)
+        if self.mix > 0.0:
             own = self.s.get("twist")
             if own and key in own:
-                return own[key]
-        return self.s.get(key, default)
+                if self.mix < 1.0 and isinstance(value, (int, float)) and isinstance(own[key], (int, float)):
+                    return value + (own[key] - value) * self.mix
+                return own[key] if self.mix >= 0.5 else value
+        return value
 
     def live(self) -> bool:
         """Marked ``tw`` it only runs while the course's twist is on."""
@@ -294,13 +300,16 @@ class Machine:
         one that turns should be made of square ones."""
         return self.s.get("body") or ()
 
-    def solids(self, t: float) -> List[Tuple[Sequence[float], Sequence[float], int]]:
+    def solids(self, t: float, poses: Optional[Dict[Tuple[int, int], Any]] = None
+               ) -> List[Tuple[Sequence[float], Sequence[float], int]]:
         """Every box of it at ``t``: (low corner, high corner, body)."""
         out = []
         if not self.live():
             return out
         for k in range(self.bodies):
             at = self.pose(k, t)
+            if poses is not None:
+                poses[self.id, k] = at
             if at is None:
                 continue
             x, y, z, yaw = at
@@ -311,10 +320,10 @@ class Machine:
                 out.append(((cx - w / 2.0, y + y0, cz - d / 2.0), (cx + w / 2.0, y + y1, cz + d / 2.0), k))
         return out
 
-    def moved(self, k: int, t0: float, t1: float, pos: Sequence[float]) -> Optional[List[float]]:
-        """Where a point that rides body ``k`` has got to between two times
-        (None if the body was put somewhere else meanwhile)."""
-        a, b = self.pose(k, t0), self.pose(k, t1)
+    def moved(self, k: int, a: Optional[Sequence[float]], b: Optional[Sequence[float]],
+              pos: Sequence[float]) -> Optional[List[float]]:
+        """Where a point that rides body ``k`` has got to as it went from pose
+        ``a`` to pose ``b`` (None if it was put somewhere else meanwhile)."""
         if a is None or b is None or math.dist(a[:3], b[:3]) > LEAP:
             return None
         ox, oz = pos[0] - a[0], pos[2] - a[2]
@@ -333,13 +342,13 @@ class Machine:
         round its ``p``."""
         if self.bodies:
             los, his = [], []
-            now = self.twisted
-            for self.twisted in (False, True):
+            now = self.twisted, self.mix
+            for self.twisted, self.mix in ((False, 0.0), (True, 1.0)):
                 for i in range(64):
                     for lo, hi, _ in self.solids(self.cycle() * i / 64.0):
                         los.append(lo)
                         his.append(hi)
-            self.twisted = now
+            self.twisted, self.mix = now
             if los:
                 return [min(p[0] for p in los) - 3.0, max(p[0] for p in his) + 3.0,
                         min(p[1] for p in los) - 8.0, max(p[1] for p in his) + 8.0,
@@ -388,6 +397,16 @@ class Machine:
 
     def tick(self, dt: float, moment: float) -> None:
         """Every tick of the round (and of the countdown)."""
+
+    def riders(self, k: int) -> List[Any]:
+        """Who is standing on its body ``k`` just now, people and bots (for one
+        whose place depends on it: a balance that sinks under them)."""
+        out = []
+        for lo, hi, m, body in self.course.solid:
+            if m is self and body == k:
+                out += [p for p in self.w.playing() if p.grounded and abs(p.pos[1] - hi[1]) < 0.7 and p not in out
+                        and lo[0] - 1.0 < p.pos[0] < hi[0] + 1.0 and lo[2] - 1.0 < p.pos[2] < hi[2] + 1.0]
+        return out
 
     def happened(self, player, e: str, data: Any, moment: float) -> None:
         """Effect ``e`` came to a racer (its counter has gone up already)."""
@@ -439,6 +458,7 @@ class Body:
         self.fling: Optional[Dict[str, Any]] = None
         self.drift: Optional[Tuple[float, float]] = None
         self.on: Optional[Tuple[int, int]] = None
+        self.bounced: Optional[Tuple[int, int, float]] = None    # off which springy body, and when
         self.mem: Dict[int, Dict[str, Any]] = {}
 
     def of(self, machine: Machine) -> Dict[str, Any]:
@@ -482,16 +502,26 @@ class Machinery:
         for m in self.items:
             m.box = m.extent()
         self.solid_ones = [m for m in self.items if m.bodies]
-        self.T = Clocks()
-        self.solid = self.solids(self.T)
-        self.states: Dict[int, Any] = {}
+        self.twisting = (False, -99.0)       # is the twist on, and since when
+        self.place(Clocks())
 
     def __bool__(self) -> bool:
         return bool(self.items)
 
-    def twist(self, on: bool) -> None:
+    def twist(self, on: bool, hazard: float) -> None:
+        """Is the course's twist on (at this time of the hazard clock)?"""
+        if on != self.twisting[0]:
+            self.twisting = (on, hazard)
+        f = smooth((hazard - self.twisting[1]) / TWIST_EASE)
+        mix = f if on else 1.0 - f
         for m in self.items:
-            m.twisted = on
+            m.twisted, m.mix = on, mix
+
+    def place(self, T: Clocks) -> None:
+        """Everything solid where it is at ``T``."""
+        self.T = T
+        self.poses: Dict[Tuple[int, int], Any] = {}
+        self.solid = [(lo, hi, m, k) for m in self.solid_ones for lo, hi, k in m.solids(m.t(T), self.poses)]
 
     # ----------------------------------------------------------- the solids
     def solids(self, T: Clocks) -> List[Tuple[Sequence[float], Sequence[float], Machine, int]]:
@@ -529,20 +559,19 @@ class Machinery:
     def step(self, T: Clocks, bodies: Iterable[Any], dt: float) -> None:
         """The clocks have moved on to ``T``: so has everything solid, taking
         whoever stands on it along and pushing whoever is in its way."""
-        before, was = self.T, self.solid
-        self.T = T
-        self.solid = self.solids(T)
+        was, before = self.solid, self.poses
+        self.place(T)
         if not self.solid and not was:
             return
         for body in bodies:
-            self.carry(body, before, was, dt)
+            self.carry(body, was, before, dt)
 
-    def carry(self, body, before: Clocks, was, dt: float) -> None:
+    def carry(self, body, was, before: Dict[Tuple[int, int], Any], dt: float) -> None:
         on = self.under(body, was) if not body.airborne else None
-        T, pos = self.T, body.pos
+        pos = body.pos
         if on is not None:
             m, k = on
-            to = m.moved(k, m.t(before), m.t(T), pos)
+            to = m.moved(k, before.get((m.id, k)), self.poses.get((m.id, k)), pos)
             if to is None:
                 on = None
             else:
@@ -551,14 +580,20 @@ class Machinery:
                 if vx or vz:
                     body_module.move(body.still(pos), pos, [vx, 0.0, vz], dt)
                 body.drift = (vx, vz)
-                if body.on != (m.id, k):
+                bounce = m.p("bounce")
+                if bounce:
+                    # a springy one: off again, as high as it throws
+                    body.vy, body.airborne = float(bounce), True
+                    body.bounced = (m.id, k, self.T.hazard)
+                    body.happened(m, "bounce", k)
+                elif body.on != (m.id, k):
                     self.tell(body, m, "ride", k)
         elif not body.airborne:
             body.drift = None
         body.on = (on[0].id, on[1]) if on is not None else None
         self.shove(body, before, dt)
 
-    def shove(self, body, before: Clocks, dt: float) -> None:
+    def shove(self, body, before: Dict[Tuple[int, int], Any], dt: float) -> None:
         """Out of whatever solid has moved into it: up onto it if that is no
         more than a step, sideways off a corner it only brushes, or along in
         front of it."""
@@ -572,7 +607,7 @@ class Machinery:
                 if body.vy < 0.0:
                     body.vy, body.airborne = 0.0, False
                 continue
-            a, b = m.pose(k, m.t(before)), m.pose(k, m.t(self.T))
+            a, b = before.get((m.id, k)), self.poses.get((m.id, k))
             dx, dz = (b[0] - a[0], b[2] - a[2]) if a is not None and b is not None and \
                 math.dist(a[:3], b[:3]) <= LEAP else (0.0, 0.0)
             out = [hi[0] + HALF_W - pos[0], lo[0] - HALF_W - pos[0],
@@ -662,29 +697,38 @@ class Machinery:
         return False
 
     # ----------------------------------------------------------- the marks
-    def live(self, mark: Dict[str, Any], T: Clocks) -> List[float]:
+    def live(self, mark: Dict[str, Any], T: Clocks, k: Optional[int] = None) -> List[float]:
         """Where a route mark is at ``T``: one that is ``on`` a machine's body
-        (``[machine, body, ox, oz]``) goes where that goes."""
+        (``[machine, body, ox, oz]``) goes where that goes.  ``body`` -1 is
+        whichever comes by: ``k`` says which that is just now."""
         on = mark.get("on")
         if on is None:
             return list(mark["p"])
         m = self.by_id[on[0]]
-        at = m.pose(on[1], m.t(T))
+        at = m.pose(on[1] if on[1] >= 0 else (k or 0), m.t(T))
         if at is None:
             return list(mark["p"])
         ox, oz = turned(on[2], on[3], at[3]) if len(on) > 2 else (0.0, 0.0)
         return [at[0] + ox, at[1], at[2] + oz]
 
-    def fit(self, mark: Dict[str, Any], T: Clocks) -> bool:
+    def fit(self, mark: Dict[str, Any], T: Clocks, k: Optional[int] = None) -> bool:
         """Is what the mark stands on fit to be stood on at ``T``, and for as
         long as its machine asks?"""
         on = mark.get("on")
         if on is None:
             return True
         m = self.by_id[on[0]]
-        if not m.live() or m.pose(on[1], m.t(T)) is None or not m.footing(on[1], m.t(T)):
+        k = on[1] if on[1] >= 0 else (k or 0)
+        if not m.live() or m.pose(k, m.t(T)) is None or not m.footing(k, m.t(T)):
             return False
-        return not m.stay or m.footing(on[1], m.t(T.ahead(m.stay)))
+        return not m.stay or m.footing(k, m.t(T.ahead(m.stay)))
+
+    def choices(self, mark: Dict[str, Any]) -> List[Optional[int]]:
+        """The bodies a mark may be on: the one it names, any of them, or none."""
+        on = mark.get("on")
+        if on is None:
+            return [None]
+        return [on[1]] if on[1] >= 0 else list(range(self.by_id[on[0]].bodies))
 
     @staticmethod
     def names(mark: Dict[str, Any]) -> List[int]:
@@ -713,9 +757,13 @@ class Machinery:
         return order
 
     def _wait(self, leg: "Leg", body, T: Clocks) -> "Order":
-        at = self.live(leg.a, T)
+        at = leg.start(T)
         off = flat(at, body.pos)
         if body.airborne:
+            # bouncing on it: on the way up, is this the one that gets there?
+            if leg.springy and body.vy > 4.0 and off < 3.5 and self.ready(leg, body, T, body.vy):
+                leg.set("go")
+                return Order(to=self._aim(leg, body, T))
             return Order(to=at)
         if abs(at[1] - body.pos[1]) > 4.0 or off > 9.0:
             return Order(lost=True)
@@ -729,7 +777,7 @@ class Machinery:
     def _go(self, leg: "Leg", body, T: Clocks) -> "Order":
         if leg.home(body, T):
             return Order(done=True)
-        a, b = self.live(leg.a, T), self.live(leg.b, T)
+        a, b = leg.start(T), leg.goal(T)
         if not body.airborne and leg.down > 0.2 and leg.age > 0.4:
             if flat(a, body.pos) < min(4.0, flat(b, body.pos)) and abs(a[1] - body.pos[1]) < 1.5 and \
                     (leg.how == JUMP or leg.age > leg.limit):
@@ -741,27 +789,32 @@ class Machinery:
 
     def _aim(self, leg: "Leg", body, T: Clocks) -> List[float]:
         """Where to steer for: where the far mark will be on getting there."""
-        b = self.live(leg.b, T)
+        b = leg.goal(T)
         if leg.b.get("on") is None:
             return b
         away = flat(b, body.pos) / RUN
         if body.airborne:
             away = max(away, landing(body.pos[1], body.vy, b[1]))
-        return self.live(leg.b, T.ahead(min(away, 1.5)))
+        return leg.goal(T.ahead(min(away, 1.5)))
 
-    def ready(self, leg: "Leg", body, T: Clocks) -> bool:
-        for m in leg.machines:
-            if not m.clear(leg, body, T):
-                return False
-        if leg.a.get("on") is None and leg.b.get("on") is None:
-            return True
-        return self._lands(leg, body, T) if leg.how == JUMP else self._steps(leg, body, T)
+    def ready(self, leg: "Leg", body, T: Clocks, up: float = 0.0) -> bool:
+        """Is this the moment?  (``up``: already on its way up at that speed,
+        off a springy one.)  Where any of a machine's bodies will do, the first
+        that will be there is the one it goes for."""
+        for leg.kb in self.choices(leg.b):
+            if not all(m.clear(leg, body, T) for m in leg.machines):
+                continue
+            if leg.a.get("on") is None and leg.b.get("on") is None:
+                return True
+            if self._lands(leg, body, T, up or JUMP_SPEED) if up or leg.how == JUMP else self._steps(leg, body, T):
+                return True
+        return False
 
-    def _lands(self, leg: "Leg", body, T: Clocks) -> bool:
-        """Jumping now, does it come down on the far mark?"""
+    def _lands(self, leg: "Leg", body, T: Clocks, up: float) -> bool:
+        """Going up at ``up`` now, does it come down on the far mark?"""
         pos = body.pos
-        dx, dz = body.drift if body.drift and body.on else (0.0, 0.0)
-        y, vy, tau = pos[1], JUMP_SPEED, 0.0
+        dx, dz = body.drift if body.drift and (body.on or body.airborne) else (0.0, 0.0)
+        y, vy, tau = pos[1], up, 0.0
         while tau < 2.6:
             tau += TICK
             vy -= GRAVITY * TICK
@@ -769,29 +822,29 @@ class Machinery:
             if vy > 0.0:
                 continue
             ahead = T.ahead(tau)
-            b = self.live(leg.b, ahead)
+            b = leg.goal(ahead)
             if y > b[1] + 0.05:
                 continue
             away = math.hypot(b[0] - pos[0] - dx * tau, b[2] - pos[2] - dz * tau)
-            return b[1] - y < 1.8 and away <= RUN * tau * 0.92 - 0.4 and self.fit(leg.b, ahead)
+            return b[1] - y < 1.8 and away <= RUN * tau * 0.92 - 0.4 and self.fit(leg.b, ahead, leg.kb)
         return False
 
     def _steps(self, leg: "Leg", body, T: Clocks) -> bool:
         """Walking now, is there floor under it all the way?"""
         pos = body.pos
-        span = flat(pos, self.live(leg.b, T))
+        span = flat(pos, leg.goal(T))
         n = max(2, int(math.ceil(span / 0.8)))
         level = pos[1]
         for j in range(1, n + 1):
             f = j / float(n)
             ahead = T.ahead(span * f / RUN)
-            b = self.live(leg.b, ahead)
+            b = leg.goal(ahead)
             x, z = pos[0] + (b[0] - pos[0]) * f, pos[2] + (b[2] - pos[2]) * f
             top = self._floor(body, x, level, z, ahead)
             if top is None:
                 return False
             level = top
-        return abs(level - b[1]) < 0.6 and self.fit(leg.b, ahead)
+        return abs(level - b[1]) < 0.6 and self.fit(leg.b, ahead, leg.kb)
 
     def _floor(self, body, x: float, y: float, z: float, T: Clocks) -> Optional[float]:
         """The top of whatever is a step up or down under (x, z) at ``T``."""
@@ -840,11 +893,19 @@ class Machinery:
     # ----------------------------------------------------------- the prover
     def prove(self, route: Sequence[Dict[str, Any]], i: int, solid, fall_y: float,
               starts: int = 16) -> Tuple[bool, str]:
-        """Can the leg from mark ``i`` be crossed, whenever a racer gets to it?
+        """Can the legs from mark ``i`` be crossed, whenever a racer gets to it?
         A body flown by the bots' own pilot sets out at ``starts`` moments of
-        the machines' cycle; every one of them has to arrive."""
-        a, b = route[i], route[i + 1]
-        involved = {on[0] for on in (a.get("on"), b.get("on")) if on} | set(self.names(a))
+        the machines' cycle, and every one of them has to arrive.  It goes on
+        from a mark that rides on a machine, as a racer has to, until it stands
+        on one that keeps still: so nothing is asked about such a mark by
+        itself."""
+        if route[i].get("on") is not None:
+            return True, ""
+        last = i + 1
+        while last + 1 < len(route) and route[last].get("on") is not None:
+            last += 1
+        involved = {ident for mark in route[i:last] for ident in self.names(mark)}
+        involved |= {mark["on"][0] for mark in route[i:last + 1] if mark.get("on")}
         missing = [ident for ident in involved if ident not in self.by_id]
         if missing:
             return False, "machine %s is not on the course" % missing[0]
@@ -854,17 +915,12 @@ class Machinery:
             for ident in involved:
                 self.by_id[ident].choose(j % variants)
             t0 = cycle * ((j * 0.618) % 1.0) + 100.0 * cycle
-            T = Clocks(t0, t0, t0, t0)
-            for _ in range(int(cycle / TICK) + 1):
-                if self.fit(a, T):
-                    break
-                T = T.ahead(TICK)
-            else:
-                return False, "there is never footing at the mark"
-            runner = Runner(self, solid, route, i, T, fall_y)
+            runner = Runner(self, solid, route, i, Clocks(t0, t0, t0, t0), fall_y)
             why = runner.run(2.5 * cycle + 14.0)
             if why:
-                return False, "%s (setting out %.1f s into a %.1f s cycle)" % (why, t0 % cycle, cycle)
+                at = runner.leg.i
+                return False, "%s%s (setting out %.1f s into a %.1f s cycle)" % (
+                    "on %d -> %d, " % (route[at]["i"], route[at + 1]["i"]) if at != i else "", why, t0 % cycle, cycle)
         return True, ""
 
     def crosses(self, a: Dict[str, Any], b: Dict[str, Any], solid) -> str:
@@ -925,12 +981,22 @@ class Leg:
     mark ``b``.  ``stage`` starts as "wait"; a pilot may use any names it
     likes, and ``memo`` for whatever else it has to remember."""
 
-    def __init__(self, course: Machinery, route: Sequence[Dict[str, Any]], i: int):
+    def __init__(self, course: Machinery, route: Sequence[Dict[str, Any]], i: int, body=None):
         self.course = course
         self.i = i
         self.a, self.b = route[i], route[i + 1]
         self.how = int(self.a.get("how", 0))
         self.machines = [course.by_id[ident] for ident in course.names(self.a) if ident in course.by_id]
+        # which of a machine's bodies it is on, and which it is bound for (where
+        # the marks say: any)
+        self.ka = self.kb = None
+        on = self.a.get("on")
+        if on is not None and body is not None:
+            here = body.on or body.bounced
+            self.ka = here[1] if on[1] < 0 and here is not None and here[0] == on[0] else max(on[1], 0)
+        # does it set off from (or come down on) something that bounces it?
+        self.springy = self._springs(self.a)
+        self.bouncy = self._springs(self.b)
         self.memo: Dict[str, Any] = {}
         self.stage = "wait"
         self.age = 0.0              # seconds in this stage
@@ -939,18 +1005,30 @@ class Leg:
         # the way where a machine makes them (a gaze to freeze under)
         self.limit = flat(self.a["p"], self.b["p"]) / RUN * 2.5 + 6.0 + 2.0 * sum(m.cycle() for m in self.machines)
 
+    def _springs(self, mark: Dict[str, Any]) -> bool:
+        on = mark.get("on")
+        return on is not None and bool(self.course.by_id[on[0]].s.get("bounce"))
+
     def set(self, stage: str) -> None:
         self.stage = stage
         self.age = 0.0
 
     def goal(self, T: Clocks) -> List[float]:
-        return self.course.live(self.b, T)
+        """Where the far mark is at ``T``."""
+        return self.course.live(self.b, T, self.kb)
 
     def start(self, T: Clocks) -> List[float]:
-        return self.course.live(self.a, T)
+        """Where the mark it sets off from is at ``T``."""
+        return self.course.live(self.a, T, self.ka)
 
     def home(self, body, T: Clocks, reach: float = 1.4) -> bool:
-        """Standing on the far mark?"""
+        """Standing on the far mark (or just thrown off it, if it is springy)?"""
+        on = self.b.get("on")
+        if self.bouncy:
+            hit = body.bounced
+            return hit is not None and hit[0] == on[0] and (on[1] < 0 or hit[1] == on[1]) and T.hazard - hit[2] < 0.2
+        if on is not None and on[1] < 0 and body.on is not None and body.on[0] == on[0]:
+            self.kb = body.on[1]                 # (another of them will do)
         b = self.goal(T)
         return not body.airborne and self.down > 0.0 and flat(b, body.pos) < reach and abs(b[1] - body.pos[1]) < 1.6
 
@@ -1029,11 +1107,11 @@ class Runner(Body):
     def __init__(self, course: Machinery, solid, route: Sequence[Dict[str, Any]], i: int, T: Clocks,
                  fall_y: float = -60.0):
         super().__init__()
-        self.course, self.solid, self.fall_y = course, solid, fall_y
-        course.T = T
-        course.solid = course.solids(T)
+        self.course, self.solid, self.fall_y, self.route = course, solid, fall_y, route
+        course.twisting = (False, -99.0)
+        course.place(T)
         self.pos = course.live(route[i], T)
-        self.leg = Leg(course, route, i)
+        self.leg = Leg(course, route, i, self)
         self.order = Order()
         self.belts = course.extra.get("belts") or []
         self.trail: List[Tuple[float, List[float], Optional[List[float]], bool]] = []
@@ -1045,11 +1123,20 @@ class Runner(Body):
         pass
 
     def run(self, seconds: float) -> str:
-        """Fly the leg; "" once it is there, or what went wrong."""
-        for _ in range(int(seconds / TICK)):
+        """Fly the leg, and on from any mark that rides on a machine: "" once it
+        stands on one that does not, or what went wrong (``seconds`` for each)."""
+        left = int(seconds / TICK)
+        while left > 0:
+            left -= 1
             why = self.tick()
-            if why is not None:
+            if why:
                 return why
+            if why is not None:
+                i = self.leg.i + 1
+                if self.route[i].get("on") is None:
+                    return ""
+                self.leg, self.order = Leg(self.course, self.route, i, self), Order()
+                left = int(seconds / TICK)
         return "never got there (at %.1f,%.1f,%.1f, %s)" % (self.pos[0], self.pos[1], self.pos[2],
                                                             self.order.say or self.leg.stage)
 

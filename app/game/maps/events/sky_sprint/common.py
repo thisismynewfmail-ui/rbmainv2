@@ -754,18 +754,21 @@ class Course:
         self.extra["machines"].append(entry)
         return ident
 
-    def ride(self, machine: int, body: int = 0, how: int = WALK, at: Tuple[float, float] = (0.0, 0.0),
-             **extra: Any) -> None:
+    def ride(self, machine: int, body: Optional[int] = None, how: int = WALK,
+             at: Tuple[float, float] = (0.0, 0.0), **extra: Any) -> None:
         """The next point on the line is on a machine's ``body`` -- a mover, a
-        slat, a drawer -- and goes where that goes; ``at`` is where on it (its
-        own right and forward from its middle)."""
+        slat, a drawer -- and goes where that goes: on whichever of them comes
+        by, if it is not said which.  ``at`` is where on it (its own right and
+        forward from its middle)."""
         b = self.b
         m = sky_machines.make(self.extra["machines"][machine])
+        if body is None:
+            body = 0 if m.bodies == 1 else -1
         px, py, pz = self.last() if self.route else (0.0, 0.0, 0.0)
         best, away = None, 1e18
         for i in range(120):
-            pose = m.pose(body, m.cycle() * i / 120.0)
-            if pose is None or not m.footing(body, m.cycle() * i / 120.0):
+            pose = m.pose(max(body, 0), m.cycle() * i / 120.0)
+            if pose is None or not m.footing(max(body, 0), m.cycle() * i / 120.0):
                 continue
             ox, oz = sky_machines.turned(at[0], at[1], pose[3])
             q = (pose[0] + ox - b.ox, pose[1], pose[2] + oz - b.oz)
@@ -809,8 +812,9 @@ class Course:
               dwell: float = 1.6, loop: bool = False, stops: Sequence[int] = (), curve: bool = True, n: int = 1,
               phase: float = 0.0, bob: float = 0.0, bob_every: float = 4.0, turn: bool = False,
               beads: Optional[Sequence[Sequence[float]]] = None, thick: float = DECK_T,
-              low: Optional[float] = None, line: bool = True, board: int = WALK, leave: int = WALK,
-              start: Optional[Sequence[float]] = None, reach: float = 2.0, **opts: Any) -> int:
+              low: Optional[float] = None, oneway: bool = False, bounce: float = 0.0, line: bool = True,
+              board: int = WALK, leave: int = WALK, start: Optional[Sequence[float]] = None, reach: float = 2.0,
+              **opts: Any) -> int:
         """A platform (or a beast) that travels through ``points`` -- where the
         middle of its top is -- at ``speed`` and carries whoever stands on it.
         It goes there and back, waiting ``dwell`` at either end; ``loop`` goes
@@ -819,7 +823,10 @@ class Course:
         evenly spread.  ``bob`` rocks it up and down; ``turn`` (a loop's) faces
         it the way it goes, and then its solid is ``beads``: squares ``(right,
         forward, side)`` along its back.  ``low``: the bots do not get on or
-        stay on when it is under this height (a whale that dives).
+        stay on when it is under this height (a whale that dives).  ``oneway``
+        ones go to the last point and start again from the first (falling
+        feathers: have several).  ``bounce`` throws whoever lands on it up at
+        this speed (40 is 13 up): get off it with a bounce, ``leave=JUMP``.
 
         The line: the mark on the deck beside its first point (or at ``start``;
         ``board`` is how you get on) and one on its middle (``leave`` is how you
@@ -828,7 +835,9 @@ class Course:
         pts, cum, at = self._curve(points, loop, curve)
         length = cum[-1]
         plan: List[List[float]] = []
-        if not loop:
+        if oneway:
+            plan = [[0.0, length / speed, 0.0, length]]
+        elif not loop:
             trip = length / speed
             plan = [[0.0, dwell, 0.0, 0.0], [dwell, dwell + trip, 0.0, length],
                     [dwell + trip, 2.0 * dwell + trip, length, length],
@@ -849,7 +858,8 @@ class Course:
         else:
             body = [[0.0, 0.0, size[0], size[1], -thick, 0.0]]
         ident = self.machine("mover", pts=pts, cum=cum, plan=plan, period=plan[-1][1], ph=round(phase, 3),
-                             ease=0 if loop and not stops else 1, n=n, body=body, size=[size[0], thick, size[1]],
+                             ease=0 if oneway or (loop and not stops) else 1, n=n, body=body,
+                             once=1 if oneway else None, bounce=bounce or None, size=[size[0], thick, size[1]],
                              bob=bob or None, bobp=bob_every if bob else None, turn=1 if turn else None, low=low, **opts)
         if line:
             if start is None:
@@ -861,7 +871,7 @@ class Course:
                 off = (size[0] if abs(ux) > abs(uz) else size[1]) / 2.0 + reach
                 start = (x0 - ux * off, y0, z0 - uz * off)
             self.node(start[0], start[1], start[2], board)
-            self.ride(ident, 0, leave)
+            self.ride(ident, None, leave)
         return ident
 
     def slats(self, x0: float, x1: float, z0: float, z1: float, y: float, n: int = 7, axis: str = "x",
@@ -897,17 +907,18 @@ class Course:
         return ident
 
     def drawers(self, steps: Sequence[Sequence[float]], out: Sequence[float], size: Sequence[float] = (6.0, 5.0),
-                reach: float = 5.2, period: float = 5.0, open_for: float = 0.55, lag: Optional[float] = None,
+                reach: float = 5.2, period: float = 5.0, open_for: float = 0.55, lag: float = 1.3,
                 deep: float = 2.0, phase: float = 0.0, line: bool = True, **opts: Any) -> int:
         """Drawers that slide out of a wall as steps and in again: ``steps`` are
         the middles of their tops when they are out, ``out`` the way they come
         (x, z), ``reach`` how far they slide -- all of their depth, so that the
         course's wall shuts flush over them.  Each is out for ``open_for`` of
-        the ``period`` and comes ``lag`` seconds after the one before.
+        the ``period`` and comes ``lag`` seconds after the one before: a hop
+        takes 1.2, and with less than that a racer who gets on late is left on
+        one that slides in before the next can be reached.
 
         The line: every drawer in turn, jumping -- the mark before the first is
         the course's (``how=JUMP``)."""
-        lag = period * 0.2 if lag is None else lag
         rows = [self.b.at(*q) + [size[0], size[1], round((-k * lag) % period, 3)] for k, q in enumerate(steps)]
         ident = self.machine("drawers", drawers=rows, dir=[float(out[0]), float(out[1])], reach=reach, h=deep,
                              period=period, ph=round(phase, 3),
@@ -919,12 +930,14 @@ class Course:
 
     def spout(self, x: float, y: float, z: float, rise: float = 18.0, r: float = 2.6, every: float = 4.2,
               blows: float = 1.7, phase: float = 0.0, on: Optional[Sequence[int]] = None, line: bool = True,
-              **opts: Any) -> int:
+              **opts: Any) -> Any:
         """A jet that blows for ``blows`` seconds in every ``every``: whoever
         stands in it is thrown ``rise`` up and held there while it lasts.  Give
-        the ledge it is for ``rise - 2`` or less.  ``on`` ``(mover, body)`` puts
-        it on a mover's back: x, y, z are then its place there (right, up,
-        forward).
+        the ledge it is for ``rise - 2`` or less.  ``on=(mover,)`` puts one on
+        the back of each of a mover's bodies (``(mover, body)``: of one): x, y,
+        z are then its place there (right, up, forward), ``every`` is made to go
+        into the mover's round, so that it blows at the same places each time,
+        and a list of their numbers comes back.
 
         The line: the mark it is stood in on."""
         spec: Dict[str, Any] = {"r": r, "rise": rise, "period": every, "on_for": round(blows / every, 4),
@@ -936,15 +949,24 @@ class Course:
             if line:
                 self.node(x, y, z, WALK, m=ident)
             return ident
-        ident = self.machine("spout", on=[on[0], on[1], x, y, z], **spec, **opts)
+        host = self.extra["machines"][on[0]]
+        round_ = float(host["period"])
+        every = round_ / max(1, int(round(round_ / every)))
+        spec.update(period=round(every, 5), on_for=round(min(0.95, blows / every), 4))
+        ids = []
+        for k in range(host["n"]) if len(on) < 2 else [on[1]]:
+            # (each at the same places on the way, not at the same moment)
+            spec["ph"] = round((phase + float(host.get("ph", 0.0)) + k * round_ / host["n"]) % every, 3)
+            ids.append(self.machine("spout", on=[on[0], k, x, y, z], **spec, **opts))
         if line:
-            self.ride(on[0], on[1], WALK, at=(x, z), m=ident)
-        return ident
+            self.ride(on[0], None if len(on) < 2 else on[1], WALK, at=(x, z), m=ids)
+        return ids
 
     def gaze(self, x0: float, x1: float, z0: float, z1: float, y: float, eyes: Sequence[Sequence[float]],
              shut: float = 2.6, wake: float = 0.9, open_for: float = 1.8, phase: float = 0.0, height: float = 14.0,
              grace: float = 0.45, back: Optional[Sequence[float]] = None,
-             covers: Sequence[Sequence[float]] = (), below: float = 3.0, **opts: Any) -> int:
+             covers: Sequence[Sequence[float]] = (), below: float = 3.0,
+             sweep: Optional[Sequence[float]] = None, every: float = 7.0, **opts: Any) -> int:
         """Eyes at ``eyes`` (x, y, z and the way they face) over the ground
         ``x0..x1, z0..z1`` at ``y`` and ``height`` above it: shut for ``shut``
         seconds, fluttering for ``wake``, then staring for ``open_for`` --
@@ -952,9 +974,13 @@ class Course:
         blown back to ``back``, or their checkpoint.  They cannot see into
         ``covers`` (rects).
 
+        With ``sweep`` ``(half, yaw0, yaw1)`` the (first) eye never shuts: its
+        head turns from ``yaw0`` to ``yaw1`` and back ``every`` seconds and sees
+        ``half`` a radian either side of straight ahead (0.3 is narrow).
+
         No marks: every mark of the course whose leg is in its sight names it
         (``m=``)."""
-        period = shut + wake + open_for
+        period = every if sweep else shut + wake + open_for
         lo, hi = self.b.at(x0, y, z0), self.b.at(x1, y, z1)
         hides = []
         for cx0, cx1, cz0, cz1 in covers:
@@ -965,7 +991,8 @@ class Course:
                             wake=round(wake / period, 4), ph=round(phase, 3), grace_for=grace,
                             eyes=[self.b.at(e[0], e[1], e[2]) + [round(e[3], 3) if len(e) > 3 else 0.0]
                                   for e in eyes],
-                            back=self.b.at(*back) if back is not None else None, covers=hides or None, **opts)
+                            back=self.b.at(*back) if back is not None else None, covers=hides or None,
+                            sweep=[round(v, 4) for v in sweep] if sweep else None, **opts)
 
     def walls(self, x0: float, x1: float, z0: float, z1: float, y: float,
               cuts: Sequence[Sequence[Sequence[float]]], axis: str = "x", run: int = 1, speed: float = 9.0,
@@ -1000,12 +1027,18 @@ class Course:
         return ident
 
     def orbs(self, start: Sequence[float], points: Sequence[Sequence[float]], land: Sequence[float],
-             r: float = 2.2, speed: float = 25.0, floating: bool = False, line: bool = True, **opts: Any) -> int:
+             r: float = 2.2, speed: float = 25.0, floating: bool = False, holds: float = 0.0, catch: float = 0.55,
+             step: float = 0.5, line: bool = True, **opts: Any) -> int:
         """A chain of orbs in mid-air: touch one and it flings you on to the
         next, and the last one down onto ``land`` (your feet).  The first is
         leapt for from ``start``, on a deck: put it 5 to 13 out and 5 to 11 up.
         ``speed`` is how fast you fly from one to the next (up to 30 apart);
         ``floating`` ones carry you across in a straight line.
+
+        With ``holds`` (a period, on the beat clock) they are magnets: blue for
+        ``catch`` of it, when they catch you and hold on, and red for the rest,
+        when they throw you off to the next, which is ``step`` of the period
+        behind -- the flight has to fit in while that one is blue.
 
         The line: ``start``."""
         first = points[0]
@@ -1018,8 +1051,11 @@ class Course:
             to = [chain[k + 1][0], chain[k + 1][1] - 2.7, chain[k + 1][2]] if k + 1 < len(chain) else list(land)
             d = math.dist([q[0], q[1] - 2.7, q[2]], to)
             hops.append([round(max(0.62, d / speed), 3), 0.0 if floating and k + 1 < len(chain) else 1.0])
+        if holds:
+            opts.setdefault("clock", "beat")
         ident = self.machine("orbs", pts=[self.b.at(*q) for q in chain], r=r, hops=hops,
-                             land=self.b.at(land[0], land[1] + 0.2, land[2]), **opts)
+                             land=self.b.at(land[0], land[1] + 0.2, land[2]),
+                             hold=[holds, catch, step] if holds else None, **opts)
         if line:
             self.node(start[0], start[1], start[2], JUMP, m=ident)
         return ident

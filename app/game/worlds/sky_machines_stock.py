@@ -82,11 +82,13 @@ class Mover(Machine):
     ``ease`` 1 to speed up and slow down between stops; ``n`` bodies spread
     over the cycle; ``bob`` up and down by this every ``bobp``; ``turn`` 1 to
     face the way it goes (a closed line); ``body`` its boxes; ``low`` do not
-    be on it when its top is under this (a whale about to dive)."""
+    be on it when its top is under this (a whale about to dive); ``once`` 1 it
+    goes one way, and starts again from the beginning; ``bounce`` throws up
+    whoever lands on it at this speed."""
 
     kind = "mover"
-    events = {"ride": "m_rides"}
-    tests = (("the movers carry racers", ("m_rides",)),)
+    events = {"ride": "m_rides", "bounce": "m_bounces"}
+    tests = (("the movers carry racers, or bounce them", ("m_rides", "m_bounces")),)
     stay = 0.35
 
     def setup(self) -> None:
@@ -121,8 +123,13 @@ class Mover(Machine):
         return x, y, z, yaw
 
     def footing(self, k: int, t: float) -> bool:
-        low = self.s.get("low")
-        return low is None or self.pose(k, t)[1] >= low
+        s = self.s
+        if s.get("once"):
+            # not on one that has all but come to its end
+            period = float(s["period"])
+            if period - (t + float(s.get("ph", 0.0)) + k * period / self.bodies) % period < 1.2:
+                return False
+        return s.get("low") is None or self.pose(k, t)[1] >= s["low"]
 
 
 # =========================================================== slats, drawers
@@ -254,16 +261,22 @@ class Spout(Machine):
 
     def pilot(self, leg: Leg, body, T: Clocks, dt: float) -> Optional[Order]:
         """Stand in it; once it has thrown the bot up past the ledge, off onto
-        that."""
+        that -- if that is near enough by now to come down on (a spout on a
+        whale's back blows wherever the whale is)."""
+        if self.host is not None and leg.ka is not None and leg.ka != self.s["on"][1]:
+            return None                          # (the one on another's back)
         foot, b = self.foot(self.t(T)), leg.goal(T)
         if leg.home(body, T):
             return Order(done=True)
         if leg.stage == "wait":
             if not body.airborne and flat(leg.start(T), body.pos) > 14.0:
                 return Order(lost=True)
-            high = body.pos[1] > b[1] + 0.6
-            if body.airborne and high:
-                leg.set("over")
+            if body.airborne and body.pos[1] > b[1] + 0.6:
+                blow = max(0.0, 1.0 - max(0.0, self.blowing(self.t(T)))) if self.blowing(self.t(T)) >= 0.0 else 0.0
+                left = blow * self.p("on_for") * float(self.s["period"]) / T.rate(self.clock)
+                aloft = min(left, 0.6) + landing(body.pos[1], min(body.vy, 0.0), b[1])
+                if flat(b, body.pos) < RUN * aloft * 0.85 + 1.0:
+                    leg.set("over")
             elif not body.airborne and flat(foot, body.pos) < 0.7:
                 return Order(say="standing on the spout")
             return Order(to=foot, say="standing on the spout")
@@ -279,7 +292,11 @@ class Gaze(Machine):
     first ``shut`` of every ``period``, flutter for ``wake`` of it (the
     warning) and then stare: whoever is moving there more than ``grace_for``
     seconds into the stare is blown back to ``back`` (their checkpoint if there
-    is none).  ``covers`` are rects they cannot see into."""
+    is none).  ``covers`` are rects they cannot see into.
+
+    With a ``sweep`` ``[half, yaw0, yaw1]`` the eyes never shut: the head turns
+    from one yaw to the other and back once a ``period``, and sees ``half`` a
+    radian either side of the way it faces."""
 
     kind = "gaze"
     clock = "beat"
@@ -287,8 +304,35 @@ class Gaze(Machine):
     tallies = ("m_frozen",)
     tests = (("the gaze catches racers, or finds them standing still", ("m_gazed", "m_frozen")),)
 
+    def facing(self, t: float) -> float:
+        """The way a sweeping head is turned."""
+        _, a, b = self.p("sweep")
+        return a + (b - a) * (0.5 - 0.5 * math.cos(2.0 * math.pi * phase(t, float(self.s["period"]),
+                                                                          float(self.s.get("ph", 0.0)))))
+
+    def watches(self, pos: Sequence[float], t: float) -> bool:
+        """Do its eyes, open, rest on this spot at ``t``?"""
+        if not self.sees(pos):
+            return False
+        if not self.s.get("sweep"):
+            return self.staring(t) >= 0.0
+        eye = self.s["eyes"][0]
+        return abs(wrap(math.atan2(pos[0] - eye[0], pos[2] - eye[2]) - self.facing(t))) < self.p("sweep")[0]
+
+    def watched(self, pos: Sequence[float], T: Clocks, seconds: float) -> bool:
+        """... or will they before ``seconds`` are out?"""
+        if not self.sees(pos):
+            return False
+        t, rate = self.t(T), T.rate(self.clock)
+        for j in range(int(seconds / 0.05) + 1):
+            if self.watches(pos, t + j * 0.05 * rate):
+                return True
+        return False
+
     def lid(self, t: float) -> float:
         """How far open the eyes are, 0 to 1."""
+        if self.s.get("sweep"):
+            return 1.0
         x = phase(t, float(self.s["period"]), float(self.s.get("ph", 0.0)))
         shut, wake = self.p("shut"), self.p("wake")
         if x < shut:
@@ -304,13 +348,6 @@ class Gaze(Machine):
         x = phase(t, period, float(self.s.get("ph", 0.0))) - self.p("shut") - self.p("wake")
         return x * period if x >= 0.0 else -1.0
 
-    def opens_in(self, t: float) -> float:
-        """Seconds until they next stare (0 while they do)."""
-        if self.staring(t) >= 0.0:
-            return 0.0
-        period = float(self.s["period"])
-        return (self.p("shut") + self.p("wake") - phase(t, period, float(self.s.get("ph", 0.0)))) * period
-
     def sees(self, pos: Sequence[float]) -> bool:
         s = self.s
         x0, x1, z0, z1 = s["rect"]
@@ -320,13 +357,14 @@ class Gaze(Machine):
 
     def touch(self, body, t: float, dt: float):
         mem = body.of(self)
-        since = self.staring(t)
-        if since < 0.0 or not self.sees(body.pos):
-            mem["frozen"] = False
+        if not self.watches(body.pos, t):
+            mem["for"], mem["frozen"] = 0.0, False
             return None
-        if since <= self.p("grace_for", 0.45):
+        mem["for"] = mem.get("for", 0.0) + dt
+        if mem["for"] <= self.p("grace_for", 0.45):
             return None
         if body.speed > 2.0 or (body.airborne and body.vy > 4.0):
+            mem["for"] = 0.0
             return {"back": self.s.get("back") or True, "e": "gazed"}
         if not mem.get("frozen"):
             mem["frozen"] = True
@@ -335,12 +373,9 @@ class Gaze(Machine):
 
     def clear(self, leg: Leg, body, T: Clocks) -> bool:
         if leg.how == JUMP:
-            # nobody stops in mid-air: the whole flight before they open
-            for tau, pos, _ in leg.way(body, T, RUN):
-                if self.sees(pos) and self.opens_in(self.t(T.ahead(tau))) <= 0.1:
-                    return False
-            return True
-        return not self.sees(body.pos) or self.opens_in(self.t(T)) / T.rate(self.clock) > 0.35
+            # nobody stops in mid-air: the whole flight unseen
+            return not any(self.watches(pos, self.t(T.ahead(tau))) for tau, pos, _ in leg.way(body, T, RUN))
+        return not self.watched(body.pos, T, 0.35)
 
     def steer(self, leg: Leg, body, T: Clocks, order: Order) -> Order:
         """Stock still while they stare, and not a step into their sight -- a
@@ -351,17 +386,12 @@ class Gaze(Machine):
         step = min(2.4, away) / away
         ahead = [body.pos[0] + (order.to[0] - body.pos[0]) * step, body.pos[1],
                  body.pos[2] + (order.to[2] - body.pos[2]) * step]
-        if not self.sees(body.pos) and not self.sees(ahead):
+        if not self.watched(body.pos, T, 0.15) and not self.watched(ahead, T, 0.15):
+            if body.chance() < (1.0 - body.skill) * 0.03:
+                leg.memo["late"] = (1.0 - body.skill) * 0.5
             return order
-        t = self.t(T)
-        opens = self.opens_in(t) / T.rate(self.clock)
-        since = self.staring(t)
-        if since < 0.0:
-            leg.memo["late"] = (1.0 - body.skill) * 0.5 if body.chance() < (1.0 - body.skill) * 0.03 else \
-                leg.memo.get("late", 0.0)
-            if opens > 0.1:
-                return order
-        elif since < leg.memo.get("late", 0.0) + self.p("grace_for", 0.45) * 0.4 and leg.memo.get("late"):
+        late = leg.memo.get("late", 0.0)
+        if late and body.of(self).get("for", 0.0) < late + self.p("grace_for", 0.45) * 0.4:
             return order
         return Order(say="frozen under its gaze")
 
@@ -519,12 +549,30 @@ class Walls(Machine):
 class Orbs(Machine):
     """``pts`` the middles of a chain of orbs, ``r`` round; ``hops`` ``[seconds,
     gravity]`` for the flight from each to the next, the last one's to ``land``
-    (a racer's feet).  Gravity 0 floats you across in a straight line."""
+    (a racer's feet).  Gravity 0 floats you across in a straight line;
+    ``haste`` flies them all that much faster.
+
+    With ``hold`` ``[period, on, step]`` they are magnets: each is blue for the
+    first ``on`` of every ``period`` (the next one ``step`` of it later) and
+    then red.  A blue one catches you and holds you to it until it turns, and
+    then throws you on; a red one lets you fall."""
 
     kind = "orbs"
     clock = "hazard"
-    events = {"orb": "m_orbs"}
+    events = {"orb": "m_orbs", "grab": "m_grabs"}
     tests = (("the orbs fling racers on", ("m_orbs",)),)
+
+    def cycle(self) -> float:
+        hold = self.s.get("hold")
+        return float(hold[0]) if hold else 1.0
+
+    def blue(self, i: int, t: float) -> bool:
+        """Is orb ``i`` one that catches just now (any is, that does not hold)?"""
+        hold = self.s.get("hold")
+        return not hold or phase(t, hold[0], float(self.s.get("ph", 0.0)) - i * hold[2] * hold[0]) < hold[1]
+
+    def flight(self, i: int) -> float:
+        return self.s["hops"][i][0] / self.p("haste", 1.0)
 
     def extent(self) -> List[float]:
         pts = self.s["pts"] + [self.s["land"]]
@@ -547,14 +595,31 @@ class Orbs(Machine):
     def touch(self, body, t: float, dt: float):
         mem = body.of(self)
         mem["cool"] = max(0.0, mem.get("cool", 0.0) - dt)
+        held = mem.get("held")
+        if held is not None:
+            if self.blue(held, t):
+                p, pos = self.s["pts"][held], body.pos
+                pull = [sm.clamp((p[0] - pos[0]) * 8.0, -26.0, 26.0),
+                        sm.clamp((p[1] - MIDDLE - pos[1]) * 8.0, -26.0, 26.0),
+                        sm.clamp((p[2] - pos[2]) * 8.0, -26.0, 26.0)]
+                return {"push": (pull[0], pull[2]), "vy": pull[1], "g": 0.0, "legs": 0.0}
+            mem["held"] = None
+            return self.throw(body, held, dt)
         for i in range(len(self.s["pts"])):
             if (i == mem.get("last") and mem["cool"] > 0.0) or not self.touches(i, body.pos):
                 continue
-            seconds, g = self.s["hops"][i]
-            vx, vy, vz = thrown(body.pos, self.after(i), seconds, g, dt)
-            mem["last"], mem["cool"] = i, 0.9
-            return {"fling": (vx, vy, vz, seconds + 0.3), "g": g, "e": "orb", "n": i}
+            if not self.s.get("hold"):
+                return self.throw(body, i, dt)
+            if self.blue(i, t):
+                mem["held"] = mem["last"] = i
+                return {"push": (0.0, 0.0), "vy": 0.0, "g": 0.0, "legs": 0.0, "e": "grab", "n": i}
         return None
+
+    def throw(self, body, i: int, dt: float) -> Dict[str, Any]:
+        mem, seconds, g = body.of(self), self.flight(i), self.s["hops"][i][1]
+        vx, vy, vz = thrown(body.pos, self.after(i), seconds, g, dt)
+        mem["last"], mem["cool"] = i, 0.9
+        return {"fling": (vx, vy, vz, seconds + 0.3), "g": g, "e": "orb", "n": i}
 
     def pilot(self, leg: Leg, body, T: Clocks, dt: float) -> Optional[Order]:
         if leg.home(body, T):
@@ -568,7 +633,8 @@ class Orbs(Machine):
                 return Order(lost=True)
             if off > 0.9:
                 return Order(to=at)
-            if not all(m.clear(leg, body, T) for m in leg.machines if m is not self):
+            if not all(m.clear(leg, body, T) for m in leg.machines if m is not self) or \
+                    not (self.blue(0, self.t(T.ahead(0.2))) and self.blue(0, self.t(T.ahead(1.0)))):
                 return Order(say="watching the orbs")
             leg.set("fly")
             mem.pop("last", None)
@@ -581,6 +647,9 @@ class Orbs(Machine):
             return Order(lost=True)
         last = mem.get("last", -1)
         to = self.after(last) if last >= 0 else pts[0]
+        if mem.get("held") is not None:
+            leg.down = 0.0
+            return Order(to=[to[0], body.pos[1], to[2]], say="held by the magnet")
         # (a clumsy leap: wide of the first one)
         wide = leg.memo.get("aim", 0.0) if last < 0 else 0.0
         return Order(to=[to[0] + wide, body.pos[1], to[2] + wide] if last < len(pts) - 1 or not body.airborne else to,

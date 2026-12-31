@@ -977,7 +977,8 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
     machinery = None
     if extra.get("machines"):
         # Sky Sprint's machines (app/game/worlds/sky_machines.py): the legs that
-        # name one are flown by the bots' own pilot, from all through its cycle
+        # name one are flown by the bots' own pilot, setting out all through its
+        # cycle, from each mark that keeps still to the next that does
         from app.game.worlds import area_rules, sky_machines, sky_sprint  # noqa: F401  (they register theirs)
         machinery = sky_machines.Machinery(extra)
     for mark in route:
