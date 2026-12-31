@@ -33,6 +33,13 @@ you find a real bug in a shared file, make the smallest fix, land it on its own 
 so in your report. (New badges are the one shared edit: each emblem is painted in
 static/js/engine/world_emblems.js inside the slot marked with your map's id.)
 
+## Who does what
+
+A BUILDER makes the map and lands it; then a PLAYTESTER checks and fixes it while a FILM-MAKER makes its arrival scene, its
+world-page diorama and its studio picture; last an ART DIRECTOR lifts its look and life. The film-maker's part of the script is
+everything under the line `  // ==== arrival and picture ====` at its end (the builder leaves short placeholders there).
+Never commit anything under wip/ (it is the lead's).
+
 ## How to work
 
 1. **Read**: this file, your world's guide, your brief, then the exemplars your guide names --

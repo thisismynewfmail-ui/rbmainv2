@@ -37,7 +37,7 @@ No new map has landed yet.
 | `scratch/<id>/` | designs and pieces of maps not put together yet |
 | `brief/<world>/<id>.md` | the concept of each of the 56 maps |
 | `guide/*.md` | the builders' guides (COMMON, relay, last_light, rail_rivals, plunder_bay, thumbstudio); the whodunit, prop_panic and sky_sprint guides are still to be written by the framework agents |
-| `scripts/` | `slot.sh` (heavy commands take turns), `land.sh` (land a worktree on the branch), `build-world-maps.js` and `pictures.js` (the workflows), `progress.py`, `contact.py` |
+| `scripts/` | `slot.sh` (heavy commands take turns), `land.sh` (land a worktree on the branch), `build-world-maps.js` and `film.js` (the workflows), `progress.py`, `contact.py` |
 
 Begun (have a patch): relay all 8; last_light all 8; rail_rivals all 8 (sevenhills: data only); plunder_bay bathtub,
 inkwell (data only), toadstool (data only), powderkeg, serpent, lamps; sky_sprint skywhales, jellydrift, davinci,
@@ -58,7 +58,7 @@ penguins, yokai, dollhouse; whodunit all 8 (onair's patch is one line in app/mod
 4. At the same time, one workflow per world with `scripts/build-world-maps.js` and args
    `{world, name, rules, badges, maps: [{id, name}...], begun: [ids with a patch]}`: build -> playtest -> art for each map. Relay and
    Last Light: rules/badges false; the event worlds: true. (Eight agents per workflow; seven workflows at once ran at a load of only 2-4.)
-5. As maps land, `scripts/pictures.js` with `{maps: [{world, id, name}...]}`: a studio picture for each, beside the playtest.
+5. As maps land, `scripts/film.js` with `{maps: [{world, id, name}...]}`: a film-maker for each (arrival scene, diorama, studio picture), beside the playtest.
 6. Look at every map (`contact.py <world> <id>`, `--intro`), fix, re-check.
 7. Integrate: `python3 tools/thumbstudio/pack.py --reels`; README lines and counts per world; every full suite (relaytests,
    lltests, eventtests for each world, mapcheck whole, bottests, sitetests, shuffletests, gametests on a fresh server with `--no-bots`);
