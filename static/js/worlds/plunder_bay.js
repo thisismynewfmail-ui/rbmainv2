@@ -64,8 +64,8 @@
      their own drawing, messages and words: static/js/worlds/plunder_bay_twists.js
      registers each one here -- PBTwists.register(kind, {text, npcKinds,
      map, reset, message, blast, draw, drawNpc, downText, afterStep,
-     moveScale, prompt, use, startShake}) -- and the plugin hands it the island's
-     state through ``api`` (below). */
+     moveScale, gravityScale, jumpScale, prompt, use, startShake}) -- and the
+     plugin hands it the island's state through ``api`` (below). */
   var EXT = global.PBTwists = global.PBTwists || { kinds: {}, register: function (kind, def) { this.kinds[kind] = def; } };
   var NPC_KINDS = ['tentacle', 'redcoat', 'skeleton'];
 
@@ -90,7 +90,7 @@
   function wrap(a) { return ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; }
   function arcAt(f, t) {
     t = Math.max(0, Math.min(f.T, t));
-    return [f.a[0] + f.v[0] * t, f.a[1] + f.v[1] * t - 0.5 * GRAVITY * t * t, f.a[2] + f.v[2] * t];
+    return [f.a[0] + f.v[0] * t, f.a[1] + f.v[1] * t - 0.5 * (f.g || GRAVITY) * t * t, f.a[2] + f.v[2] * t];
   }
   function put(r, kind, x, y, z, rx, ry, rz, sx, sy, sz, colour, alpha, material, emissive) {
     r.pushRaw(kind, x, y, z, rx || 0, ry || 0, rz || 0, sx, sy, sz, typeof colour === 'string' ? rgb(colour) : colour,
@@ -249,6 +249,18 @@
       if (pb.water !== undefined) return pb.water;
       return ex.water !== undefined ? ex.water : -1;
     }
+    /* How deep in the sea somebody's feet are: a room under the waterline
+       with air in it (extra.dry: [x0, x1, z0, z1, top]) is dry. */
+    function depthAt(pos) {
+      var depth = waterLevel() - pos[1];
+      if (depth <= 0) return depth;
+      var dry = ex.dry || [], x = pos[0] - centre[0], z = pos[2] - centre[2];
+      for (var i = 0; i < dry.length; i++) {
+        var d = dry[i];
+        if (x >= d[0] && x <= d[1] && z >= d[2] && z <= d[3] && pos[1] < d[4]) return 0;
+      }
+      return depth;
+    }
     function onHold(team, pos, pad) {
       var h = holds[team];
       return !!h && flat(h.p, pos) < (h.r || 4.2) + pad && Math.abs(pos[1] - h.p[1]) < 3;
@@ -278,7 +290,7 @@
       arcAt: arcAt, hpBar: function (r, p, hp, colour) { hpBar(r, p, hp, colour); },
       client: client, arena: arena, GRAVITY: GRAVITY,
       myPos: myPos, myTeam: myTeam, inPlay: inPlay, carrying: carrying, playerPos: playerPos,
-      nameOf: nameOf, teamOf: teamOf, playAt: playAt, waterLevel: waterLevel, eye: eye, info: twistInfo,
+      nameOf: nameOf, teamOf: teamOf, playAt: playAt, waterLevel: waterLevel, depthAt: depthAt, eye: eye, info: twistInfo,
       twist: function () { return twist; }, ex: function () { return ex; }, pb: function () { return pb; },
       ax: function () { return ax; }, items: function () { return items; }, npcs: function () { return npcs; },
       centre: function () { return centre; }, style: function () { return style; },
@@ -356,7 +368,7 @@
     function moveScale() {
       var s = 1, kind = carrying();
       if (kind && LOOT[kind]) s *= LOOT[kind].speed;
-      var depth = waterLevel() - myPos()[1];
+      var depth = depthAt(myPos());
       if (depth > DEEP) s *= DEEP_SCALE;
       else if (depth > WADE) s *= WADE_SCALE;
       var X = ext();
@@ -376,7 +388,7 @@
         }
       }
       // a splash at your feet as you wade
-      var t = now(), depth = waterLevel() - local.pos[1];
+      var t = now(), depth = depthAt(local.pos);
       if (depth > WADE && depth < 6 && Math.hypot(local.vel[0], local.vel[2]) > 3 && t - splashAt > 0.35 && client.particles) {
         splashAt = t;
         client.particles.burst('dust', [local.pos[0], waterLevel() + 0.1, local.pos[2]], { radius: 1.2 });
@@ -401,7 +413,7 @@
         } else if (it.kind === 'chest') {
           put(r, 'cyl', p[0], p[1] + 12, p[2], 0, 0, 0, 1.2, 24, 1.2, '#ffd890', 0.12, 2, 1);
         }
-        if (p[1] < w - 0.4 && hash(id + Math.floor(time * 2)) > 0.7 && client.particles) {
+        if (p[1] < w - 0.4 && depthAt(p) > 0.4 && hash(id + Math.floor(time * 2)) > 0.7 && client.particles) {
           client.particles.spawn({ p: [p[0] + (Math.random() - 0.5), p[1] + 1, p[2] + (Math.random() - 0.5)],
             v: [0, 2.5, 0], life: 1.2, size: 0.3, grow: 0.2, gravity: 0, spin: 0, blend: 'normal', shape: 'spark',
             colors: ['#e0f8ff', '#a0e0ff'] });
@@ -1112,7 +1124,7 @@
           if (msg.by === me) client.hud.toast(msg.why === 'shot' ? 'Shot -- you dropped it!' : 'You dropped it!', 'bad');
           if (pos && client.particles) client.particles.burst('pickup', [pos[0], pos[1] + 2, pos[2]]);
         } else if (k === 'fly') {
-          flights[msg.id] = { kind: msg.kind, a: msg.a, v: msg.v, T: msg.T, t0: t, to: msg.to };
+          flights[msg.id] = { kind: msg.kind, a: msg.a, v: msg.v, T: msg.T, t0: t, to: msg.to, g: msg.g };
           delete items[msg.id];
           playAt('pb_toss', msg.a, 0.7);
         } else if (k === 'catch') {
@@ -1349,6 +1361,9 @@
         return false;                     // R reloads your own gun as anywhere else
       },
       moveScale: moveScale,
+      // a twist can make everybody lighter, or their jumps bigger
+      gravityScale: function () { var X = ext(); return X && X.gravityScale ? X.gravityScale(api) : 1; },
+      jumpScale: function () { var X = ext(); return X && X.jumpScale ? X.jumpScale(api) : 1; },
       afterStep: afterStep,
       jolt: function () {
         var left = shakeUntil - now();

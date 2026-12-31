@@ -271,7 +271,7 @@ def _ballistic(a: Sequence[float], b: Sequence[float], seconds: float) -> List[f
 def _arc(fly: Dict[str, Any], t: float) -> List[float]:
     a, v = fly["from"], fly["v"]
     t = max(0.0, min(fly["T"], t))
-    return [a[0] + v[0] * t, a[1] + v[1] * t - 0.5 * GRAVITY * t * t, a[2] + v[2] * t]
+    return [a[0] + v[0] * t, a[1] + v[1] * t - 0.5 * fly.get("g", GRAVITY) * t * t, a[2] + v[2] * t]
 
 
 class Npc:
@@ -368,6 +368,7 @@ class PlunderBayWorld(ArenaWorld):
         self.next_npc = NPC_BASE
         self.hazards: List[Dict[str, Any]] = []
         self.water_y = -1.0
+        self.dry: List[List[float]] = []
         self.levels: List[float] = []
         self.lava: List[List[float]] = []
         self.lava_y = -1e9
@@ -427,6 +428,10 @@ class PlunderBayWorld(ArenaWorld):
         self.landmarks = [(list(m["p"]), m["name"]) for m in area.get("landmarks") or []]
         self.levels = [float(v) for v in extra.get("levels") or [extra.get("water", -1.0)]]
         self.water_y = float(extra.get("water", -1.0))
+        # rooms under the waterline with air in them (a cellar, a cave, a
+        # tunnel under the lagoon): [x0, x1, z0, z1, top], dry below ``top``
+        self.dry = [[r[0] + cx, r[1] + cx, r[2] + cz, r[3] + cz, r[4]]
+                    for r in extra.get("dry") or []]
         self.lava = [[r[0] + cx, r[1] + cx, r[2] + cz, r[3] + cz] for r in extra.get("lava") or []]
         self.lava_y = float(extra.get("lava_y", -1e9)) if self.lava else -1e9
         self.bridges = [[r[0] + cx, r[1] + cx, r[2] + cz, r[3] + cz, r[4]]
@@ -506,7 +511,7 @@ class PlunderBayWorld(ArenaWorld):
         item = self._carried(player)
         if item is not None:
             scale *= CARRY_SPEED[item["kind"]]
-        depth = self.water_y - player.pos[1]
+        depth = self.depth(player.pos)
         if depth > DEEP:
             scale *= DEEP_SCALE
         elif depth > WADE:
@@ -514,6 +519,16 @@ class PlunderBayWorld(ArenaWorld):
         if self.tw is not None:
             scale *= self.tw.move_scale(player)
         return scale
+
+    def depth(self, pos: Sequence[float]) -> float:
+        """How deep in the sea somebody's feet are (nought or less: dry)."""
+        depth = self.water_y - pos[1]
+        if depth > 0.0 and any(_in_rect(r, pos) and pos[1] < r[4] for r in self.dry):
+            return 0.0
+        return depth
+
+    def bot_gravity(self, player: Player) -> float:
+        return self.tw.gravity(player) if self.tw is not None else 1.0
 
     def can_fire(self, player: Player) -> bool:
         if not super().can_fire(player):
@@ -716,11 +731,18 @@ class PlunderBayWorld(ArenaWorld):
         self._release(player, item)
         item["lock"] = (player.pid, moment + DROP_LOCK)
         self.counts["drops"] += 1
+        pull = self.tw.loot_gravity() if self.tw is not None else 1.0
+        floor = None
+        if fling is None:
+            floor = self._floor_under(player.pos[0], player.pos[1] + 1.0, player.pos[2])
+            if pull < 1.0 and floor is not None and player.pos[1] - floor > 4.0:
+                # let go of high in the air while everything is light: it
+                # comes down in its own time, and anybody can catch it
+                fling = [player.vel[0] * 0.4, 3.0, player.vel[2] * 0.4]
         if fling is not None:
             origin = [player.pos[0], player.pos[1] + 3.0, player.pos[2]]
-            self._launch(item, origin, fling, moment)
+            self._launch(item, origin, fling, moment, pull)
         else:
-            floor = self._floor_under(player.pos[0], player.pos[1] + 1.0, player.pos[2])
             self._settle(item, [player.pos[0], floor, player.pos[2]] if floor is not None
                          else None, moment)
         self.broadcast({"t": "pbx", "k": "drop", "id": item["id"], "by": player.pid,
@@ -806,16 +828,19 @@ class PlunderBayWorld(ArenaWorld):
 
     # ------------------------------------------------------------ in flight
     def _launch(self, item: Dict[str, Any], origin: Sequence[float], v: Sequence[float],
-                moment: float) -> None:
+                moment: float, pull: float = 1.0) -> None:
         """Send treasure flying: where it will come down is worked out now
         (the path up to the first thing it strikes), so the clients draw the
-        same arc and the catch is tested along it."""
+        same arc and the catch is tested along it.  ``pull`` is how hard
+        gravity has hold of it (1 as usual, less and it sails)."""
         pos = list(origin)
         vel = list(v)
         t, step = 0.0, 0.05
+        g = GRAVITY * max(0.1, pull)
+        longest = FLY_MAX * math.sqrt(GRAVITY / g)
         land: Optional[List[float]] = None
-        while t < FLY_MAX:
-            nxt = [pos[0] + vel[0] * step, pos[1] + vel[1] * step - 0.5 * GRAVITY * step * step,
+        while t < longest:
+            nxt = [pos[0] + vel[0] * step, pos[1] + vel[1] * step - 0.5 * g * step * step,
                    pos[2] + vel[2] * step]
             seg = [nxt[i] - pos[i] for i in range(3)]
             length = math.sqrt(seg[0] ** 2 + seg[1] ** 2 + seg[2] ** 2)
@@ -826,7 +851,7 @@ class PlunderBayWorld(ArenaWorld):
                     land = [pos[i] + direction[i] * hit for i in range(3)]
                     t += step * hit / length
                     break
-            vel[1] -= GRAVITY * step
+            vel[1] -= g * step
             pos = nxt
             t += step
             if pos[1] < self.kill_floor:
@@ -842,12 +867,15 @@ class PlunderBayWorld(ArenaWorld):
         item["state"] = "fly"
         item["by"] = 0
         item["fly"] = {"from": list(origin), "v": list(v), "t0": moment, "T": max(0.05, t),
-                       "to": to}
+                       "to": to, "g": g}
         item["p"] = list(origin)
         self.items_dirty = True
-        self.broadcast({"t": "pbx", "k": "fly", "id": item["id"], "kind": item["kind"],
-                        "a": _r(origin), "v": _r(v), "T": round(max(0.05, t), 3),
-                        "to": _r(to) if to else None})
+        msg = {"t": "pbx", "k": "fly", "id": item["id"], "kind": item["kind"],
+               "a": _r(origin), "v": _r(v), "T": round(max(0.05, t), 3),
+               "to": _r(to) if to else None}
+        if g != GRAVITY:
+            msg["g"] = round(g, 2)
+        self.broadcast(msg)
 
     def _fly_tick(self, moment: float) -> None:
         for item in list(self.items.values()):
@@ -1069,7 +1097,9 @@ class PlunderBayWorld(ArenaWorld):
             return False
         player.extra["pb_toss_at"] = moment + 0.6
         flat = normalise([direction[0], 0.0, direction[2]])
+        pull = 1.0                      # (a velocity worked out beforehand is for the usual pull)
         if velocity is None:
+            pull = self.tw.loot_gravity() if self.tw is not None else 1.0
             heavy = 0.65 if item["kind"] in TWO_HANDS else 1.0
             up = max(-0.2, min(0.8, direction[1]))
             speed = TOSS_SPEED * heavy * (1.0 - up * 0.4)
@@ -1079,7 +1109,7 @@ class PlunderBayWorld(ArenaWorld):
         item["lock"] = (player.pid, moment + TOSS_LOCK)
         item["thrown"] = (player.pid, player.team)
         self.counts["tosses"] += 1
-        self._launch(item, origin, velocity, moment)
+        self._launch(item, origin, velocity, moment, pull)
         return True
 
     # ============================================================= weapons

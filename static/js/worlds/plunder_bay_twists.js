@@ -16,6 +16,9 @@
        downText(msg, api)          {title, sub, sound} when one is cut down
        afterStep(local, result, dt, api)  what it does to your own body
        moveScale(api)              how fast you can go through it
+       gravityScale(api)           how hard gravity pulls on you (Twist.gravity is
+                                   the server's half, for the bots)
+       jumpScale(api)              how hard your jumps push off
        prompt(api)                 what the prompt line says, if anything
        use(api)                    E pressed: true if it has something here to hold
                                    E at (the server's half of it is Twist.use)

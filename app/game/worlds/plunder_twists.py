@@ -19,6 +19,9 @@ twist can matter:
 ``bot_urgent``   a bot is busy with it and should not wander off to fight
 ``haul_weight``  how much a hauler should still want treasure at a spot
 ``move_scale``   how fast a bot can go through it
+``gravity``      how hard gravity pulls on a bot's body (a person's own browser
+                 does the same: the client half's ``gravityScale``)
+``loot_gravity`` ... and on treasure thrown by hand or let go of in the air
 ``use``          somebody pressed E: True if the twist has something here for
                  them to do (hold E: ``p.extra["using"]`` is set until they let
                  go, which is ``unuse``)
@@ -251,6 +254,12 @@ class Twist:
         return 1.0
 
     def move_scale(self, player) -> float:
+        return 1.0
+
+    def gravity(self, player) -> float:
+        return 1.0
+
+    def loot_gravity(self) -> float:
         return 1.0
 
     # -------------------------------------------------------------- hold E
