@@ -39,8 +39,11 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from .. import instance as engine
 from ..instance import Player
 from ..maps.events import rail_rivals as rr_map
-from . import rail_twists
+from . import area_rules, rail_twists
 from .arena import ArenaWorld
+
+# the twists of the railroads that bring files of their own
+area_rules.load("rail_rivals")
 
 LANES = ("a", "b")
 PUSH_R = 10.0             # how close a pusher (or a contester) stands

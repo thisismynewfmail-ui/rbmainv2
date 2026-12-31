@@ -1,4 +1,4 @@
-"""Sky Sprint: an obstacle-course race in twenty places in the sky.
+"""Sky Sprint: an obstacle-course race in places all over the sky.
 
 Two teams race the same course from a start deck to a finish high above
 it: checkpoints, jump pads, conveyors, swinging hammers, sweeping arms,
@@ -9,12 +9,14 @@ carry you over, colour floors, punchers, portals, tides and ice -- and a fall
 puts you back at your last checkpoint.  Every checkpoint and every place at
 the finish scores for your team, and a bonk glove knocks rivals off the
 course.  The rules are in app/game/worlds/sky_sprint.py (the newest
-obstacles' motion in sky_obstacles.py) and the twenty courses in
+obstacles' motion in sky_obstacles.py) and the courses in
 app/game/maps/events/sky_sprint/.
 """
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
+
+from .. import areas as _areas
 
 WORLD: Dict[str, Any] = {
     "id": "sky_sprint",
@@ -33,7 +35,7 @@ WORLD: Dict[str, Any] = {
         "you reach scores for your team, the first racer to each one scores more, and the "
         "finish pays out by place. Everybody carries a bonk glove: no damage, just a "
         "shove, and a rival shoved off the course is two more points. Power-ups turn up "
-        "along the way -- spring shoes, a rocket, a feather, a bubble. Twenty courses, "
+        "along the way -- spring shoes, a rocket, a feather, a bubble. {courses} courses, "
         "from an ironworks over molten iron to a pinball table, a clock tower at midnight, "
         "a balloon fiesta, a base on the Moon, a golden temple, a dragon's roost, an "
         "autumn gorge, a ski mountain, a fleet of airships, a music box the size of a "
@@ -48,7 +50,7 @@ WORLD: Dict[str, Any] = {
         "lets go an avalanche, the Black Squadron fires a broadside, the orchestra "
         "swells into a crescendo, the spire's clock strikes the witching hour, the ice "
         "queen breathes a deep freeze, the bees swarm, the dice roll, the giant wakes "
-        "(fee-fi-fo-fum!) and the Weatherworks brews up a storm."),
+        "(fee-fi-fo-fum!) and the Weatherworks brews up a storm.{more}"),
     "max_players": 16,
     "team_count": 2,
     "mode": "obby_race",
@@ -60,7 +62,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
                      "/static/js/worlds/sky_sprint_rigs.js", "/static/js/worlds/sky_sprint.js"],
     "features": ["16 players", "Obstacle course", "Team race", "Bonk glove", "Power-ups",
-                 "Checkpoints", "Cannons and ziplines", "20 twists", "20 rotating courses"],
+                 "Checkpoints", "Cannons and ziplines", "%(twists)d twists", "%(n)d rotating courses"],
     "areas": [
         {"id": "foundry", "name": "The Foundry",
          "blurb": "An ironworks over a lake of molten iron: I-beams, conveyors, the hammer "
@@ -202,6 +204,14 @@ WORLD: Dict[str, Any] = {
     "team_names": {"red": "Red Rockets", "blue": "Blue Comets"},
 }
 
+# the courses that bring all their own files (app/models/areas/sky_sprint/)
+WORLD["areas"] += _areas.entries("sky_sprint")
+WORLD["description"] = WORLD["description"].format(
+    courses=_areas.spelled(len(WORLD["areas"])).capitalize(),
+    more=_areas.listed(_areas.happens("sky_sprint"), " On the newest courses ", "."))
+# the Every Course badge's ladder: every course there is, on top
+_EVERY_COURSE = _areas.ladder([1, 3, 6, 12, 20], len(WORLD["areas"]))
+
 # struck on a cloud, the enamel in the middle of it
 FAMILY = ("skycloud", {
     "mesh": "skycloud", "face": "#1a3a6a", "ribbon": "#e8503a", "wing": "#f2f6ff",
@@ -243,9 +253,12 @@ BADGES: List[Tuple[Any, ...]] = [
     ("ss_rocketeer", "Rocketeer", "ss_rockets", [1, 10, 40, 120],
      ["Ignition", "Lift-Off", "Rocketeer", "Afterburner"],
      "Lit a rocket on the course.", "em_ss_rocket", "rockets"),
-    ("ss_every_course", "Every Course", "ss_areas", [1, 3, 6, 12, 20],
-     ["Visitor", "Traveller", "Globetrotter", "Sky Nomad", "Every Course"],
-     "Won a race on each of Sky Sprint's twenty courses.", "em_ss_map", "courses"),
+    *_areas.badges("sky_sprint"),
+    ("ss_every_course", "Every Course", "ss_areas", _EVERY_COURSE,
+     ["Visitor", "Traveller", "Globetrotter", "Sky Nomad", "Cloud Native"][:len(_EVERY_COURSE) - 1]
+     + ["Every Course"],
+     "Won a race on each of Sky Sprint's %s courses." % _areas.spelled(len(WORLD["areas"])),
+     "em_ss_map", "courses"),
 ]
 
 DERIVED = {"ss_areas": "ss_area_"}
@@ -262,9 +275,10 @@ SPEECH: List[Tuple[str, str, int, str]] = [
      "The course's twist started: the belts reverse, a sugar rush, the beat drops, a typhoon, "
      "multiball, midnight, full burn, gravity off, an eclipse, the dragon wakes, a flash flood, "
      "an avalanche, a broadside, a crescendo, the witching hour, a deep freeze, the swarm, "
-     "the dice roll, fee-fi-fo-fum, the storm."),
+     "the dice roll, fee-fi-fo-fum, the storm, and whatever the newest courses bring."),
     ("ss_hurry", "Hurry up", 30,
      "Half the field is home: the rest have a few seconds left."),
+    *_areas.speech("sky_sprint"),
 ]
 
 _TWISTS = {"reverse": "The conveyors are running backwards!",
@@ -287,6 +301,9 @@ _TWISTS = {"reverse": "The conveyors are running backwards!",
            "dice_roll": "The dice are rolling -- jump them, and watch those rooks!",
            "fee_fi_fo_fum": "Fee-fi-fo-fum! The giant's awake -- mind his boots!",
            "storm": "Storm's coming! Hail on the decks -- jump it!"}
+_TWISTS.update(_areas.lines("sky_sprint"))
+WORLD["features"] = [f % {"n": len(WORLD["areas"]), "twists": len(_TWISTS)} if "%" in f else f
+                     for f in WORLD["features"]]
 
 
 def describe(kind: str, event: Dict[str, Any], name: str, team: str
@@ -319,7 +336,7 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         return (_TWISTS.get(str(event.get("twist") or ""), "The course changed!"), "neutral")
     if kind == "ss_hurry":
         return ("Half the field is home: hurry!", "neutral")
-    return None
+    return _areas.describe("sky_sprint", kind, event, name, team)
 
 
 CANNED: Dict[Tuple[str, str], List[str]] = {
@@ -335,6 +352,7 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("ss_ring_out", "enemy"): ["rip", "unlucky", "careful", "watch the edges"],
     ("ss_twist", "neutral"): ["uh oh", "here we go", "chaos", "noooo", "lets go"],
     ("ss_hurry", "neutral"): ["hurry!", "go go go", "almost", "come on"],
+    **_areas.canned("sky_sprint"),
 }
 
 # ----------------------------------------------------------------- the bots
@@ -408,7 +426,8 @@ PROMPT = ("Sky Sprint is an obstacle-course race on BLOCKHAVEN for two teams, th
           "ladders, the spinner, the dice cup, the castle of cards, the dice roll) and the "
           "Giant's Beanstalk (the leaves, the vine swing, the pea pod, the boot rack, the "
           "giant's table, fee-fi-fo-fum) and the Weatherworks (the cloud lift, the rain tank, "
-          "the frost room, the rainbow slide, the sun machine, the storm). "
+          "the frost room, the rainbow slide, the sun machine, the storm)"
+          + _areas.listed(_areas.said("sky_sprint"), " and ") + ". "
           "Players talk in "
           "short bursts: 'go go go', "
           "'that hammer', 'bonk', 'nooo', 'so close', 'gg'.")

@@ -72,7 +72,10 @@ def r2(values: Sequence[float], places: int = 2) -> List[float]:
 
 def creature(kind: str, code: int, half: float, height: float, head: float, name: str,
              aim: Tuple[float, float]) -> None:
-    """Make a creature of a newer twist known to the rules."""
+    """Make a creature of a newer twist known to the rules.  Its ``code`` is
+    its own for good: the client tells creatures apart by it."""
+    taken = [k for k, c in NPC_CODES.items() if c == code and k != kind]
+    assert code > 2 and not taken, (kind, code, taken)
     NPC_SHAPES[kind] = {"half": half, "height": height, "head": head, "name": name, "aim": aim}
     NPC_CODES[kind] = code
 

@@ -106,7 +106,7 @@ from ...models import catalog
 from .. import instance as engine
 from ..instance import EYE_HEIGHT, GRAVITY, Player, normalise, ray_aabb
 from ..maps.events import plunder_bay as pb_map
-from . import plunder_twists
+from . import area_rules, plunder_twists
 from .arena import NEVER, ArenaWorld
 
 TARGET = 300
@@ -202,7 +202,9 @@ TWIST_NAMES = {"tide": "low tide", "kraken": "the kraken", "redcoats": "the redc
                "geysers": "the geysers", "ghosts": "the ghost crews"}
 NPC_CODE = {"tentacle": 0, "redcoat": 1, "skeleton": 2}
 # the newer islands' twists bring creatures and names of their own
-# (app/game/worlds/plunder_twists.py)
+# (app/game/worlds/plunder_twists.py, and app/game/worlds/area_rules/plunder_bay/
+# for the islands in files of their own)
+area_rules.load("plunder_bay")
 TWIST_NAMES.update(plunder_twists.NAMES)
 NPC_CODE.update(plunder_twists.NPC_CODES)
 DEFAULTS: Dict[str, Any] = {}
