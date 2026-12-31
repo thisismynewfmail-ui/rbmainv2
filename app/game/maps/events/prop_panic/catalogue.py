@@ -20,6 +20,9 @@ faces of one prop ever share a plane.
 ``hp`` is how much a hider in it can take: small things go down fast, big
 things soak a magazine.  ``speed`` is how a hider in it moves (a footstool
 scuttles, a suit of armour clanks).
+
+A place that brings files of its own keeps the things that belong to it in
+its own module and adds them here as it is imported (:func:`extend`).
 """
 from __future__ import annotations
 
@@ -1902,6 +1905,120 @@ kind("washtub", "Washtub", (2.6, 1.6, 2.6), 35, [
 ])
 
 
+# ================================================== a place's own kinds
+# A place that brings files of its own (app/models/areas/prop_panic/) brings
+# the things to hide as that belong to it, from its own module, as it is
+# imported::
+#
+#     cat.extend("postoffice", {
+#         "parcel": cat.thing("Parcel", (1.8, 1.5, 1.6), 40, [
+#             B(0.0, 0.0, 0.0, 1.8, 1.4, 1.6, "#c8a070"),
+#             ...], tags=["small"]),
+#         ...})
+#
+# Everywhere outside that module a kind is called after its place as well
+# ("postoffice_parcel"): two places can both have a parcel, and nothing ever
+# changes its name however many places are built.  place() and the rest here
+# take the short name too.
+BROUGHT: Dict[str, List[str]] = {}
+
+THING_W = 3.6              # the widest (and deepest) thing a hider can be
+THING_H = 6.4              # ... and the tallest
+THING_MIN = 0.6
+THING_PARTS = 18           # a hider wearing it is drawn part by part, every frame
+
+
+def thing(name: str, size: Sequence[float], hp: int, parts: List[Part], speed: float = 1.0,
+          tags: Sequence[str] = ()) -> Dict[str, Any]:
+    """One thing to hide as: what the kill feed calls it, its size (w, h, d:
+    every part fits inside it), how much it can take (15 for a flower, 100
+    for a wardrobe), its parts, how it moves (0.85 a wardrobe, 1.15 a cup)
+    and its tags.  Two tags mean something to the rules: ``metal`` (and
+    ``not_metal``, for a thing drawn shiny that is not) for :func:`is_metal`."""
+    return _kind(name, size, hp, parts, speed=speed, tags=tags)
+
+
+def own_key(area_id: str, name: str) -> str:
+    """What a place's own kind is called everywhere else."""
+    return name if name.startswith(area_id + "_") else "%s_%s" % (area_id, name)
+
+
+def faults(entry: Dict[str, Any]) -> List[str]:
+    """What is wrong with a kind, if anything (parts poking out of its size
+    most of all: they would poke through the wall it is pressed against)."""
+    out = []
+    w, h, d = entry["size"]
+    if max(w, d) > THING_W or h > THING_H or min(w, h, d) < THING_MIN:
+        out.append("its size %gx%gx%g is not between %g and %g wide and deep, %g tall" % (
+            w, h, d, THING_MIN, THING_W, THING_H))
+    if not 1 <= len(entry["parts"]) <= THING_PARTS:
+        out.append("%d parts (1 to %d)" % (len(entry["parts"]), THING_PARTS))
+    if not 10 <= entry["hp"] <= 120 or not 0.8 <= entry["speed"] <= 1.25:
+        out.append("hp %d (10 to 120), speed %g (0.8 to 1.25)" % (entry["hp"], entry["speed"]))
+    for i, part in enumerate(entry["parts"]):
+        sx, sy, sz = part["s"]
+        if part.get("turn", 0) % 2:
+            sx, sz = sz, sx
+        px, py, pz = part["p"]
+        over = max(abs(px) + sx / 2.0 - w / 2.0, abs(pz) + sz / 2.0 - d / 2.0,
+                   sy / 2.0 - py, py + sy / 2.0 - h)
+        if over > 0.011:
+            out.append("part %d (%s %s at %s) sticks %.2f out of its size" % (
+                i, part["t"], part["s"], part["p"], over))
+    return out
+
+
+def extend(area_id: str, kinds: Dict[str, Dict[str, Any]]) -> None:
+    """Add a place's own kinds to the catalogue (see above).  Each one is
+    checked as it goes in, so a mistake stops the place's own build and
+    nobody else's.  Its data module says how many there are (``DISGUISES`` in
+    app/models/areas/prop_panic/<area>.py)."""
+    for name, entry in kinds.items():
+        key = own_key(area_id, name)
+        wrong = faults(entry)
+        assert key not in KINDS, "%s is already in the catalogue" % key
+        assert not wrong, "%s: %s" % (key, "; ".join(wrong))
+        KINDS[key] = entry
+        BROUGHT.setdefault(area_id, []).append(key)
+
+
+def named(area_id: str, key: str) -> str:
+    """A kind as a place calls it: one of the catalogue's, or its own by its
+    short name."""
+    if key in KINDS:
+        return key
+    own = own_key(area_id, key)
+    if own not in KINDS:
+        raise KeyError("no %r in the catalogue, nor among %s's own" % (key, area_id))
+    return own
+
+
+def is_metal(key: str) -> bool:
+    """Is a thing (mostly) made of metal?  It says so itself (a ``metal`` or a
+    ``not_metal`` tag), or half of it is drawn in metal."""
+    entry = KINDS[key]
+    if "metal" in entry["tags"] or "not_metal" in entry["tags"]:
+        return "metal" in entry["tags"]
+    whole = shiny = 0.0
+    for part in entry["parts"]:
+        bulk = part["s"][0] * part["s"][1] * part["s"][2]
+        whole += bulk
+        if part.get("m") == "metal":
+            shiny += bulk
+    return shiny >= 0.5 * whole
+
+
+def size_class(size: Sequence[float]) -> str:
+    """``small`` (a gull could carry it, a hand could palm it), ``big`` (a
+    wardrobe, a pallet) or ``middling``."""
+    w, h, d = size
+    if max(w, d) <= 2.0 and h <= 2.2:
+        return "small"
+    if h >= 4.4 or max(w, d) >= 2.8 or w * h * d >= 13.0:
+        return "big"
+    return "middling"
+
+
 # ======================================================== using the kinds
 def hull(key: str, quarter: int = 0) -> List[float]:
     """A kind's size, turned by ``quarter`` quarter turns."""
@@ -1941,10 +2058,20 @@ def stamp(b, parts: Sequence[Part], x: float, z: float, y: float = 0.0,
 
 
 def place(b, key: str, x: float, z: float, y: float = 0.0, quarter: int = 0,
-          hide: bool = True) -> None:
+          hide: bool = True, live: bool = False) -> None:
     """Stand a ``key`` at (x, y, z) in area ``b``, facing quarter turn
     ``quarter`` (0 faces +z).  It is solid; ``hide`` puts it on the list of
-    things a hider may turn into (and a hunter may mistake for one)."""
+    things a hider may turn into (and a hunter may mistake for one).
+
+    ``live`` is for a thing the place's twist picks up, moves or wakes
+    (app/game/worlds/prop_twists.py): it is kept out of the static map, the
+    client draws it every frame where the rules say it stands, and it
+    collides as one box, its size.  A few dozen of them, not every prop."""
+    key = named(b.id, key)
+    if live:
+        b.extra.setdefault("decor", []).append(
+            {"k": key, "p": b.at(x, y, z), "q": quarter % 4, "live": 1})
+        return
     entry = KINDS[key]
     for part in entry["parts"]:
         placed = turned(part, x, y, z, quarter)
@@ -1969,5 +2096,45 @@ def finish(b, starter: Optional[str] = None) -> None:
     and the one a hider starts as if they never pick (``starter``)."""
     decor = b.extra.get("decor") or []
     keys = [d["k"] for d in decor]
+    if starter:
+        starter = named(b.id, starter)
     b.extra["props"] = payload(keys)
     b.extra["starter"] = starter or (keys[0] if keys else "")
+    if b.id in BROUGHT:
+        # a newer place's own script may want to know what is what
+        for key, entry in b.extra["props"].items():
+            if KINDS[key]["tags"]:
+                entry["tags"] = list(KINDS[key]["tags"])
+            if is_metal(key):
+                entry["metal"] = 1
+
+
+def live_parts(extra: Dict[str, Any]) -> List[Part]:
+    """The parts of an area's live props where they start out (given its
+    ``extra``, in the world's coordinates): what the tools that look at a map
+    from outside a round draw and check in their place."""
+    out: List[Part] = []
+    for d in extra.get("decor") or []:
+        if not d.get("live"):
+            continue
+        x, y, z = d["p"]
+        for part in (extra.get("props") or {})[d["k"]]["parts"]:
+            placed = turned(part, x, y, z, int(d.get("q", 0)))
+            placed.pop("ghost", None)
+            placed["col"] = 1
+            out.append(placed)
+    return out
+
+
+def live_hulls(extra: Dict[str, Any], sizes: Optional[Dict[str, Any]] = None
+               ) -> List[tuple]:
+    """The boxes an area's live props collide as where they start out."""
+    out = []
+    for d in extra.get("decor") or []:
+        if d.get("live"):
+            w, h, depth = ((sizes or extra.get("props") or KINDS)[d["k"]])["size"]
+            if int(d.get("q", 0)) % 2:
+                w, depth = depth, w
+            x, y, z = d["p"]
+            out.append(([x - w / 2.0, y, z - depth / 2.0], [x + w / 2.0, y + h, z + depth / 2.0]))
+    return out

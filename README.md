@@ -704,6 +704,18 @@ spare), Master of Disguise, Cat Whisperer, Night Owl, Bargain Hunter, Alarm
 Bells (a find the searchlight gave away) and Every Room (a round won in every
 place).
 
+**A place built since** the first twelve brings its things to hide as and its
+twist in files of its own. Its module adds its kinds to the catalogue
+(`catalogue.extend`, checked as they go in), and a prop stood with `live=True`
+is one the twist can pick up, move or wake: the client draws it where the rules
+say it stands, and it collides there. Its twist is a class made from
+`app/game/worlds/prop_twists.py` -- a clock (quiet, a warning, the thing itself)
+or something always about, with hooks for every moment that can matter to it and
+helpers that show a hider up, put somebody somewhere, throw them, carry them off,
+turn them to stone, grow them or put a thing in their hand without the server,
+the player's browser and the bots' brains ever disagreeing about where anybody
+is. Its script registers how all that looks (`PPTwists.register`).
+
 **Bots** hide by persona and settings -- still as a statue, a taunter who
 loves an audience, or a runner who moves on when the coast is clear -- pick
 a disguise that belongs in the room and fits the spot, give it a turn to
@@ -3669,6 +3681,8 @@ tools/relaytests.py --solo stepwells    # Blackout Relay: one map, catalogue to 
 tools/lltests.py --solo tvstation       # Last Light: one place
 tools/eventtests.py whodunit --solo riad   # an event world: one area
 tools/shots.py last_light tvstation     # pictures of a map (--cam, --intros, --thumbs)
+tools/roundshots.py prop_panic farm --when on+3 --as hider   # a round of bots as somebody in it sees it:
+                                        # the real Game View, HUD and all, given what a server would send
 tools/tlstests.py                       # certificate discovery and chain tests
 tools/install_cert.py                   # with no arguments: check what is installed
 tools/pettests.py                       # pets: shop rules, Edit Pet, the descriptor, Pet Zone care (no server)

@@ -1192,6 +1192,12 @@ def audit(name: str, module) -> int:
     switched = [part for area in (data.get("markers") or {}).get("areas") or []
                 for d in (area.get("dynamic") or {}).values() if d.get("on")
                 for part in d.get("parts") or []]
+    # and so are Prop Panic's live props (the ones a twist can pick up), where
+    # they start out
+    for area in (data.get("markers") or {}).get("areas") or []:
+        if any(d.get("live") for d in (area.get("extra") or {}).get("decor") or []):
+            from app.game.maps.events.prop_panic.catalogue import live_parts
+            switched += live_parts(area["extra"])
     if switched:
         parts = parts + switched
         data = dict(data, parts=parts)

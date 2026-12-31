@@ -638,12 +638,17 @@ def walkable_colliders(map_data: Dict[str, Any], colliders) -> list:
     """The colliders a map is walked on: its static ones, plus an event
     world's switchable solids that start switched on (a lift bridge down, a
     gate across).  When one is switched off the bots' edge guard stops them
-    at the gap, the way a person waits for the bridge."""
+    at the gap, the way a person waits for the bridge.  And Prop Panic's live
+    props, the ones a twist can pick up, where they start out."""
     extra = []
     for area in ((map_data.get("markers") or {}).get("areas") or []):
         for d in (area.get("dynamic") or {}).values():
             if d.get("on"):
                 extra.extend((list(lo), list(hi)) for lo, hi in d.get("boxes") or [])
+        more = area.get("extra") or {}
+        if any(d.get("live") for d in more.get("decor") or []):
+            from ..maps.events.prop_panic.catalogue import live_hulls
+            extra.extend(live_hulls(more))
     return list(colliders) + extra if extra else colliders
 
 

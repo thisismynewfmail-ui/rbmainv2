@@ -44,7 +44,20 @@ def _scene_info(world, area):
             "line": "One round, then the server moves on", "kicker": "NOW ENTERING"}
 
 
+def joined(argv, names):
+    """``--cam -60,18,...`` as argparse will have it (a value that starts with
+    a minus sign looks like an option to it): ``--cam=-60,18,...``."""
+    out = []
+    for arg in argv:
+        if out and out[-1] in names:
+            out[-1] += "=" + arg
+        else:
+            out.append(arg)
+    return out
+
+
 def main(argv):
+    argv = joined(argv, ("--cam",))
     parser = argparse.ArgumentParser()
     parser.add_argument("world")
     parser.add_argument("area", nargs="?")
@@ -101,6 +114,11 @@ def main(argv):
             package = importlib.import_module("app.game.maps.events.%s" % args.world)
             data = package.build()
             payload = kit.area_payload(data, args.area)
+            if any(d.get("live") for d in payload["markers"]["extra"].get("decor") or []):
+                # Prop Panic's live props (drawn by its plugin in a round),
+                # where they start out
+                payload["parts"] = payload["parts"] + \
+                    package.catalogue.live_parts(payload["markers"]["extra"])
         ox, _, oz = payload["markers"]["centre"]
         views, names = [], []
         for i, text in enumerate(args.cam):

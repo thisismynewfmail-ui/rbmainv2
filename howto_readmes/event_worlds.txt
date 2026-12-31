@@ -200,6 +200,12 @@ tools/mapcheck.py <id> must come back clean.
   python3 tools/eventtests.py <id> --fast   skip the route walk
   python3 tools/mapcheck.py <id>            just the geometry
 
+  python3 tools/roundshots.py <id> <area> --when live+20
+                                            pictures of a round of bots as one
+                                            of the players sees it: the real
+                                            Game View, given what a server
+                                            would have sent (no server needed)
+
 Then run the server (tools/devserver.sh start --port 8972 --no-https), load
 the world, and play a round with bots in it.
 
@@ -244,7 +250,12 @@ needs, the fifth is its picture):
       The base class's hooks are the list of moments a twist can matter;
       each does nothing until it is overridden. Teach the bots (bot_job,
       bot_urgent...) and write selftest rows, or eventtests.py cannot tell
-      that the twist works.
+      that the twist works. What the rules need to know of the place they
+      read from the built map (its extra, its points), never from the place's
+      module: a game host reads the map back from data/mapcache/ and then
+      that module has not run.
+  [ ] in Prop Panic, the things to hide as that belong to the place
+      (catalogue.extend in its module, DISGUISES in its data module)
   [ ] static/js/worlds/<world>/<map>.js: rigs (kinds prefixed with the map's
       id), sounds, AreaIntro.register, Thumbs.registerWorld, the twist's
       client half; Last Light's also Zombies.wardrobe

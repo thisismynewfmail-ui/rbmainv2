@@ -21,7 +21,10 @@ A map's module here has, as plain data (no game code is imported):
               no capital, no full stop and no place name -- the world's description strings
               them together: "the gulls snatch any small hider in the open"); it may add
               ``place`` (what kind of place it is, the same way: "a hotel in the Alps,
-              snowed in for New Year 1927"), which the language model is told
+              snowed in for New Year 1927"), which the language model is told, and in
+              Prop Panic ``hide`` (``line`` as the hiders hear it: "keep moving!")
+``DISGUISES`` for a Prop Panic map, how many kinds of thing to hide as it adds to the
+              world's (the world page counts them all)
 ``BADGES``    badge ladders of its own (``badges._badge`` arguments, as the world's)
 ``SPEECH``    speech events of its own, ``describe(kind, event, name, team)`` how one
               reads from a bot's side, and ``CANNED`` the stock lines for them
