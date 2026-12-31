@@ -9,6 +9,8 @@ import time
 from typing import Any, Dict, List, Optional
 
 from .. import db
+from . import areas as _areas
+
 
 def area_scripts(areas: List[Dict[str, Any]]) -> List[str]:
     """The client scripts of a world's areas that bring their own: a map
@@ -21,7 +23,8 @@ def area_scripts(areas: List[Dict[str, Any]]) -> List[str]:
 
 
 # Blackout Relay's rotation, as the world page shows it.  The game side's
-# list of the same maps is app/game/maps/relay/areas.py (and Ironvale).
+# list of the same maps is app/game/maps/relay/areas.py (and Ironvale), and
+# the maps built since bring their entries with them (app/models/areas/).
 RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "ironvale", "name": "Ironvale Relay", "thumb": "relay",
      "captures": 5, "minutes": 30,
@@ -177,6 +180,10 @@ RELAY_AREAS: List[Dict[str, Any]] = [
               "tunnel under the beach. Mind the goats in the alley."},
 ]
 
+# the maps that bring all their own files (app/models/areas/) join the rotation
+RELAY_AREAS += [dict(entry, thumb="br_%s" % entry["id"])
+                for entry in _areas.entries("blackout_relay", captures=3, minutes=15)]
+
 WORLDS: List[Dict[str, Any]] = [
     {
         "id": "burger_tycoon",
@@ -311,7 +318,7 @@ WORLDS: List[Dict[str, Any]] = [
         "description": (
             "Harrow County fell in a single night. You and up to twenty-three "
             "others hold out against the infected, wave after wave, in one of "
-            "twenty-two places across the county -- from Harrow's main street, "
+            "{places} places across the county -- from Harrow's main street, "
             "St. Agnes Medical, the Blackwater docks and the Cedar Pines "
             "campground to a drive-in, the zoo, a fireworks works, a tidal "
             "abbey, a show cave deep under the hill, a riverboat casino, a "
@@ -333,7 +340,7 @@ WORLDS: List[Dict[str, Any]] = [
         "colors": ["#5d8a4e", "#8a2a1c", "#e0a040"],
         "thumb": "lastlight",
         "features": ["24 players", "Endless waves", "Tank every 5th wave",
-                     "11 special infected", "22 shuffled locations",
+                     "11 special infected", "{n} shuffled locations",
                      "Revive your team", "Spectate while dead"],
         # the newer places' moving scenery, weather and arrival scenes, and
         # their pictures on the world page (static/js/worlds/last_light*.js)
@@ -556,6 +563,15 @@ WORLDS: List[Dict[str, Any]] = [
         ],
     },
 ]
+
+# Last Light's places that bring all their own files (app/models/areas/) join
+# its shuffle, and its texts count them all.
+for _world in WORLDS:
+    if _world["id"] == "last_light":
+        _world["areas"] = _world["areas"] + _areas.entries("last_light")
+        _n = len(_world["areas"])
+        _world["description"] = _world["description"].replace("{places}", _areas.spelled(_n))
+        _world["features"] = [f.replace("{n}", str(_n)) for f in _world["features"]]
 
 # The event worlds (app/models/event_worlds/) come after the originals, in
 # the order that package lists them -- the director's indexes again.

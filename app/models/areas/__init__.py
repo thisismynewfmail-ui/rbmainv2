@@ -15,10 +15,13 @@ A map's module here has, as plain data (no game code is imported):
 
 ``AREA``      ``{"name", "blurb"}`` -- its id, script and thumbnail are filled in from
               where it lives; a Blackout Relay map may add ``captures`` and ``minutes``
-``TWIST``     for an event world's map with a twist of its own: ``kind`` (its id in the
-              rules), ``line`` (how a bot hears it start), ``mind`` (what to mind, in a
-              few words: "mind the gulls"), ``says`` (what happens, in a phrase),
-              ``howto`` (a sentence for the How to play panel)
+``TWIST``     for an event world's map, the twist it brings: ``kind`` (its id in the
+              rules), ``line`` (what a bot hears as it starts), ``mind`` (what to mind, in
+              a few words: "mind the gulls"), ``says`` (what happens, a short clause with
+              no capital, no full stop and no place name -- the world's description strings
+              them together: "the gulls snatch any small hider in the open"); it may add
+              ``place`` (what kind of place it is, the same way: "a hotel in the Alps,
+              snowed in for New Year 1927"), which the language model is told
 ``BADGES``    badge ladders of its own (``badges._badge`` arguments, as the world's)
 ``SPEECH``    speech events of its own, ``describe(kind, event, name, team)`` how one
               reads from a bot's side, and ``CANNED`` the stock lines for them
@@ -123,3 +126,49 @@ def twists(world_id: str) -> List[Tuple[str, str, Dict[str, Any]]]:
 def lines(world_id: str) -> Dict[str, str]:
     """Twist kind -> what a bot hears as it starts."""
     return {tw["kind"]: tw["line"] for _, _, tw in twists(world_id) if tw.get("line")}
+
+
+def happens(world_id: str) -> List[str]:
+    """What happens on each of these maps, a clause each, for the world's
+    description."""
+    return [tw["says"] for _, _, tw in twists(world_id)]
+
+
+def said(world_id: str) -> List[str]:
+    """Every one of these maps with what happens there -- "The Vanishing
+    Cabinet (every guest's name is shuffled)" -- for the language model's
+    picture of the world."""
+    out = []
+    for _, name, tw in twists(world_id):
+        place = "%s: " % tw["place"] if tw.get("place") else ""
+        out.append("%s (%s%s)" % (name, place, tw["says"]))
+    return out
+
+
+def listed(items: List[str], before: str = "", after: str = "") -> str:
+    """``items`` as a sentence says them, or nothing at all when there are
+    none (so that a text reads right before the first of them is written)."""
+    if not items:
+        return ""
+    return before + (", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 else items[0]) + after
+
+
+_SAID = ("no one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+         "fifteen sixteen seventeen eighteen nineteen").split()
+_TENS = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def spelled(n: int) -> str:
+    """``n`` as the texts say it: 22 -> "twenty-two"."""
+    if n < 20:
+        return _SAID[max(0, n)]
+    if n >= 100:
+        return str(n)
+    return _TENS[n // 10] + ("-" + _SAID[n % 10] if n % 10 else "")
+
+
+def ladder(rungs: List[int], n: int) -> List[int]:
+    """A "won on every map" badge's thresholds for ``n`` maps: the rungs it
+    always had below ``n``, then ``n`` itself -- nobody who earned a rung
+    loses it, and the top one is every map there is."""
+    return [r for r in rungs if r < n] + [n]
