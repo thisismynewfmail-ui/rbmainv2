@@ -82,7 +82,8 @@
          snapshot(data)  me(mine)  hud(st) -> text  draw(renderer, dt, time)
          reveal: text or {why: text}  mark(renderer, pos, size, top, time, id, why)
          pose(id, parts, pos, hider) -> parts  prop(d, time) -> pose
-         tag(player, tag) -> tag  veil() -> {bg, a, html}  ambient(tw) -> colour
+         tag(player, tag) -> tag  veil() -> {bg, a, html}
+         sky(tw) -> {top, horizon, tint, clouds}  ambient(tw) -> colour
          prompt() -> text  use() -> data  gravity() -> scale  locked: text
          held: {what: [parts]}  ray(origin, dir, dist) -> dist })
 
@@ -367,7 +368,7 @@
       sale = { kind: '', name: '', warn: 0, left: 0 };
       setDark(false);
       tw = { kind: twistKind, phase: 'idle', at: 0, until: 0, msg: {} };
-      twistAmbient = null;
+      twistAmbient = null; skyWant = null; skyK = 0;
       if (specOf(twistKind) && specOf(twistKind).reset) specOf(twistKind).reset.call(api);
       applySize();
       rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
@@ -846,9 +847,33 @@
       r.setAmbient(want || (client.map && client.map.ambient) || '#a0a8b8');
     }
 
+    /* ``ambient`` is only the light from below (walls, undersides).  A twist
+       of a place's own that changes the whole mood gives a ``sky`` while it
+       does: the sky, the sun's colour (tint), the light from above and the
+       fog (horizon) fade over to it, and back when it gives none. */
+    var skyWant = null, skyK = 0;
+    function applyTwistSky(dt) {
+      var own = PLUGS[twistKind], r = client.renderer, base = client.map && client.map.sky;
+      if (!r || !r.setSky || !base || !(skyK || (own && own.sky))) return;
+      var want = own && own.sky ? own.sky.call(api, tw) : null, was = skyK;
+      if (want) skyWant = want;
+      skyK = Math.max(0, Math.min(1, skyK + (want ? dt : -dt) / 0.9));
+      if (skyK === was && !want) return;
+      var out = {}, k = skyK * skyK * (3 - 2 * skyK);
+      [['top', '#6fa8dc'], ['horizon', '#cfe3f5'], ['tint', '#ffffff']].forEach(function (c) {
+        var from = base[c[0]] || c[1];
+        out[c[0]] = mixed(from, skyWant[c[0]] || from, k);
+      });
+      out.sun = base.sun;
+      out.clouds = base.clouds === undefined ? 0.55 : base.clouds;
+      if (skyWant.clouds !== undefined) out.clouds += (skyWant.clouds - out.clouds) * k;
+      r.setSky(out);
+    }
+
     function drawTwist(renderer, dt, time) {
       var own = twistSpec();
       if (!own) return;
+      applyTwistSky(dt);
       if (own.ambient) applyTwistAmbient();
       if (own.draw) own.draw.call(api, renderer, dt, time);
     }
@@ -992,9 +1017,10 @@
       }
     }
 
+    function aOrAn(name) { return /^[aeiou]/i.test(name) ? 'an' : 'a'; }
     function article(name) {
       name = String(name || 'thing').toLowerCase();
-      return (/^[aeiou]/.test(name) ? 'an ' : 'a ') + esc(name);
+      return aOrAn(name) + ' ' + esc(name);
     }
 
     /* Within ``far`` of the eye: the places' real props of ``key`` and the
@@ -1563,7 +1589,7 @@
         return;
       }
       if (amHider()) {
-        arena.setRole('<b style="color:' + TEAM_LIGHT[team] + '">HIDING</b> as a <b>' +
+        arena.setRole('<b style="color:' + TEAM_LIGHT[team] + '">HIDING</b> as ' + aOrAn(kindName(myDis)) + ' <b>' +
                       esc(kindName(myDis)) + '</b>' + (arena.me.rev ? ' &bull; <b style="color:#ff7a7a">SPOTTED</b>' : ''), team);
       } else {
         arena.setRole('<b style="color:' + TEAM_LIGHT[team] + '">SEEKING</b> &bull; find every hider', team);
@@ -1697,7 +1723,7 @@
         if (target.k === myDis && target.q === myQ) return true;
         var spotFree = roomFor(target.k, target.q);
         if (!spotFree) {
-          client.hud.toast('No room to be a ' + esc(kindName(target.k).toLowerCase()) + ' here', 'bad');
+          client.hud.toast('No room to be ' + article(kindName(target.k)) + ' here', 'bad');
           return true;
         }
         client.local.pos[0] = spotFree[0]; client.local.pos[2] = spotFree[2];
@@ -1856,7 +1882,8 @@
       nameTag: function (player) {
         var own = PLUGS[twistKind], tag = null;
         if (isHider(player) && dis[player.id]) {
-          if (amHider()) tag = { sub: 'as a ' + kindName(dis[player.id][0]).toLowerCase() };
+          var as = kindName(dis[player.id][0]).toLowerCase();
+          if (amHider()) tag = { sub: 'as ' + aOrAn(as) + ' ' + as };
           else if (reveals[player.id]) tag = { colour: '#ff7a9a', sub: '???' };
           else tag = { hide: true };
         }

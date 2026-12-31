@@ -16,9 +16,9 @@ heads, the banners and the panel are all as they are in a round, and what
 the server sends has to be what the client expects.
 
 ``--when`` is what to wait for: ``live+20`` (twenty seconds after the round
-went live), ``warn+2`` / ``on+3`` / ``idle+1`` (a clock twist's phase, Prop
-Panic's), or ``news:<k>+0.5`` (a message whose ``k`` is that: a twist's own
-news).  ``--go 2`` waits for the second time.
+went live), ``warn+2`` / ``on+3`` / ``off+1`` (a clock twist's warning, the
+thing itself, just after it: Prop Panic's), or ``news:<k>+0.5`` (a message
+whose ``k`` is that: a twist's own news).  ``--go 2`` waits for the second time.
 
 ``--at`` stands the player somewhere (area coordinates; as a hider, ``--wear``
 says what they are); ``--look`` is their yaw and pitch.  Each ``--cam`` is a
@@ -118,7 +118,7 @@ def record(args) -> dict:
                 seen = len(wire.sent)
             else:
                 phase = (getattr(inst, "tw", None) or {}).get("phase", "")
-                went += phase == want and was != want
+                went += (was == "on" and phase != "on") if want == "off" else (phase == want and was != want)
                 was = phase
             if went >= args.go:
                 due = clock.t + more
