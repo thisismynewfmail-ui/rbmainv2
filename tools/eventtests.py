@@ -35,6 +35,8 @@ import math
 import os
 import random
 import re
+import shutil
+import subprocess
 import sys
 import time
 from typing import Any, Dict, List
@@ -136,6 +138,12 @@ def test_client(module, solo_area: str = "") -> None:
         check("%s: %s exists" % (wid, url), ok)
         if ok:
             texts[url] = open(path).read()
+    # (everything below only looks for words in them)
+    node = shutil.which("node")
+    if node:
+        broken = [url for url in texts if subprocess.run(
+            [node, "--check", os.path.join(ROOT, url.lstrip("/"))], capture_output=True).returncode]
+        check("%s: every script parses" % wid, not broken, broken or "")
     game = "".join(texts.get(u, "") for u in world.get("game_scripts") or [])
     thumbs = texts.get(world.get("thumb_script"), "")
     # an area with a script of its own (static/js/worlds/<world>/<area>.js)
