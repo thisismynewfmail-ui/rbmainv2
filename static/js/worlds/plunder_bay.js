@@ -64,7 +64,7 @@
      their own drawing, messages and words: static/js/worlds/plunder_bay_twists.js
      registers each one here -- PBTwists.register(kind, {text, npcKinds,
      map, reset, message, blast, draw, drawNpc, downText, afterStep,
-     moveScale, prompt, startShake}) -- and the plugin hands it the island's
+     moveScale, prompt, use, startShake}) -- and the plugin hands it the island's
      state through ``api`` (below). */
   var EXT = global.PBTwists = global.PBTwists || { kinds: {}, register: function (kind, def) { this.kinds[kind] = def; } };
   var NPC_KINDS = ['tentacle', 'redcoat', 'skeleton'];
@@ -1319,6 +1319,8 @@
       localFire: function () { return true; },
       useDown: function () {
         if (!inPlay()) return false;
+        var XU = ext();
+        if (XU && XU.use && XU.use(api)) return false;     // the twist's own thing to hold E at
         var kind = carrying();
         var c = myCannon();
         if (c >= 0 && !kind) {

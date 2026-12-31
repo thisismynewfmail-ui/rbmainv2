@@ -17,6 +17,8 @@
        afterStep(local, result, dt, api)  what it does to your own body
        moveScale(api)              how fast you can go through it
        prompt(api)                 what the prompt line says, if anything
+       use(api)                    E pressed: true if it has something here to hold
+                                   E at (the server's half of it is Twist.use)
        startShake                  shake the view when it starts
      });
 

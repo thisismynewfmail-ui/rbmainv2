@@ -944,6 +944,8 @@ class PlunderBayWorld(ArenaWorld):
         if self.phase != "active" or not self.in_play(player):
             return
         moment = engine.now()
+        if self.tw is not None and self.tw.use(player, moment):
+            return
         cannon = self._cannon_near(player)
         if cannon is not None and self._carried(player) is None:
             player.extra.pop("using", None)
@@ -973,6 +975,8 @@ class PlunderBayWorld(ArenaWorld):
                 return
 
     def unuse(self, player: Player) -> None:
+        if self.tw is not None:
+            self.tw.unuse(player)
         if player.extra.pop("pb_act", None) is not None:
             self._send_me(player, force=True)
 

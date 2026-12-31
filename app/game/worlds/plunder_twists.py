@@ -19,6 +19,9 @@ twist can matter:
 ``bot_urgent``   a bot is busy with it and should not wander off to fight
 ``haul_weight``  how much a hauler should still want treasure at a spot
 ``move_scale``   how fast a bot can go through it
+``use``          somebody pressed E: True if the twist has something here for
+                 them to do (hold E: ``p.extra["using"]`` is set until they let
+                 go, which is ``unuse``)
 ``snapshot``     what the clients draw of it (rides the snapshots as "tw")
 ``hud``          what the HUD says of it (rides the state as pb["tw"])
 ``join``         what somebody joining in the middle of it is told
@@ -249,6 +252,13 @@ class Twist:
 
     def move_scale(self, player) -> float:
         return 1.0
+
+    # -------------------------------------------------------------- hold E
+    def use(self, player, moment: float) -> bool:
+        return False
+
+    def unuse(self, player) -> None:
+        pass
 
     # ------------------------------------------------------------ the client
     def snapshot(self) -> Any:
