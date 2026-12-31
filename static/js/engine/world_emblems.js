@@ -7,7 +7,29 @@
    originals in textures.js: keep the picture inside a circle of about 50
    round (64, 64), cream (CREAM) plus one or two strong colours.
 
-   One section per world, in the order the worlds were added. */
+   One section per world, in the order the worlds were added.
+
+   A map that brings its own files (app/models/areas/) paints its badges'
+   emblems in a slot of its own near the end of this file, and touches
+   nothing outside it, so maps built side by side never edit the same lines:
+
+     // ---- <world>: <id>
+
+     emblem('em_rr_...', function (ctx) {
+       // what the picture is, in a few words
+       inked(ctx, circlePath(64, 64, 40), RR_GOLD);
+     });
+
+     // ---- end <id>
+
+   Names start with the world's prefix: em_rr_, em_pp_, em_wd_, em_ss_ or
+   em_pb_.  The helpers and every world's colours (RR_GOLD, pbSkull...) are
+   there to be used.  But all of this is one function, and an emblem is not
+   painted until its badge is first drawn: a colour or a helper of a slot's
+   own belongs inside its painter, or is named after its map -- of two slots
+   with a "var GOLD" each, both would be painted in the second one's.  (A
+   decal the map wants for its walls goes in the map's own script, with
+   Textures.registerPainter.) */
 (function (global) {
   'use strict';
   var T = global.Textures;
@@ -1440,6 +1462,166 @@
     inked(ctx, poly([[84, 108], [96, 86], [108, 108]]), '#3a2a26', 3);
     inked(ctx, circlePath(96, 84, 4), '#ff8a2a', 2);
   });
+
+  // ---- rail_rivals: circus
+
+  // ---- end circus
+
+  // ---- rail_rivals: windwagon
+
+  // ---- end windwagon
+
+  // ---- rail_rivals: attic
+
+  // ---- end attic
+
+  // ---- rail_rivals: ghosttrain
+
+  // ---- end ghosttrain
+
+  // ---- rail_rivals: redwood
+
+  // ---- end redwood
+
+  // ---- rail_rivals: sevenhills
+
+  // ---- end sevenhills
+
+  // ---- rail_rivals: polarnight
+
+  // ---- end polarnight
+
+  // ---- rail_rivals: magnet
+
+  // ---- end magnet
+
+  // ---- prop_panic: postoffice
+
+  // ---- end postoffice
+
+  // ---- prop_panic: penguins
+
+  // ---- end penguins
+
+  // ---- prop_panic: olympus
+
+  // ---- end olympus
+
+  // ---- prop_panic: gameshow
+
+  // ---- end gameshow
+
+  // ---- prop_panic: yokai
+
+  // ---- end yokai
+
+  // ---- prop_panic: dollhouse
+
+  // ---- end dollhouse
+
+  // ---- prop_panic: airport
+
+  // ---- end airport
+
+  // ---- prop_panic: seaside
+
+  // ---- end seaside
+
+  // ---- whodunit: palais
+
+  // ---- end palais
+
+  // ---- whodunit: cabinet
+
+  // ---- end cabinet
+
+  // ---- whodunit: chess
+
+  // ---- end chess
+
+  // ---- whodunit: onair
+
+  // ---- end onair
+
+  // ---- whodunit: edelweiss
+
+  // ---- end edelweiss
+
+  // ---- whodunit: rangmahal
+
+  // ---- end rangmahal
+
+  // ---- whodunit: golem
+
+  // ---- end golem
+
+  // ---- whodunit: lair
+
+  // ---- end lair
+
+  // ---- sky_sprint: loom
+
+  // ---- end loom
+
+  // ---- sky_sprint: skywhales
+
+  // ---- end skywhales
+
+  // ---- sky_sprint: owls
+
+  // ---- end owls
+
+  // ---- sky_sprint: ministry
+
+  // ---- end ministry
+
+  // ---- sky_sprint: jellydrift
+
+  // ---- end jellydrift
+
+  // ---- sky_sprint: fridge
+
+  // ---- end fridge
+
+  // ---- sky_sprint: davinci
+
+  // ---- end davinci
+
+  // ---- sky_sprint: constellations
+
+  // ---- end constellations
+
+  // ---- plunder_bay: bathtub
+
+  // ---- end bathtub
+
+  // ---- plunder_bay: inkwell
+
+  // ---- end inkwell
+
+  // ---- plunder_bay: toadstool
+
+  // ---- end toadstool
+
+  // ---- plunder_bay: hulltown
+
+  // ---- end hulltown
+
+  // ---- plunder_bay: powderkeg
+
+  // ---- end powderkeg
+
+  // ---- plunder_bay: serpent
+
+  // ---- end serpent
+
+  // ---- plunder_bay: xochi
+
+  // ---- end xochi
+
+  // ---- plunder_bay: lamps
+
+  // ---- end lamps
 
   // @@ event world emblems go above this line @@
 
