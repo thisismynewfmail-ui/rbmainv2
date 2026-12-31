@@ -49,7 +49,7 @@ FAILED: List[str] = []
 def check(name: str, ok: bool, detail: Any = "") -> bool:
     (PASSED if ok else FAILED).append(name)
     print("  %s  %s%s" % ("PASS" if ok else "FAIL", name,
-                          ("  (%s)" % detail) if detail not in ("", None) else ""))
+                          "  (%s)" % (detail,) if detail not in ("", None) else ""))
     return ok
 
 

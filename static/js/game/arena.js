@@ -24,12 +24,15 @@
      init()  onMap(map)  onArea(msg)  onState(state)  onSnapshot(msg)
      onMe(me)  onEnd(msg)  messages: {type: fn(msg)}  hud(state) -> panel
      prompt() -> text  draw(renderer, dt, time)  avatarParts(player, parts,
-     self) -> parts  hidden(player) -> bool  nameTag(player) -> {colour, sub}
+     self) -> parts  hidden(player) -> bool  nameTag(player) -> {colour, sub,
+     name, hide}
      moveScale()  canJump()  gravityScale()  jumpScale()  afterStep(local,
      result, dt)  canFire(stats)  isCustom(stats)
      localFire(stats, origin, dir) -> handled  useDown(repeat) -> handled
      useUp()  rayHit(origin, dir, dist) -> dist  camera() -> {eye,yaw,pitch}
      scoreHead() -> html  scoreRow(row) -> html  introInfo(msg) -> info
+     drawSolid(renderer, key, spec, on, dt) -> drawn (a switchable solid seen
+     on its way in or out; without it one is drawn while it is on)
      thirdPerson() -> bool (your own body drawn, not the view model)
      reloadDown() -> handled  noPet(id) -> bool  disguised(player) -> bool
      (no hat effects: whatever they are wearing is not a person)
@@ -354,8 +357,9 @@
     }
   };
 
-  Arena.prototype.drawDynamic = function (renderer) {
+  Arena.prototype.drawDynamic = function (renderer, dt) {
     for (var key in this.dynamic) {
+      if (this.call('drawSolid', renderer, key, this.dynamic[key], !!this.dynOn[key], dt || 0)) continue;
       if (!this.dynOn[key]) continue;
       var parts = this.dynamic[key].parts || [];
       for (var i = 0; i < parts.length; i++) renderer.push(parts[i]);
@@ -760,7 +764,7 @@
 
   Arena.prototype.draw = function (renderer, dt, time) {
     this.update(dt);
-    this.drawDynamic(renderer);
+    this.drawDynamic(renderer, dt);
     this.call('draw', renderer, dt, time);
   };
 

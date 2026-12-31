@@ -1423,9 +1423,11 @@ app/
     protocol.py            RFC 6455 websocket implementation
     registry.py            live host/instance stats for the website
     maps/                  builder.py + the four map generators
-    bots/                  nav.py (nav grid, flow fields, A*), brain.py (one
-                           bot's senses and choices), runner.py (all bots in
-                           a round: detail levels, objectives, chat)
+    bots/                  nav.py (nav grid, flow fields, A*), detour.py (the
+                           grid with some of its doors shut, for one round),
+                           brain.py (one bot's senses and choices), runner.py
+                           (all bots in a round: detail levels, objectives,
+                           chat)
     worlds/                capture_the_flag.py fortress_team2.py
                            burger_tycoon.py blackout_relay.py
 static/

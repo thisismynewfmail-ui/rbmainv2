@@ -1684,7 +1684,7 @@
             (self.world.ally_health_only ? ally : !ally);
           var sub = show ? Math.max(0, Math.round(player.health)) + ' hp' : '';
           if (custom && custom.sub !== undefined) sub = custom.sub;
-          renderer.queueTag('p' + player.id, player.name, colour, sub,
+          renderer.queueTag('p' + player.id, (custom && custom.name) || player.name, colour, sub,
                             [player.pos[0], player.pos[1] + 7.6, player.pos[2]],
                             scale);
         }
