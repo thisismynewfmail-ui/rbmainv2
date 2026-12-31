@@ -1,0 +1,5 @@
+RANG MAHAL -- the plan
+hook: the heart of the palace is a stepped court of white marble; the drums call Holi, colour pours down its tiers,
+the white palace is stained a little more every time -- and the murderer's colour is on their victim.
+levels: DEEP -15 (under the lake) | COOL -9 (cool rooms, pool walk) | L2 -4 | L1 1 | BED -3.2 / WATER -1.3 | QUAY 0 |
+ GF 6 (courts, ring) | UP 12 (upper garden) | F1 19 | ROOF 31 | MOON 41

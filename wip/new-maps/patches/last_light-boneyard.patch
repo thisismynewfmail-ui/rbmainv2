@@ -1,0 +1,1207 @@
+diff --git a/app/game/maps/lastlight/boneyard.py b/app/game/maps/lastlight/boneyard.py
+new file mode 100644
+index 0000000..ea3faa0
+--- /dev/null
++++ b/app/game/maps/lastlight/boneyard.py
+@@ -0,0 +1,1124 @@
++"""The Boneyard -- Harrow Dry Lake Airpark, where airliners go to retire, and
++Final Approach (pop. 212), the salvage town built out of the ones that were
++cut up.  Sundown.
++"""
++from __future__ import annotations
++
++import math
++import random
++from typing import Any, Dict, List, Optional, Sequence, Tuple
++
++from .kit import (
++    FLOOR, GLASS, STEEL, STEEL_DARK, WARM, WOOD, WOOD_DARK, WOOD_LIGHT, Area, barrel_spot, building,
++    carve, crate, deploy_pad, flight, holed_wall, plate, rect, room_walls, sign_decal, slab,
++    strip_light, supply_ammo, supply_med, threshold, wall, wall_sign)
++from ..relay.kit import ellipse_rects, tier_stack
++
++Rect = Tuple[float, float, float, float]
++
++HALF = 280.0
++SUN_TAN = 0.25          # how low the sun is: a shadow is four times as long as its thing is tall
++SKY = {"top": "#7a4a9e", "horizon": "#ff9450", "sun": [-0.97, 0.2425, 0.0],
++       "clouds": 0.5, "tint": "#ffb482"}
++AMBIENT = "#e8a088"
++GROUND = "#e3b487"
++FOG = 700.0
++
++# ----------------------------------------------------------------- palette
++SAND = "#ffdc9e"
++SAND_HI = "#ffe8b4"
++SAND_LO = "#f2c380"
++EARTH = "#b0603a"
++STRATA = ("#c8683f", "#b2522f", "#dd8653", "#9e4529", "#eaa474", "#c05c38")
++APRON = "#ddd6c2"
++APRON_DARK = "#c6bca8"
++TARMAC = "#5c525c"
++TARMAC_DARK = "#4a424c"
++PAINT = "#f4efe2"
++YELLOW = "#f6b82a"
++ORANGE = "#f2701f"
++ALU = "#c9cdd6"
++ALU_DARK = "#8d939e"
++CHROME = "#dfe3ea"
++GUNMETAL = "#4b505a"
++RUBBER = "#26242a"
++WHITE = "#f7f3ea"
++SHADE = "#2c1242"       # what the long shadows are washed with
++LEVEL = 0.4             # the top of the apron, the runway and the roads
++
++
++# ================================================================ liveries
++class Livery:
++    """An airline's paint: ``top`` over the windows, ``band`` round them,
++    ``low`` under them, the belly, the fin (a colour a tier, root to tip),
++    the badge on it, and the ink its name is written in."""
++
++    def __init__(self, name: str, top: str, band: str, low: str, fin: Sequence[str], logo: str,
++                 ink: str, seat: str, trim: str, belly: str = ALU):
++        self.name, self.top, self.band, self.low, self.fin = name, top, band, low, list(fin)
++        self.logo, self.ink, self.seat, self.trim, self.belly = logo, ink, seat, trim, belly
++
++
++HARROW = Livery("AIR HARROW", WHITE, "#d8262e", WHITE, ["#d8262e"], "by_harrow", "#d8262e", "#b8323a",
++                "#f2b52e")
++GALACTIC = Livery("PAN-GALACTIC", "#f2f0f6", "#1f2f86", "#2b41b0", ["#1f2f86", "#2436a0", "#2b41b0", "#3a55c8"],
++                  "by_galactic", WHITE, "#3a55c8", "#f2c83a")
++FLAMINGO = Livery("FLAMINGO AIR", "#ff8fb8", "#f2487f", "#ffb7d0", ["#f2487f", "#f7649a", "#ff8fb8", "#ffb7d0"],
++                  "by_flamingo", WHITE, "#19a8a0", "#ffe06a")
++YETI = Livery("YETI CARGO", "#eaf6fb", "#58b6dd", "#a9dcf0", ["#58b6dd", "#7cc8e8", "#a9dcf0", "#eaf6fb"], "by_yeti",
++              "#20588a", "#58b6dd", "#20588a")
++SUNNY = Livery("SUNNY SIDE AIRWAYS", "#fff4d2", "#ffc21f", "#fff4d2", ["#ffc21f", "#ffd24e", "#ffe07e", "#fff4d2"],
++               "by_sunny", "#f28a1c", "#f28a1c", "#f2701f")
++OWL = Livery("NIGHT OWL EXPRESS", "#4a2f86", "#2c1a5a", "#5b3ba2", ["#2c1a5a", "#3b2474", "#4a2f86", "#5b3ba2"], "by_owl",
++             "#ffd76a", "#8a5ad8", "#ffd76a")
++MOO = Livery("DAIRYLAND", "#fbfaf5", "#2c2a30", "#fbfaf5", ["#fbfaf5"], "by_moo", "#2c2a30", "#4aa84e", "#4aa84e")
++MOTH = Livery("MOTHBALL", "#bfe3c4", "#2f8f6b", "#dff2dd", ["#2f8f6b", "#48a883", "#7cc6a2", "#bfe3c4"], "by_moth",
++              "#1f5f48", "#2f8f6b", "#f2d46a")
++FIESTA = Livery("AERO FIESTA", "#fff1dc", "#16a27a", "#ff7a2a", ["#16a27a", "#ffc21f", "#ff7a2a", "#e23a52"], "by_fiesta",
++                "#e23a52", "#e23a52", "#ffc21f")
++ZEPHYR = Livery("ZEPHYR & SONS", "#d9f4f2", "#1aa7b4", "#8fdcdc", ["#1aa7b4", "#3fbcc4", "#8fdcdc", "#d9f4f2"], "by_zephyr",
++                "#0f6d7a", "#1aa7b4", "#ff6f59")
++FLEET = [HARROW, GALACTIC, FLAMINGO, YETI, SUNNY, OWL, MOO, MOTH, FIESTA, ZEPHYR]
++
++
++# =============================================================== the ground
++class Land:
++    """The desert floor and what is laid on it.  Covers never overlap (each
++    is carved round what went down before it), the holes dug in it are left
++    open, and everything that takes a shadow is written down here, so that
++    the last thing built can lay the long evening shadows on it."""
++
++    def __init__(self, b: Area):
++        self.b = b
++        self.laid: List[Rect] = []
++        self.holes: List[Rect] = []
++        self.lit: List[Tuple[Rect, float]] = []
++
++    def dig(self, *areas: Rect) -> None:
++        self.holes.extend(areas)
++
++    def reserve(self, *areas: Rect) -> None:
++        self.laid.extend(areas)
++
++    def lay(self, area: Rect, top: float, colour: str, studs: bool = False, material: str = "",
++            lit: bool = True, base: float = 0.0) -> None:
++        pieces = carve(area, self.laid + self.holes)
++        self.laid.append(area)
++        for r in pieces:
++            if r[1] - r[0] < 1e-3 or r[3] - r[2] < 1e-3:
++                continue
++            slab(self.b, r, top, top - base, colour, studs=studs,
++                 **({"material": material} if material else {}))
++            if lit:
++                self.lit.append((r, top))
++
++    def takes_shadow(self, area: Rect, top: float, minus: Sequence[Rect] = ()) -> None:
++        for r in carve(area, list(minus)):
++            self.lit.append((r, top))
++
++
++def _shadows(b: Area, land: Land) -> int:
++    """The evening's long shadows, laid as thin washes of violet.
++
++    The sun stands exactly over the west end of Window Street, so a shadow
++    runs straight along +x and a box's is a rectangle: from under its near
++    lower edge to where the light comes over its far upper one.  Every solid
++    thing in the finished place casts; every surface in ``land.lit`` takes.
++    It is worked out in rows, the rows' shadows joined where they touch, and
++    rows alike glued back together, so no two washes ever overlap."""
++    reach = 1.0 / SUN_TAN
++    row = 2.0
++    casters: Dict[int, List[Tuple[float, float, float, float]]] = {}
++    for p in b.parts[b.start:]:
++        if p.get("a", 1.0) < 0.999 or p.get("m") == "neon":
++            continue
++        sx, sy, sz = p["s"]
++        turn = p.get("r")
++        if turn:
++            if abs(turn[0]) > 1e-3 or abs(turn[2]) > 1e-3:
++                continue
++            q = turn[1] / (math.pi / 2.0)
++            if abs(q - round(q)) > 1e-3:
++                continue
++            if int(round(q)) % 2:
++                sx, sz = sz, sx
++        k = {"cyl": 0.86, "sph": 0.8, "cone": 0.6}.get(p.get("t", "box"), 1.0)
++        sx, sz = sx * k, sz * k
++        if sy < 0.35 or sz < 0.5 or p["p"][1] + sy / 2.0 < 0.9:
++            continue
++        x, y, z = p["p"][0] - b.ox, p["p"][1], p["p"][2] - b.oz
++        k0, k1 = int(math.ceil((z - sz / 2.0) / row - 0.5)), int(math.floor((z + sz / 2.0) / row - 0.5))
++        if k1 < k0:                      # thinner than a row: the row it is in
++            k0 = k1 = int(math.floor(z / row))
++        for r in range(k0, k1 + 1):
++            casters.setdefault(r, []).append((x - sx / 2.0, x + sx / 2.0, y - sy / 2.0, y + sy / 2.0))
++    count = 0
++    for area, level in land.lit:
++        x0, x1, z0, z1 = area
++        open_runs: Dict[Tuple[float, float], List[float]] = {}
++        done: List[Tuple[float, float, float, float]] = []
++        k0, k1 = int(math.floor(z0 / row)), int(math.ceil(z1 / row))
++        for r in range(k0, k1):
++            za, zb = max(z0, r * row), min(z1, (r + 1) * row)
++            if zb - za < 0.2:
++                continue
++            spans = []
++            for (cx0, cx1, cy0, cy1) in casters.get(r, ()):
++                if cy1 < level + 0.7:
++                    continue
++                a = cx0 + (max(cy0, level) - level) * reach
++                c = cx1 + (min(cy1 - level, 34.0)) * reach
++                a, c = max(a, x0), min(c, x1)
++                if c - a > 0.4:
++                    spans.append((a, c))
++            spans.sort()
++            joined: List[List[float]] = []
++            for a, c in spans:
++                if joined and a <= joined[-1][1] + 0.8:
++                    joined[-1][1] = max(joined[-1][1], c)
++                else:
++                    joined.append([a, c])
++            now = {}
++            for a, c in joined:
++                if c - a < 1.6:
++                    continue
++                key = (round(a * 2.0) / 2.0 if a > x0 + 0.01 else x0, round(c * 2.0) / 2.0 if c < x1 - 0.01 else x1)
++                if key in open_runs and abs(open_runs[key][1] - za) < 1e-6:
++                    now[key] = [open_runs[key][0], zb]
++                else:
++                    now[key] = [za, zb]
++            for key, run in open_runs.items():
++                if key not in now or now[key][0] != run[0]:
++                    done.append((key[0], key[1], run[0], run[1]))
++            open_runs = now
++        done += [(k_[0], k_[1], run[0], run[1]) for k_, run in open_runs.items()]
++        for a, c, za, zb in done:
++            b.box([(a + c) / 2.0, level + 0.05, (za + zb) / 2.0], [c - a, 0.012, zb - za], SHADE,
++                  collide=False, alpha=0.42)
++            count += 1
++    return count
++
++
++# ================================================================ lettering
++_GLYPHS = {
++    "A": "01110 10001 10001 11111 10001 10001 10001", "B": "11110 10001 10001 11110 10001 10001 11110",
++    "C": "01111 10000 10000 10000 10000 10000 01111", "D": "11110 10001 10001 10001 10001 10001 11110",
++    "E": "11111 10000 10000 11110 10000 10000 11111", "F": "11111 10000 10000 11110 10000 10000 10000",
++    "G": "01111 10000 10000 10011 10001 10001 01111", "H": "10001 10001 10001 11111 10001 10001 10001",
++    "I": "111 010 010 010 010 010 111", "J": "00111 00010 00010 00010 00010 10010 01100",
++    "K": "10001 10010 10100 11000 10100 10010 10001", "L": "10000 10000 10000 10000 10000 10000 11111",
++    "M": "10001 11011 10101 10101 10001 10001 10001", "N": "10001 11001 10101 10011 10001 10001 10001",
++    "O": "01110 10001 10001 10001 10001 10001 01110", "P": "11110 10001 10001 11110 10000 10000 10000",
++    "Q": "01110 10001 10001 10001 10101 10010 01101", "R": "11110 10001 10001 11110 10100 10010 10001",
++    "S": "01111 10000 10000 01110 00001 00001 11110", "T": "11111 00100 00100 00100 00100 00100 00100",
++    "U": "10001 10001 10001 10001 10001 10001 01110", "V": "10001 10001 10001 10001 10001 01010 00100",
++    "W": "10001 10001 10001 10101 10101 11011 10001", "X": "10001 01010 00100 00100 00100 01010 10001",
++    "Y": "10001 01010 00100 00100 00100 00100 00100", "Z": "11111 00001 00010 00100 01000 10000 11111",
++    "0": "01110 10001 10011 10101 11001 10001 01110", "1": "010 110 010 010 010 010 111",
++    "2": "11110 00001 00001 01110 10000 10000 11111", "3": "11110 00001 00001 01110 00001 00001 11110",
++    "4": "10001 10001 10001 11111 00001 00001 00001", "5": "11111 10000 11110 00001 00001 00001 11110",
++    "6": "01110 10000 10000 11110 10001 10001 01110", "7": "11111 00001 00010 00100 00100 00100 00100",
++    "8": "01110 10001 10001 01110 10001 10001 01110", "9": "01110 10001 10001 01111 00001 00001 01110",
++    "-": "000 000 000 111 000 000 000", "'": "1 1 0 0 0 0 0", ".": "0 0 0 0 0 0 1", "!": "1 1 1 1 1 0 1",
++    "&": "01100 10010 01100 01101 10010 10010 01101", "/": "001 001 010 010 010 100 100", "?": "11110 00001 00001 00110 00100 00000 00100",
++}
++_STROKES: Dict[str, Tuple[int, List[Tuple[int, int, int, int]]]] = {}
++
++
++def _strokes(ch: str) -> Tuple[int, List[Tuple[int, int, int, int]]]:
++    """A letter as the fewest bars it can be cut into: ``(width, [(column,
++    row, columns, rows)])``, row 0 at the foot."""
++    if ch not in _STROKES:
++        rows = _GLYPHS.get(ch, _GLYPHS["-"]).split()[::-1]
++        wide = len(rows[0])
++        left = {(c, r) for r in range(7) for c in range(wide) if rows[r][c] == "1"}
++        bars = []
++        while left:
++            best = None
++            for (c, r) in sorted(left):
++                w = 1
++                while (c + w, r) in left:
++                    w += 1
++                h = 1
++                while (c, r + h) in left:
++                    h += 1
++                for bar in ((c, r, w, 1), (c, r, 1, h)):
++                    if best is None or bar[2] * bar[3] > best[2] * best[3]:
++                        best = bar
++            bars.append(best)
++            left -= {(best[0] + i, best[1] + j) for i in range(best[2]) for j in range(best[3])}
++        _STROKES[ch] = (wide, bars)
++    return _STROKES[ch]
++
++
++def _lettering(b: Area, text: str, x: float, y: float, z: float, facing: str, h: float, colour: str,
++               depth: float = 0.2, material: str = "", solid: bool = False, slant: float = 0.0) -> float:
++    """``text`` in letters cut from sheet, ``h`` tall, centred on the point
++    and standing ``depth`` proud of the plane it is on.  Returns its width."""
++    px = h / 7.0
++    adv = [((3 if ch == " " else _strokes(ch)[0]) + 1) * px for ch in text]
++    total = sum(adv) - px
++    rx, rz = {"z+": (1.0, 0.0), "z-": (-1.0, 0.0), "x+": (0.0, -1.0), "x-": (0.0, 1.0)}[facing]
++    ox, oz = {"z+": (0.0, 1.0), "z-": (0.0, -1.0), "x+": (1.0, 0.0), "x-": (-1.0, 0.0)}[facing]
++    at = -total / 2.0
++    extra = {"material": material} if material else {}
++    for ch, step in zip(text, adv):
++        if ch != " ":
++            for c, r, w, t in _strokes(ch)[1]:
++                u = at + (c + w / 2.0) * px + slant * (r + t / 2.0) * px
++                cy = y - h / 2.0 + (r + t / 2.0) * px
++                sx, sz = (w * px, depth) if rx else (depth, w * px)
++                b.box([x + rx * u + ox * depth / 2.0, cy, z + rz * u + oz * depth / 2.0], [sx, t * px, sz], colour,
++                      collide=solid, **extra)
++        at += step
++    return total
++
++
++# ================================================================= aircraft
++class Craft:
++    """An aircraft's own axes: ``u`` along the fuselage toward the nose,
++    ``v`` across it, ``y`` up.  Everything is built in them and comes out
++    square to the map whichever way she is parked."""
++
++    TURN = {"x+": (1, 0, 0, 1), "x-": (-1, 0, 0, -1), "z+": (0, 1, -1, 0), "z-": (0, -1, 1, 0)}
++    SIDE = {"x+": ("x+", "x-", "z+", "z-"), "x-": ("x-", "x+", "z-", "z+"),
++            "z+": ("z+", "z-", "x-", "x+"), "z-": ("z-", "z+", "x+", "x-")}
++
++    def __init__(self, b: Area, x: float, z: float, nose: str):
++        self.b, self.x, self.z, self.nose = b, x, z, nose
++        self.fu, self.fw, self.vu, self.vw = self.TURN[nose]
++        self.ahead, self.astern, self.left, self.right = self.SIDE[nose]
++        self.fans: List[Tuple[List[float], float, str]] = []
++
++    def at(self, u: float, v: float) -> Tuple[float, float]:
++        return self.x + u * self.fu + v * self.vu, self.z + u * self.fw + v * self.vw
++
++    def rect(self, u0: float, u1: float, v0: float, v1: float) -> Rect:
++        xa, za = self.at(u0, v0)
++        xb, zb = self.at(u1, v1)
++        return rect(xa, xb, za, zb)
++
++    def box(self, u0: float, u1: float, v0: float, v1: float, y0: float, y1: float, c: str, **kw) -> None:
++        r = self.rect(u0, u1, v0, v1)
++        self.b.box([(r[0] + r[1]) / 2.0, (y0 + y1) / 2.0, (r[2] + r[3]) / 2.0], [r[1] - r[0], y1 - y0, r[3] - r[2]],
++                   c, **kw)
++
++    def pair(self, u0: float, u1: float, v0: float, v1: float, y0: float, y1: float, c: str, **kw) -> None:
++        """The same piece on either side of the centre line."""
++        self.box(u0, u1, v0, v1, y0, y1, c, **kw)
++        self.box(u0, u1, -v1, -v0, y0, y1, c, **kw)
++
++    def flight(self, u0: float, u1: float, v0: float, v1: float, y0: float, y1: float, c: str, **kw) -> None:
++        """Stairs along the fuselage from u0 (at y0) to u1 (at y1)."""
++        (xa, za), (xb, zb) = self.at(u0, v0), self.at(u1, v1)
++        if self.fu:
++            flight(self.b, "x", xa, xb, min(za, zb), max(za, zb), y0, y1, c, **kw)
++        else:
++            flight(self.b, "z", za, zb, min(xa, xb), max(xa, xb), y0, y1, c, **kw)
++
++    def across(self, v0: float, v1: float, u0: float, u1: float, y0: float, y1: float, c: str, **kw) -> None:
++        """Stairs across it, from v0 (at y0) to v1 (at y1)."""
++        (xa, za), (xb, zb) = self.at(u0, v0), self.at(u1, v1)
++        if self.fu:
++            flight(self.b, "z", za, zb, min(xa, xb), max(xa, xb), y0, y1, c, **kw)
++        else:
++            flight(self.b, "x", xa, xb, min(za, zb), max(za, zb), y0, y1, c, **kw)
++
++    def text(self, text: str, u: float, v: float, y: float, h: float, c: str, **kw) -> None:
++        x, z = self.at(u, v)
++        _lettering(self.b, text, x, y, z, self.left if v > 0 else self.right, h, c, **kw)
++
++    def panel(self, u: float, v: float, y: float, w: float, h: float, decal: str, c: str, depth: float = 0.16,
++              **kw) -> None:
++        """A flat painted panel on her side (``v`` is the skin it is on)."""
++        x, z = self.at(u, v + math.copysign(depth / 2.0, v))
++        turn = {"z+": 0.0, "z-": math.pi, "x+": math.pi / 2.0, "x-": -math.pi / 2.0}[self.left if v > 0 else self.right]
++        self.b.box([x, y, z], [w, h, depth], c, r=[0.0, turn, 0.0], decal=decal, collide=False, **kw)
++
++
++def _cut(u0: float, u1: float, doors: Sequence[Tuple[float, float]]) -> List[Tuple[float, float]]:
++    """``u0..u1`` with the doors taken out of it."""
++    out, at = [], u0
++    for a, c in sorted(doors):
++        a, c = max(u0, a), min(u1, c)
++        if c <= a:
++            continue
++        if a - at > 1e-3:
++            out.append((at, a))
++        at = max(at, c)
++    if u1 - at > 1e-3:
++        out.append((at, u1))
++    return out
++
++
++def _side(c: Craft, u0: float, u1: float, sign: int, vin: float, vout: float, strips: Sequence[Tuple[float, float, str]],
++          band: Tuple[float, float, str], doors: Sequence[Tuple[float, float]] = (), pitch: float = 6.0,
++          pane: float = 2.8, glass: bool = True, first: float = 0.0, blank: Sequence[Tuple[float, float]] = ()) -> None:
++    """One side of a cabin: the strips of skin over and under the windows,
++    and the window band itself, a pier between every two panes.  ``doors``
++    are open from the floor to the top of the skin."""
++    lo, hi = sorted((sign * vin, sign * vout))
++    for y0, y1, colour in strips:
++        for a, e in _cut(u0, u1, doors):
++            c.box(a, e, lo, hi, y0, y1, colour)
++    y0, y1, colour = band
++    holes = []
++    u = u0 + (first or pitch / 2.0)
++    while u + pane / 2.0 < u1 - 0.8:
++        w = (u - pane / 2.0, u + pane / 2.0)
++        if w[0] > u0 + 0.8 and not any(w[1] > a - 0.8 and w[0] < e + 0.8 for a, e in list(doors) + list(blank)):
++            holes.append(w)
++        u += pitch
++    for a, e in _cut(u0, u1, list(doors) + holes):
++        c.box(a, e, lo, hi, y0, y1, colour)
++    if glass:
++        mid = sign * (vin + vout) / 2.0
++        for a, e in holes:
++            c.box(a, e, mid - 0.15, mid + 0.15, y0, y1, GLASS, material="glass", alpha=0.4)
++
++
++def _wing(c: Craft, sign: int, root: float, le: float, y: float, n: int, dv: float, chord: Tuple[float, float],
++          sweep: float, rise: float, thick: Tuple[float, float], colour: str = ALU, tip: str = "",
++          lights: str = "") -> List[Tuple[float, float, float, float, float]]:
++    """A wing in steps you can walk: ``n`` planks, each ``dv`` further out,
++    ``sweep`` further aft and ``rise`` higher than the one inboard of it.
++    Returns the planks ``(v0, v1, trailing edge, leading edge, top)``."""
++    planks = []
++    for i in range(n):
++        f = i / float(max(1, n - 1))
++        v0, v1 = root + i * dv, root + (i + 1) * dv
++        front = le - sweep * i
++        back = front - (chord[0] + (chord[1] - chord[0]) * f)
++        top = y + rise * i
++        t = thick[0] + (thick[1] - thick[0]) * f
++        a, e = sorted((sign * v0, sign * v1))
++        c.box(back + 2.0, front - 0.9, a, e, top - t, top, colour if i % 2 else _shade(colour, -0.05), studs=True, material="metal")
++        c.box(front - 0.9, front, a, e, top - t * 0.82, top - 0.16, CHROME, material="metal")
++        c.box(back, back + 2.0, a, e, top - t * 0.7, top - 0.12, ALU_DARK, material="metal")
++        planks.append((v0, v1, back, front, top))
++    if tip:
++        v0, v1, back, front, top = planks[-1]
++        a, e = sorted((sign * (v1 - 0.9), sign * v1))
++        for k in range(3):
++            c.box(back + 0.6 + k * 0.9, front - 2.2 - k * 1.8, a, e, top + k * 2.0, top + (k + 1) * 2.0, tip)
++    if lights:
++        v0, v1, back, front, top = planks[-1]
++        a, e = sorted((sign * v1, sign * (v1 + 0.5)))
++        c.box(front - 3.4, front - 1.4, a, e, top - 0.9, top - 0.2, lights, material="neon", collide=False)
++    return planks
++
++
++def _shade(colour: str, k: float) -> str:
++    """``colour`` a little darker (k < 0) or lighter (k > 0)."""
++    n = int(colour[1:], 16)
++    out = []
++    for v in ((n >> 16) & 255, (n >> 8) & 255, n & 255):
++        v = v * (1 + k) if k < 0 else v + (255 - v) * k
++        out.append(max(0, min(255, int(round(v)))))
++    return "#%02x%02x%02x" % tuple(out)
++
++
++def _fin(c: Craft, te: float, y: float, h: float, chord: Tuple[float, float], sweep: float, tiers: int, colours: Sequence[str],
++         logo: str = "", thick: Tuple[float, float] = (2.0, 1.2), v: float = 0.0, size: float = 0.0, solid: bool = True,
++         stripe: str = "") -> None:
++    """A tail fin in tiers, each set back of the one under it, its airline's
++    badge on both cheeks.  ``te`` is where its trailing edge meets the hull."""
++    dh = h / tiers
++    faces = []
++    for k in range(tiers):
++        f = k / float(max(1, tiers - 1))
++        back = te - sweep * k * 0.55
++        front = back + chord[0] + (chord[1] - chord[0]) * f
++        t = thick[0] + (thick[1] - thick[0]) * f
++        c.box(back, front, v - t / 2.0, v + t / 2.0, y + dh * k, y + dh * (k + 1), colours[min(k, len(colours) - 1) if
++              len(colours) >= tiers else int(k * len(colours) / tiers)], collide=solid)
++        # the rudder: the trailing edge a shade darker
++        faces.append((back, front, t))
++    if stripe:
++        k = tiers - 2
++        back, front, t = faces[k]
++        c.pair(back, front, t / 2.0, t / 2.0 + 0.08, y + dh * k + dh * 0.3, y + dh * k + dh * 0.7, stripe, collide=False)
++    if logo:
++        # the badge, over as many tiers as it covers
++        s = size or min(dh * 2.6, chord[0] * 0.62)
++        cy = y + h * 0.46
++        lo, hi = cy - s / 2.0, cy + s / 2.0
++        inside = [faces[k] for k in range(tiers) if y + dh * (k + 1) > lo and y + dh * k < hi]
++        back, front = max(i[0] for i in inside), min(i[1] for i in inside)
++        t = max(i[2] for i in inside)
++        mid = (back + front) / 2.0
++        s = min(s, front - back)
++        for sgn in (-1, 1):
++            if v:
++                x, z = c.at(mid, v + sgn * (t / 2.0 + 0.06))
++                turn = {"z+": 0.0, "z-": math.pi, "x+": math.pi / 2.0, "x-": -math.pi / 2.0}[c.left if sgn > 0 else c.right]
++                c.b.box([x, cy, z], [s, s, 0.12], "#ffffff", r=[0.0, turn, 0.0], decal=logo, collide=False, alpha=-1.0)
++            else:
++                c.panel(mid, sgn * t / 2.0, cy, s, s, logo, "#ffffff", 0.12, alpha=-1.0)
++
++
++def _far_jet(b: Area, x: float, z: float, nose: str, lv: Livery, s: float = 1.0, y: float = 0.0) -> None:
++    """A retired airliner out past the fence: a dozen boxes."""
++    c = Craft(b, x, z, nose)
++    kw = {"collide": False}
++    L, hw = 46.0 * s, 6.4 * s
++    f = y + 5.0 * s
++    c.box(-L, L * 0.78, -hw, hw, f + 1.6 * s, f + 9.4 * s, lv.top, **kw)
++    c.box(-L, L * 0.78, -hw - 0.14, hw + 0.14, f + 4.6 * s, f + 6.8 * s, lv.band, **kw)
++    c.box(-L * 0.9, L * 0.74, -hw * 0.78, hw * 0.78, f, f + 1.6 * s, lv.belly, **kw)
++    c.box(-L * 0.96, L * 0.74, -hw * 0.7, hw * 0.7, f + 9.4 * s, f + 10.8 * s, lv.top, **kw)
++    c.box(L * 0.78, L * 0.9, -hw * 0.82, hw * 0.82, f + 1.0 * s, f + 8.0 * s, lv.top, **kw)
++    c.box(L * 0.9, L, -hw * 0.5, hw * 0.5, f + 1.6 * s, f + 5.6 * s, lv.top, **kw)
++    c.box(-L * 1.16, -L, -hw * 0.6, hw * 0.6, f + 5.0 * s, f + 9.6 * s, lv.top, **kw)
++    for k in range(3):
++        for sgn in (-1, 1):
++            v0, v1 = hw + k * 11.0 * s, hw + (k + 1) * 11.0 * s
++            le = L * 0.24 - k * 7.0 * s
++            a, e = sorted((sgn * v0, sgn * v1))
++            c.box(le - (17.0 - k * 4.0) * s, le, a, e, f + (1.0 + k * 0.7) * s, f + (2.2 + k * 0.7) * s, ALU, **kw)
++    for sgn in (-1, 1):
++        a, e = sorted((sgn * hw * 0.6, sgn * (hw + 11.0 * s)))
++        c.box(-L * 1.14, -L * 0.92, a, e, f + 8.0 * s, f + 9.0 * s, ALU, **kw)
++        c.box(L * 0.02, L * 0.24, sgn * (hw + 8.0 * s) - 2.2 * s, sgn * (hw + 8.0 * s) + 2.2 * s, f - 3.0 * s, f + 0.8 * s, WHITE, **kw)
++    _fin(c, -L * 1.08, f + 10.4 * s, 17.0 * s, (15.0 * s, 8.0 * s), 3.6 * s, 4, lv.fin, "", (1.6 * s, 1.0 * s), solid=False)
++    for u, v in ((-L * 0.1, 0.45), (-L * 0.1, -0.45), (L * 0.66, 0.0)):
++        c.box(u - 1.4 * s, u + 1.4 * s, v * hw - 0.8 * s, v * hw + 0.8 * s, y - 0.4, f + 0.02, RUBBER, **kw)
++
++
++# ================================================================== build
++def build(b: Area) -> None:
++    rng = random.Random(0xB0E1)
++    b.extra.update({"weather": "dust", "accent": "#ff9a4a"})
++    land = Land(b)
++    _desert(b, land)
++    _beyond(b, land, rng)
++    land.lay(rect(-275.0, -56.0, -150.0, 90.0), LEVEL, APRON)
++    land.lay(rect(-280.0, 40.0, -204.0, -160.0), LEVEL, TARMAC)
++    _harriet(b, land)
++    _galactic(b, land)
++    _flamingo(b, land)
++    _overrun(b, land)
++    b.rig("boneyard_sun", 0.0, 0.0, 0.0, 0.0, tan=SUN_TAN)
++    for i in range(16):
++        b.safe_spawn(100.0 + (i % 8) * 6.0, 0.4, -10.0 + (i // 8) * 8.0, 0.0)
++    _shadows(b, land)
++    b.camera(100.0, 6.0, 0.0, -60.0, 14.0, 0.0)
++    b.camera(-20.0, 30.0, -120.0, -140.0, 12.0, 0.0)
++    b.camera(-60.0, 60.0, 120.0, -160.0, 10.0, 0.0)
++
++
++def _desert(b: Area, land: Land) -> None:
++    """The dry lake: pale sand to the horizon, red earth under it."""
++    far = 900.0
++    near = 296.0
++    pieces = carve(rect(-near, near, -near, near), land.holes)
++    plate(b, pieces, 0.0, 0.6, SAND, studs=True)
++    plate(b, pieces, -0.6, 5.4, EARTH)
++    for r in carve(rect(-far, far, -far, far), [rect(-near, near, -near, near)]):
++        slab(b, r, 0.0, 1.2, SAND, collide=False)
++
++
++def _beyond(b: Area, land: Land, rng: random.Random) -> None:
++    """The rest of the boneyard, past the fence: rows and rows of them, tail
++    to the sunset, and the mesas they are parked under."""
++    k = 0
++    for col, x in enumerate((-352.0, -470.0, -590.0)):
++        for row in range(-5, 6):
++            z = row * 92.0 + (46.0 if col % 2 else 0.0)
++            _far_jet(b, x + rng.uniform(-6, 6), z, "x+" if (row + col) % 3 else "z+", FLEET[k % len(FLEET)], 1.0)
++            k += 3
++    for col, z in enumerate((-352.0, -470.0)):
++        for row in range(-2, 7):
++            x = row * 96.0 + (48.0 if col % 2 else 0.0)
++            _far_jet(b, x, z + rng.uniform(-6, 6), "z+", FLEET[k % len(FLEET)], 1.0)
++            k += 3
++    land.takes_shadow(rect(-420.0, -296.0, -330.0, 330.0), 0.0)
++
++
++# ================================================================== fittings
++def _seats(c: Craft, u: float, v0: float, v1: float, f: float, colour: str, trim: str = "#efe6da", facing: int = 1) -> None:
++    """A bench of seats across the cabin, facing the nose: the cushions, the
++    backs, a paper cloth on every headrest."""
++    s = facing
++    a, e = sorted((u - s * 1.0, u + s * 1.7))
++    c.box(a, e, v0, v1, f, f + 1.7, colour)
++    a, e = sorted((u - s * 2.0, u - s * 1.0))
++    c.box(a, e, v0, v1, f, f + 4.6, _shade(colour, -0.16))
++    n = max(1, int(round((v1 - v0) / 2.6)))
++    w = (v1 - v0) / n
++    a, e = sorted((u - s * 1.0, u - s * 0.86))
++    for k in range(n):
++        c.box(a, e, v0 + w * k + 0.5, v0 + w * (k + 1) - 0.5, f + 3.1, f + 4.4, trim, collide=False)
++
++
++def _doorway(c: Craft, u0: float, u1: float, v: float, y0: float, y1: float, colour: str, leaf: float = 0.0,
++             skin: str = WHITE) -> None:
++    """The painted frame round a door in her side, and the door itself swung
++    away along the hull (``leaf`` units toward the nose, or the tail)."""
++    s = math.copysign(1.0, v)
++    for a, e, ya, yb in ((u0 - 0.7, u0, y0, y1 + 0.7), (u1, u1 + 0.7, y0, y1 + 0.7), (u0, u1, y1, y1 + 0.7)):
++        lo, hi = sorted((v, v + s * 0.14))
++        c.box(a, e, lo, hi, ya, yb, colour, collide=False)
++    if leaf:
++        lo, hi = sorted((v, v + s * 0.6))
++        c.box(u0 + leaf, u1 + leaf, lo, hi, y0 + 0.2, y1 - 0.2, skin)
++        lo, hi = sorted((v + s * 0.6, v + s * 0.72))
++        c.box(u0 + leaf + 2.0, u1 + leaf - 2.0, lo, hi, y0 + 4.4, y0 + 7.0, "#2a3444", collide=False)
++
++
++def _airstair(c: Craft, u0: float, u1: float, v: float, top: float, out: int, run: float, colour: str = YELLOW,
++              ground: float = LEVEL, deck: float = 7.0) -> None:
++    """A set of airstairs on its truck: a landing at the door, the flight
++    running straight out from the hull, panelled sides."""
++    lo, hi = sorted((v, v + out * deck))
++    c.box(u0, u1, lo, hi, top - 0.8, top, ALU, studs=True, material="metal")
++    n = max(1, int(math.ceil((top - ground) / 1.6)))
++    c.across(v + out * (deck + run), v + out * deck, u0, u1, ground, top, ALU, rise=1.6, fill=ground)
++    for a, e in ((u0 - 0.6, u0), (u1, u1 + 0.6)):
++        c.box(a, e, lo, hi, top - 0.8, top + 3.0, colour)
++        step = run / n
++        for k in range(0, n, 2):
++            va, vb = v + out * (deck + step * k), v + out * (deck + step * min(n, k + 2))
++            y = top - (top - ground) / n * (k + 1)
++            q0, q1 = sorted((va, vb))
++            c.box(a, e, q0, q1, max(ground, y - 3.4), y + 3.0, colour)
++    # the legs under the landing
++    vv = v + out * (deck - 1.0)
++    q0, q1 = sorted((vv, vv - out * 1.0))
++    for a in (u0 + 0.2, u1 - 1.2):
++        c.box(a, a + 1.0, q0, q1, ground, top - 0.8, GUNMETAL, material="metal")
++
++
++def _bogie(c: Craft, u: float, v: float, top: float, d: float = 5.0, pairs: int = 2, ground: float = LEVEL,
++           wide: float = 4.4, strut: float = 2.0) -> None:
++    """A landing gear leg: the strut, its scissor link, wheels in pairs."""
++    c.box(u - strut / 2.0, u + strut / 2.0, v - strut / 2.0, v + strut / 2.0, ground + d * 0.5, top, CHROME, material="metal")
++    c.box(u - pairs * d * 0.5, u + pairs * d * 0.5, v - 0.7, v + 0.7, ground + d * 0.36, ground + d * 0.64, GUNMETAL, material="metal")
++    turn = [math.pi / 2.0, 0.0, 0.0] if c.fu else [0.0, 0.0, math.pi / 2.0]
++    for k in range(pairs):
++        uu = u + (k - (pairs - 1) / 2.0) * (d + 0.4)
++        for sgn in (-1, 1):
++            vv = v + sgn * wide / 2.0
++            x, z = c.at(uu, vv)
++            y = ground + d / 2.0
++            c.b.cyl([x, y, z], [d, 1.7, d], RUBBER, r=turn, collide=False)
++            c.b.cyl([x, y, z], [d * 0.5, 1.9, d * 0.5], ALU, r=turn, collide=False, material="metal")
++            c.box(uu - d * 0.36, uu + d * 0.36, vv - 0.8, vv + 0.8, ground, ground + d * 0.86, RUBBER)
++
++
++def _pod(c: Craft, front: float, v: float, y: float, r: float, length: float, colour: str, lip: str = CHROME,
++         pylon: float = 0.0, fan: str = "wind") -> None:
++    """An engine: a nacelle eight-sided in boxes, a polished lip, and the fan
++    (which turns: a rig) dark behind it; ``pylon`` is the wing it hangs from."""
++    a, e = front - length, front
++    k = 0.46
++    c.box(a + 3.0, e, v - r * 0.78, v + r * 0.78, y - r * 0.78, y + r * 0.78, colour)
++    for (v0, v1, y0, y1) in ((r * 0.78, r, -r * k, r * k), (-r, -r * 0.78, -r * k, r * k), (-r * k, r * k, r * 0.78, r),
++                             (-r * k, r * k, -r, -r * 0.78)):
++        c.box(a + 4.4, e - 0.5, v + v0, v + v1, y + y0, y + y1, _shade(colour, -0.06))
++    c.box(a, a + 3.0, v - r * 0.52, v + r * 0.52, y - r * 0.52, y + r * 0.52, GUNMETAL, material="metal")
++    c.box(a - 1.6, a, v - r * 0.26, v + r * 0.26, y - r * 0.26, y + r * 0.26, "#6a6470", material="metal")
++    x, z = c.at(e + 0.1, v)
++    turn = [0.0, 0.0, math.pi / 2.0] if c.fu else [math.pi / 2.0, 0.0, 0.0]
++    c.b.cyl([x, y, z], [r * 1.92, 0.8, r * 1.92], lip, r=turn, collide=False, material="metal")
++    x, z = c.at(e + 0.36, v)
++    c.b.cyl([x, y, z], [r * 1.62, 0.4, r * 1.62], "#17131e", r=turn, collide=False)
++    if pylon:
++        c.box(a + 5.0, e - 3.0, v - 0.6, v + 0.6, y + r, pylon, colour)
++    c.fans.append((list(c.at(e + 0.62, v)[:1]) + [y] + list(c.at(e + 0.62, v)[1:]), r * 0.78, fan))
++
++
++def _stabs(c: Craft, te: float, root: float, y: float, n: int, dv: float, chord: Tuple[float, float], sweep: float,
++           colour: str = ALU, t: float = 1.2) -> None:
++    for sgn in (-1, 1):
++        for i in range(n):
++            f = i / float(max(1, n - 1))
++            back = te - sweep * i
++            front = back + chord[0] + (chord[1] - chord[0]) * f
++            a, e = sorted((sgn * (root + dv * i), sgn * (root + dv * (i + 1))))
++            c.box(back, front, a, e, y + 0.3 * i, y + 0.3 * i + t, colour if i % 2 else _shade(colour, -0.05), material="metal")
++
++
++# ================================================================ Big Harriet
++JET = (-66.0, 0.0)            # the root of her nose; she looks up Window Street
++MAIN = 12.4                   # her main deck
++UPPER = 26.0                  # her upper deck, and the roof behind it
++WING_Y = 12.2
++STAIRHOLE = (-68.0, -46.0, 3.4, 10.0)       # up through the ceiling, by the forward galley
++FRONT_DOOR = (-30.0, -23.0)
++WING_DOOR = (-80.0, -73.0)
++REAR_DOOR = (-152.0, -145.0)
++
++
++def _harriet(b: Area, land: Land) -> Craft:
++    """Big Harriet: Air Harrow's last jumbo, and the last thing in the
++    boneyard that still turns over.  Main deck nose to tail, the lounge up
++    top, the flight deck in front of it, both wings, and the roof."""
++    lv = HARROW
++    c = Craft(b, JET[0], JET[1], "x+")
++    tail, nose = -160.0, -10.0
++    doors = [FRONT_DOOR, WING_DOOR, REAR_DOOR]
++    # ---- the belly, the floor
++    c.box(tail, nose, -8.0, 8.0, 8.6, 9.8, ALU, material="metal")
++    c.box(tail, nose, -13.2, 13.2, 9.8, 12.0, ALU, material="metal")
++    c.box(tail, nose, -14.0, 14.0, 12.0, MAIN, "#6f6070")
++    for sgn in (-1, 1):
++        a, e = sorted((sgn * 14.0, sgn * 15.0))
++        for d in doors:
++            c.box(d[0], d[1], a, e, 12.0, MAIN, YELLOW)
++        _side(c, tail, nose, sgn, 14.0, 15.0, [(12.0, 15.8, lv.low), (19.4, 22.8, lv.top)], (15.8, 19.4, lv.band),
++              doors=doors, pitch=7.0, pane=3.0)
++        a, e = sorted((sgn * 11.4, sgn * 14.2))
++        c.box(tail, nose, a, e, 22.8, 24.6, lv.top)
++        # the gold pinstripes either side of the red
++        a, e = sorted((sgn * 15.0, sgn * 15.12))
++        for u0, u1 in _cut(tail, nose, [(d[0] - 0.8, d[1] + 0.8) for d in doors]):
++            c.box(u0, u1, a, e, 14.7, 15.3, lv.trim, collide=False)
++            c.box(u0, u1, a, e, 19.55, 19.85, lv.trim, collide=False)
++        for d, leaf in ((FRONT_DOOR, 8.4), (REAR_DOOR, 8.4), (WING_DOOR, 0.0)):
++            _doorway(c, d[0], d[1], sgn * 15.0, MAIN, 22.0, "#f2b52e", leaf, lv.top)
++    # ---- the ceiling of the main deck, which is the roof aft and the floor of the lounge
++    hu0, hu1, hv0, hv1 = STAIRHOLE
++    for r in carve((tail, nose, -12.2, 12.2), [STAIRHOLE]):
++        c.box(r[0], r[1], r[2], r[3], 24.6, UPPER, lv.top, studs=True)
++    # ---- the nose, in steps; her smile runs round it
++    for (a, e, hw, y0, y1) in ((nose, -5.0, 13.8, 9.2, 25.4), (-5.0, -0.6, 12.0, 9.7, 23.4), (-0.6, 3.0, 9.6, 10.6, 20.8),
++                               (3.0, 5.8, 6.6, 12.0, 18.4), (5.8, 7.6, 3.6, 13.4, 16.8)):
++        c.box(a, e, -hw, hw, y0, y1, lv.top)
++        c.pair(a, e, hw, hw + 0.12, 15.8, 16.8, lv.band, collide=False)
++        c.pair(a, e, hw, hw + 0.12, 14.7, 15.3, lv.trim, collide=False)
++        c.box(e, e + 0.12, -hw, hw, 15.8, 16.8, lv.band, collide=False)
++    for sgn in (-1, 1):
++        c.text("AIR HARROW", -52.0, sgn * 15.0, 21.36, 2.6, lv.ink, depth=0.16)
++        c.text("BIG HARRIET", -45.0, sgn * 11.6, 27.6, 2.2, lv.ink, depth=0.16)
++    # ---- the upper deck: the lounge, and the flight deck with its windscreen
++    for sgn in (-1, 1):
++        _side(c, -76.0, -14.0, sgn, 10.6, 11.6, [(UPPER, 29.2, lv.top), (32.8, 34.8, lv.top)], (29.2, 32.8, lv.top),
++              pitch=7.0, pane=3.4)
++        a, e = sorted((sgn * 8.2, sgn * 10.9))
++        c.box(-76.0, -14.0, a, e, 34.8, 36.6, lv.top)
++    c.box(-76.0, -14.0, -9.2, 9.2, 36.6, 38.0, lv.top, studs=True)
++    c.box(-73.0, -17.0, -4.6, 4.6, 38.0, 38.6, lv.top)
++    c.box(-14.0, -8.6, -10.8, 10.8, 25.4, 29.2, lv.top)
++    c.box(-8.6, -4.0, -8.4, 8.4, 23.4, 27.0, lv.top)
++    c.box(-4.0, -1.0, -5.6, 5.6, 23.4, 25.2, lv.top)
++    # the windscreen: four panes between dark posts, a brow over them
++    for k in range(5):
++        v = -10.0 + k * 5.0
++        c.box(-14.0, -13.0, v - 0.6, v + 0.6, 29.2, 34.6, "#3a3444")
++    c.box(-14.0, -13.0, -10.6, 10.6, 34.6, 36.6, lv.top)
++    c.box(-13.0, -11.8, -10.9, 10.9, 34.4, 36.0, lv.top)
++    for k in range(4):
++        c.box(-13.7, -13.4, -9.4 + k * 5.0, -5.6 + k * 5.0, 29.2, 34.6, "#ffd9a0", material="glass", alpha=0.34)
++    # ---- the tail cone, the fin, the stabilisers
++    for (a, e, hw, y0, y1) in ((-168.0, tail, 13.8, 10.4, 26.0), (-176.0, -168.0, 11.6, 13.0, 25.6),
++                               (-184.0, -176.0, 8.8, 16.2, 25.0), (-191.0, -184.0, 5.8, 19.0, 24.0), (-195.0, -191.0, 2.6, 20.4, 23.0)):
++        c.box(a, e, -hw, hw, y0, y1, lv.top if y0 > 12.0 else lv.top)
++        c.pair(a, e, hw, hw + 0.12, 19.8 if y0 < 16 else 21.6, 20.6 if y0 < 16 else 22.4, lv.band, collide=False)
++    _fin(c, -193.0, 26.0, 48.0, (40.0, 17.0), 9.0, 8, ["#c81f28", "#d8262e", "#d8262e", "#d8262e", "#d8262e", "#d8262e", "#f2b52e", "#d8262e"],
++         "by_harrow", (3.0, 1.6), size=20.0)
++    _stabs(c, -188.0, 5.0, 22.2, 5, 5.4, (20.0, 9.0), 4.4)
++    # ---- the wings, her four engines, the gear
++    for sgn, light in ((-1, "#ff3a2a"), (1, "#3aff7a")):
++        planks = _wing(c, sgn, 13.2, -48.0, WING_Y, 9, 6.6, (44.0, 15.0), 6.6, 0.5, (3.0, 1.2), tip="#d8262e", lights=light)
++        for k, (v, front) in enumerate(((27.0, -44.0), (49.0, -64.0))):
++            _pod(c, front, sgn * v, 6.6, 5.0, 21.0, WHITE, pylon=10.6 + k * 1.4,
++                 fan="three" if (sgn < 0 and k == 0) else "wind")
++        for i in (2, 5):
++            v0, v1, back, front, top = planks[i]
++            x, z = c.at(back + 6.0, sgn * (v0 + v1) / 2.0)
++            b.box([x, top + 0.02, z], [5.2, 0.05, 1.3], "#f6f2ea", collide=False)
++        _bogie(c, -92.0, sgn * 17.0, 9.4)
++        _bogie(c, -80.0, sgn * 6.0, 8.6)
++    _bogie(c, -16.0, 0.0, 9.2, d=4.4, pairs=1, wide=3.6)
++    # ---- a paper plane, folded out of a boarding card, on the tip of her nose
++    x, z = c.at(6.8, 0.0)
++    b.box([x, 16.8 + 0.12, z], [1.3, 0.1, 0.9], "#ffffff", collide=False)
++    b.box([x + 0.1, 16.8 + 0.3, z], [1.1, 0.36, 0.08], "#e6eef6", collide=False)
++    _harriet_cabins(b, c, lv)
++    # ---- the ways up: airstairs forward on both sides, the paint crew's scaffold aft
++    for out in (-1, 1):
++        _airstair(c, FRONT_DOOR[0], FRONT_DOOR[1], out * 15.0, MAIN, out, 22.0, YELLOW if out < 0 else "#3f8fd8")
++    _scaffold_aft(b, c)
++    return c
++
++
++def _harriet_cabins(b: Area, c: Craft, lv: Livery) -> None:
++    f = MAIN
++    # ---- bulkheads: the nose cupboard forward, the aft pressure bulkhead
++    c.box(-11.0, -10.0, -14.0, 14.0, f, 24.6, "#e8dccb")
++    c.box(-160.0, -159.0, -14.0, 14.0, f, 24.6, "#e8dccb")
++    # ---- first class, forward: armchairs you could live in
++    for (u, v) in ((-17.0, -10.6), (-17.0, 10.6), (-37.0, -10.8), (-37.0, 0.0)):
++        _seats(c, u, v - 2.4, v + 2.4, f, "#d9862f", "#fff3dc")
++    c.box(-14.6, -11.0, -3.2, 3.2, f, f + 3.4, "#7a4a2a")
++    c.box(-11.12, -11.0, -5.0, 5.0, f + 5.0, f + 9.6, "#2b6f9a", collide=False)
++    # ---- the stair to the lounge, wound against the port side
++    u0, u1, v0, v1 = STAIRHOLE
++    c.flight(-44.0, -68.0, v0, v1, f, UPPER, "#c8552a", rise=1.55, fill=f, lights="#ffcf7a")
++    c.box(-68.0, -44.0, v0 - 0.5, v0, UPPER, UPPER + 2.8, "#b98a3c")
++    c.box(u1, u1 + 0.6, v0 - 0.5, v1 + 0.6, UPPER, UPPER + 2.8, "#b98a3c")
++    # ---- economy: three abreast, two aisles you can fight down
++    for k in range(8):
++        u = -91.0 - k * 7.0
++        for q, (a, e) in enumerate(((-13.8, -10.6), (-3.2, 3.2), (10.6, 13.8))):
++            if (k * 3 + q) % 7 == 5:
++                continue
++            _seats(c, u, a, e, f, lv.seat if (k + q) % 2 else "#a82a34")
++    for sgn in (-1, 1):
++        a, e = sorted((sgn * 11.0, sgn * 14.0))
++        for r0, r1 in ((-144.0, -84.0),):
++            c.box(r0, r1, a, e, f + 7.6, f + 9.4, "#f0e8dc")
++            a2, e2 = sorted((sgn * 10.88, sgn * 11.0))
++            c.box(r0, r1, a2, e2, f + 7.8, f + 8.1, "#ffcf7a", material="neon", collide=False)
++        # the aisle carpets, the little lights that lead you out
++        a, e = sorted((sgn * 3.8, sgn * 9.8))
++        c.box(-146.0, -85.0, a, e, f, f + 0.06, "#8e3a48", collide=False)
++    # ---- the galleys: aft, and by the wing
++    c.box(-158.6, -155.6, -13.8, -7.0, f, f + 8.4, ALU, material="metal")
++    c.box(-158.6, -155.6, 7.0, 13.8, f, f + 8.4, ALU, material="metal")
++    for v in (-12.0, -9.0, 9.0, 12.0):
++        c.box(-155.6, -155.5, v - 1.1, v + 1.1, f + 0.6, f + 3.8, "#d8262e" if v < 0 else "#3f8fd8", collide=False)
++    c.box(-157.0, -154.6, -2.0, 2.0, f, f + 4.0, "#5b6470", material="metal")
++    c.box(-70.0, -47.0, -13.8, -11.2, f, f + 8.4, "#e8dccb")
++    for k in range(4):
++        c.box(-68.4 + k * 5.6, -64.6 + k * 5.6, -11.2, -11.08, f + 0.6, f + 7.4, ["#d9862f", "#7a4a2a"][k % 2], collide=False)
++    for (u, v, length) in ((-26.0, 0.0, 18.0), (-114.0, -6.8, 50.0), (-114.0, 6.8, 50.0), (-76.0, 0.0, 10.0), (-152.0, 0.0, 8.0), (-57.0, -5.0, 18.0)):
++        x, z = c.at(u, v)
++        strip_light(b, x, z, 24.6, length, "x", WARM)
++    # green running men over every door
++    for d in (FRONT_DOOR, WING_DOOR, REAR_DOOR):
++        for sgn in (-1, 1):
++            a, e = sorted((sgn * 13.7, sgn * 14.0))
++            c.box((d[0] + d[1]) / 2.0 - 1.6, (d[0] + d[1]) / 2.0 + 1.6, a, e, 22.9, 24.1, "#2fd86a", material="neon", collide=False)
++    # ---- the lounge upstairs: orange shag, the bar, the mirror ball (a rig)
++    y = UPPER
++    for r in carve((-75.0, -32.0, -10.6, 10.6), [(-68.0, -45.4, 2.9, 10.6)]):
++        c.box(r[0], r[1], r[2], r[3], y, y + 0.12, "#e0702a", collide=False)
++    c.box(-66.0, -46.0, -6.4, -4.4, y, y + 3.4, "#7a4326")
++    c.box(-66.4, -45.6, -6.6, -4.0, y + 3.4, y + 3.8, "#f2b52e")
++    c.box(-64.0, -48.0, -10.6, -9.4, y, y + 6.6, "#5e3019")
++    for k in range(10):
++        c.box(-63.0 + k * 1.5, -62.4 + k * 1.5, -9.4, -8.9, y + 4.2, y + 5.6 + (k % 3) * 0.3,
++              ["#3ac8a8", "#f2487f", "#ffc21f", "#58b6dd"][k % 4], material="neon", collide=False)
++    for u in (-63.0, -58.0, -53.0, -48.0):
++        x, z = c.at(u, -2.4)
++        b.cyl([x, y + 1.3, z], [1.7, 2.6, 1.7], "#d8262e")
++    for (u, v) in ((-40.0, -8.0), (-35.4, -8.0), (-40.0, 8.0)):
++        x, z = c.at(u, v)
++        b.cyl([x, y + 1.2, z], [3.4, 2.4, 3.4], "#ffe6b8")
++    c.box(-37.6, -32.6, 7.4, 10.4, y, y + 2.0, "#c8552a")
++    # the bulkheads: aft with a door out onto the roof, forward with one to the flight deck
++    for (u, d0, d1) in ((-76.0, -7.0, -0.6), (-32.0, -3.2, 3.2)):
++        for v0, v1 in ((-10.6, d0), (d1, 10.6)):
++            c.box(u, u + 1.0, v0, v1, y, 34.8, "#b9652f")
++        c.box(u, u + 1.0, d0, d1, y + 8.4, 34.8, "#b9652f")
++        c.box(u, u + 1.0, -8.2, 8.2, 34.8, 36.6, "#b9652f")
++    for k in range(3):
++        c.box(-32.12, -32.0, 4.2 + k * 2.0, 5.4 + k * 2.0, y + 0.6, y + 7.8, ["#ffc21f", "#f2701f", "#7a3a20"][k], collide=False)
++        c.box(-32.12, -32.0, -9.4 + k * 2.0, -8.2 + k * 2.0, y + 0.6, y + 7.8, ["#7a3a20", "#f2701f", "#ffc21f"][k], collide=False)
++    for u in (-64.0, -48.0, -36.0):
++        x, z = c.at(u, -1.0)
++        strip_light(b, x, z, 36.6, 8.0, "x", "#ffb45a")
++    # ---- the flight deck: the panel, two seats, the starter for number three
++    c.box(-17.0, -14.0, -10.0, 10.0, y, y + 3.2, "#3d3a48")
++    c.box(-17.12, -17.0, -9.0, 9.0, y + 1.4, y + 3.0, "#1c1a26", collide=False)
++    for k in range(12):
++        c.box(-17.24, -17.12, -8.4 + k * 1.45, -7.5 + k * 1.45, y + 1.8, y + 2.6,
++              ["#3aff7a", "#ffc21f", "#ff5a3a", "#58d8ff"][k % 4], material="neon", collide=False)
++    for v in (-6.4, 6.4):
++        _seats(c, -21.6, v - 1.7, v + 1.7, y, "#4b5a6a")
++    c.box(-20.4, -17.0, -1.4, 1.4, y, y + 2.6, "#3d3a48")
++    c.box(-19.8, -18.8, -0.9, 0.9, y + 2.6, y + 3.1, "#ff3a2a", material="neon", collide=False)
++    supply_ammo(b, *_xyz(c, -27.6, -8.2, y), facing="z+")
++    lx, lz = c.at(-24.0, 0.0)
++    b.set_lure(lx, y, lz, "number three's starter", "Start number three", "ll_boneyard_engine", (-104.0, LEVEL, -58.0))
++    # ---- supplies aboard
++    supply_ammo(b, *_xyz(c, -76.5, 0.0, f), facing="x+")
++    supply_med(b, *_xyz(c, -41.4, 12.2, f), facing="z-")
++
++
++def _xyz(c: Craft, u: float, v: float, y: float) -> Tuple[float, float, float]:
++    x, z = c.at(u, v)
++    return x, y, z
++
++
++def _scaffold_aft(b: Area, c: Craft) -> None:
++    """The paint crew's scaffold on her port quarter: up to the rear door,
++    and on up to the roof."""
++    y1, y2 = MAIN, UPPER
++    # the first flight, ground to the rear door's landing
++    c.flight(-119.0, -142.0, 22.0, 28.4, LEVEL, y1, "#d9a441", rise=1.55, fill=LEVEL)
++    c.box(-152.6, -142.0, 15.0, 28.4, y1 - 0.8, y1, WOOD_LIGHT, studs=True)
++    c.flight(-142.0, -118.0, 15.4, 21.8, y1, y2, "#d9a441", rise=1.55, fill=y1 - 0.8)
++    c.box(-118.0, -110.0, 12.2, 21.8, y2 - 0.8, y2, WOOD_LIGHT, studs=True)
++    for (u, v, top) in ((-152.0, 27.8, y1 + 3.2), (-142.6, 27.8, y1 + 3.2), (-152.0, 15.8, y1 - 0.8), (-110.6, 21.2, y2 + 3.4),
++                        (-117.4, 21.2, y2 - 0.8), (-130.0, 21.2, y1 - 0.8 + 5.0), (-110.6, 15.8, y2 - 0.8)):
++        c.box(u - 0.4, u + 0.4, v - 0.4, v + 0.4, LEVEL, top, ORANGE, material="metal")
++    c.box(-152.6, -152.0, 15.0, 27.4, y1, y1 + 3.0, ORANGE)
++    c.box(-151.6, -143.0, 27.8, 28.4, y1, y1 + 3.0, ORANGE)
++    c.box(-110.6, -110.0, 12.2, 20.8, y2, y2 + 3.0, ORANGE)
++    c.box(-117.0, -111.0, 21.2, 21.8, y2, y2 + 3.0, ORANGE)
++    # pots of the red they were using
++    for (u, v, colour) in ((-150.0, 24.0, "#d8262e"), (-148.0, 25.6, "#d8262e"), (-149.4, 21.6, "#f2b52e")):
++        x, z = c.at(u, v)
++        b.cyl([x, y1 + 0.9, z], [1.6, 1.8, 1.6], colour)
++
++
++# =============================================================== single aisles
++def _tube(c: Craft, u0: float, u1: float, f: float, lv: Livery, hw: float = 10.0, left: Sequence[Tuple[float, float]] = (),
++          right: Sequence[Tuple[float, float]] = (), pitch: float = 6.0, pane: float = 2.8, glass: bool = True,
++          floor: str = "#6f6070", blank: Sequence[Tuple[float, float]] = (), belly: bool = True, frames: str = YELLOW,
++          leaves: bool = True, first: float = 0.0, roof: Sequence[Rect] = ()) -> None:
++    """A length of single-aisle fuselage, floor at ``f``: hollow, walked end to
++    end, its ends left open (see _nose, _tail and _bulkhead).  ``roof`` are
++    hatches ((u0, u1, v0, v1)) left open through the crown."""
++    if belly:
++        c.box(u0, u1, -hw * 0.5, hw * 0.5, f - 2.9, f - 2.0, lv.belly, material="metal")
++        c.box(u0, u1, -hw * 0.88, hw * 0.88, f - 2.0, f - 0.4, lv.belly, material="metal")
++    vin = hw - 0.9
++    c.box(u0, u1, -vin, vin, f - 0.4, f, floor)
++    for sgn, doors in ((1, left), (-1, right)):
++        a, e = sorted((sgn * vin, sgn * hw))
++        for d in doors:
++            c.box(max(d[0], u0), min(d[1], u1), a, e, f - 0.4, f, frames)
++        _side(c, u0, u1, sgn, vin, hw, [(f - 0.4, f + 3.4, lv.low), (f + 6.8, f + 9.4, lv.top)], (f + 3.4, f + 6.8, lv.band),
++              doors=doors, pitch=pitch, pane=pane, glass=glass, blank=blank, first=first)
++        a, e = sorted((sgn * (hw - 2.8), sgn * (hw - 0.7)))
++        c.box(u0, u1, a, e, f + 9.4, f + 11.4, lv.top)
++        a, e = sorted((sgn * hw, sgn * (hw + 0.12)))
++        for q0, q1 in _cut(u0, u1, [(d[0] - 0.8, d[1] + 0.8) for d in doors]):
++            c.box(q0, q1, a, e, f + 2.4, f + 2.9, lv.trim, collide=False)
++        for d in doors:
++            _doorway(c, d[0], d[1], sgn * hw, f, f + 8.7, lv.trim, 8.2 if leaves and d[1] + 9.0 < u1 else (-8.2 if leaves and d[0] - 9.0 > u0 else 0.0),
++                     lv.top)
++    for r in carve((u0, u1, -(hw - 2.5), hw - 2.5), list(roof)):
++        c.box(r[0], r[1], r[2], r[3], f + 11.4, f + 12.6, lv.top, studs=True)
++
++
++def _nose(c: Craft, u: float, f: float, lv: Livery, hw: float = 10.0, eyes: str = "#1c2433") -> float:
++    """The nose of a single aisle, in steps, its windscreen dark."""
++    k = hw / 10.0
++    for (a, e, w, y0, y1) in ((0.0, 4.6, 9.4, -2.6, 12.0), (4.6, 8.6, 8.0, -2.1, 9.8), (8.6, 12.0, 6.2, -1.5, 6.9),
++                              (12.0, 14.6, 4.2, -0.6, 4.8), (14.6, 16.2, 2.0, 0.6, 3.2)):
++        c.box(u + a * k, u + e * k, -w * k, w * k, f + y0, f + y1, lv.top)
++        c.pair(u + a * k, u + e * k, w * k, w * k + 0.12, f + 2.4, f + 2.9, lv.trim, collide=False)
++        c.pair(u + a * k, u + e * k, w * k, w * k + 0.1, f + 3.4, f + 4.6, lv.band, collide=False)
++        c.box(u + e * k, u + e * k + 0.1, -w * k, w * k, f + 3.4, f + 4.6, lv.band, collide=False)
++    # the windscreen: across the step over the second tier, and round its corners
++    c.box(u + 4.6 * k, u + 4.6 * k + 0.16, -7.4 * k, -0.4, f + 9.8, f + 11.6, eyes, collide=False, material="glass")
++    c.box(u + 4.6 * k, u + 4.6 * k + 0.16, 0.4, 7.4 * k, f + 9.8, f + 11.6, eyes, collide=False, material="glass")
++    c.box(u + 8.6 * k, u + 8.6 * k + 0.16, -6.4 * k, 6.4 * k, f + 7.2, f + 9.3, eyes, collide=False, material="glass")
++    c.pair(u + 5.2 * k, u + 8.2 * k, 8.0 * k, 8.0 * k + 0.16, f + 7.2, f + 9.3, eyes, collide=False, material="glass")
++    return u + 16.2 * k
++
++
++def _tail(c: Craft, u: float, f: float, lv: Livery, hw: float = 10.0, stabs: bool = True) -> float:
++    """The tail cone, running aft from ``u``, sweeping up off the ground."""
++    k = hw / 10.0
++    for (a, e, w, y0, y1) in ((0.0, 6.0, 9.4, -1.6, 12.4), (6.0, 12.0, 7.8, 0.8, 12.2), (12.0, 18.0, 6.0, 3.4, 11.9),
++                              (18.0, 24.0, 4.2, 5.8, 11.5), (24.0, 28.0, 2.2, 7.6, 10.9)):
++        c.box(u - e * k, u - a * k, -w * k, w * k, f + y0, f + y1, lv.top)
++        if y0 < 3.0:
++            c.pair(u - e * k, u - a * k, w * k, w * k + 0.12, f + 3.4, f + 6.8, lv.band, collide=False)
++    c.box(u - 28.0 * k - 1.0, u - 28.0 * k, -1.0, 1.0, f + 8.6, f + 10.0, GUNMETAL, material="metal")
++    if stabs:
++        _stabs(c, u - 25.0 * k, 3.6 * k, f + 9.0, 4, 4.4 * k, (13.0 * k, 6.0 * k), 2.6 * k)
++    return u - 28.0 * k
++
++
++def _bulkhead(c: Craft, u: float, f: float, hw: float, colour: str, door: Optional[Tuple[float, float]] = None,
++              t: float = 0.8, head: float = 8.6) -> None:
++    """A wall across the cabin, floor to crown, with a doorway in it if it
++    has one."""
++    vin = hw - 0.9
++    if door:
++        for a, e in ((-vin, door[0]), (door[1], vin)):
++            c.box(u, u + t, a, e, f, f + 9.4, colour)
++        c.box(u, u + t, door[0], door[1], f + head, f + 9.4, colour)
++    else:
++        c.box(u, u + t, -vin, vin, f, f + 9.4, colour)
++    c.box(u, u + t, -(hw - 2.8), hw - 2.8, f + 9.4, f + 11.4, colour)
++
++
++def _cabin(c: Craft, u0: float, u1: float, f: float, lv: Livery, hw: float = 10.0, skip: Sequence[Tuple[int, int]] = (),
++           pitch: float = 6.0, carpet: str = "", bins: bool = True, first: float = 3.0, lamp: str = WARM) -> int:
++    """Rows of seats either side of a wide aisle, the lockers over them, the
++    little lights along the floor.  ``skip`` leaves out (row, side)."""
++    row = 0
++    u = u1 - first
++    vin = hw - 0.9
++    while u > u0 + 2.4:
++        for side in (-1, 1):
++            if (row, side) in skip:
++                continue
++            a, e = sorted((side * (vin - 5.0), side * (vin - 0.1)))
++            _seats(c, u, a, e, f, lv.seat if row % 3 else _shade(lv.seat, 0.22))
++        u -= pitch
++        row += 1
++    if carpet:
++        c.box(u0, u1, -3.4, 3.4, f, f + 0.06, carpet, collide=False)
++    if bins:
++        for sgn in (-1, 1):
++            a, e = sorted((sgn * (vin - 3.4), sgn * vin))
++            c.box(u0, u1, a, e, f + 7.4, f + 9.3, "#efe8dc")
++            a, e = sorted((sgn * (vin - 3.52), sgn * (vin - 3.4)))
++            c.box(u0, u1, a, e, f + 7.6, f + 7.9, lamp, material="neon", collide=False)
++    return row
++
++
++def _roof_text(c: Craft, text: str, u: float, f: float, hw: float, h: float, ink: str) -> None:
++    for sgn in (-1, 1):
++        c.text(text, u, sgn * hw, f + 8.1, h, ink, depth=0.16)
++
++
++def _steps_up(c: Craft, d: Tuple[float, float], v: float, f: float, ground: float, run: float, colour: str, rise: float = 1.6) -> None:
++    """Steps from the ground up to a door in her side."""
++    out = math.copysign(1.0, v)
++    c.across(v + out * run, v, d[0], d[1], ground, f, colour, rise=rise, fill=ground - 0.2)
++
++
++# ================================================================ Pan-Galactic
++TRI = (-110.0, -112.0)
++TRI_F = 11.4
++TRI_ROOF = TRI_F + 12.6
++
++
++def _galactic(b: Area, land: Land) -> Craft:
++    """The Pan-Galactic trijet, her wing all but touching Big Harriet's: the
++    airstair under her tail, and the third engine up through the fin -- which
++    you can walk through."""
++    lv, f, hw = GALACTIC, TRI_F, 10.0
++    c = Craft(b, TRI[0], TRI[1], "x+")
++    front, over, u0 = (-14.0, -7.0), (-53.0, -46.0), -96.0
++    _tube(c, u0, 0.0, f, lv, hw, left=[front, over], right=[over], floor="#3a3a5c")
++    _nose(c, 0.0, f, lv, hw)
++    _bulkhead(c, -1.0, f, hw, "#d8d4e4")
++    _roof_text(c, "PAN-GALACTIC", -30.0, f, hw, 2.2, "#1f2f86")
++    _cabin(c, -90.0, -16.0, f, lv, hw, skip=[(5, -1), (5, 1), (6, -1), (6, 1), (2, -1), (9, 1), (10, -1)], carpet="#1f2f86", lamp="#9fb4ff")
++    # stars in the ceiling: she only ever flew at night
++    for k in range(26):
++        u, v = -92.0 + (k * 37 % 90), -6.0 + (k * 53 % 12)
++        c.box(u, u + 0.5, v, v + 0.5, f + 11.2, f + 11.44, ["#ffffff", "#ffe9a0", "#a8c4ff"][k % 3], material="neon", collide=False)
++    # ---- the tail: open underneath for the ventral stair, engine three over it
++    _bulkhead(c, u0, f, hw, "#d8d4e4", door=(-3.4, 3.4))
++    for (a, e, w, y0, y1) in ((-104.0, u0, 9.4, 20.6, 23.8), (-111.0, -104.0, 7.8, 20.2, 23.8), (-117.0, -111.0, 6.0, 20.0, 23.8),
++                              (-123.0, -117.0, 4.0, 20.0, 23.4)):
++        c.box(a, e, -w, w, y0, y1, lv.top)
++    for sgn in (-1, 1):
++        a, e = sorted((sgn * 8.2, sgn * 9.4))
++        c.box(-104.0, u0, a, e, f + 1.0, 20.6, lv.low)
++    c.flight(-117.0, u0, -3.4, 3.4, LEVEL, f, ALU, rise=1.6, fill=LEVEL)
++    c.pair(-109.0, u0, 3.4, 3.9, f - 4.0, f + 2.4, lv.band)
++    c.pair(-117.0, -109.0, 3.4, 3.9, LEVEL, f - 3.6, lv.band)
++    # engine three: a tunnel you can stand up in, its lip polished, the fin on its back
++    y = TRI_ROOF
++    e0, e1 = -112.0, -78.0
++    c.box(e0, e1, -6.8, 6.8, y, y + 0.8, "#3f3a4c", studs=True)
++    for sgn in (-1, 1):
++        a, e = sorted((sgn * 5.4, sgn * 7.0))
++        c.box(e0, e1, a, e, y + 0.8, y + 10.0, lv.band)
++        a, e = sorted((sgn * 4.0, sgn * 5.4))
++        c.box(e0, e1, a, e, y + 9.0, y + 10.0, "#2a2838")
++        a, e = sorted((sgn * 7.0, sgn * 7.9))
++        c.box(e0 + 3.0, e1 - 2.0, a, e, y + 2.4, y + 8.6, lv.low)
++        a, e = sorted((sgn * 5.2, sgn * 7.4))
++        c.box(e1, e1 + 1.2, a, e, y + 0.8, y + 10.6, CHROME, material="metal")
++    c.box(e0, e1, -6.2, 6.2, y + 10.0, y + 11.8, lv.band)
++    c.box(e1, e1 + 1.2, -7.4, 7.4, y + 10.6, y + 12.4, CHROME, material="metal")
++    for k in range(5):                        # rings of light down the inside of it
++        u = e0 + 4.0 + k * 6.6
++        for sgn in (-1, 1):
++            a, e = sorted((sgn * 5.26, sgn * 5.4))
++            c.box(u, u + 0.6, a, e, y + 0.8, y + 9.0, "#5fd0ff" if k % 2 else "#ff9a4a", material="neon", collide=False)
++    _fin(c, e0 + 1.0, y + 11.8, 27.0, (32.0, 13.0), 7.0, 6, lv.fin, "by_galactic", (2.4, 1.4), size=14.0)
++    _stabs(c, e0 - 12.0, 4.0, 22.4, 4, 4.8, (15.0, 7.0), 3.0)
++    # ---- the wings, the two engines under them, the gear
++    for sgn, light in ((-1, "#ff3a2a"), (1, "#3aff7a")):
++        _wing(c, sgn, 9.4, -33.0, f - 0.2, 6, 5.2, (28.0, 11.0), 4.6, 0.4, (2.2, 1.0), tip=lv.band, lights=light)
++        _pod(c, -31.0, sgn * 22.0, 5.8, 4.2, 17.0, lv.low, pylon=f - 1.4)
++        _bogie(c, -54.0, sgn * 12.0, f - 2.0, d=4.4)
++    _bogie(c, -8.0, 0.0, f - 2.9, d=4.0, pairs=1, wide=3.2)
++    # ---- the airstair forward, facing Big Harriet's across the apron
++    _airstair(c, front[0], front[1], hw, f, 1, 20.0, "#f2c83a", deck=6.0)
++    # ---- the engine shop's scaffold: up behind her to the tailpipe of number three
++    top = y + 0.8
++    c.box(e0 - 9.0, e0, -8.0, 8.0, top - 0.8, top, WOOD_LIGHT, studs=True)
++    c.box(e0 - 9.0, e0 - 8.4, -8.0, 8.0, top, top + 3.0, "#3a55c8")
++    mid = 12.8
++    c.across(30.0, 8.0, e0 - 8.4, e0 - 2.0, mid, top, "#6f86d8", rise=1.55, fill=mid - 0.8)
++    c.box(e0 - 15.4, e0 - 2.0, 30.0, 38.0, mid - 0.8, mid, WOOD_LIGHT, studs=True)
++    c.across(8.6, 30.0, e0 - 15.4, e0 - 9.4, LEVEL, mid, "#6f86d8", rise=1.55, fill=LEVEL)
++    for (u, v, t) in ((e0 - 8.6, -7.6, top - 0.8), (e0 - 0.6, -7.6, top - 0.8), (e0 - 15.0, 37.6, mid + 3.0), (e0 - 2.4, 37.6, mid + 3.0),
++                      (e0 - 2.4, 30.4, mid - 0.8)):
++        c.box(u - 0.4, u + 0.4, v - 0.4, v + 0.4, LEVEL, t, "#3a55c8", material="metal")
++    c.box(e0 - 14.6, e0 - 2.8, 37.4, 38.0, mid, mid + 3.0, "#3a55c8")
++    c.box(e0 - 15.4, e0 - 14.8, 30.0, 37.2, mid, mid + 3.0, "#3a55c8")
++    supply_ammo(b, *_xyz(c, -92.0, -6.2, f), facing="z+")
++    supply_ammo(b, *_xyz(c, -60.0, 0.0, y), facing="x+")
++    return c
++
++
++# =============================================================== Flamingo Air
++FLA = (-146.0, -246.0)
++FLA_F = 3.6
++
++
++def _flamingo(b: Area, land: Land) -> Craft:
++    """Flamingo Air 713, down on her belly in the sand south of the runway.
++    Boarding was completed.  Somebody in 13F is waiting for the peanuts."""
++    lv, f, hw = FLAMINGO, FLA_F, 10.0
++    c = Craft(b, FLA[0], FLA[1], "x+")
++    front, over, rear, u0 = (-14.0, -7.0), (-50.0, -43.0), (-88.0, -81.0), -92.0
++    _tube(c, u0, 0.0, f, lv, hw, left=[front, over, rear], right=[front, over, rear], floor="#c9607f")
++    _nose(c, 0.0, f, lv, hw)
++    _bulkhead(c, -1.0, f, hw, "#ffd8e4")
++    _bulkhead(c, u0, f, hw, "#ffd8e4")
++    _tail(c, u0, f, lv, hw)
++    _fin(c, u0 - 27.0, f + 12.2, 25.0, (24.0, 10.0), 5.4, 6, lv.fin, "by_flamingo", (2.0, 1.2), size=13.0)
++    _roof_text(c, "FLAMINGO AIR", -28.0, f, hw, 2.2, WHITE)
++    _cabin(c, -79.0, -16.0, f, lv, hw, skip=[(4, -1), (4, 1), (5, -1), (5, 1), (1, 1), (8, -1)], carpet="#19a8a0", lamp="#ff9ac0")
++    for sgn, light in ((-1, "#ff3a2a"), (1, "#3aff7a")):
++        _wing(c, sgn, 9.4, -31.0, f - 0.2, 4, 5.4, (26.0, 12.0), 4.6, 0.3, (1.8, 1.0), tip=lv.band, lights=light)
++        for d in (front, rear):
++            _steps_up(c, d, sgn * hw, f, 0.0, 6.0, "#ffb7d0")
++    # the crew's trolley, still in the aisle by the galley
++    c.box(-91.0, -88.6, -8.8, -3.8, f, f + 7.4, ALU, material="metal")
++    c.box(-91.0, -88.6, 3.8, 8.8, f, f + 7.4, ALU, material="metal")
++    # the drift the wind has built against her
++    for (a, e, v0, v1, h) in ((-78.0, -52.0, -13.6, -10.0, 1.3), (-74.0, -56.0, -16.8, -13.6, 0.7), (-40.0, -18.0, 10.0, 13.0, 1.1)):
++        c.box(a, e, v0, v1, 0.0, h, SAND_HI, studs=True)
++    supply_med(b, *_xyz(c, -90.0, 0.0, f), facing="x+")
++    return c
++
++
++# ================================================================ the Overrun
++OVR = (118.0, -182.0)
++OVR_F = 4.2
++
++
++def _overrun(b: Area, land: Land) -> Craft:
++    """Sunny Side 86.  The arroyo took the runway in the night, and nobody
++    had told the crew; she stopped with her nose on the far bank, and has
++    been the way across ever since."""
++    lv, f, hw = SUNNY, OVR_F, 10.0
++    c = Craft(b, OVR[0], OVR[1], "x+")
++    front, rear, u0 = (-14.0, -7.0), (-94.0, -87.0), -98.0
++    _tube(c, u0, 0.0, f, lv, hw, left=[front, rear], right=[front, rear], floor="#c98a3a")
++    _nose(c, 0.0, f, lv, hw)
++    _bulkhead(c, -1.0, f, hw, "#fff0c4")
++    _bulkhead(c, u0, f, hw, "#fff0c4")
++    _tail(c, u0, f, lv, hw)
++    _fin(c, u0 - 27.0, f + 12.2, 24.0, (24.0, 10.0), 5.4, 6, lv.fin, "by_sunny", (2.0, 1.2), size=13.0)
++    _roof_text(c, "SUNNY SIDE AIRWAYS", -44.0, f, hw, 2.2, lv.ink)
++    _cabin(c, -84.0, -16.0, f, lv, hw, skip=[(2, 1), (3, 1), (6, -1), (7, -1), (9, 1), (10, 1)], carpet="#f28a1c", lamp="#ffd76a")
++    for sgn, light in ((-1, "#ff3a2a"), (1, "#3aff7a")):
++        _wing(c, sgn, 9.4, -30.0, f - 0.2, 5, 5.2, (28.0, 13.0), 4.6, 0.3, (1.8, 1.0), tip=lv.band, lights=light)
++        for d in (front, rear):
++            # the slides blew when she stopped: yellow, ribbed, still up
++            _steps_up(c, d, sgn * hw, f, LEVEL, 9.0, "#ffd21f", rise=0.8)
++            a, e = sorted((sgn * hw, sgn * (hw + 9.0)))
++            for u in (d[0] - 1.0, d[1]):
++                c.box(u, u + 1.0, a, e, 0.0, 2.6, "#ff9a1f")
++    supply_ammo(b, *_xyz(c, -48.0, 6.0, f), facing="z-")
++    return c
+diff --git a/app/models/areas/last_light/boneyard.py b/app/models/areas/last_light/boneyard.py
+new file mode 100644
+index 0000000..56f53a6
+--- /dev/null
++++ b/app/models/areas/last_light/boneyard.py
+@@ -0,0 +1,12 @@
++"""The Boneyard: what the website and the bots' chat know about it (the place
++itself is app/game/maps/lastlight/boneyard.py)."""
++
++AREA = {
++    "name": "The Boneyard",
++    "blurb": "Where airliners go to retire: hundreds of them on a dry lake in the desert, and the salvage town of "
++             "Final Approach, built out of the ones that were cut up. Sundown. Hold the airship hangar's workshop, "
++             "cross the arroyo on a jumbo's wing, fight down the aisles nose to tail, out over the wings and up "
++             "through the tail engine, take the control tower and the church in the nose cone -- and start the last "
++             "engine that still turns to bring the whole horde running onto the apron between the wings. Somebody in "
++             "13F is still waiting for the peanuts.",
++}
+diff --git a/static/js/worlds/last_light/boneyard.js b/static/js/worlds/last_light/boneyard.js
+new file mode 100644
+index 0000000..12fbdb3
+--- /dev/null
++++ b/static/js/worlds/last_light/boneyard.js
+@@ -0,0 +1,53 @@
++/* The Boneyard -- work in progress. */
++(function (global) {
++  'use strict';
++  var TAU = Math.PI * 2;
++  var Rigs = global.Rigs;
++  if (Rigs) {
++    var frame = Rigs.frame, child = Rigs.child, point = Rigs.point;
++    var hash = Rigs.hash, wander = Rigs.wander, clamp = Rigs.clamp, approach = Rigs.approach;
++
++    /* The light of the hour.  Everywhere else the renderer's sun is white;
++       here it is on the horizon, and whatever it looks at goes gold.  It is
++       handed back the moment another sky is set. */
++    var GOLDEN = [1.34, 0.93, 0.64];
++    function goldenHour(r) {
++      if (!r || !r.setSky || r.goldenHour) return;
++      var white = r.sunColor;
++      r.goldenHour = true;
++      r.sunColor = GOLDEN;
++      r.setSky = function (sky) {
++        delete r.setSky;
++        r.goldenHour = false;
++        r.sunColor = white;
++        r.setSky(sky);
++      };
++    }
++
++    /* The sun: a great red disc standing on the horizon at the end of
++       Window Street, built of bars that slide against each other in the
++       heat.  It is always as far away as the eye can see, so nothing on
++       the map is ever behind it. */
++    Rigs.register('boneyard_sun', function (spec) {
++      var tan = spec.tan || 0.25, N = 22;
++      return {
++        radius: 1e6,
++        draw: function (pen, t) {
++          goldenHour(pen.r);
++          var eye = pen.eye || [0, 6, 0];
++          var D = Math.min((pen.r && pen.r.far) || 900, 1400) * 0.93;
++          var R = D * 0.17, cx = eye[0] - D, cy = eye[1] + D * tan * 0.86, cz = eye[2];
++          var f = frame([cx, cy, cz], 0);
++          for (var k = 0; k < N; k++) {
++            var u = (k + 0.5) / N * 2 - 1;              // -1 at the foot, 1 at the top
++            var w = Math.sqrt(1 - u * u) * R;
++            var low = clamp(0.5 - u * 0.5, 0, 1);
++            var slip = Math.sin(t * 1.7 + k * 1.3) * R * 0.02 * low * low + Math.sin(t * 0.6 + k * 0.5) * R * 0.012 * low;
++            var c = u > 0.45 ? '#ff7a1e' : (u > 0.05 ? '#ff5614' : (u > -0.4 ? '#f23510' : '#d92310'));
++            pen.part(f, 'box', [0, u * R, slip], [1, R * 2 / N + 0.6, w * 2], c, { m: 'neon' });
++          }
++        }
++      };
++    });
++  }
++})(window);

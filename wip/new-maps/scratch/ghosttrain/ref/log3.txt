@@ -1,0 +1,8 @@
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/highland_spec0.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/highland_spec1.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/highland_spec2.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/highland_spec3.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/highland_over0.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/highland_over1.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/highland_over2.png
+done

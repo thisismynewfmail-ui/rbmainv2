@@ -1,0 +1,3 @@
+t=1716.10 bot505 blue phase=active pos=(-70.00,10.00,-62.65) was=[32.12, 10.0, -62.39] air=False vy=0.0 doing=following a sniff near the scene dock in=[([-70.0, 0.0, -72.0], [-68.8, 28.0, -56.3])]
+t=1721.90 bot505 blue phase=active pos=(-70.00,10.00,-61.23) was=[32.13, 10.0, -61.29] air=False vy=0.0 doing=following a sniff near the scene dock in=[([-70.0, 0.0, -72.0], [-68.8, 28.0, -56.3])]
+done 2 times 10 rounds {'found': 74, 'disguised': 79, 'taunts': 10, 'decoys': 7, 'cat': 0, 'dark': 0, 'sale': 0, 'alarm': 0, 'wrong': 188, 'sniffs': 173, 'glitter': 137, 'transfig': 0, 'inspector': 0, 'engine': 0, 'gravity': 0, 'cosmic': 0, 'cuckoo': 0, 'scene': 11, 'twister': 0}

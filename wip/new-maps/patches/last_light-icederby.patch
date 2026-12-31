@@ -1,0 +1,1571 @@
+diff --git a/app/game/maps/lastlight/icederby.py b/app/game/maps/lastlight/icederby.py
+new file mode 100644
+index 0000000..74132c0
+--- /dev/null
++++ b/app/game/maps/lastlight/icederby.py
+@@ -0,0 +1,1458 @@
++"""Lake Harrow Ice Derby -- the ice-fishing derby on the frozen lake, a clear
++and bitter night under the northern lights.
++
++Layout (north is +z)::
++
++   z +280 ......... the woods (three terraces of pines, the county road) ........ TOBOGGAN HILL ..
++          THE SUGAR SHACK     HARROW LODGE (safe room)      the car park          (fourteen steps
++          the plough          its terrace and roof deck     THE BAIT & DINER       up, the tower,
++   z +150 ============================ Shore Road ==================================  the chute)
++          the marina yard       steps     THE BOATHOUSE                         |  the chairlift
++   z +110 ~~~~~~~~~~ ramp ~~~~~~~~~~~~~~  [stair down]  ~~~~~~~~~~~~~~~~~~~~~~~~~ | ~~~~~~~~~~~~~~
++          SHANTY TOWN: the chapel, the         :                  snowmobile row  |  the sled dogs
++          Tiki, the Hilton, the Keep           :  the clear ice                 splat
++          == Smelt Lane ==  THE ICE HOLE    =========  THE WEIGH-IN (the sturgeon)
++          the town square   THE GOLDEN     [ THE RINK ] THE DERBY STAGE (the air horn)
++   z  -10 ====== Perch Avenue ============:=[ o    o  ]===== the ski trail ==================
++          the school bus, the trout,       =========            THE FRY TENT
++          the barber, the bank                 :
++   z  -90 ^^^^ THE GROANER (the pressure ridge) :
++          THE SKI PLANE   SCULPTURE ROW     [ICE PALACE]    THE ICE MAZE   THE ICE HARVEST,
++          (nose down)     (the yeti)        [ + throne ]                   the sauna, the plunge
++   z -280 .............................. the far shore ..........................................
++
++   under it all, THE AQUASCOPE (1889): the boathouse stair -- the north
++   gallery -- the ROTUNDA under centre ice -- the south gallery -- the
++   Queen's Stair up into the palace; and a west gallery to the cellar of
++   the Ice Hole.
++
++Everybody deploys in Harrow Lodge, up on the bank, with the whole derby
++spread out below its terrace.
++
++What makes it this place:
++
++* **The town on the ice.**  Two dozen shanties on streets of packed snow,
++  with road signs, a traffic light, a chapel, a casino, a bank (all assets
++  frozen), a hotel you slide into, a school bus, a shack shaped like a trout
++  and one built upside down.  The infected come up out of the fishing holes
++  between them.
++* **The Aquascope.**  An iron-and-glass viewing gallery the Victorians sank
++  under the lake: twelve wide, twelve high, lamplit, with the green water all
++  round it, the wrecks on the bottom, the big fish going by -- and clear ice
++  overhead, so that from the Rotunda you look up through centre ice at the
++  feet of whatever is on the rink.  Three stairs down, no dead ends.
++* **The rink.**  The lure is the derby's air horn, a truck's worth of
++  trumpet on a compressor sled on the stage: blow it and the horde comes for
++  centre ice, between two stands full of guns, with propane at the gates.
++* **Up and down.**  The bank in terraces, the lodge's roof, the toboggan
++  hill and the tower on top of it (forty-four up) with the chute down to the
++  ice, the palace ramparts and their slides, the pressure ridge, the maze's
++  catwalk, the galleries eighteen under.
++"""
++from __future__ import annotations
++
++import math
++import random
++from typing import Dict, List, Optional, Sequence, Tuple
++
++from .kit import (
++    FLOOR, GLASS, STEEL, STEEL_DARK, WARM, WOOD, WOOD_DARK, WOOD_LIGHT, Area, Surfaces,
++    barrel_spot, building, carve, deploy_pad, flight, gable, holed_wall, plate, rect, room_walls,
++    sign_decal, slab, strip_light, supply_ammo, supply_med, threshold, wall, wall_sign)
++from ..relay.kit import board_letters, ellipse_rects, tier_stack
++
++Rect = Tuple[float, float, float, float]
++
++HALF = 280.0
++# (the "sun" is the moon: low over the far shore, south-east, blue-white)
++SKY = {"top": "#0a1240", "horizon": "#2c5286", "sun": [0.52, 0.42, -0.62],
++       "clouds": 0.10, "tint": "#cfe6ff"}
++AMBIENT = "#6f92c8"
++GROUND = "#8fb8d8"
++FOG = 700.0
++
++# ----------------------------------------------------------------- palette
++SNOW = "#d2e5ff"
++SNOW_HI = "#e4f1ff"
++SNOW_LO = "#aac6ec"
++PACKED = "#9fb9dd"
++ICE_C = ("#4fb4e0", "#5cc2ea", "#45a5d4", "#68cdf0")
++ICE_WHITE = "#dff0fb"
++ICE_CLEAR = "#a8ecf4"
++PALACE = "#8fdcf6"
++PALACE_HI = "#c4f0fc"
++PALACE_LO = "#58b4e0"
++ROCK = "#56627c"
++ROCK_DARK = "#434e66"
++LOG = "#8a5230"
++LOG_DARK = "#5e3820"
++LOG_LIGHT = "#b87a48"
++IRON = "#2a5248"
++IRON_HI = "#2f8a78"
++BRASS = "#e2a83a"
++RED = "#e23a34"
++ORANGE = "#ff8a2a"
++YELLOW = "#ffce3a"
++GREEN = "#2fae66"
++TEAL = "#1fa8a0"
++BLUE = "#2a6ae0"
++NAVY = "#1c2c5c"
++PINK = "#ff6fae"
++PURPLE = "#8a4ad8"
++WHITE = "#f6f8fb"
++BLACK = "#20242e"
++CREAM = "#fbe9c4"
++DECK = "#b98a5a"
++PINE_C = ("#1d5a4a", "#22664f", "#195045")
++NEON_CYAN = "#4af2ff"
++NEON_GREEN = "#5affa0"
++NEON_PINK = "#ff5ab8"
++NEON_AMBER = "#ffc04a"
++NEON_RED = "#ff4a3a"
++WATER_LIT = "#22d8b4"
++WATER_DARK = "#0c3a4c"
++
++# ------------------------------------------------------------------ levels
++LIP, SHORE, BENCH, WOODS = 2.0, 4.0, 10.0, 16.0
++UNDER = -3.0             # the underside of the ice over the open water
++BED = -26.0              # the bottom of the lake
++GAL = -18.0              # the Aquascope's floor
++VAULT = -6.4             # its crown
++
++# ------------------------------------------------------------------ places
++AX = 20.0                # the axis: boathouse, rink, palace
++AZ = -10.0               # centre ice
++RINK = rect(-38.0, 78.0, -38.0, 18.0)
++HOLLOW = rect(-64.0, 104.0, -132.0, 84.0)         # open water under the ice
++
++COVE = rect(-22.0, 62.0, 104.0, 144.0)            # the shore cut back round the boathouse
++BOATH = rect(-12.0, 52.0, 90.0, 134.0)
++BOAT_Y = 1.2
++NSTAIR = rect(14.0, 26.0, 80.0, 109.0)            # down from the boathouse
++NOPEN = rect(14.0, 26.0, 91.2, 109.0)
++
++LODGE = rect(-78.0, 14.0, 188.0, 232.0)
++LODGE_Y = BENCH
++UP_Y = 21.0              # the lodge's upper floor
++ROOF_Y = 33.2            # its roof deck
++TERR = rect(-78.0, 14.0, 170.0, 188.0)
++
++ROAD_Z = (144.0, 158.0)
++BENCH_Z = 170.0          # where the lodge's terrace drops to the road
++BENCH_X = 46.0           # and east of here it stands further back
++BENCH_Z2 = 192.0
++HILL_X = 116.0
++HILL_C = (200.0, 212.0)
++HILL_TOP = 28.0
++TOWER_Y = 44.0
++CHUTE = rect(196.0, 204.0, 62.0, 198.0)
++
++# the streets of the town (packed snow)
++PERCH = rect(-262.0, -42.0, -17.0, -3.0)
++AUGER = rect(-157.0, -143.0, -80.0, 96.0)
++SMELT = rect(-246.0, -60.0, 52.0, 62.0)
++TIPUP = rect(-246.0, -60.0, -58.0, -48.0)
++HOOK = rect(-216.0, -208.0, -48.0, 52.0)
++SINKER = rect(-118.0, -107.0, -3.0, 52.0)
++RAMP = rect(-162.0, -138.0, 96.0, 118.0)          # the ice road up to Shore Road
++
++SQUARE = rect(-206.0, -159.0, -3.0, 20.0)
++CHAPEL = rect(-194.0, -174.0, 20.0, 50.0)
++BAR = rect(-98.0, -62.0, 2.0, 40.0)
++WOPEN = rect(-76.0, -66.0, 12.0, 28.0)            # the bar's cellar stair
++CASINO = rect(-142.0, -120.0, 0.0, 28.0)
++BUS = rect(-204.0, -162.0, -31.0, -21.0)
++TROUT = rect(-141.0, -107.0, -44.0, -28.0)
++
++PAL = rect(-36.0, 76.0, -250.0, -150.0)           # the ice palace
++PAL_Y = 0.6
++SSTAIR = rect(14.0, 26.0, -177.0, -150.0)         # the Queen's Stair
++SOPEN = rect(14.0, 26.0, -177.0, -160.0)
++MAZE = rect(108.0, 204.0, -246.0, -150.0)
++STAGE = rect(88.0, 126.0, -36.0, 16.0)
++STAGE_Y = 3.0
++TENT = rect(150.0, 214.0, -64.0, -20.0)
++PLANE = (-196.0, -196.0)
++CHANNEL = rect(222.0, 246.0, -196.0, -96.0)       # where the harvesters cut the ice
++
++# the fishing holes: (x, z).  The infected come up through them.
++HOLES: Tuple[Tuple[float, float], ...] = (
++    (-224.0, 32.0), (-168.0, 40.0), (-126.0, 40.0), (-232.0, -34.0), (-150.0, -92.0), (-92.0, 86.0),
++    (-196.0, 92.0), (-256.0, 74.0), (-70.0, -88.0), (-54.0, 70.0), (120.0, 58.0), (118.0, -78.0),
++    (150.0, -92.0), (204.0, -88.0), (-106.0, -132.0), (232.0, 14.0), (92.0, -110.0), (-30.0, -84.0))
++
++
++# ================================================================ helpers
++class _Covers:
++    """Paving laid on a terrace: like the kit's Surfaces, but on a floor of
++    its own height."""
++
++    def __init__(self, b: Area, y: float):
++        self.b, self.y = b, y
++        self.laid: List[Rect] = []
++
++    def reserve(self, r: Rect) -> None:
++        self.laid.append(r)
++
++    def lay(self, r: Rect, top: float, colour: str, **kw) -> None:
++        for piece in carve(r, self.laid):
++            if piece[1] - piece[0] > 1e-3 and piece[3] - piece[2] > 1e-3:
++                slab(self.b, piece, self.y + top, top, colour, **kw)
++        self.laid.append(r)
++
++
++def _grow(r: Rect, m: float) -> Rect:
++    return (r[0] - m, r[1] + m, r[2] - m, r[3] + m)
++
++
++def _hits(r: Rect, others: Sequence[Rect]) -> bool:
++    return any(r[0] < o[1] and r[1] > o[0] and r[2] < o[3] and r[3] > o[2] for o in others)
++
++
++def _wrap(part: Dict) -> Dict:
++    """Print a part's decal over every face of it rather than on the front."""
++    part["dw"] = 1
++    return part
++
++
++TURN = {"z+": 0.0, "z-": math.pi, "x+": math.pi / 2.0, "x-": -math.pi / 2.0}
++OUT = {"z+": (0.0, 1.0), "z-": (0.0, -1.0), "x+": (1.0, 0.0), "x-": (-1.0, 0.0)}
++
++
++def _face(b: Area, x: float, y: float, z: float, w: float, h: float, facing: str, decal: str,
++          colour: str = WHITE, d: float = 0.12, **kw) -> Dict:
++    """A picture on a wall face at (x, z), ``d`` proud of it, not solid."""
++    ox, oz = OUT[facing]
++    kw.setdefault("collide", False)
++    return b.box([x + ox * d / 2.0, y, z + oz * d / 2.0], [w, h, d], colour,
++                 r=[0.0, TURN[facing], 0.0], decal=decal, **kw)
++
++
++def _flat(b: Area, x: float, y: float, z: float, w: float, d: float, decal: str) -> None:
++    """A painting lying on a floor at ``y``, only its own ink showing: a pool
++    of lamplight, a crack in the ice, a rug."""
++    b.box([x, y + 0.05, z], [w, d, 0.04], "#ffffff", r=[-math.pi / 2.0, 0.0, 0.0], decal=decal,
++          collide=False, alpha=-1.0)
++
++
++def _glow(b: Area, x: float, y: float, z: float, w: float, d: float, colour: str = "warm") -> None:
++    """A pool of light on the floor: warm, cyan, green, pink, red, violet."""
++    b.box([x, y + 0.07, z], [w, d, 0.04], "#ffffff", r=[-math.pi / 2.0, 0.0, 0.0],
++          decal="icederby_glow_" + colour, collide=False, material="neon", alpha=-1.0)
++
++
++def _neon(b: Area, p, s, colour: str, **kw) -> Dict:
++    kw.setdefault("collide", False)
++    return b.box(p, s, colour, material="neon", **kw)
++
++
++def _lamp(b: Area, x: float, z: float, y: float = 0.0, h: float = 13.0, colour: str = WARM,
++          glow: str = "warm", pole: str = "#2c3a58", arm: str = "", pool: float = 20.0) -> None:
++    """A street lamp of the derby: a square post, a snow-capped lantern, and
++    the light it throws on the snow."""
++    b.box([x, y + 0.5, z], [2.0, 1.0, 2.0], pole)
++    b.box([x, y + 1.0 + (h - 1.0) / 2.0, z], [0.8, h - 1.0, 0.8], pole)
++    dx, dz = OUT[arm] if arm else (0.0, 0.0)
++    lx, lz = x + dx * 3.0, z + dz * 3.0
++    if arm:
++        b.box([x + dx * 1.9, y + h - 0.3, z + dz * 1.9],
++              [3.0 if dx else 0.5, 0.5, 3.0 if dz else 0.5], pole)
++        b.box([lx, y + h - 0.2, lz], [2.4, 0.5, 2.4], pole)
++        _neon(b, [lx, y + h - 1.15, lz], [1.7, 1.4, 1.7], colour)
++        b.box([lx, y + h + 0.25, lz], [2.2, 0.4, 2.2], SNOW_HI)
++    else:
++        b.box([x, y + h + 0.2, z], [2.4, 0.4, 2.4], pole)
++        _neon(b, [x, y + h + 1.2, z], [1.8, 1.6, 1.8], colour)
++        b.box([x, y + h + 2.2, z], [2.6, 0.4, 2.6], pole)
++        b.box([x, y + h + 2.65, z], [2.2, 0.5, 2.2], SNOW_HI)
++    if pool:
++        _glow(b, lx, y, lz, pool, pool, glow)
++
++
++def _pine(b: Area, x: float, z: float, y: float = 0.0, s: float = 1.0, k: int = 0,
++          snow: bool = True) -> None:
++    """A blocky pine: a square trunk, four skirts of needles each narrower
++    than the last, snow lying on every one."""
++    c = PINE_C[k % 3]
++    th = 5.8 * s
++    b.box([x, y + th / 2.0, z], [1.7 * s, th, 1.7 * s], LOG_DARK)
++    top = y + th
++    for i, (w, h) in enumerate(((9.0, 3.4), (7.0, 3.2), (4.8, 3.0), (2.6, 2.8))):
++        b.box([x, top + h * s / 2.0, z], [w * s, h * s, w * s], c if i % 2 else PINE_C[(k + 1) % 3],
++              collide=False)
++        top += h * s
++        if snow:
++            b.box([x, top + 0.2 * s, z], [(w - 0.9) * s, 0.4 * s, (w - 0.9) * s], SNOW, collide=False)
++            top += 0.1 * s
++
++
++def _flag_sign(b: Area, x: float, z: float, text: str, facing: str, bg: str = GREEN,
++               fg: str = WHITE, y: float = 0.0, h: float = 8.0, w: float = 6.4) -> None:
++    """A street sign on its post."""
++    b.box([x, y + h / 2.0, z], [0.5, h, 0.5], STEEL_DARK, material="metal")
++    wall_sign(b, x, y + h + 0.8, z, w, 1.6, sign_decal(text, bg, fg, w / 1.6), facing, bg)
++
++
++def _icicles(b: Area, axis: str, at: float, lo: float, hi: float, y: float, rng: random.Random,
++             every: float = 2.2) -> None:
++    """A fringe of icicles under an eave, long and short."""
++    n = max(2, int((hi - lo) / every))
++    for i in range(n):
++        u = lo + (hi - lo) * (i + 0.5) / n + rng.uniform(-0.4, 0.4)
++        h = rng.choice((0.6, 0.9, 1.3, 1.9))
++        p = [u, y - h / 2.0, at] if axis == "x" else [at, y - h / 2.0, u]
++        b.box(p, [0.3, h, 0.3], "#d8f4ff", collide=False)
++
++
++# ================================================================ the build
++def build(b: Area) -> None:
++    rng = random.Random(0x1CE)
++    b.extra.update({"weather": "snow", "accent": "#5affc0"})
++    s = Surfaces(b)
++    _lake(b, s, rng)
++    _shores(b, rng)
++    _bank(b, rng)
++    _hill(b, rng)
++    _backdrop(b, rng)
++    _aquascope(b, rng)
++    _boathouse(b, s)
++    _rink(b, s)
++    _stage(b, s)
++    _weigh_in(b, s)
++    _avenue(b, s)
++    b.camera(-40.0, 52.0, 186.0, 20.0, 0.0, -60.0)
++
++
++# ================================================================ the lake
++def _plates(area: Rect, rng: random.Random, big: float = 78.0) -> Tuple[List[Rect], List[Rect]]:
++    """The lake as the cold left it: an irregular patchwork of floes, and the
++    seams between them."""
++    out: List[Rect] = []
++    seams: List[Rect] = []
++
++    def cut(r: Rect) -> None:
++        w, d = r[1] - r[0], r[3] - r[2]
++        if max(w, d) < big or min(w, d) < 26.0:
++            out.append(r)
++            return
++        f = rng.uniform(0.34, 0.66)
++        if w >= d:
++            m = round(r[0] + w * f)
++            seams.append((m - 0.25, m + 0.25, r[2], r[3]))
++            cut((r[0], m, r[2], r[3]))
++            cut((m, r[1], r[2], r[3]))
++        else:
++            m = round(r[2] + d * f)
++            seams.append((r[0], r[1], m - 0.25, m + 0.25))
++            cut((r[0], r[1], r[2], m))
++            cut((r[0], r[1], m, r[3]))
++    cut(area)
++    return out, seams
++
++
++def _clear_panes() -> List[Rect]:
++    """Where the ice is swept and clear as a window: centre ice over the
++    Rotunda, the walks over the galleries."""
++    out = [r for r in _disc(AX, AZ, 13.6)]
++    z = 48.0
++    while z < 84.0 - 1e-6:
++        out.append(rect(AX - 7.0, AX + 7.0, z, min(84.0, z + 9.0)))
++        z += 9.0
++    z = -132.0
++    while z < -66.0 - 1e-6:
++        out.append(rect(AX - 7.0, AX + 7.0, z, z + 11.0))
++        z += 11.0
++    out.append(rect(-62.0, -52.0, AZ - 6.0, AZ + 6.0))
++    out.append(rect(-52.0, -42.0, AZ - 6.0, AZ + 6.0))
++    return out
++
++
++def _disc(cx: float, cz: float, radius: float, q: float = 4.0) -> List[Rect]:
++    """A disc on a grid of ``q``: one rectangle a row, symmetrical about its
++    middle row."""
++    rows = []
++    n = int(radius // q) + 1
++    for j in range(-n, n + 1):
++        half = 0
++        for i in range(0, n + 1):
++            if math.hypot(i * q, j * q) <= radius - q * 0.36:
++                half = i
++            else:
++                break
++        if math.hypot(0.0, j * q) <= radius - q * 0.36:
++            w = half * q + q / 2.0
++            rows.append((cx - w, cx + w, cz + j * q - q / 2.0, cz + j * q + q / 2.0))
++    return rows
++
++
++def _hole_rects(size: float = 4.0) -> List[Rect]:
++    return [rect(x - size / 2.0, x + size / 2.0, z - size / 2.0, z + size / 2.0) for x, z in HOLES]
++
++
++# what is dug through the ground outside the open water: the galleries' ends
++CELLAR = rect(-80.0, -65.0, -19.0, 1.0)           # the west landing under Perch Avenue
++WSTAIR = rect(-77.0, -65.0, 1.0, 28.0)
++NSHAFT = rect(13.0, 27.0, 84.0, 109.0)
++SSHAFT = rect(13.0, 27.0, -177.0, -132.0)
++
++
++def _lake(b: Area, s: Surfaces, rng: random.Random) -> None:
++    """The ice: floes of four blues with white seams, solid ground under most
++    of it, and over the open water a sheet three thick, lit green from
++    below, with the clear panes let into it."""
++    h = b.half + b.margin
++    whole = rect(-h, h, -h, h)
++    holes = _hole_rects()
++    dug = [NOPEN, WOPEN, SOPEN, CHANNEL]
++    panes = _clear_panes()
++    floes, seams = _plates(rect(-h, h, -h, 112.0), rng)
++    for k, floe in enumerate(floes):
++        for piece in carve(floe, holes + dug + [HOLLOW]):
++            slab(b, piece, 0.0, 0.6, ICE_C[(k * 7 + int(floe[0])) % 4], studs=True)
++        over = rect(max(floe[0], HOLLOW[0]), min(floe[1], HOLLOW[1]),
++                    max(floe[2], HOLLOW[2]), min(floe[3], HOLLOW[3])) \
++            if _hits(floe, [HOLLOW]) else None
++        if over:
++            for piece in carve(over, holes + panes):
++                slab(b, piece, 0.0, 2.4, ICE_C[(k * 7 + int(floe[0])) % 4], studs=True)
++    slab(b, rect(-h, h, 112.0, h), 0.0, 0.6, SNOW_LO)
++    # what is under the ice where there is no open water: it shows in the holes
++    plate(b, carve(whole, [_grow(HOLLOW, 1.0), CELLAR, WSTAIR, NSHAFT, SSHAFT, CHANNEL]), -0.6, 5.4,
++          WATER_DARK)
++    # the seams, white
++    off = holes + dug + panes
++    for seam in seams:
++        for piece in carve(seam, off):
++            if (piece[1] - piece[0]) * (piece[3] - piece[2]) > 0.6:
++                slab(b, piece, 0.05, 0.05, "#c8ecf8", collide=False)
++    # the clear panes
++    for k, pane in enumerate(panes):
++        slab(b, pane, 0.0, 1.2, ICE_CLEAR if k % 2 else "#98e4f0", material="glass", alpha=0.26)
++    # the holes: corners cut off so they read round, the water lit from below
++    for x, z in HOLES:
++        inside = _hits(rect(x - 1, x + 1, z - 1, z + 1), [HOLLOW])
++        if inside:
++            slab(b, rect(x - 2.0, x + 2.0, z - 2.0, z + 2.0), -0.6, 1.0, WATER_DARK)
++        for sx in (-1.0, 1.0):
++            for sz in (-1.0, 1.0):
++                b.box([x + sx * 1.6, -0.3, z + sz * 1.6], [0.8, 0.6, 0.8], ICE_C[1])
++        _neon(b, [x, -0.5, z], [3.2, 0.12, 3.2], WATER_LIT)
++        b.box([x, -0.42, z], [2.3, 0.1, 2.3], WATER_DARK, collide=False)
++        # the slush scooped out of it, in a ring
++        for i in range(7):
++            a = i / 7.0 * math.tau + x
++            b.box([x + math.cos(a) * 3.3, 0.22, z + math.sin(a) * 3.0],
++                  [1.5, 0.44, 1.2], SNOW_HI if i % 2 else SNOW, collide=False)
++        s.reserve(rect(x - 4.6, x + 4.6, z - 4.4, z + 4.4))
++
++
++# =============================================================== the shores
++def _shores(b: Area, rng: random.Random) -> None:
++    """The far shores, west, south and east: snow in steps up to the foot of
++    the crags, pines two and three deep on them; and round everything the
++    wall of the world, dressed as cliffs."""
++    h = b.half
++    m = b.margin
++    room_walls(b, rect(-h - m, h + m, -h - m, h + m), m, 0.0, 30.0, "#1b2b4a")
++    seg = 28.0
++    for side in ("x-", "x+", "z-"):
++        along_x = side == "z-"
++        lo, hi = (-h + 18.0, h - 18.0) if along_x else (-h, 104.0)
++        n = int(round((hi - lo) / seg))
++        w = (hi - lo) / n
++        for i in range(n):
++            a, c = lo + i * w, lo + (i + 1) * w
++            reach = rng.choice((14.0, 17.0, 20.0, 23.0))
++            for k, (part, top) in enumerate(((1.0, 2.0), (0.72, 4.0), (0.46, 6.0))):
++                d = round(reach * part, 1)
++                r = {"x-": (-h, -h + d, a, c), "x+": (h - d, h, a, c), "z-": (a, c, -h, -h + d)}[side]
++                slab(b, r, top, 2.0, (SNOW, SNOW_HI, SNOW)[k], studs=True)
++            # the crags at the back of it, two to a stretch, snow on their heads
++            for j in range(2):
++                u = a + (j + 0.5) * w / 2.0
++                cw = w / 2.0 + 0.0
++                top = rng.uniform(15.0, 34.0)
++                deep = rng.uniform(3.0, 5.4)
++                r = {"x-": (-h, -h + deep, u - cw / 2.0, u + cw / 2.0),
++                     "x+": (h - deep, h, u - cw / 2.0, u + cw / 2.0),
++                     "z-": (u - cw / 2.0, u + cw / 2.0, -h, -h + deep)}[side]
++                slab(b, r, top, top - 6.0, ROCK if (i + j) % 2 else ROCK_DARK)
++                slab(b, r, top + 1.0, 1.0, SNOW)
++            # the pines on the steps
++            for j in range(2):
++                u = a + (j + rng.uniform(0.3, 0.7)) * w / 2.0
++                d = reach * rng.uniform(0.3, 0.42)
++                x, z = {"x-": (-h + d + 3.0, u), "x+": (h - d - 3.0, u), "z-": (u, -h + d + 3.0)}[side]
++                _pine(b, round(x, 1), round(z, 1), 4.0 if d + 3.0 < reach * 0.72 else 2.0,
++                      rng.uniform(1.15, 1.6), i + j)
++
++
++def _bank(b: Area, rng: random.Random) -> None:
++    """The north shore: a lip of snow, Shore Road four up, the lodge's bench
++    ten up on a wall of rock, and the woods in steps behind it."""
++    stair_low = rect(-60.0, -36.0, 104.0, 114.0)
++    # the lip, its edge wandering
++    x = -280.0
++    i = 0
++    while x < 280.0:
++        w = 20.0
++        out = rng.choice((0.0, 2.0, 4.0, 6.0))
++        for piece in carve(rect(x, x + w, 108.0 - out, 114.0), [COVE, RAMP, stair_low]):
++            slab(b, piece, LIP, LIP, SNOW if i % 2 else SNOW_HI, studs=True)
++        x += w
++        i += 1
++    # Shore Road's terrace
++    keep = [COVE, RAMP]
++    plate(b, carve(rect(-280.0, 280.0, 114.0, 280.0), keep), SHORE - 0.8, SHORE - 0.8, ROCK)
++    plate(b, carve(rect(-280.0, 280.0, 114.0, 280.0), keep), SHORE, 0.8, SNOW, studs=True)
++    flight(b, "z", RAMP[2], RAMP[3], RAMP[0], RAMP[1], 0.0, SHORE, PACKED, fill=0.0, rise=0.8, studs=True)
++    flight(b, "z", stair_low[2], stair_low[3], stair_low[0], stair_low[1], 0.0, SHORE, "#8894ac",
++           fill=0.0, rise=1.4)
++    # the cove's back stair, up from the boathouse's yard to the road
++    flight(b, "z", 138.0, 144.0, 36.0, 48.0, 0.0, SHORE, "#8894ac", fill=0.0, rise=1.4)
++    # the lodge's bench on its wall of rock, and the ways up on to it
++    ups = [rect(-60.0, -36.0, 158.0, 170.0), rect(-252.0, -212.0, 158.0, 170.0),
++           rect(-132.0, -100.0, 158.0, 170.0), rect(20.0, 40.0, 158.0, 170.0)]
++    bench = [rect(-280.0, BENCH_X, BENCH_Z, 280.0), rect(BENCH_X, HILL_X, BENCH_Z2, 280.0)]
++    for r in bench:
++        slab(b, r, BENCH - 1.0, BENCH - 1.0 - SHORE, ROCK_DARK)
++        slab(b, r, BENCH, 1.0, SNOW, studs=True)
++    flight(b, "z", 158.0, 170.0, -60.0, -36.0, SHORE, BENCH, "#8894ac", fill=SHORE, rise=1.2)
++    for x0, x1 in ((-252.0, -212.0), (-132.0, -100.0)):
++        flight(b, "z", 158.0, 170.0, x0, x1, SHORE, BENCH, SNOW_HI, fill=SHORE, rise=2.0, studs=True)
++    flight(b, "z", 158.0, 170.0, 20.0, 40.0, SHORE, BENCH, PACKED, fill=SHORE, rise=0.86, studs=True)
++    # the face of the bench: courses of rough stone, proud and flush by turns
++    for r, zz in ((bench[0], BENCH_Z), (bench[1], BENCH_Z2)):
++        x = r[0]
++        k = 0
++        while x < r[1] - 1.0:
++            w = min(rng.choice((6.0, 8.0, 10.0)), r[1] - x)
++            if not any(u[0] - 0.5 < x + w and u[1] + 0.5 > x for u in ups if zz == BENCH_Z):
++                for row in range(2):
++                    if (k + row) % 2 == 0:
++                        b.box([x + w / 2.0, SHORE + 1.4 + row * 2.5, zz - 0.25], [w - 0.3, 2.3, 0.5],
++                              ROCK if (k // 2) % 2 else "#66738e")
++            x += w
++            k += 1
++    # the woods behind: three steps to sixteen, three more to twenty-two
++    n = 14
++    w = 560.0 / n
++    for step, (zf, top) in enumerate(((242.0, 12.0), (246.0, 14.0), (250.0, 16.0),
++                                      (264.0, 18.0), (268.0, 20.0), (272.0, 22.0))):
++        for i in range(n):
++            x0 = -280.0 + i * w
++            jig = ((i * 5) % 4) * 1.0 if step < 3 else 0.0
++            x1 = min(x0 + w, HILL_X)
++            if x1 - x0 < 1.0:
++                continue
++            slab(b, (x0, x1, zf - jig, 280.0), top, 2.0, SNOW if (i + step) % 2 else SNOW_HI, studs=True)
++
++
++def _hill(b: Area, rng: random.Random) -> None:
++    """The toboggan hill: twelve terraces of snow, two up at a time, so you
++    can climb it anywhere."""
++    cx, cz = HILL_C
++    tiers = []
++    n = 12
++    for k in range(n):
++        f = 1.0 - 0.74 * k / (n - 1)
++        tiers.append([(max(r[0], HILL_X), min(r[1], 280.0), max(r[2], 118.0), min(r[3], 280.0))
++                      for r in ellipse_rects(cx, cz, 78.0 * f, 84.0 * f, 12.0, 2.0)])
++    tier_stack(b, tiers, SHORE, [2.0], [SNOW, SNOW_HI] * 6)
++
++
++def _backdrop(b: Area, rng: random.Random) -> None:
++    """Beyond the wall: pines on its crest, and the mountains round the lake
++    in great steps with snow on every one, a few lit windows on them."""
++    h = b.half
++    m = b.margin
++    k = 0
++    for side in (-1, 1):
++        for axis in ("x", "z"):
++            count = 26
++            for i in range(count):
++                u = -h - 8.0 + (i + 0.5) * (2 * h + 16.0) / count + rng.uniform(-4.0, 4.0)
++                at = side * (h + m * rng.uniform(0.3, 0.7))
++                s = rng.uniform(1.4, 2.3)
++                x, z = (u, at) if axis == "x" else (at, u)
++                c = ("#163c3c", "#1a4644", "#123434")[k % 3]
++                top = 30.0
++                for (w, hh) in ((9.0, 4.4), (6.4, 4.2), (3.6, 4.4)):
++                    b.box([x, top + hh * s / 2.0, z], [w * s, hh * s, w * s], c, collide=False)
++                    top += hh * s
++                    b.box([x, top + 0.25 * s, z], [(w - 1.2) * s, 0.5 * s, (w - 1.2) * s], "#a8c0e0", collide=False)
++                    top += 0.2 * s
++                k += 1
++    # the range: two ranks of peaks, each a stack of thin steps, rock below
++    # and snow above, no step quite over the last
++    for side in (-1, 1):
++        for axis in ("x", "z"):
++            for rank, (dist, count, low, high) in enumerate(((372.0, 6, 62.0, 100.0), (450.0, 5, 110.0, 176.0))):
++                for i in range(count):
++                    u = -(dist + 20.0) + (i + 0.5) * 2.0 * (dist + 20.0) / count + rng.uniform(-22.0, 22.0)
++                    at = side * (dist + rng.uniform(-10.0, 16.0))
++                    tall = rng.uniform(low, high)
++                    wide = tall * rng.uniform(1.5, 1.9)
++                    y = -6.0 - (k % 9) * 0.17
++                    steps = int(tall // 9)
++                    du = dv = 0.0
++                    for j in range(steps):
++                        f = 1.0 - j / float(steps)
++                        w = max(7.0, wide * f ** 1.15)
++                        dep = max(7.0, wide * 0.62 * f ** 1.15)
++                        du += rng.uniform(-1.0, 1.0) * wide * 0.018
++                        dv += rng.uniform(-1.0, 1.0) * wide * 0.012
++                        c = (("#1c2f5e", "#21376a"), ("#2a4380", "#304b8c"))[rank][j % 2]
++                        if f < 0.62:
++                            c = ("#7f9cd0", "#8fabdc")[j % 2]
++                        if f < 0.4:
++                            c = ("#b8cff4", "#cadcfa")[j % 2]
++                        x, z = (u + du, at + dv) if axis == "x" else (at + dv, u + du)
++                        b.box([x, y + 4.6, z], [w, 9.2, dep] if axis == "x" else [dep, 9.2, w], c, collide=False)
++                        y += 9.0
++                    k += 1
++
++
++# ============================================================ the Aquascope
++def _ring(b: Area, rows: Sequence[Rect], y0: float, y1: float, t: float, colour: str,
++          gaps: Optional[Dict[str, Tuple[float, float, float]]] = None, **kw) -> None:
++    """The wall round a stepped disc (:func:`_disc`), standing just outside
++    it.  ``gaps`` opens a doorway in the flat it has on a side:
++    ``{"z+": (from, to, head)}``."""
++    gaps = gaps or {}
++    merged: List[List[float]] = []
++    for r in rows:
++        if merged and abs(merged[-1][0] - r[0]) < 1e-6 and abs(merged[-1][1] - r[1]) < 1e-6:
++            merged[-1][3] = r[3]
++        else:
++            merged.append(list(r))
++    widest = max(merged, key=lambda r: r[1] - r[0])
++    for k, (x0, x1, z0, z1) in enumerate(merged):
++        for side, at in (("x-", x0 - t / 2.0), ("x+", x1 + t / 2.0)):
++            hole = [gaps[side]] if side in gaps and merged[k] is widest else []
++            wall(b, "z", at, t, z0, z1, y0, y1, colour, gaps=hole, **kw)
++        if k + 1 < len(merged):
++            n0, n1 = merged[k + 1][0], merged[k + 1][1]
++            if n1 < x1:
++                wall(b, "x", z1 + t / 2.0, t, n1 + t, x1 + t, y0, y1, colour, **kw)
++                wall(b, "x", z1 + t / 2.0, t, x0 - t, n0 - t, y0, y1, colour, **kw)
++            else:
++                wall(b, "x", z1 - t / 2.0, t, x1 + t, n1 + t, y0, y1, colour, **kw)
++                wall(b, "x", z1 - t / 2.0, t, n0 - t, x0 - t, y0, y1, colour, **kw)
++    lo, hi = merged[0], merged[-1]
++    wall(b, "x", lo[2] - t / 2.0, t, lo[0] - t, lo[1] + t, y0, y1, colour,
++         gaps=[gaps["z-"]] if "z-" in gaps else [], **kw)
++    wall(b, "x", hi[3] + t / 2.0, t, hi[0] - t, hi[1] + t, y0, y1, colour,
++         gaps=[gaps["z+"]] if "z+" in gaps else [], **kw)
++
++
++LAMPS: List[Tuple[float, float, float]] = []       # the gas globes down below, for the rigs
++
++
++def _vault(b: Area, axis: str, m: float, a: float, c: float, rib: float = 10.0,
++           lamps: bool = True) -> None:
++    """A length of the gallery, running along ``axis`` from ``a`` to ``c``
++    about its centre line ``m``: encaustic tiles underfoot, an iron plinth,
++    a stepped vault of glass, twelve wide and eleven and a half high, the
++    ribs outside it."""
++    def bx(u0, u1, y0, y1, v0, v1, colour, **kw):
++        p = [m + (u0 + u1) / 2.0, (y0 + y1) / 2.0, (v0 + v1) / 2.0]
++        q = [u1 - u0, y1 - y0, v1 - v0]
++        if axis == "x":
++            p, q = [p[2], p[1], p[0]], [q[2], q[1], q[0]]
++        return b.box(p, q, colour, **kw)
++    n = max(1, int(round((c - a) / 12.0)))
++    for i in range(n):
++        v0, v1 = a + (c - a) * i / n, a + (c - a) * (i + 1) / n
++        _wrap(bx(-6.8, 6.8, GAL - 1.0, GAL, v0, v1, "#d8efe4", decal="icederby_tiles"))
++    for sg in (-1.0, 1.0):
++        lo, hi = sorted((sg * 6.0, sg * 6.8))
++        bx(lo, hi, GAL, GAL + 2.0, a, c, IRON_HI)
++        lo, hi = sorted((sg * 5.9, sg * 6.9))
++        bx(lo, hi, GAL + 2.0, GAL + 2.3, a, c, BRASS, material="metal")
++        lo, hi = sorted((sg * 6.2, sg * 6.6))
++        bx(lo, hi, GAL + 2.3, -10.0, a, c, "#b8ffec", material="glass", alpha=0.13)
++        lo, hi = sorted((sg * 6.0, sg * 6.8))
++        bx(lo, hi, -10.0, -9.5, a, c, IRON)
++        lo, hi = sorted((sg * 4.4, sg * 6.4))
++        bx(lo, hi, -9.5, -9.2, a, c, "#b8ffec", material="glass", alpha=0.13)
++        lo, hi = sorted((sg * 4.2, sg * 4.5))
++        bx(lo, hi, -9.2, -7.0, a, c, "#b8ffec", material="glass", alpha=0.13)
++        lo, hi = sorted((sg * 3.9, sg * 4.7))
++        bx(lo, hi, -7.0, -6.6, a, c, IRON)
++    bx(-3.9, 3.9, -6.85, -6.55, a, c, "#b8ffec", material="glass", alpha=0.13)
++    k = max(1, int(round((c - a) / rib)))
++    for i in range(k + 1):
++        v = a + (c - a) * i / k
++        v0, v1 = max(a, v - 0.5), min(c, v + 0.5)
++        for sg in (-1.0, 1.0):
++            lo, hi = sorted((sg * 6.8, sg * 7.5))
++            bx(lo, hi, GAL - 1.0, -9.15, v0, v1, IRON)
++            lo, hi = sorted((sg * 4.7, sg * 7.5))
++            bx(lo, hi, -9.15, -8.6, v0, v1, IRON)
++            lo, hi = sorted((sg * 4.7, sg * 5.3))
++            bx(lo, hi, -8.6, -6.55, v0, v1, IRON)
++        bx(-5.3, 5.3, -6.55, -6.0, v0, v1, IRON)
++        if i % 2 == 0 and 0 < i < k or k == 1:
++            for sg in (-1.0, 1.0):
++                lo, hi = sorted((sg * 4.4, sg * 5.4))
++                bx(lo, hi, BED, GAL - 1.0, v - 0.5, v + 0.5, IRON)
++        if lamps and i % 2 == 1:
++            for sg in (-1.0, 1.0):
++                lo, hi = sorted((sg * 5.4, sg * 6.0))
++                bx(lo, hi, -10.4, -10.0, v - 0.2, v + 0.2, BRASS, collide=False, material="metal")
++                p = [m + sg * 5.35, -10.9, v]
++                if axis == "x":
++                    p = [p[2], p[1], p[0]]
++                b.sphere(p, [1.15, 1.25, 1.15], "#ffe6a8", material="neon", collide=False)
++                LAMPS.append((p[0], p[1], p[2]))
++                if axis == "z":
++                    _glow(b, m + sg * 3.4, GAL, v, 7.0, 9.0, "warm")
++                else:
++                    _glow(b, v, GAL, m + sg * 3.4, 9.0, 7.0, "warm")
++
++
++def _aquascope(b: Area, rng: random.Random) -> None:
++    """The Aquascope: the open water, everything lying on the bottom of it,
++    the three galleries, the Rotunda under centre ice and the stairs."""
++    del LAMPS[:]
++    x0, x1, z0, z1 = HOLLOW
++    panes = _clear_panes()
++    # the underside of the ice: a glowing pavement of floes
++    tints = ("#7fe6da", "#93efe2", "#6cdccf", "#a6f5e8")
++    k = 0
++    xs = [x0 + (x1 - x0) * i / 9.0 for i in range(10)]
++    zs = [z0 + (z1 - z0) * j / 12.0 for j in range(13)]
++    for i in range(9):
++        for j in range(12):
++            for piece in carve((xs[i], xs[i + 1], zs[j], zs[j + 1]), panes):
++                slab(b, piece, -2.4, 0.6, tints[(i * 5 + j * 3 + (i * j) % 3) % 4], material="neon")
++            k += 1
++    # the sides of the lake, three bands of green going down into the dark,
++    # with the galleries' ends let through
++    bands = ((UNDER, -10.0, "#35c4ae"), (-10.0, -18.0, "#1b9690"), (-18.0, BED, "#0f6e74"))
++    ports = {"z+": [(AX - 7.5, AX + 7.5)], "z-": [(AX - 7.5, AX + 7.5)], "x-": [(AZ - 7.5, AZ + 7.5)], "x+": []}
++    for top, low, colour in bands:
++        for side in ("x-", "x+", "z-", "z+"):
++            along_x = side[0] == "z"
++            lo, hi = (x0 - 1.0, x1 + 1.0) if along_x else (z0, z1)
++            at = {"x-": x0 - 0.5, "x+": x1 + 0.5, "z-": z0 - 0.5, "z+": z1 + 0.5}[side]
++            holes = [(p[0], p[1], GAL - 1.0, -6.0) for p in ports[side]]
++            for u0, u1, y0, y1 in carve((lo, hi, low, top), holes):
++                if along_x:
++                    b.box([(u0 + u1) / 2.0, (y0 + y1) / 2.0, at], [u1 - u0, y1 - y0, 1.0], colour, material="neon")
++                else:
++                    b.box([at, (y0 + y1) / 2.0, (u0 + u1) / 2.0], [1.0, y1 - y0, u1 - u0], colour, material="neon")
++    # the bottom: silt in tiles of three greens, and shoals of it heaped up
++    for i in range(6):
++        for j in range(8):
++            r = (x0 + (x1 - x0) * i / 6.0, x0 + (x1 - x0) * (i + 1) / 6.0,
++                 z0 + (z1 - z0) * j / 8.0, z0 + (z1 - z0) * (j + 1) / 8.0)
++            slab(b, r, BED, 2.0, ("#2c9c86", "#339f7e", "#268c80")[(i * 2 + j) % 3], studs=True, material="neon")
++    walls = [rect(AX - 9.0, AX + 9.0, z0, z1), rect(x0, AX, AZ - 9.0, AZ + 9.0),
++             rect(AX - 26.0, AX + 26.0, AZ - 26.0, AZ + 26.0), rect(3.0, 37.0, -99.0, -69.0)]
++    placed = 0
++    tries = 0
++    while placed < 16 and tries < 300:
++        tries += 1
++        cx, cz = rng.uniform(x0 + 12, x1 - 12), rng.uniform(z0 + 12, z1 - 12)
++        rx, rz = rng.uniform(7.0, 15.0), rng.uniform(7.0, 12.0)
++        r = rect(cx - rx, cx + rx, cz - rz, cz + rz)
++        if _hits(r, walls):
++            continue
++        walls.append(r)
++        tiers = [t for t in (ellipse_rects(cx, cz, rx * f, rz * f, 3.0) for f in (1.0, 0.7, 0.42)) if t]
++        tier_stack(b, tiers, BED, [1.1], ["#3aa98a", "#46b592", "#54c29a"], material="neon")
++        placed += 1
++    # the murk: sheets of green water between the glass and the far side
++    for u in (AX - 34.0, AX + 34.0, AX + 58.0, AX - 58.0):
++        b.box([u, (BED + UNDER) / 2.0, (z0 + z1) / 2.0], [0.2, UNDER - BED - 0.2, z1 - z0 - 0.4], "#2ec9b2",
++              collide=False, alpha=0.16)
++    _wrecks(b, rng)
++
++    # the galleries
++    rows = _disc(AX, AZ, 24.0)
++    north, south, west = AZ + 22.0, AZ - 22.0, AX - 22.0
++    _vault(b, "z", AX, north + 0.6, 80.0)
++    _vault(b, "z", AX, -72.0, south - 0.6)
++    _vault(b, "z", AX, -132.0, -96.0)
++    _vault(b, "x", AZ, -64.0, west - 0.6)
++    _weed_garden(b)
++    _rotunda(b, rows)
++    _stairs_down(b)
++
++
++def _wrecks(b: Area, rng: random.Random) -> None:
++    """What a hundred and thirty winters have dropped through the ice: a
++    rowing boat, a pick-up, an anchor, a piano -- and last year's shanty, its
++    light still on (somebody is in it: a rig)."""
++    # the rowing boat, on her side against a shoal
++    x, z = -34.0, 34.0
++    b.box([x, BED + 1.0, z], [15.0, 2.0, 5.0], "#8a5a3a")
++    b.box([x, BED + 2.3, z - 2.2], [15.0, 0.8, 0.6], "#c8583a")
++    b.box([x, BED + 2.3, z + 2.2], [15.0, 0.8, 0.6], "#c8583a")
++    b.box([x + 8.2, BED + 1.4, z], [1.6, 2.8, 3.0], "#8a5a3a")
++    # the pick-up that did not read the sign
++    x, z = 74.0, -78.0
++    b.box([x, BED + 2.4, z], [18.0, 3.0, 7.0], RED)
++    b.box([x - 3.0, BED + 5.6, z], [6.0, 3.6, 6.4], RED)
++    b.box([x - 3.0, BED + 5.8, z], [6.2, 2.0, 5.4], "#1c2c3c")
++    for sx in (-6.0, 6.0):
++        for sz in (-3.6, 3.6):
++            b.cyl([x + sx, BED + 1.6, z + sz], [3.2, 1.0, 3.2], BLACK, r=[math.pi / 2.0, 0.0, 0.0], collide=False)
++    for sz in (-2.2, 2.2):
++        _neon(b, [x - 9.05, BED + 2.6, z + sz], [0.12, 1.0, 1.4], "#fff2b8")
++    # the anchor, the size of a man
++    x, z = 62.0, 44.0
++    b.box([x, BED + 6.0, z], [1.2, 11.0, 1.2], "#4a5a62")
++    b.box([x, BED + 9.6, z], [6.0, 1.0, 1.0], "#4a5a62")
++    b.box([x, BED + 1.0, z], [9.0, 1.4, 1.4], "#4a5a62")
++    for sx in (-4.2, 4.2):
++        b.box([x + sx, BED + 2.6, z], [1.2, 3.0, 1.2], "#4a5a62")
++    # an upright piano
++    x, z = 58.0, 18.0
++    b.box([x, BED + 3.6, z], [9.0, 7.2, 3.4], "#4a2a1e")
++    b.box([x, BED + 3.4, z - 2.6], [8.6, 0.8, 2.0], "#4a2a1e")
++    b.box([x, BED + 3.9, z - 2.8], [8.0, 0.3, 1.5], WHITE)
++    for k in range(5):
++        b.box([x - 3.2 + k * 1.6, BED + 4.1, z - 2.5], [0.6, 0.3, 0.9], BLACK)
++    # last year's shanty: it went through on the ninth of March
++    x, z = -36.0, -62.0
++    b.box([x, BED + 0.6, z], [16.0, 1.2, 14.0], WOOD_DARK)
++    for sz in (-6.6, 6.6):
++        b.box([x, BED + 6.2, z + sz], [16.0, 10.0, 0.8], "#e8a03a")
++    b.box([x - 7.6, BED + 6.2, z], [0.8, 10.0, 12.4], "#e8a03a")
++    b.box([x + 7.6, BED + 9.7, z], [0.8, 3.0, 12.4], "#e8a03a")
++    for sz in (-5.2, 5.2):
++        b.box([x + 7.6, BED + 4.7, z + sz], [0.8, 7.0, 2.0], "#e8a03a")
++    for i, inset in enumerate((-1.0, 1.6, 4.2)):
++        b.box([x, BED + 11.8 + i * 1.3, z], [17.6, 1.3, 14.0 - inset * 2.0], "#7a3a2a")
++    _neon(b, [x, BED + 10.9, z], [2.2, 0.6, 2.2], "#ffd88a")
++    b.box([x - 2.0, BED + 2.2, z + 2.6], [2.4, 2.0, 2.4], WOOD)
++    wall_sign(b, x + 8.4, BED + 10.0, z, 9.0, 1.8, sign_decal("GONE FISHING", CREAM, "#7a3a2a", 5.0), "x+", CREAM)
++    # weed beds' roots, kegs and a chest
++    for kx, kz, c in ((-48.0, 6.0, "#a8703a"), (-44.0, 10.0, "#8a5a2e"), (88.0, 60.0, "#a8703a"), (90.0, -20.0, "#8a5a2e")):
++        b.cyl([kx, BED + 1.7, kz], [3.0, 3.4, 3.0], c)
++    b.box([72.0, BED + 1.4, 66.0], [5.0, 2.8, 3.4], "#7a4a26")
++    b.box([72.0, BED + 3.1, 67.4], [5.0, 2.6, 0.9], "#7a4a26")
++    _neon(b, [72.0, BED + 2.9, 65.8], [4.2, 0.5, 2.6], "#ffd24a")
++
++
++def _weed_garden(b: Area) -> None:
++    """The bay half way down the south gallery: a square room of glass with
++    benches in it, looking into the weed on both sides."""
++    r = rect(6.0, 34.0, -96.0, -72.0)
++    x0, x1, z0, z1 = r
++    for i in range(2):
++        for j in range(2):
++            _wrap(slab(b, (x0 + 14.0 * i, x0 + 14.0 * (i + 1), z0 + 12.0 * j, z0 + 12.0 * (j + 1)), GAL, 1.0,
++                       "#d8efe4", decal="icederby_tiles"))
++    outer = _grow(r, 0.8)
++    doors = {"z-": [(AX - 6.0, AX + 6.0, -9.5)], "z+": [(AX - 6.0, AX + 6.0, -9.5)]}
++    room_walls(b, outer, 0.8, GAL - 1.0, GAL + 2.0, IRON_HI, doors={k: [(a, c, 0.0) for a, c, _h in v] for k, v in doors.items()})
++    room_walls(b, _grow(r, 0.9), 1.0, GAL + 2.0, GAL + 2.3, BRASS, doors={k: [(a, c, 0.0) for a, c, _h in v] for k, v in doors.items()},
++               material="metal")
++    room_walls(b, _grow(r, 0.6), 0.4, GAL + 2.3, -7.4, "#b8ffec", doors=doors, material="glass", alpha=0.13)
++    room_walls(b, outer, 0.8, -7.4, -6.8, IRON)
++    for piece in carve(rect(x0, x1, z0, z1), []):
++        slab(b, piece, -6.8, 0.3, "#b8ffec", material="glass", alpha=0.13)
++    for x in (x0 + 7.0, x0 + 14.0, x0 + 21.0):
++        b.box([x, -6.5, (z0 + z1) / 2.0], [0.6, 0.6, z1 - z0 + 1.6], IRON)
++    for px in (x0 - 0.4, x1 + 0.4):
++        for pz in (z0 + 0.4, (z0 + z1) / 2.0, z1 - 0.4):
++            b.box([px + (0.7 if px > AX else -0.7), (GAL - 1.0 - 6.8) / 2.0, pz], [0.6, -6.8 - GAL + 1.0, 0.8], IRON)
++    for px in (x0 + 2.0, x1 - 2.0):
++        for pz in (z0 + 2.0, z1 - 2.0):
++            b.box([px, (BED + GAL - 1.0) / 2.0, pz], [1.2, GAL - 1.0 - BED, 1.2], IRON)
++    for sx in (x0 + 3.0, x1 - 3.0):
++        b.box([sx, GAL + 1.5, -84.0], [3.0, 0.8, 12.0], "#9a2f3a")
++        for dz in (-5.0, 0.0, 5.0):
++            b.box([sx, GAL + 0.55, -84.0 + dz], [2.4, 1.1, 0.8], BRASS, material="metal")
++    # the potted palms every such place had to have
++    for px, pz in ((x0 + 2.4, z0 + 2.4), (x1 - 2.4, z1 - 2.4), (x1 - 2.4, z0 + 2.4), (x0 + 2.4, z1 - 2.4)):
++        _palm(b, px, GAL, pz, 0.8)
++    for lx in (x0 + 7.0, x1 - 7.0):
++        b.box([lx, -7.4, -84.0], [0.3, 1.2, 0.3], BRASS, material="metal", collide=False)
++        b.sphere([lx, -8.6, -84.0], [1.6, 1.6, 1.6], "#ffe6a8", material="neon", collide=False)
++        _glow(b, lx, GAL, -84.0, 13.0, 13.0, "warm")
++
++
++def _palm(b: Area, x: float, y: float, z: float, s: float = 1.0) -> None:
++    """A palm in a brass tub: a stepped trunk and fronds of flat blocks."""
++    b.box([x, y + 1.0 * s, z], [2.6 * s, 2.0 * s, 2.6 * s], BRASS, material="metal")
++    b.box([x, y + 2.05 * s, z], [2.2 * s, 0.2 * s, 2.2 * s], "#4a3222")
++    top = y + 2.1 * s
++    for k in range(4):
++        b.box([x, top + 0.7 * s, z], [(0.9 - k * 0.1) * s, 1.4 * s, (0.9 - k * 0.1) * s], "#8a6a3a" if k % 2 else "#7a5a30")
++        top += 1.4 * s
++    for k in range(6):
++        a = k / 6.0 * math.tau
++        b.box([x + math.cos(a) * 1.9 * s, top - 0.1 * s, z + math.sin(a) * 1.9 * s], [4.0 * s, 0.24 * s, 1.1 * s],
++              "#2fae5a" if k % 2 else "#3cc46a", r=[0.0, -a, -0.35], collide=False)
++
++
++def _rotunda(b: Area, rows: Sequence[Rect]) -> None:
++    """The Rotunda under centre ice: a drum of glass forty-four across, a
++    second drum over its middle, and over that the ice of the rink, swept
++    clear -- with whoever is on it."""
++    for k, r in enumerate(rows):
++        n = max(1, int(round((r[1] - r[0]) / 4.0)))
++        for i in range(n):
++            q = (r[0] + (r[1] - r[0]) * i / n, r[0] + (r[1] - r[0]) * (i + 1) / n, r[2], r[3])
++            mid = math.hypot((q[0] + q[1]) / 2.0 - AX, (q[2] + q[3]) / 2.0 - AZ)
++            c = ("#f0ead2", "#1f6f6a")[(i + k) % 2] if mid > 13.0 else ("#e2a83a" if 9.0 < mid <= 13.0 else
++                                                                        ("#f6f2e2", "#a8323a")[(i + k) % 2])
++            slab(b, q, GAL, 1.0, c)
++    a6 = (AX - 6.0, AX + 6.0)
++    z6 = (AZ - 6.0, AZ + 6.0)
++    full = {"z+": a6 + (99.0,), "z-": a6 + (99.0,), "x-": z6 + (99.0,)}
++    door = {"z+": a6 + (-9.5,), "z-": a6 + (-9.5,), "x-": z6 + (-9.5,)}
++    _ring(b, rows, GAL - 1.0, GAL + 2.0, 0.6, IRON_HI, gaps=full)
++    _ring(b, rows, GAL + 2.0, GAL + 2.3, 0.7, BRASS, gaps=full, material="metal")
++    _ring(b, rows, GAL + 2.3, -9.2, 0.4, "#b8ffec", gaps=door, material="glass", alpha=0.13)
++    _ring(b, rows, -9.2, -8.4, 0.6, IRON)
++    inner = _disc(AX, AZ, 16.0)
++    for r in rows:
++        for piece in carve(r, inner):
++            slab(b, piece, -8.4, 0.3, "#b8ffec", material="glass", alpha=0.13)
++    _ring(b, inner, -8.4, -8.0, 0.6, BRASS, material="metal")
++    _ring(b, inner, -8.0, -5.6, 0.4, "#b8ffec", material="glass", alpha=0.13)
++    _ring(b, inner, -5.6, -5.2, 0.6, IRON)
++    for r in inner:
++        slab(b, r, -5.3, 0.3, "#b8ffec", material="glass", alpha=0.10)
++    # the ribs: a post at every corner of the drum, outside the glass
++    for r in rows:
++        for x in (r[0] - 0.9, r[1] + 0.9):
++            if abs((r[2] + r[3]) / 2.0 - AZ) > 8.0 or abs(r[2] - AZ) < 3.0:
++                b.box([x, (GAL - 1.0 - 8.4) / 2.0, (r[2] + r[3]) / 2.0], [0.6, -8.4 - GAL + 1.0, 0.8], IRON)
++    for sx in (-12.0, 12.0):
++        for sz in (-12.0, 12.0):
++            b.box([AX + sx, (BED + GAL - 1.0) / 2.0, AZ + sz], [2.0, GAL - 1.0 - BED, 2.0], IRON)
++    # the lunettes over the three doors
++    for text, x, z, side in (("NORTH GALLERY", AX, rows[-1][3] - 0.08, "z-"), ("SOUTH GALLERY", AX, rows[0][2] + 0.08, "z+")):
++        wall_sign(b, x, -8.4 - 0.4 - 0.0, z + (0.0 if side == "z-" else 0.0), 9.0, 1.0,
++                  sign_decal(text, IRON, BRASS, 9.0), side, IRON)
++    wall_sign(b, rows[5][0] + 0.08, -8.8, AZ, 9.0, 1.0, sign_decal("TO THE TOWN", IRON, BRASS, 9.0), "x+", IRON)
++    # the round settee in the middle, the palm in the middle of that
++    for k in range(8):
++        a = k / 8.0 * math.tau
++        b.box([AX + math.cos(a) * 5.2, GAL + 0.8, AZ + math.sin(a) * 5.2], [3.4, 1.6, 3.4], "#9a2f3a", studs=True)
++    b.box([AX, GAL + 1.6, AZ], [6.4, 3.2, 6.4], "#7a2430")
++    b.box([AX, GAL + 3.4, AZ], [6.8, 0.4, 6.8], BRASS, material="metal")
++    _palm(b, AX, GAL + 3.6, AZ, 0.95)
++    # brass telescopes at the windows (you can hardly miss with one)
++    for x, z in ((AX + 15.0, AZ + 12.0), (AX + 15.0, AZ - 12.0), (AX - 15.0, AZ + 12.0), (AX - 15.0, AZ - 12.0)):
++        b.box([x, GAL + 1.9, z], [1.0, 3.8, 1.0], IRON)
++        sx = 1.0 if x > AX else -1.0
++        b.box([x + sx * 0.9, GAL + 4.3, z], [4.0, 1.0, 1.0], BRASS, material="metal")
++        b.box([x - sx * 1.5, GAL + 4.3, z], [0.8, 0.7, 0.7], BLACK)
++    # the Great Window on the east side: a brass frame round one big pane
++    gx = rows[5][1] - 0.15
++    for sz in (-9.0, 9.0):
++        b.box([gx, GAL + 5.4, AZ + sz], [0.5, 6.4, 0.7], BRASS, material="metal")
++    b.box([gx, GAL + 8.4, AZ], [0.5, 0.7, 17.3], BRASS, material="metal")
++    wall_sign(b, gx - 0.45, GAL + 1.2, AZ, 12.0, 1.4, sign_decal("DO NOT TAP THE GLASS. SHE TAPS BACK.", BRASS, "#2a1c10", 8.6),
++              "x-", BRASS)
++    # a lectern with the keeper's log on it
++    b.box([AX + 12.0, GAL + 1.7, AZ + 4.0], [1.0, 3.4, 1.0], WOOD_DARK)
++    b.box([AX + 12.0, GAL + 3.6, AZ + 4.0], [2.4, 0.4, 2.0], WOOD_DARK)
++    b.box([AX + 12.0, GAL + 3.9, AZ + 4.0], [2.0, 0.2, 1.6], CREAM)
++    for x, z in ((AX - 10.0, AZ + 10.0), (AX + 10.0, AZ + 10.0), (AX - 10.0, AZ - 10.0), (AX + 10.0, AZ - 10.0)):
++        b.box([x, -9.0, z], [0.3, 1.2, 0.3], BRASS, material="metal", collide=False)
++        b.sphere([x, -10.2, z], [1.8, 1.8, 1.8], "#ffe6a8", material="neon", collide=False)
++        _glow(b, x, GAL, z, 15.0, 15.0, "warm")
++        LAMPS.append((x, -10.2, z))
++    _glow(b, AX, GAL, AZ, 40.0, 40.0, "cyan")
++
++
++def _stairs_down(b: Area) -> None:
++    """The three ways down: the boathouse stair, the cellar of the Ice Hole
++    (by a landing under Perch Avenue) and the Queen's Stair to the palace."""
++    tile, ice = "#c8e6dc", "#6cc4e4"
++    # --- north: the boathouse
++    flight(b, "z", NSTAIR[2], NSTAIR[3], NSTAIR[0], NSTAIR[1], GAL, BOAT_Y, "#5f8f88", fill=GAL - 1.0, rise=1.6,
++           lights=NEON_CYAN)
++    for x in (13.5, 26.5):
++        b.box([x, (GAL - 1.0 - 0.6) / 2.0, 97.0], [1.0, -0.6 - GAL + 1.0, 24.0], tile)
++        for z in (88.0, 98.0):
++            _neon(b, [x + (0.55 if x < AX else -0.55), -3.6 - (109.0 - z) * 0.1, z], [0.12, 0.8, 5.0], NEON_CYAN)
++    slab(b, rect(14.0, 26.0, 85.0, NOPEN[2]), -0.6, 1.0, tile)
++    # --- west: the landing under Perch Avenue, and the cellar stair
++    cx0, cx1, cz0, cz1 = -79.0, -65.0, -18.0, 0.0
++    slab(b, rect(cx0, cx1, cz0, cz1), GAL, 1.0, "#a8c4d8", studs=True)
++    slab(b, rect(CELLAR[0], CELLAR[1], CELLAR[2], CELLAR[3]), -0.6, 7.4, ice)
++    wall(b, "z", cx0 - 0.5, 1.0, CELLAR[2], CELLAR[3], GAL - 1.0, -8.0, ice)
++    wall(b, "x", cz0 - 0.5, 1.0, cx0, cx1, GAL - 1.0, -8.0, ice)
++    wall(b, "x", cz1 + 0.5, 1.0, cx0, cx1, GAL - 1.0, -8.0, ice, gaps=[(-76.0, -66.0, -8.0)])
++    flight(b, "z", 0.0, 28.0, -76.0, -66.0, GAL, FLOOR, "#7a5a3e", fill=GAL - 1.0, rise=1.6, lights=NEON_AMBER)
++    for x in (-76.5, -65.5):
++        b.box([x, (GAL - 1.0 - 0.6) / 2.0, 14.5], [1.0, -0.6 - GAL + 1.0, 27.0], "#8a4a34")
++    slab(b, rect(-76.0, -66.0, 1.0, WOPEN[2]), -0.6, 1.0, "#6a3828")
++    for x in (-75.95, -66.05):
++        _neon(b, [x, -7.0, 14.0], [0.12, 0.7, 7.0], NEON_AMBER)
++    for zz in (-14.0, -4.0):
++        _neon(b, [-72.0, -8.1, zz], [8.0, 0.3, 1.2], "#ffd88a")
++    _glow(b, -72.0, GAL, -9.0, 15.0, 17.0, "warm")
++    # --- south: cut through the ice under the palace wall
++    for x in (13.5, 26.5):
++        b.box([x, (GAL - 1.0 - 0.6) / 2.0, -154.5], [1.0, -0.6 - GAL + 1.0, 45.0 - 1.0 + 0.0], ice)
++    slab(b, rect(14.0, 26.0, -150.0, -133.0), GAL, 1.0, "#a8dcf0", studs=True)
++    slab(b, rect(14.0, 26.0, -150.0, -133.0), -0.6, 7.4, ice)
++    slab(b, rect(14.0, 26.0, SOPEN[3], -150.0), -0.6, 1.0, ice)
++    b.box([AX, (GAL - 1.0 - 0.6) / 2.0, -177.0 - 0.0 + 0.0 - 0.5], [14.0, -0.6 - GAL + 1.0, 1.0], ice)
++    flight(b, "z", -150.0, -177.0, 14.0, 26.0, GAL, PAL_Y, "#8fd2ea", fill=GAL - 1.0, rise=1.6, lights=NEON_CYAN)
++    for zz in (-146.0, -137.0):
++        for x, sg in ((14.0, 1.0), (26.0, -1.0)):
++            _neon(b, [x + sg * 0.06, -13.0, zz], [0.12, 5.0, 1.0], NEON_CYAN if zz < -140 else NEON_PINK)
++        _glow(b, AX, GAL, zz, 11.0, 11.0, "cyan" if zz < -140 else "pink")
++
++
++# =========================================================== the boathouse
++def _rail(b: Area, r: Rect, y: float, colour: str = IRON_HI, cap: str = BRASS, h: float = 3.4) -> None:
++    """A solid balustrade: a panel with a bright cap on it."""
++    b.box([(r[0] + r[1]) / 2.0, y + h / 2.0, (r[2] + r[3]) / 2.0], [r[1] - r[0], h, r[3] - r[2]], colour)
++    b.box([(r[0] + r[1]) / 2.0, y + h + 0.15, (r[2] + r[3]) / 2.0], [r[1] - r[0] + 0.2, 0.3, r[3] - r[2] + 0.2], cap)
++
++
++def _snow_gable(b: Area, r: Rect, y: float, along: str, tiers: int, rise: float, under: str,
++                over: float = 1.0) -> float:
++    """A pitched roof in steps with the winter's snow on it: the shingles
++    show at each step's foot.  Returns the height of its ridge."""
++    x0, x1, z0, z1 = r[0] - over, r[1] + over, r[2] - over, r[3] + over
++    half = (z1 - z0) / 2.0 if along == "x" else (x1 - x0) / 2.0
++    for i in range(tiers):
++        inset = half * (i + 0.5) / (tiers + 0.4)
++        q = (x0 + 0.3 * i, x1 - 0.3 * i, z0 + inset, z1 - inset) if along == "x" else \
++            (x0 + inset, x1 - inset, z0 + 0.3 * i, z1 - 0.3 * i)
++        slab(b, q, y + rise * i + rise * 0.42, rise * 0.42, under)
++        slab(b, _grow(q, -0.35), y + rise * (i + 1), rise * 0.58, SNOW_HI if i % 2 else SNOW)
++    return y + rise * tiers
++
++
++def _boathouse(b: Area, s: Surfaces) -> None:
++    """The boathouse on the shore: a red barn over the head of the Aquascope's
++    stair, the lake doors open, canoes on their rack, a runabout on its
++    cradle, and a loft round the back with a gun's view of the rink."""
++    x0, x1, z0, z1 = BOATH
++    s.reserve(_grow(BOATH, 1.0))
++    t = 1.2
++    red, trim = "#c8382e", WHITE
++    kw = {"decal": "icederby_boards"}
++    n0 = len(b.parts)
++    holed_wall(b, "x", z0 + t / 2.0, t, x0 + t, x1 - t, 0.0, 21.0, red,
++               holes=[(0.0, 40.0, -1.0, 13.0)], **kw)
++    holed_wall(b, "x", z1 - t / 2.0, t, x0 + t, x1 - t, 0.0, 21.0, red,
++               holes=[(36.0, 48.0, -1.0, 10.4), (4.0, 14.0, 14.0, 18.6), (20.0, 30.0, 14.0, 18.6)], glass=True, **kw)
++    holed_wall(b, "z", x0 + t / 2.0, t, z0, z1, 0.0, 21.0, red,
++               holes=[(112.0, 122.0, -1.0, 10.4), (96.0, 104.0, 4.6, 8.8)], glass=True, **kw)
++    holed_wall(b, "z", x1 - t / 2.0, t, z0, z1, 0.0, 21.0, red,
++               holes=[(97.0, 105.0, 4.6, 8.8), (116.0, 126.0, 4.6, 8.8)], glass=True, **kw)
++    for part in b.parts[n0:]:
++        if part.get("dec"):
++            _wrap(part)
++    # the wall over the lake doors is cut for the loft to shoot out of: it is
++    # laid here over again as posts and a rail so the openings are real
++    # the deck, round the well of the stair
++    for piece in carve(rect(x0 + t, x1 - t, z0 + t, z1 - t), [NOPEN]):
++        slab(b, piece, BOAT_Y, BOAT_Y, DECK, studs=True)
++    slab(b, rect(0.0, 40.0, z0, z0 + t), BOAT_Y, BOAT_Y, WOOD)
++    slab(b, rect(x0, x0 + t, 112.0, 122.0), BOAT_Y, BOAT_Y, WOOD)
++    slab(b, rect(36.0, 48.0, z1 - t, z1), BOAT_Y, BOAT_Y, WOOD)
++    # white trim: the lake doors' frame, the corners
++    for x in (-0.6, 40.6):
++        b.box([x, 6.5, z0 - 0.2], [1.2, 13.0, 0.4], trim)
++    b.box([20.0, 13.5, z0 - 0.2], [42.4, 1.0, 0.4], trim)
++    for x in (x0 + 0.6, x1 - 0.6):
++        b.box([x, 10.5, z0 - 0.15], [1.4, 21.0, 0.3], trim)
++    # the doors themselves, slid back along the wall
++    for x in (-6.0, 46.0):
++        b.box([x, 6.6, z0 - 0.7], [9.4, 12.4, 0.6], "#a82c24")
++        for dy in (-1.0, 1.0):
++            b.box([x, 6.6 + dy * 5.4, z0 - 1.06], [9.4, 0.8, 0.14], trim)
++        b.box([x, 6.6, z0 - 1.06], [0.8, 10.0, 0.14], trim)
++    # the roof, its snow, the cupola
++    slab(b, _grow(BOATH, 1.4), 22.0, 1.0, "#5a3028")
++    ridge = _snow_gable(b, BOATH, 22.0, "z", 6, 1.7, "#5a3028", 1.0)
++    b.box([20.0, ridge + 1.6, 116.0], [6.0, 5.6, 6.0], red)
++    b.box([20.0, ridge + 4.7, 116.0], [7.4, 0.8, 7.4], "#5a3028")
++    b.box([20.0, ridge + 5.4, 116.0], [5.0, 0.8, 5.0], SNOW_HI)
++    _icicles(b, "x", z0 - 1.1, x0, x1, 21.0, random.Random(5), 2.6)
++    # the name over the doors, in bulbs
++    b.box([20.0, 25.4, z0 - 0.9], [44.0, 6.2, 0.8], "#123c38")
++    for x in (0.0, 40.0):
++        b.box([x, 24.0, z0 + 0.4], [0.8, 4.0, 1.8], IRON)
++    board_letters(b, 20.0, 26.4, z0 - 1.3, "AQUASCOPE", 3.8, "#123c38", "#ffe08a", facing="z-")
++    wall_sign(b, 20.0, 23.3, z0 - 1.65, 30.0, 1.3, sign_decal("THE LAKE FROM BELOW  -  EST. 1889  -  10c", "#123c38", "#8affd8", 23.0),
++              "z-", "#123c38")
++    # the well of the stair: iron and brass round it, the arch at its head
++    for r in (rect(13.2, 14.0, 91.2, 108.4), rect(26.0, 26.8, 91.2, 108.4), rect(13.2, 26.8, 90.3, 91.2)):
++        _rail(b, r, BOAT_Y)
++    for x in (13.2, 26.8):
++        b.box([x, BOAT_Y + 5.2, 109.0], [1.2, 10.4, 1.2], IRON_HI)
++        b.box([x, BOAT_Y + 10.7, 109.0], [1.7, 0.7, 1.7], BRASS, material="metal")
++        b.sphere([x, BOAT_Y + 11.8, 109.0], [1.5, 1.5, 1.5], "#ffe6a8", material="neon", collide=False)
++    b.box([20.0, BOAT_Y + 9.0, 109.0], [12.4, 1.8, 0.8], IRON_HI)
++    wall_sign(b, 20.0, BOAT_Y + 9.0, 109.75, 11.0, 1.4, sign_decal("DOWN TO THE LAKE", IRON, BRASS, 7.8), "z+", IRON)
++    _glow(b, 20.0, BOAT_Y, 113.0, 18.0, 12.0, "cyan")
++    # the loft: over the back half, a stair up each side
++    ly = 12.2
++    slab(b, rect(x0 + t, x1 - t, 112.0, z1 - t), ly, 0.8, WOOD, studs=True)
++    for sx in (x0 + t, x1 - t - 7.0):
++        flight(b, "z", 94.0, 112.0, sx, sx + 7.0, BOAT_Y, ly, WOOD_DARK, fill=BOAT_Y, rise=1.6)
++    _rail(b, rect(x0 + t + 7.0, x1 - t - 7.0, 112.0, 112.7), ly, WOOD_DARK, WOOD_LIGHT, 3.0)
++    for x in (4.0, 36.0):
++        b.box([x, (BOAT_Y + ly - 0.8) / 2.0, 112.5], [1.2, ly - 0.8 - BOAT_Y, 1.2], WOOD_DARK)
++    supply_ammo(b, 20.0, ly, 129.0, "z-")
++    for x, z, c in ((-7.0, 129.0, "#e8a03a"), (-3.0, 129.6, "#3a8ac8"), (47.0, 129.4, "#e8a03a")):
++        b.box([x, ly + 1.7, z], [3.4, 3.4, 3.4], c, studs=True)
++    for k, x in enumerate((6.0, 12.0, 30.0)):
++        b.box([x, ly + 5.0, z1 - t - 0.2], [2.6, 2.6, 0.4], (RED, WHITE, RED)[k])
++    # canoes on their rack
++    for px in (1.0, 9.0):
++        for pz in (96.4, 107.6):
++            b.box([px, BOAT_Y + 4.6, pz], [0.6, 9.2, 0.6], WOOD_DARK)
++    for k, c in enumerate((GREEN, YELLOW, BLUE)):
++        yy = BOAT_Y + 1.6 + k * 3.0
++        b.box([5.0, yy - 0.75, 102.0], [8.6, 0.3, 11.8], WOOD_DARK)
++        b.box([5.0, yy + 0.2, 102.0], [3.8, 1.6, 12.0], c)
++        b.box([5.0, yy + 0.35, 95.4], [2.0, 1.3, 1.4], c)
++        b.box([5.0, yy + 0.35, 108.6], [2.0, 1.3, 1.4], c)
++    # the runabout, varnished, on her cradle
++    bx, bz = 36.0, 102.0
++    for dz in (-4.0, 4.0):
++        b.box([bx, BOAT_Y + 0.7, bz + dz], [7.0, 1.4, 1.0], WOOD_DARK)
++    b.box([bx, BOAT_Y + 2.6, bz], [6.0, 2.4, 14.0], "#8a3a1e")
++    b.box([bx, BOAT_Y + 3.0, bz - 8.0], [4.0, 1.6, 2.0], "#8a3a1e")
++    b.box([bx, BOAT_Y + 3.9, bz - 3.4], [6.2, 0.3, 7.0], "#c8783a")
++    b.box([bx, BOAT_Y + 2.0, bz], [6.1, 0.4, 14.1], WHITE)
++    b.box([bx, BOAT_Y + 4.3, bz + 0.4], [5.0, 1.2, 0.3], "#bfeaff", material="glass", alpha=0.5)
++    b.box([bx, BOAT_Y + 4.0, bz + 3.0], [5.0, 0.7, 1.6], "#e84a3a")
++    # the ticket window under the loft, the bench, the lockers
++    b.box([4.0, BOAT_Y + 1.8, 124.0], [9.0, 3.6, 3.0], "#123c38")
++    b.box([4.0, BOAT_Y + 3.75, 124.0], [9.6, 0.3, 3.6], BRASS, material="metal")
++    wall_sign(b, 4.0, BOAT_Y + 1.8, 122.15, 7.0, 1.6, sign_decal("TICKETS", "#123c38", "#ffe08a", 4.4), "z-", "#123c38")
++    for k in range(4):
++        b.box([16.0 + k * 3.2, BOAT_Y + 3.4, 131.4], [3.0, 6.8, 2.6], ("#3a8ac8", "#e8a03a", "#3a8ac8", "#e8503a")[k])
++        b.box([16.0 + k * 3.2, BOAT_Y + 4.6, 130.05], [1.6, 0.2, 0.1], BLACK, collide=False)
++    supply_med(b, 31.0, BOAT_Y, 131.2, "z-")
++    _neon(b, [20.0, 11.25, 121.0], [30.0, 0.3, 1.0], "#ffe0a0")
++    _glow(b, 20.0, BOAT_Y, 121.0, 40.0, 18.0, "warm")
++    _neon(b, [20.0, 20.85, 104.0], [30.0, 0.3, 1.0], "#ffe0a0")
++    barrel_spot(b, -6.0, BOAT_Y, 126.0)
++    # in the cove: a skiff upside down in the snow, oil drums, a rope
++    b.box([-17.0, 0.9, 122.0], [4.6, 1.8, 11.0], "#3a6ab8")
++    b.box([-17.0, 1.95, 122.0], [3.0, 0.4, 9.4], SNOW_HI)
++    for zz, c in ((112.0, RED), (115.4, BLUE)):
++        b.cyl([57.0, 1.9, zz], [3.0, 3.8, 3.0], c, material="metal")
++    b.box([57.0, 1.2, 128.0], [7.0, 2.4, 10.0], SNOW)
++    b.box([57.0, 2.8, 129.0], [5.0, 0.8, 7.0], SNOW_HI)
++
++
++# ================================================================= the rink
++GATES_X = ((-28.0, -18.0), (12.0, 28.0), (58.0, 68.0))
++STAND_X = ((-34.0, 8.0), (32.0, 74.0))
++ADS = (("SAL'S BAIT & DINER", RED, WHITE), ("FIRST FROZEN BANK", NAVY, YELLOW), ("THE ICE HOLE", "#6a2a8a", WHITE),
++       ("SHARP END CUTS", WHITE, RED), ("THE GOLDEN MINNOW", BLACK, YELLOW), ("HARROW MARINE", TEAL, WHITE))
++
++
++def _rink(b: Area, s: Surfaces) -> None:
++    """The rink: white ice with the window at its centre, boards all round
++    with eight gates in them, the goals, a stand down each side -- split on
++    the axis -- and the scoreboard hung over the middle."""
++    x0, x1, z0, z1 = RINK
++    window = _disc(AX, AZ, 13.6)
++    for r in window:
++        s.reserve(r)
++    for r in window:
++        if r[1] - r[0] > 26.0:
++            break
++    # the painted lines first (the first thing laid wins), then the ice
++    for x, c, w in ((AX, RED, 1.0), (AX - 24.0, BLUE, 1.2), (AX + 24.0, BLUE, 1.2), (-30.0, RED, 0.5), (70.0, RED, 0.5)):
++        s.lay(rect(x - w / 2.0, x + w / 2.0, z0, z1), 0.2, c)
++    s.lay(RINK, 0.2, ICE_WHITE)
++    _ring(b, window, 0.2, 0.3, 0.9, NEON_CYAN, material="neon", collide=False)
++    for x in (-18.0, 58.0):
++        for z in (-26.0, 6.0):
++            _flat(b, x, 0.2, z, 15.0, 15.0, "icederby_faceoff")
++    # the boards: a yellow kick plate, white panels, a blue rail
++    def boards(axis: str, at: float, lo: float, hi: float, gates) -> None:
++        spans = []
++        cur = lo
++        for a, c in gates:
++            spans.append((cur, a))
++            cur = c
++        spans.append((cur, hi))
++        for a, c in spans:
++            if c - a < 0.5:
++                continue
++            m, w = (a + c) / 2.0, c - a
++            for y0, y1, tk, col in ((0.0, 0.7, 0.9, YELLOW), (0.7, 3.2, 0.8, WHITE), (3.2, 3.6, 1.0, BLUE)):
++                if axis == "x":
++                    b.box([m, (y0 + y1) / 2.0, at], [w, y1 - y0, tk], col)
++                else:
++                    b.box([at, (y0 + y1) / 2.0, m], [tk, y1 - y0, w], col)
++    boards("x", z1 + 0.5, x0, x1, GATES_X)
++    boards("x", z0 - 0.5, x0, x1, GATES_X)
++    boards("z", x0 - 0.5, z0 - 1.0, z1 + 1.0, ((-18.0, -2.0),))
++    boards("z", x1 + 0.5, z0 - 1.0, z1 + 1.0, ((-20.0, 0.0),))
++    for sx, cx in ((1.0, x0), (-1.0, x1)):
++        for sz, cz in ((1.0, z0), (-1.0, z1)):
++            for k, (w, d) in enumerate(((8.4, 2.8), (5.6, 2.8), (2.8, 2.8))):
++                b.box([cx + sx * w / 2.0, 1.8, cz + sz * (k * 2.8 + 1.4)], [w, 3.6, d], WHITE if k % 2 else "#d8ecfa")
++                b.box([cx + sx * w / 2.0, 3.8, cz + sz * (k * 2.8 + 1.4)], [w - 0.3, 0.4, d - 0.02], BLUE)
++    # advertisements on the inside of the boards
++    k = 0
++    for zz, side in ((z1 + 0.1, "z-"), (z0 - 0.1, "z+")):
++        for x in (-10.0, 2.0, 36.0, 49.0):
++            text, bg, fg = ADS[k % len(ADS)]
++            _face(b, x, 1.95, zz, 10.0, 2.0, side, sign_decal(text, bg, fg, 5.0), bg)
++            k += 1
++    # glass behind the goals
++    for x in (x0 - 0.5, x1 + 0.5):
++        for a, c in ((z0 + 9.0, -20.0 if x > 0 else -18.0), (0.0 if x > 0 else -2.0, z1 - 9.0)):
++            b.box([x, 5.6, (a + c) / 2.0], [0.3, 4.0, c - a], "#c8f0ff", material="glass", alpha=0.22)
++            b.box([x, 7.8, (a + c) / 2.0], [0.6, 0.4, c - a], STEEL, material="metal")
++            for zz in (a + 0.3, c - 0.3):
++                b.box([x, 5.6, zz], [0.6, 4.0, 0.6], STEEL, material="metal")
++    # the goals
++    for gx, sx in ((-31.0, -1.0), (71.0, 1.0)):
++        for dz in (-3.4, 3.4):
++            b.box([gx, 0.2 + 2.3, AZ + dz], [0.5, 4.6, 0.5], RED)
++        b.box([gx, 5.0, AZ], [0.5, 0.5, 7.3], RED)
++        b.box([gx + sx * 1.6, 2.4, AZ], [2.6, 4.4, 6.3], "#f4f8ff", alpha=0.42)
++        b.box([gx + sx * 3.0, 0.5, AZ], [0.4, 0.6, 7.3], RED)
++    # the stands
++    for a, c in STAND_X:
++        _stand(b, s, a, c, 25.0, 1.0)
++        _stand(b, s, a, c, -45.0, -1.0)
++    _press_box(b)
++    # the gantry over centre ice, and the cube on it (its faces are a rig's)
++    for lx in (10.4, 29.6):
++        for lz in (21.6, -41.6):
++            b.box([lx, 13.0, lz], [1.6, 26.0, 1.6], "#3d5488", material="metal")
++            b.box([lx, 0.8, lz], [2.6, 1.6, 2.6], YELLOW)
++    for lz in (21.6, -41.6):
++        for y in (21.0, 26.6):
++            b.box([AX, y, lz], [22.0, 1.2, 1.4], "#3d5488", material="metal")
++        for k in range(5):
++            b.box([12.0 + k * 4.0, 23.8, lz], [0.6, 4.4, 0.6], "#5672ac", material="metal")
++    for dx in (-1.6, 1.6):
++        for y in (27.8, 31.0):
++            b.box([AX + dx, y, AZ], [0.8, 0.8, 64.6], "#3d5488", material="metal")
++    for k in range(17):
++        zz = -41.6 + k * 63.2 / 16.0
++        b.box([AX, 29.4, zz], [3.0, 2.4, 0.5], "#5672ac", material="metal")
++    b.box([AX, 24.4, AZ], [1.0, 6.0, 1.0], STEEL_DARK, material="metal")
++    b.box([AX, 16.8, AZ], [13.0, 9.4, 13.0], "#141b34")
++    for y in (11.9, 21.7):
++        b.box([AX, y, AZ], [14.0, 0.8, 14.0], BLUE)
++    b.extra["score"] = [AX, 16.8, AZ]
++
++
++def _stand(b: Area, s: Surfaces, x0: float, x1: float, front: float, out: float) -> None:
++    """One half of a stand: five steps of seats, each row its own colour, a
++    rail along the back, and stalls let into the back of it."""
++    back = front + out * 20.0
++    r = rect(x0, x1, front, back)
++    s.reserve(_grow(r, 0.6))
++    rows = (RED, ORANGE, YELLOW, GREEN, BLUE)
++    for k in range(5):
++        a = front + out * 4.0 * k
++        slab(b, rect(x0, x1, a, back), 2.0 * (k + 1), 2.0, "#54688f" if k % 2 else "#4a5c82")
++        q = rect(x0 + 1.0, x1 - 1.0, a + out * 2.0, a + out * 3.6)
++        # (gangways through the seats at a third and two thirds)
++        for u, v in ((x0 + 1.0, x0 + 11.0), (x0 + 15.0, x1 - 15.0), (x1 - 11.0, x1 - 1.0)):
++            slab(b, (u, v, q[2], q[3]), 2.0 * (k + 1) + 0.6, 0.6, rows[k], studs=True)
++    zz = back - out * 0.35
++    b.box([(x0 + x1) / 2.0, 11.6, zz], [x1 - x0, 3.2, 0.7], NAVY)
++    b.box([(x0 + x1) / 2.0, 13.4, zz], [x1 - x0, 0.4, 1.0], YELLOW)
++    # behind: hatches selling things, lit
++    face = "z+" if out > 0 else "z-"
++    words = (("COCOA", RED), ("CHOWDER", TEAL), ("SKATE HIRE", BLUE), ("HOT PIES", ORANGE))
++    k0 = (0 if out > 0 else 2) + (0 if x0 < AX else 1)
++    for i, cx in enumerate((x0 + 10.0, x1 - 10.0)):
++        text, c = words[(k0 + i * 2) % 4]
++        _face(b, cx, 4.6, back, 9.0, 4.4, face, "icederby_hatch", "#ffcf7a", material="neon")
++        b.box([cx, 2.1, back + out * 0.7], [10.0, 0.4, 1.4], WOOD_LIGHT)
++        for n in range(5):
++            b.box([cx - 4.4 + n * 2.2, 7.5, back + out * 1.1], [2.2, 0.5, 2.2], c if n % 2 else WHITE)
++        wall_sign(b, cx, 9.0, back + out * 0.4, 9.0, 1.6, sign_decal(text, c, WHITE, 5.6), face, c)
++        _glow(b, cx, 0.0, back + out * 5.0, 15.0, 12.0, "warm")
++
++
++def _press_box(b: Area) -> None:
++    """Channel 6's commentary box, on the back of the north-east stand."""
++    r = rect(44.0, 64.0, 41.6, 52.0)
++    y = 10.0
++    for x in (45.0, 63.0):
++        b.box([x, 5.0, 51.0], [1.2, 10.0, 1.2], STEEL_DARK, material="metal")
++    building(b, r, y, 9.6, "#e8eefb", t=0.8, roof_colour=NAVY, roof_t=0.8, floor_colour="#5a6a8a",
++             doors={"x-": [(42.6, 49.4, y + 8.4)], "x+": [(42.6, 49.4, y + 8.4)]},
++             windows={"z-": [(47.0, 61.0, y + 3.0, y + 8.0)]}, lights="#ffe6b0", studs_roof=True)
++    for side, sp in (("x-", (42.6, 49.4)), ("x+", (42.6, 49.4))):
++        threshold(b, r, side, sp, t=0.8, y0=y)
++    b.box([54.0, y + 1.8, 44.4], [13.0, 2.8, 2.0], WOOD)
++    for x in (50.0, 58.0):
++        b.box([x, y + 3.9, 44.4], [0.3, 1.4, 0.3], BLACK)
++        b.box([x, y + 4.8, 44.2], [0.7, 0.6, 0.7], RED)
++    wall_sign(b, 54.0, y + 8.9, 41.25, 14.0, 1.5, sign_decal("WHRW SPORTS 6", BLUE, WHITE, 9.3), "z-", BLUE)
++    supply_med(b, 60.6, y + FLOOR, 50.0, "z-")
++    b.box([54.0, y + 10.6, 47.0], [18.0, 0.4, 8.6], SNOW_HI)
++
++
++# ================================================================ the stage
++def _stage(b: Area, s: Surfaces) -> None:
++    """The derby stage at the east end of the rink: the air horn on its sled
++    (the lure), the winners' steps, the name of it all in lights."""
++    x0, x1, z0, z1 = STAGE
++    y = STAGE_Y
++    s.reserve(rect(83.6, x1 + 1.0, z0 - 5.0, z1 + 5.0))
++    slab(b, STAGE, y, y, DECK, studs=True)
++    for k in range(13):
++        zz = z0 + 2.0 + k * 4.0
++        b.box([x0 - 0.1, 1.4, zz], [0.2, 2.6, 4.0], RED if k % 2 else WHITE)
++    flight(b, "x", 83.8, x0 - 0.2, -28.0, 8.0, 0.0, y, "#8894ac", fill=0.0, rise=1.5)
++    for a, c, d in ((z1 + 4.0, z1, 1), (z0 - 4.0, z0, -1)):
++        flight(b, "z", a, c, 104.0, 116.0, 0.0, y, "#8894ac", fill=0.0, rise=1.5)
++    # the back wall: midnight blue, stars, the name
++    b.box([125.0, 15.5, (z0 + z1) / 2.0], [2.0, 25.0, 52.0], NAVY)
++    b.box([125.0, 28.4, (z0 + z1) / 2.0], [3.2, 0.8, 53.6], YELLOW)
++    b.box([125.0, 29.0, (z0 + z1) / 2.0], [2.6, 0.6, 52.0], SNOW_HI)
++    board_letters(b, 123.98, 24.0, AZ, "LAKE HARROW", 3.6, NAVY, "#8affd8", facing="x-")
++    board_letters(b, 123.98, 17.6, AZ, "ICE DERBY", 6.0, NAVY, "#ffe08a", facing="x-")
++    rs = random.Random(77)
++    for _ in range(26):
++        yy, zz = rs.uniform(5.0, 13.0), rs.uniform(z0 + 3, z1 - 3)
++        _neon(b, [123.94, yy, zz], [0.12, 0.5, 0.5], rs.choice(("#ffffff", "#8affd8", "#ffd0f0")))
++    # the towers either side and the lighting beam between them
++    for zz in (z0 + 1.2, z1 - 1.2):
++        for x in (90.0, 122.6):
++            for dx in (-0.9, 0.9):
++                b.box([x + dx, y + 12.0, zz], [0.5, 24.0, 1.8], "#c83a3a" if dx > 0 else "#e8eefb", material="metal")
++            for k in range(6):
++                b.box([x, y + 2.0 + k * 4.0, zz], [1.4, 0.5, 1.4], "#e8eefb", material="metal")
++        b.box([106.3, y + 24.6, zz], [35.0, 1.2, 1.8], "#c83a3a", material="metal")
++    b.box([90.0, y + 24.6, AZ], [1.8, 1.2, 48.0], "#c83a3a", material="metal")
++    for k in range(6):
++        zz = z0 + 7.0 + k * 7.6
++        b.box([90.0, y + 23.2, zz], [2.0, 1.8, 2.0], BLACK)
++        _neon(b, [89.0, y + 23.0, zz], [0.14, 1.4, 1.4], (NEON_PINK, NEON_CYAN, NEON_AMBER)[k % 3])
++    # speaker stacks
++    for zz in (z0 + 4.0, z1 - 4.0):
++        for k in range(3):
++            b.box([119.0, y + 2.0 + k * 4.0, zz], [5.0, 4.0, 5.0], "#1c2234")
++            for dy, w in ((-0.9, 2.2), (1.2, 1.1)):
++                b.box([116.44, y + 2.0 + k * 4.0 + dy, zz], [0.12, w, w], "#3a4666", collide=False)
++    # the winners' steps and the cup
++    for x, zz, hh, c in ((112.0, -26.0, 3.6, "#f2c43a"), (112.0, -21.0, 2.4, "#c8d2e0"), (112.0, -31.0, 1.4, "#c8803a")):
++        b.box([x, y + hh / 2.0, zz], [5.0, hh, 5.0], c, studs=True)
++    for text, zz, hh, c in (("1", -26.0, 3.6, "#f2c43a"), ("2", -21.0, 2.4, "#c8d2e0"), ("3", -31.0, 1.4, "#c8803a")):
++        _face(b, 109.5, y + hh / 2.0, zz, 2.0, min(2.0, hh - 0.2), "x-", sign_decal(text, c, "#2a2010", 1.0), c)
++    _air_horn(b)
++    b.box([116.0, y + 2.0, 6.0], [4.0, 4.0, 6.0], RED)
++    b.box([116.0, y + 4.4, 6.0], [4.4, 0.8, 6.4], WHITE)
++    wall_sign(b, 113.65, y + 2.2, 6.0, 5.0, 1.6, sign_decal("RAFFLE", RED, WHITE, 3.1), "x-", RED)
++    supply_ammo(b, 96.0, y, 11.0, "x-")
++    for zz, c in ((-27.0, "pink"), (-10.0, "warm"), (7.0, "cyan")):
++        _glow(b, 98.0, y, zz, 20.0, 20.0, c)
++    barrel_spot(b, 121.0, y, -10.0)
++
++
++def _air_horn(b: Area) -> None:
++    """The derby's air horn: a trumpet the size of a truck on a compressor
++    sled, its mouth to the rink.  (It shakes, puffs and flashes: a rig.)"""
++    y = STAGE_Y
++    zc = AZ
++    for dz in (-3.4, 3.4):
++        b.box([105.0, y + 0.4, zc + dz], [18.0, 0.8, 1.0], RED)
++        b.box([95.6, y + 1.2, zc + dz], [1.0, 1.6, 1.0], RED)
++    b.box([106.0, y + 1.2, zc], [14.0, 0.8, 8.0], "#3a4666", material="metal")
++    # the compressor and its tank
++    b.box([110.6, y + 4.4, zc], [5.0, 5.6, 6.4], YELLOW)
++    _face(b, 113.1, y + 4.6, zc, 5.0, 2.2, "x+", sign_decal("CAUTION LOUD", BLACK, YELLOW, 2.3), BLACK)
++    for k in range(4):
++        b.box([110.6, y + 3.0 + k * 1.0, zc - 3.25], [3.6, 0.5, 0.1], BLACK, collide=False)
++    b.box([104.4, y + 3.8, zc], [6.8, 4.4, 4.4], RED, material="metal")
++    b.box([104.4, y + 3.8, zc], [6.6, 3.2, 5.4], RED, material="metal")
++    for x in (102.4, 106.4):
++        b.box([x, y + 3.8, zc], [0.5, 4.8, 5.8], "#c8d2e0", material="metal")
++    # the trumpet, in brass, opening toward the rink
++    b.box([105.5, y + 9.0, zc], [7.0, 1.8, 1.8], BRASS, material="metal")
++    b.box([110.6, y + 8.1, zc], [1.6, 2.0, 1.6], STEEL, material="metal")
++    x = 102.0
++    for w, l in ((2.6, 2.0), (3.6, 1.8), (4.8, 1.6), (6.4, 1.4), (8.4, 1.2), (10.2, 0.8)):
++        b.box([x - l / 2.0, y + 9.0, zc], [l, w, w], BRASS, material="metal")
++        x -= l
++    b.box([x - 0.06, y + 9.0, zc], [0.12, 8.6, 8.6], "#2a1c08", collide=False)
++    b.box([x - 0.1, y + 9.0, zc], [0.14, 4.0, 4.0], "#120a02", collide=False)
++    for dz in (-2.6, 2.6):
++        b.box([97.4, y + 3.0, zc + dz], [0.9, 3.4, 0.9], "#c8d2e0", material="metal")
++    # the lever, on a box of its own at the side
++    b.box([103.0, y + 1.6, zc + 8.4], [2.4, 3.2, 2.4], RED)
++    b.box([103.0, y + 3.4, zc + 8.4], [2.8, 0.4, 2.8], WHITE)
++    _neon(b, [103.0, y + 3.75, zc + 8.4], [1.6, 0.4, 1.6], NEON_RED)
++    wall_sign(b, 101.45, y + 1.7, zc + 8.4, 2.2, 2.2, sign_decal("BLOW", RED, WHITE, 1.0), "x-", RED)
++    b.set_lure(103.0, y, zc + 12.4, "the derby air horn", "Blow the horn", "ll_icederby_horn",
++               (AX, 0.0, AZ))
++
++
++def _weigh_in(b: Area, s: Surfaces) -> None:
++    """The weigh-in: the giant scale and, off a logging derrick over it, the
++    ten-metre sturgeon (which swings: a rig)."""
++    s.reserve(rect(84.0, 124.0, 24.0, 52.0))
++    s2 = rect(90.0, 110.0, 26.0, 46.0)
++    slab(b, rect(84.0, 124.0, 24.0, 52.0), 0.3, 0.3, PACKED, studs=True)
++    slab(b, s2, 1.3, 1.0, "#38466a", material="metal")
++    for k in range(10):
++        c = YELLOW if k % 2 else BLACK
++        b.box([91.0 + k * 2.0, 0.85, 25.95], [2.0, 0.9, 0.1], c, collide=False)
++        b.box([91.0 + k * 2.0, 0.85, 46.05], [2.0, 0.9, 0.1], c, collide=False)
++        b.box([89.95, 0.85, 27.0 + k * 2.0], [0.1, 0.9, 2.0], c, collide=False)
++    slab(b, rect(92.0, 108.0, 28.0, 44.0), 1.7, 0.4, "#c8d2e0", studs=True)
++    # the dial, over the back of it
++    for x in (97.0, 103.0):
++        b.box([x, 9.0, 49.0], [1.2, 17.4, 1.2], RED)
++    b.box([100.0, 19.0, 49.0], [14.0, 14.0, 1.6], RED)
++    b.box([100.0, 19.0, 48.1], [12.4, 12.4, 0.2], CREAM)
++    b.box([100.0, 26.6, 49.0], [15.0, 1.2, 2.4], RED)
++    b.box([100.0, 27.5, 49.0], [14.4, 0.6, 2.0], SNOW_HI)
++    wall_sign(b, 100.0, 10.4, 48.2, 10.0, 1.8, sign_decal("WEIGH-IN", RED, WHITE, 5.5), "z-", RED)
++    # the derrick
++    mx, mz = 117.0, 36.0
++    for dx in (-2.4, 2.4):
++        for dz in (-2.4, 2.4):
++            b.box([mx + dx, 24.0, mz + dz], [1.0, 48.0, 1.0], "#c8502a")
++    for k in range(8):
++        yy = 3.0 + k * 6.0
++        for dz in (-2.4, 2.4):
++            b.box([mx, yy, mz + dz], [3.8, 0.6, 0.6], "#e8783a")
++        for dx in (-2.4, 2.4):
++            b.box([mx + dx, yy, mz], [0.6, 0.6, 3.8], "#e8783a")
++    b.box([mx, 48.6, mz], [7.0, 1.2, 7.0], "#c8502a")
++    b.box([mx, 49.5, mz], [6.4, 0.6, 6.4], SNOW_HI)
++    b.box([mx - 11.0, 46.6, mz], [26.0, 1.6, 1.6], "#c8502a")
++    b.box([mx - 11.0, 47.6, mz], [25.0, 0.4, 1.2], SNOW_HI)
++    b.box([mx + 6.4, 45.6, mz], [3.6, 4.0, 3.6], "#4a5678", material="metal")
++    b.box([mx, 1.2, mz], [8.0, 1.8, 8.0], "#6a7898")
++    _neon(b, [mx, 50.2, mz], [1.2, 0.8, 1.2], NEON_RED)
++    wall_sign(b, 112.4, 6.0, 46.4, 12.0, 4.0, sign_decal("HAROLD - 32 FT - 1,914 LB - PLEASE DO NOT HUG", CREAM, "#7a2430", 3.0), "z-", CREAM)
++    for x in (107.4, 117.4):
++        b.box([x, 2.2, 46.9], [0.7, 3.8, 0.7], WOOD_DARK)
++    _glow(b, 100.0, 1.7, 36.0, 30.0, 30.0, "warm")
++    barrel_spot(b, 87.0, 0.3, 49.0)
++
++
++def _avenue(b: Area, s: Surfaces) -> None:
++    """The walks north and south of the rink over the clear ice: snow swept
++    to the sides, lamps and the derby's banners down both."""
++    for r in _clear_panes():
++        s.reserve(r)
++    for z0, z1 in ((46.0, 89.0), (-149.0, -66.0)):
++        for x0, x1 in ((7.0, 13.0), (27.0, 33.0)):
++            s.lay(rect(x0, x1, z0, z1), 0.3, PACKED, studs=True)
++        n = int(round((z1 - z0) / 20.0))
++        for i in range(n):
++            z = z0 + (i + 0.5) * (z1 - z0) / n
++            for x, arm in ((8.4, "x+"), (31.6, "x-")):
++                _lamp(b, x, z, 0.3, 13.0, NEON_CYAN if z1 < 0 else WARM, "cyan" if z1 < 0 else "warm", arm=arm, pool=0.0)
++                _face(b, x, 7.6, z - 0.45, 2.6, 5.0, "z-", "icederby_banner", BLUE if i % 2 else RED)
+diff --git a/app/models/areas/last_light/icederby.py b/app/models/areas/last_light/icederby.py
+new file mode 100644
+index 0000000..b3dceaa
+--- /dev/null
++++ b/app/models/areas/last_light/icederby.py
+@@ -0,0 +1,13 @@
++"""Lake Harrow Ice Derby: what the website and the bots' chat know of it."""
++
++AREA = {
++    "name": "Lake Harrow Ice Derby",
++    "blurb": "The ice-fishing derby on frozen Lake Harrow, a clear night under "
++             "the northern lights: a whole neon shanty town on the ice, with "
++             "streets, a chapel, a casino and a mayor -- and the infected are "
++             "coming up through the fishing holes. Hold the lodge on the bank, "
++             "take the glass gallery under the lake to the Rotunda and the ice "
++             "palace, mind the maze -- and blow the derby air horn on the stage "
++             "to bring the horde onto the rink, between two stands full of guns. "
++             "The big one under the ice is watching.",
++}
+diff --git a/static/js/worlds/last_light/icederby.js b/static/js/worlds/last_light/icederby.js
+new file mode 100644
+index 0000000..dd2e6f6
+--- /dev/null
++++ b/static/js/worlds/last_light/icederby.js
+@@ -0,0 +1,82 @@
++/* Lake Harrow Ice Derby -- Last Light's frozen lake: its painted surfaces,
++   its sounds, its moving scenery, what the infected wear there, its arrival
++   scene and its world-page picture (app/game/maps/lastlight/icederby.py
++   builds the place and names the rigs). */
++(function (global) {
++  'use strict';
++  var TAU = Math.PI * 2;
++
++  // ============================================================= painters
++  var T = global.Textures;
++  if (T && T.registerPainter) {
++    var paint = T.registerPainter;
++    var seeded = function (seed) {
++      var s = seed;
++      return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
++    };
++    var words = function (c, s, x, y, font, col, align) {
++      c.font = font; c.fillStyle = col; c.textAlign = align || 'center'; c.textBaseline = 'middle';
++      c.fillText(s, x, y);
++    };
++
++    // pools of light on the snow, one to a colour
++    [['warm', '255,196,96', 0.62], ['cyan', '74,242,255', 0.5], ['green', '90,255,160', 0.5],
++     ['pink', '255,90,184', 0.52], ['red', '255,84,58', 0.55], ['violet', '160,96,255', 0.5]].forEach(function (g) {
++      paint('icederby_glow_' + g[0], function (c) {
++        var gr = c.createRadialGradient(64, 64, 2, 64, 64, 63);
++        gr.addColorStop(0, 'rgba(' + g[1] + ',' + g[2] + ')');
++        gr.addColorStop(0.35, 'rgba(' + g[1] + ',' + (g[2] * 0.55).toFixed(3) + ')');
++        gr.addColorStop(0.7, 'rgba(' + g[1] + ',' + (g[2] * 0.16).toFixed(3) + ')');
++        gr.addColorStop(1, 'rgba(' + g[1] + ',0)');
++        c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
++      });
++    });
++
++    // cracks in the ice: a spray of white forks from one knock
++    [11, 23].forEach(function (seed, k) {
++      paint('icederby_crack' + (k + 1), function (c) {
++        var r = seeded(seed * 977);
++        c.lineCap = 'round';
++        for (var i = 0; i < 7; i++) {
++          var a = i / 7 * TAU + r() * 0.6, x = 64, y = 64, w = 2.6;
++          for (var s = 0; s < 7; s++) {
++            var nx = x + Math.cos(a) * (6 + r() * 5), ny = y + Math.sin(a) * (6 + r() * 5);
++            c.strokeStyle = 'rgba(236,252,255,' + (0.85 - s * 0.1).toFixed(2) + ')';
++            c.lineWidth = w;
++            c.beginPath(); c.moveTo(x, y); c.lineTo(nx, ny); c.stroke();
++            if (s % 2) {
++              var b = a + (r() > 0.5 ? 0.7 : -0.7);
++              c.lineWidth = w * 0.5;
++              c.beginPath(); c.moveTo(nx, ny); c.lineTo(nx + Math.cos(b) * 12, ny + Math.sin(b) * 12); c.stroke();
++            }
++            x = nx; y = ny; w *= 0.8; a += (r() - 0.5) * 0.9;
++          }
++        }
++      });
++    });
++
++    // encaustic tiles: cream and sea green, a star in every other one
++    paint('icederby_tiles', function (c) {
++      c.fillStyle = '#e8e4cc'; c.fillRect(0, 0, 128, 128);
++      for (var i = 0; i < 4; i++) {
++        for (var j = 0; j < 4; j++) {
++          var x = i * 32, y = j * 32;
++          if ((i + j) % 2) {
++            c.fillStyle = '#1c6e68'; c.fillRect(x, y, 32, 32);
++            c.fillStyle = '#e2a83a';
++            c.beginPath(); c.moveTo(x + 16, y + 5); c.lineTo(x + 20, y + 12); c.lineTo(x + 27, y + 16);
++            c.lineTo(x + 20, y + 20); c.lineTo(x + 16, y + 27); c.lineTo(x + 12, y + 20); c.lineTo(x + 5, y + 16);
++            c.lineTo(x + 12, y + 12); c.closePath(); c.fill();
++          } else {
++            c.strokeStyle = '#a8323a'; c.lineWidth = 2; c.strokeRect(x + 7, y + 7, 18, 18);
++            c.fillStyle = '#1c6e68'; c.fillRect(x + 13, y + 13, 6, 6);
++          }
++        }
++      }
++      c.strokeStyle = 'rgba(20,40,40,0.35)'; c.lineWidth = 1;
++      for (var g = 0; g <= 128; g += 32) {
++        c.beginPath(); c.moveTo(g, 0); c.lineTo(g, 128); c.moveTo(0, g); c.lineTo(128, g); c.stroke();
++      }
++    });
++  }
++})(window);

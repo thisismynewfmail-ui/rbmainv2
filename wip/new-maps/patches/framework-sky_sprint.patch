@@ -1,0 +1,3626 @@
+diff --git a/app/game/maps/events/sky_sprint/common.py b/app/game/maps/events/sky_sprint/common.py
+index d7f1421..8022a56 100644
+--- a/app/game/maps/events/sky_sprint/common.py
++++ b/app/game/maps/events/sky_sprint/common.py
+@@ -38,12 +38,23 @@ is called, **punchers** that punch out of the walls, **ice** and **tides**.
+ A ride's boarding mark names it (``zip=``, ``cannon=``, ``carry=``), a
+ portal's mark the portals it may take (``portal=``) and a mark on a colour
+ floor the floor (``colour=``); punchers and tides are hazards (``haz=``).
++
++**Machines** (app/game/worlds/sky_machines.py) are kinds of obstacle that are
++one class each, stock or a course's own: movers, slats, drawers, spouts, a
++gaze, walls with holes in them, orbs, currents, magnets, climbs, gliders,
++memory paths and stamps have helpers here, and :meth:`Course.machine` adds one
++of any kind.  A mark names the machines its leg has to do with (``m=``), and
++one that rides on a machine is laid with :meth:`Course.ride`.  A helper lays
++the mark you set off from (and any on the machine); the course's next
++``node`` is where you come off it.
+ """
+ from __future__ import annotations
+ 
+ import math
++import random
+ from typing import Any, Dict, List, Optional, Sequence, Tuple
+ 
++from ....worlds import sky_machines
+ from ....worlds import sky_obstacles as obs
+ from ..kit import ArenaArea
+ 
+@@ -67,7 +78,9 @@ class Course:
+                                             "lowg": [],
+                                             # the newest (sky_obstacles.py)
+                                             "zips": [], "cannons": [], "carriers": [], "portals": [],
+-                                            "colours": [], "punchers": [], "ice": [], "tides": []}
++                                            "colours": [], "punchers": [], "ice": [], "tides": [],
++                                            # sky_machines.py
++                                            "machines": []}
+         self.hazards = 0
+         self.dyn = 0
+         self.rides = 0
+@@ -724,6 +737,445 @@ class Course:
+         self.hazards += 1
+         return self.hazards - 1
+ 
++    # ------------------------------------------------------------- machines
++    # (what each kind does with its numbers: app/game/worlds/
++    # sky_machines_stock.py.  Every helper takes ``look``, ``c`` (its colours),
++    # ``clock``, ``tw`` (1: only while the twist is on), ``twist`` (its own
++    # numbers while the twist is on) and anything else its kind reads.)
++    def machine(self, kind: str, **spec: Any) -> int:
++        """A machine of any kind, a course's own included: its numbers as the
++        rules and the browser read them, so points among them have to be
++        placed already (``self.b.at(x, y, z)``).  Returns its number, for the
++        marks (``m=``)."""
++        ident = len(self.extra["machines"])
++        entry: Dict[str, Any] = {"k": kind, "id": ident, "look": self.t.get("look", ""),
++                                 "c": [self.t["deck"], self.t["trim"], self.t["glow"], self.t["post"]]}
++        entry.update({key: value for key, value in spec.items() if value is not None})
++        self.extra["machines"].append(entry)
++        return ident
++
++    def ride(self, machine: int, body: int = 0, how: int = WALK, at: Tuple[float, float] = (0.0, 0.0),
++             **extra: Any) -> None:
++        """The next point on the line is on a machine's ``body`` -- a mover, a
++        slat, a drawer -- and goes where that goes; ``at`` is where on it (its
++        own right and forward from its middle)."""
++        b = self.b
++        m = sky_machines.make(self.extra["machines"][machine])
++        px, py, pz = self.last() if self.route else (0.0, 0.0, 0.0)
++        best, away = None, 1e18
++        for i in range(120):
++            pose = m.pose(body, m.cycle() * i / 120.0)
++            if pose is None or not m.footing(body, m.cycle() * i / 120.0):
++                continue
++            ox, oz = sky_machines.turned(at[0], at[1], pose[3])
++            q = (pose[0] + ox - b.ox, pose[1], pose[2] + oz - b.oz)
++            d = math.dist(q, (px, py, pz))
++            if d < away - 1e-6:
++                best, away = q, d
++        if best is None:
++            raise ValueError("machine %d has no body %d to stand on" % (machine, body))
++        self.node(best[0], best[1], best[2], how, on=[machine, body, at[0], at[1]], **extra)
++
++    def _curve(self, points: Sequence[Sequence[float]], closed: bool = False, curve: bool = True,
++               step: float = 2.5) -> Tuple[List[List[float]], List[float], List[float]]:
++        """A line through ``points`` (a smooth one, or straight from each to the
++        next) as the machines follow it: its points placed on the map, how far
++        along each is, and how far along the given ones are."""
++        pts = [tuple(float(v) for v in p) for p in points]
++        if closed:
++            pts.append(pts[0])
++        out: List[List[float]] = [self.b.at(*pts[0])]
++        cum, at = [0.0], [0.0]
++        for i in range(len(pts) - 1):
++            p1, p2 = pts[i], pts[i + 1]
++            p0 = pts[i - 1] if i > 0 else (pts[-2] if closed else p1)
++            p3 = pts[i + 2] if i + 2 < len(pts) else (pts[1] if closed else p2)
++            n = max(1, int(math.ceil(math.dist(p1, p2) / step))) if curve and len(pts) > 2 else 1
++            for k in range(1, n + 1):
++                f = k / float(n)
++                if n == 1:
++                    q = p2
++                else:
++                    q = tuple(0.5 * (2.0 * p1[a] + (p2[a] - p0[a]) * f
++                                     + (2.0 * p0[a] - 5.0 * p1[a] + 4.0 * p2[a] - p3[a]) * f * f
++                                     + (3.0 * p1[a] - p0[a] - 3.0 * p2[a] + p3[a]) * f * f * f) for a in range(3))
++                placed = self.b.at(*q)
++                cum.append(round(cum[-1] + math.dist(placed, out[-1]), 4))
++                out.append(placed)
++            at.append(cum[-1])
++        return out, cum, at
++
++    def mover(self, points: Sequence[Sequence[float]], size: Sequence[float] = (8.0, 8.0), speed: float = 10.0,
++              dwell: float = 1.6, loop: bool = False, stops: Sequence[int] = (), curve: bool = True, n: int = 1,
++              phase: float = 0.0, bob: float = 0.0, bob_every: float = 4.0, turn: bool = False,
++              beads: Optional[Sequence[Sequence[float]]] = None, thick: float = DECK_T,
++              low: Optional[float] = None, line: bool = True, board: int = WALK, leave: int = WALK,
++              start: Optional[Sequence[float]] = None, reach: float = 2.0, **opts: Any) -> int:
++        """A platform (or a beast) that travels through ``points`` -- where the
++        middle of its top is -- at ``speed`` and carries whoever stands on it.
++        It goes there and back, waiting ``dwell`` at either end; ``loop`` goes
++        round and round instead, at a steady pace unless it waits at ``stops``
++        (numbers of points, the first of them 0).  ``n`` of them share the way,
++        evenly spread.  ``bob`` rocks it up and down; ``turn`` (a loop's) faces
++        it the way it goes, and then its solid is ``beads``: squares ``(right,
++        forward, side)`` along its back.  ``low``: the bots do not get on or
++        stay on when it is under this height (a whale that dives).
++
++        The line: the mark on the deck beside its first point (or at ``start``;
++        ``board`` is how you get on) and one on its middle (``leave`` is how you
++        get off).  ``line=False`` lays none: ``ride`` marks lead from one to the
++        next."""
++        pts, cum, at = self._curve(points, loop, curve)
++        length = cum[-1]
++        plan: List[List[float]] = []
++        if not loop:
++            trip = length / speed
++            plan = [[0.0, dwell, 0.0, 0.0], [dwell, dwell + trip, 0.0, length],
++                    [dwell + trip, 2.0 * dwell + trip, length, length],
++                    [2.0 * dwell + trip, 2.0 * (dwell + trip), length, 0.0]]
++        elif stops:
++            if stops[0] != 0:
++                raise ValueError("a loop's first stop is its first point")
++            t = 0.0
++            for j, stop in enumerate(stops):
++                s0, s1 = at[stop], at[stops[j + 1]] if j + 1 < len(stops) else length
++                plan += [[t, t + dwell, s0, s0], [t + dwell, t + dwell + (s1 - s0) / speed, s0, s1]]
++                t = plan[-1][1]
++        else:
++            plan = [[0.0, length / speed, 0.0, length]]
++        plan = [[round(v, 4) for v in row] for row in plan]
++        if beads:
++            body = [[round(q[0], 2), round(q[1], 2), q[2], q[2], -thick, 0.0] for q in beads]
++        else:
++            body = [[0.0, 0.0, size[0], size[1], -thick, 0.0]]
++        ident = self.machine("mover", pts=pts, cum=cum, plan=plan, period=plan[-1][1], ph=round(phase, 3),
++                             ease=0 if loop and not stops else 1, n=n, body=body, size=[size[0], thick, size[1]],
++                             bob=bob or None, bobp=bob_every if bob else None, turn=1 if turn else None, low=low, **opts)
++        if line:
++            if start is None:
++                (x0, y0, z0), (x1, _, z1) = points[0], points[1]
++                d = math.hypot(x1 - x0, z1 - z0)
++                if d < 1e-3:
++                    raise ValueError("a mover that goes straight up needs its start= (where you get on from)")
++                ux, uz = (x1 - x0) / d, (z1 - z0) / d
++                off = (size[0] if abs(ux) > abs(uz) else size[1]) / 2.0 + reach
++                start = (x0 - ux * off, y0, z0 - uz * off)
++            self.node(start[0], start[1], start[2], board)
++            self.ride(ident, 0, leave)
++        return ident
++
++    def slats(self, x0: float, x1: float, z0: float, z1: float, y: float, n: int = 7, axis: str = "x",
++              drop: float = 7.0, period: float = 5.0, level: float = 0.42, groups: int = 2, phase: float = 0.0,
++              keys: Optional[Sequence[Sequence[float]]] = None, thick: float = 1.0, gap: float = 0.3,
++              hop: int = 2, line: bool = True, run: int = 1, **opts: Any) -> int:
++        """A floor of ``n`` slats across the way (you cross along ``axis``), every
++        other one (``groups``) level for ``level`` of the ``period`` while the
++        rest are ``drop`` below, then changing places (``keys`` for a motion of
++        your own: ``[phase, offset]`` from 0 to 1).
++
++        The line: the mark on the deck before it, then every ``hop``-th slat,
++        jumping (``run`` -1 crosses it the other way)."""
++        rows = []
++        span = (x1 - x0 if axis == "x" else z1 - z0) / n
++        for k in range(n):
++            mid = (x0 if axis == "x" else z0) + (k + 0.5) * span
++            at = self.b.at(mid, y, (z0 + z1) / 2.0) if axis == "x" else self.b.at((x0 + x1) / 2.0, y, mid)
++            size = (round(span - gap, 2), round(z1 - z0, 2)) if axis == "x" else (round(x1 - x0, 2),
++                                                                                    round(span - gap, 2))
++            rows.append([at[0], at[2], size[0], size[1], k % groups])
++        if keys is None:
++            keys = [[0.0, 0.0], [level, 0.0], [level + 0.08, -drop], [0.92, -drop], [1.0, 0.0]]
++        ident = self.machine("slats", slats=rows, y=round(y, 2), h=thick, keys=[list(k) for k in keys],
++                             groups=groups, period=period, ph=round(phase, 3), axis=axis, **opts)
++        if line:
++            before = (x0 - 1.8 if run > 0 else x1 + 1.8) if axis == "x" else (z0 - 1.8 if run > 0 else z1 + 1.8)
++            across = (z0 + z1) / 2.0 if axis == "x" else (x0 + x1) / 2.0
++            self.node(before if axis == "x" else across, y, across if axis == "x" else before, JUMP)
++            order = list(range(0, n, hop)) if run > 0 else list(range(n - 1, -1, -hop))
++            for k in order:
++                self.ride(ident, k, JUMP)
++        return ident
++
++    def drawers(self, steps: Sequence[Sequence[float]], out: Sequence[float], size: Sequence[float] = (6.0, 5.0),
++                reach: float = 5.2, period: float = 5.0, open_for: float = 0.55, lag: Optional[float] = None,
++                deep: float = 2.0, phase: float = 0.0, line: bool = True, **opts: Any) -> int:
++        """Drawers that slide out of a wall as steps and in again: ``steps`` are
++        the middles of their tops when they are out, ``out`` the way they come
++        (x, z), ``reach`` how far they slide -- all of their depth, so that the
++        course's wall shuts flush over them.  Each is out for ``open_for`` of
++        the ``period`` and comes ``lag`` seconds after the one before.
++
++        The line: every drawer in turn, jumping -- the mark before the first is
++        the course's (``how=JUMP``)."""
++        lag = period * 0.2 if lag is None else lag
++        rows = [self.b.at(*q) + [size[0], size[1], round((-k * lag) % period, 3)] for k, q in enumerate(steps)]
++        ident = self.machine("drawers", drawers=rows, dir=[float(out[0]), float(out[1])], reach=reach, h=deep,
++                             period=period, ph=round(phase, 3),
++                             keys=[[0.0, 1.0], [open_for, 1.0], [open_for + 0.09, 0.0], [0.9, 0.0], [1.0, 1.0]], **opts)
++        if line:
++            for k in range(len(steps)):
++                self.ride(ident, k, JUMP)
++        return ident
++
++    def spout(self, x: float, y: float, z: float, rise: float = 18.0, r: float = 2.6, every: float = 4.2,
++              blows: float = 1.7, phase: float = 0.0, on: Optional[Sequence[int]] = None, line: bool = True,
++              **opts: Any) -> int:
++        """A jet that blows for ``blows`` seconds in every ``every``: whoever
++        stands in it is thrown ``rise`` up and held there while it lasts.  Give
++        the ledge it is for ``rise - 2`` or less.  ``on`` ``(mover, body)`` puts
++        it on a mover's back: x, y, z are then its place there (right, up,
++        forward).
++
++        The line: the mark it is stood in on."""
++        spec: Dict[str, Any] = {"r": r, "rise": rise, "period": every, "on_for": round(blows / every, 4),
++                                "ph": round(phase, 3)}
++        if on is None:
++            self.b.cyl([x, y + 0.06, z], [r * 2.0 + 0.8, 0.12, r * 2.0 + 0.8], self.t["trim"], collide=False)
++            self.b.cyl([x, y + 0.1, z], [r * 1.6, 0.16, r * 1.6], "#16202a", collide=False)
++            ident = self.machine("spout", p=self.b.at(x, y, z), **spec, **opts)
++            if line:
++                self.node(x, y, z, WALK, m=ident)
++            return ident
++        ident = self.machine("spout", on=[on[0], on[1], x, y, z], **spec, **opts)
++        if line:
++            self.ride(on[0], on[1], WALK, at=(x, z), m=ident)
++        return ident
++
++    def gaze(self, x0: float, x1: float, z0: float, z1: float, y: float, eyes: Sequence[Sequence[float]],
++             shut: float = 2.6, wake: float = 0.9, open_for: float = 1.8, phase: float = 0.0, height: float = 14.0,
++             grace: float = 0.45, back: Optional[Sequence[float]] = None,
++             covers: Sequence[Sequence[float]] = (), below: float = 3.0, **opts: Any) -> int:
++        """Eyes at ``eyes`` (x, y, z and the way they face) over the ground
++        ``x0..x1, z0..z1`` at ``y`` and ``height`` above it: shut for ``shut``
++        seconds, fluttering for ``wake``, then staring for ``open_for`` --
++        whoever moves there meanwhile (more than ``grace`` seconds into it) is
++        blown back to ``back``, or their checkpoint.  They cannot see into
++        ``covers`` (rects).
++
++        No marks: every mark of the course whose leg is in its sight names it
++        (``m=``)."""
++        period = shut + wake + open_for
++        lo, hi = self.b.at(x0, y, z0), self.b.at(x1, y, z1)
++        hides = []
++        for cx0, cx1, cz0, cz1 in covers:
++            a, c = self.b.at(cx0, y, cz0), self.b.at(cx1, y, cz1)
++            hides.append([a[0], c[0], a[2], c[2]])
++        return self.machine("gaze", rect=[lo[0], hi[0], lo[2], hi[2]], y0=round(y - below, 2),
++                            y1=round(y + height, 2), period=round(period, 3), shut=round(shut / period, 4),
++                            wake=round(wake / period, 4), ph=round(phase, 3), grace_for=grace,
++                            eyes=[self.b.at(e[0], e[1], e[2]) + [round(e[3], 3) if len(e) > 3 else 0.0]
++                                  for e in eyes],
++                            back=self.b.at(*back) if back is not None else None, covers=hides or None, **opts)
++
++    def walls(self, x0: float, x1: float, z0: float, z1: float, y: float,
++              cuts: Sequence[Sequence[Sequence[float]]], axis: str = "x", run: int = 1, speed: float = 9.0,
++              every: float = 2.8, height: float = 11.0, thick: float = 1.2, past: float = 0.0, phase: float = 0.0,
++              line: bool = True, **opts: Any) -> int:
++        """Walls that come down the lane ``x0..x1, z0..z1`` at whoever runs it
++        (along ``axis``, up it with ``run`` 1), one ``every`` seconds, and go
++        ``past`` its near end.  ``cuts`` are their holes, wall after wall: each
++        a list of ``(u0, u1)`` or ``(u0, u1, v0, v1)``, across the lane from its
++        middle and up from its floor.  Be in line with one, or be pushed.
++
++        A hole to walk through is at least 3.4 across (4 along x) and 6 high;
++        one to jump through has a sill of 2.4 to 5 and 9 or more over it.  The
++        line: the mark 3 before the near end; the course's next node is the
++        same past the far one."""
++        lane = (z1 - z0) if axis == "x" else (x1 - x0)
++        far, near = ((x1, x0) if axis == "x" else (z1, z0)) if run > 0 else ((x0, x1) if axis == "x" else (z0, z1))
++        near -= run * past
++        mid = (z0 + z1) / 2.0 if axis == "x" else (x0 + x1) / 2.0
++        a = self.b.at(far, y, mid) if axis == "x" else self.b.at(mid, y, far)
++        c = self.b.at(near, y, mid) if axis == "x" else self.b.at(mid, y, near)
++        rows = []
++        for holes in cuts:
++            holes = [[float(v) for v in (tuple(h) + (0.0, 8.0) if len(h) == 2 else h)] for h in holes]
++            rows.append({"holes": holes, "bricks": _bricks(lane, height, holes)})
++        ident = self.machine("walls", a=a, b=c, w=round(lane, 2), h=height, th=thick, cuts=rows, period=every,
++                             travel=round(abs(far - near) / speed, 4), ph=round(phase, 3), **opts)
++        if line:
++            before = (x0 if run > 0 else x1) if axis == "x" else (z0 if run > 0 else z1)
++            before -= run * (past + 3.0)
++            self.node(before if axis == "x" else mid, y, mid if axis == "x" else before, WALK, m=ident)
++        return ident
++
++    def orbs(self, start: Sequence[float], points: Sequence[Sequence[float]], land: Sequence[float],
++             r: float = 2.2, speed: float = 25.0, floating: bool = False, line: bool = True, **opts: Any) -> int:
++        """A chain of orbs in mid-air: touch one and it flings you on to the
++        next, and the last one down onto ``land`` (your feet).  The first is
++        leapt for from ``start``, on a deck: put it 5 to 13 out and 5 to 11 up.
++        ``speed`` is how fast you fly from one to the next (up to 30 apart);
++        ``floating`` ones carry you across in a straight line.
++
++        The line: ``start``."""
++        first = points[0]
++        away, up = math.hypot(first[0] - start[0], first[2] - start[2]), first[1] - start[1]
++        if away > 14.0 or not 3.0 <= up <= 12.5:
++            raise ValueError("the first orb is %.1f out and %.1f up from where it is leapt for" % (away, up))
++        hops = []
++        chain = [list(q) for q in points]
++        for k, q in enumerate(chain):
++            to = [chain[k + 1][0], chain[k + 1][1] - 2.7, chain[k + 1][2]] if k + 1 < len(chain) else list(land)
++            d = math.dist([q[0], q[1] - 2.7, q[2]], to)
++            hops.append([round(max(0.62, d / speed), 3), 0.0 if floating and k + 1 < len(chain) else 1.0])
++        ident = self.machine("orbs", pts=[self.b.at(*q) for q in chain], r=r, hops=hops,
++                             land=self.b.at(land[0], land[1] + 0.2, land[2]), **opts)
++        if line:
++            self.node(start[0], start[1], start[2], JUMP, m=ident)
++        return ident
++
++    def current(self, start: Sequence[float], points: Sequence[Sequence[float]], land: Sequence[float],
++                r: float = 4.0, speed: float = 24.0, every: float = 0.0, runs: float = 0.0, phase: float = 0.0,
++                how: int = JUMP, curve: bool = True, line: bool = True, **opts: Any) -> int:
++        """A stream through the air along ``points`` (its middle), ``r`` round:
++        jump into it from ``start`` and it carries you to its end at ``speed``
++        and drops you on ``land``.  Its first point wants to be 5 to 11 out and
++        3 to 9 over the deck.  With ``every`` it runs for ``runs`` seconds of
++        each.
++
++        The line: ``start``."""
++        pts, cum, _ = self._curve(points, False, curve)
++        end = points[-1]
++        out = max(0.6, math.dist([end[0], end[1] - 2.7, end[2]], land) / 22.0)
++        ident = self.machine("current", pts=pts, cum=cum, r=r, v=speed, out=round(out, 3),
++                             land=self.b.at(land[0], land[1] + 0.2, land[2]), period=every or None,
++                             on_for=round(runs / every, 4) if every else None, ph=round(phase, 3), **opts)
++        if line:
++            self.node(start[0], start[1], start[2], how, m=ident)
++        return ident
++
++    def magnet(self, x: float, y: float, z: float, r: float = 14.0, force: float = 15.0,
++               beats: Sequence[Sequence[float]] = ((0.42, -1), (0.5, 0), (0.92, 1), (1.0, 0)), period: float = 4.0,
++               phase: float = 0.0, height: float = 12.0, rect: Optional[Sequence[float]] = None,
++               way: Sequence[float] = (1.0, 0.0), **opts: Any) -> int:
++        """A magnet standing at (x, y, z) that reaches ``r`` and ``height`` up:
++        blue it pulls (-1), red it pushes (1), changing over by ``beats``
++        (``[until, pole]`` through the ``period``, 0 for off); ``[[1, -1]]`` only
++        ever pulls.  You can lean against a ``force`` under 18; over 22 you
++        cannot walk into it at all.  With ``rect`` it is a plate instead, working
++        along ``way`` all over that ground.  ``g`` 0.5 makes jumps float while it
++        pulls (a magnet overhead).
++
++        No marks: the course's marks whose legs are in its reach name it."""
++        spec: Dict[str, Any] = {"p": self.b.at(x, y, z), "r": r, "f": force, "beats": [list(q) for q in beats],
++                                "period": period, "ph": round(phase, 3), "y0": round(y - 2.0, 2),
++                                "y1": round(y + height, 2)}
++        if rect is not None:
++            lo, hi = self.b.at(rect[0], y, rect[2]), self.b.at(rect[1], y, rect[3])
++            spec.update(rect=[lo[0], hi[0], lo[2], hi[2]], dir=[float(way[0]), float(way[1])])
++        return self.machine("magnet", **spec, **opts)
++
++    def climb(self, x: float, z: float, y0: float, y1: float, face: str, width: float = 6.0, speed: float = 17.0,
++              wall: float = 4.0, every: float = 0.0, holds: float = 0.0, phase: float = 0.0,
++              colour: Optional[str] = None, line: bool = True, **opts: Any) -> int:
++        """A strip up a wall that you run straight up: (x, z) the middle of its
++        foot on the wall's face, ``face`` the way that faces ("x-", "x+", "z-",
++        "z+"), from ``y0`` to ``y1``, the ledge on top.  Builds the wall, ``wall``
++        thick (0: the course has).  With ``every`` it only holds for ``holds``
++        seconds of each.
++
++        The line: the mark 4 out from its foot; the course's next node is on the
++        ledge, straight on."""
++        n = {"x-": (-1.0, 0.0), "x+": (1.0, 0.0), "z-": (0.0, -1.0), "z+": (0.0, 1.0)}[face]
++        b = self.b
++        alongx = abs(n[0]) > 0.5
++        if wall:
++            b.box([x - n[0] * wall / 2.0, (y0 + y1) / 2.0 - 0.6, z - n[1] * wall / 2.0],
++                  [wall if alongx else width + 2.0, y1 - y0 + 1.2, width + 2.0 if alongx else wall],
++                  colour or self.t["post"])
++        ident = self.machine("climb", p=b.at(x, y0, z), n=[n[0], n[1]], w=width, y1=round(y1, 2), v=speed,
++                             period=every or None, on_for=round(holds / every, 4) if every else None,
++                             ph=round(phase, 3), **opts)
++        if line:
++            self.node(x + n[0] * 4.0, y0, z + n[1] * 4.0, WALK, m=ident)
++        return ident
++
++    def glider(self, x: float, y: float, z: float, land: Sequence[float], speed: float = 27.0, sink: float = 4.5,
++               turn: float = 1.9, last: float = 14.0, zone: float = 5.0,
++               lifts: Sequence[Sequence[float]] = (), line: bool = True, **opts: Any) -> int:
++        """A rack of gliders at the edge of the deck at (x, y, z): step under it
++        and one lifts you off, to fly where you look -- ``speed`` on, ``sink``
++        down a second (faster nose down) -- until you land, jump off or have had
++        ``last`` seconds.  ``land`` is what the bots make for: straight on, far
++        enough down to sink to (their glide takes ``sink`` / 2 to ``sink`` + 15).
++        ``lifts`` ``(x, z, r, up)`` are thermals.
++
++        The line: the mark behind the rack; the course's next node is on the
++        landing (a wide one: 20 or so)."""
++        away = math.hypot(land[0] - x, land[2] - z)
++        need = (y - land[1]) / (away / speed)
++        if not sink * 0.5 < need < sink + 14.0 or away / speed > last - 1.0:
++            raise ValueError("a glider from %.0f,%.0f has to sink %.1f a second to come down at its landing, %.1f "
++                             "seconds on" % (x, z, need, away / speed))
++        yaw = math.atan2(land[0] - x, land[2] - z)
++        lo, hi = self.b.at(x - zone / 2.0, y, z - zone / 2.0), self.b.at(x + zone / 2.0, y, z + zone / 2.0)
++        ident = self.machine("glider", p=self.b.at(x, y, z), rect=[lo[0], hi[0], lo[2], hi[2]], y=round(y, 2),
++                             yaw=round(yaw, 4), v=speed, sink=sink, turn=turn, last=last,
++                             land=self.b.at(*land),
++                             lifts=[self.b.at(q[0], 0.0, q[1])[::2] + [q[2], q[3]] for q in lifts] or None, **opts)
++        if line:
++            back = zone / 2.0 + 3.0
++            self.node(x - math.sin(yaw) * back, y, z - math.cos(yaw) * back, WALK, m=ident)
++        return ident
++
++    def memory(self, x0: float, z0: float, y: float, along: int = 6, across: int = 4, axis: str = "x", run: int = 1,
++               size: float = 5.0, gap: float = 0.8, paths: Optional[Sequence[Sequence[int]]] = None, seed: int = 1,
++               ways: int = 5, step: float = 0.42, dark: float = 4.0, back: float = 2.4, phase: float = 0.0,
++               colours: Optional[Sequence[str]] = None, material: str = "", line: bool = True, **opts: Any) -> int:
++        """A field of tiles, ``along`` by ``across``, from its corner (x0, z0) at
++        ``y``: the true ones light one after another, ``step`` seconds apart, then
++        it is dark for ``dark``; step on a wrong one and it drops for ``back``
++        seconds.  The way through is one of ``ways`` (or of ``paths``: lists of
++        tile numbers, counting across first), another one each round.  You cross
++        along ``axis`` (from its far end with ``run`` -1).
++
++        The line: the mark 2.5 before it, in the middle; the course's next node
++        is the same past it."""
++        b = self.b
++        pitch = size + gap
++        tints = list(colours or (self.t["stone_a"], self.t["stone_b"]))
++        tag = "mem%d_" % len(self.extra["machines"])
++        tiles = []
++        for i in range(along):
++            for j in range(across):
++                u, v = size / 2.0 + i * pitch, size / 2.0 + j * pitch
++                x, z = (x0 + u, z0 + v) if axis == "x" else (x0 + v, z0 + u)
++                key = tag + str(i * across + j)
++                with b.detached() as parts:
++                    b.box([x, y - DECK_T / 2.0, z], [size, DECK_T, size], tints[(i + j) % len(tints)], studs=True,
++                          material=material)
++                b.dynamic(key, parts, on=True, group="memory")
++                at = b.at(x, y, z)
++                tiles.append([key, at[0], at[2], size, size])
++        if paths is None:
++            paths = _paths(along, across, ways, seed)
++        if run < 0:
++            paths = [list(reversed(q)) for q in paths]
++        longest = max(len(q) for q in paths)
++        ident = self.machine("memory", tiles=tiles, y=round(y, 2), paths=[list(q) for q in paths], step=step,
++                             period=round(longest * step + dark, 3), back=back, ph=round(phase, 3), **opts)
++        if line:
++            deep, wide = along * pitch - gap, across * pitch - gap
++            u = -2.5 if run > 0 else deep + 2.5
++            self.node(x0 + (u if axis == "x" else wide / 2.0), y, z0 + (wide / 2.0 if axis == "x" else u), WALK,
++                      m=ident)
++        return ident
++
++    def stamps(self, spots: Sequence[Sequence[float]], y: float, size: Sequence[float] = (6.0, 6.0),
++               up: float = 11.0, tall: float = 5.0, every: float = 2.0, n: int = 1,
++               order: Optional[Sequence[int]] = None, phase: float = 0.0, hit: str = "back", **opts: Any) -> int:
++        """``n`` blocks (a rubber stamp, a foot, a falling star) that go round
++        ``spots`` (x, z) on the floor at ``y`` in ``order``, one thump ``every``
++        seconds each: whoever is under one is back at their checkpoint, or with
++        ``hit="knock"`` knocked flying.
++
++        No marks: the course's marks whose legs pass under them name it, and
++        stand clear of the spots."""
++        return self.machine("stamp", spots=[self.b.at(q[0], y, q[1])[::2] for q in spots], y=round(y, 2),
++                            w=size[0], d=size[1], up=up, th=tall, period=every, n=n,
++                            seq=list(order) if order is not None else None, ph=round(phase, 3),
++                            hit=hit if hit != "back" else None, **opts)
++
+     def power(self, x: float, y: float, z: float) -> None:
+         """Where a power-up turns up."""
+         self.b.cyl([x, y + 0.1, z], [3.4, 0.2, 3.4], self.t["glow"], material="neon",
+@@ -776,8 +1228,65 @@ class Course:
+ 
+     # -------------------------------------------------------------- finish
+     def done(self, fall_y: float, twist: str, **extra: Any) -> None:
+-        """Hand the course's numbers to the rules."""
++        """Hand the course's numbers to the rules.  A twist of the course's own
++        says here what it does: ``twist_rates`` ({"hammer": 1.5, "beat": 1.6,
++        "laser": 1.3, "wind": 1.4}: which clocks run faster), ``twist_fx``
++        ({"gravity", "speed", "jump", "belts", "lift"}: everybody's, times this)
++        and ``twist_text`` (the banner: warn, warnSub, on, onSub, off, colour,
++        chip).  ``music`` and the like are the course's own business."""
++        if self.extra["machines"]:
++            # what draws them: static/js/worlds/sky_machines.js
++            self.b.rig("ss_machines", 0.0, 0.0, 0.0)
+         self.b.extra.update({k: v for k, v in self.extra.items() if v})
+         self.b.extra.update({"fall_y": fall_y, "twist": twist, "checkpoints": self.cps,
+                              "route_len": len(self.route)})
+         self.b.extra.update(extra)
++
++
++# ================================================================== helpers
++def _bricks(width: float, height: float, holes: Sequence[Sequence[float]]) -> List[List[float]]:
++    """What is left of a wall ``width`` by ``height`` with ``holes`` cut out of
++    it, as rects ``[u0, u1, v0, v1]`` (``u`` from its middle)."""
++    half = width / 2.0
++    edges = sorted({-half, half} | {max(-half, min(half, u)) for h in holes for u in h[:2]})
++    out: List[List[float]] = []
++    for u0, u1 in zip(edges, edges[1:]):
++        if u1 - u0 < 1e-6:
++            continue
++        mid, v = (u0 + u1) / 2.0, 0.0
++        for h in sorted((h for h in holes if h[0] < mid < h[1]), key=lambda h: h[2]) + [[0, 0, height, height]]:
++            if h[2] - v > 0.05:
++                row = [round(u0, 3), round(u1, 3), round(v, 3), round(min(h[2], height), 3)]
++                # (one with the same top and bottom beside it: one brick)
++                same = next((q for q in out if q[1] == row[0] and q[2:] == row[2:]), None)
++                if same is not None:
++                    same[1] = row[1]
++                else:
++                    out.append(row)
++            v = max(v, h[3])
++    return out
++
++
++def _paths(along: int, across: int, ways: int, seed: int) -> List[List[int]]:
++    """Ways through a field of tiles, from its first row to its last: a step
++    on, or one or two to the side and then on, never back beside itself (so
++    that there is only one way along it)."""
++    rng = random.Random(seed * 7919 + along * 31 + across)
++    found: List[List[int]] = []
++    for _ in range(400):
++        j = rng.randrange(across)
++        path = [j]
++        for i in range(1, along):
++            path.append(i * across + j)
++            if i == along - 1:
++                break
++            turn = rng.choice((0, 0, -1, 1, -1, 1))
++            for _ in range(rng.choice((1, 1, 2)) if turn else 0):
++                if 0 <= j + turn < across:
++                    j += turn
++                    path.append(i * across + j)
++        if path not in found and len(path) > along:
++            found.append(path)
++        if len(found) >= ways:
++            break
++    return found or [[i * across for i in range(along)]]
+diff --git a/app/game/maps/events/sky_sprint/loom.py b/app/game/maps/events/sky_sprint/loom.py
+new file mode 100644
+index 0000000..c082b2b
+--- /dev/null
++++ b/app/game/maps/events/sky_sprint/loom.py
+@@ -0,0 +1,124 @@
++"""A throwaway course: every machine in turn."""
++from __future__ import annotations
++
++import math
++import random
++
++from ..kit import ArenaArea
++from .common import JUMP, WALK, Course
++
++HALF = (220.0, 130.0)
++SKY = {"top": "#4a6ab8", "horizon": "#f4dcc0", "sun": [0.4, 0.7, 0.3], "clouds": 0.4, "tint": "#fff4e8"}
++AMBIENT = "#d8d0c8"
++GROUND = "#8a7a6a"
++FOG = 900.0
++THEME = {"deck": "#c89a62", "trim": "#7a3a2a", "trim_m": "", "under": "#a87a48", "post": "#6a4a30",
++         "stone_a": "#e8c890", "stone_b": "#d8a868", "rail": "#7a3a2a", "arch": "#a83a2a", "finish": "#e8b830",
++         "glow": "#ffe8a0", "pad": "#ff8a5a", "boost": "#ffb020", "belt": "#8a5a3a", "roller": "#5a5e66",
++         "hub": "#5a5e66", "start": "#f4ecd8", "gate": "#ffb020", "look": "", "ring": "#e8b830", "grate": "#6a6e76"}
++
++
++def build(b: ArenaArea) -> None:
++    b.void = True
++    b.kill_y = -60.0
++    c = Course(b, THEME)
++    b.rig("ss_cloudsea", 0.0, -20.0, 0.0, w=940.0, d=880.0, n=90, wind=[1.6, 0.6], colour="#ffffff",
++          shade="#c8d8e8", size=1.4)
++    b.rig("ss_balloons", 0.0, 60.0, -60.0, n=6, r=200.0)
++    c.start(-190.0, 40.0, 0.0, math.pi / 2.0, width=26.0, depth=18.0)
++    c.deck(-181.0, -172.0, -6.0, 6.0, 40.0, skip=("x0",))
++    c.node(-184.0, 40.0, 0.0)
++    # 1 a mover
++    c.mover([(-167.8, 40.0, 0.0), (-139.8, 40.0, 0.0)], size=(8.0, 8.0), speed=9.0, dwell=1.6)
++    c.deck(-135.6, -122.0, -6.0, 6.0, 40.0)
++    c.node(-133.0, 40.0, 0.0)
++    # 2 the slats, a shuttle across them
++    sl = c.slats(-122.0, -94.0, -6.0, 6.0, 40.0, n=7)
++    c.deck(-94.0, -80.0, -6.0, 6.0, 40.0)
++    c.node(-90.0, 40.0, 0.0)
++    c.checkpoint(-87.0, 40.0, 0.0, "the slats", yaw=math.pi / 2.0, r=5.0)
++    # 3 the drawers
++    b.box([-70.5, 47.0, 5.0], [19.0, 18.0, 6.0], "#8a6a4a")
++    c.node(-82.0, 40.0, -1.0, JUMP)
++    c.drawers([(-76.0, 43.5, -0.6), (-69.0, 47.0, -0.6), (-62.0, 50.5, -0.6)], out=(0.0, -1.0))
++    c.deck(-57.0, -44.0, -7.0, 7.0, 53.0)
++    c.node(-54.0, 53.0, 0.0)
++    # 4 a spout
++    c.spout(-49.0, 53.0, 0.0, rise=16.0)
++    c.deck(-44.0, -10.0, -7.0, 7.0, 67.0, skip=("x1",))
++    # 5 the gaze
++    g = c.gaze(-38.0, -14.0, -8.0, 8.0, 67.0, eyes=[(-26.0, 84.0, -20.0, 0.0)])
++    c.node(-41.0, 67.0, 0.0, m=g)
++    c.node(-12.0, 67.0, 0.0)
++    c.checkpoint(-12.0, 67.0, 0.0, "the owl", yaw=math.pi / 2.0, r=5.0)
++    # 6 the walls
++    c.walls(-5.0, 30.0, -9.0, 9.0, 67.0,
++            cuts=[[(-8.0, -2.0)], [(2.0, 8.0)], [(-3.0, 3.0)], [(-8.0, -3.5), (3.5, 8.0)], [(-9.0, 9.0, 3.0, 13.0)]],
++            height=13.0)
++    c.deck(-10.0, 34.0, -9.0, 9.0, 67.0, skip=("x0", "x1"))
++    c.deck(34.0, 46.0, -9.0, 9.0, 67.0, skip=("x0",))
++    c.node(33.6, 67.0, 0.0)
++    c.checkpoint(39.0, 67.0, 0.0, "the walls", yaw=math.pi / 2.0, r=5.0)
++    c.node(39.0, 67.0, 0.0)
++    # 7 the orbs
++    c.orbs((44.5, 67.0, 0.0), [(54.0, 75.0, 0.0), (74.0, 78.0, 8.0), (94.0, 76.0, 0.0)], (110.0, 66.0, 0.0))
++    c.deck(102.0, 122.0, -8.0, 8.0, 66.0)
++    c.node(110.0, 66.0, 0.0)
++    # 8 the current
++    c.current((120.5, 66.0, 0.0), [(130.0, 72.0, 0.0), (146.0, 76.0, 20.0), (146.0, 70.0, 48.0), (126.0, 64.0, 66.0)],
++              (108.0, 56.0, 70.0))
++    c.deck(94.0, 116.0, 60.0, 80.0, 56.0, skip=("x0",))
++    c.node(107.0, 56.0, 70.0)
++    c.checkpoint(104.0, 56.0, 70.0, "the stream", yaw=-math.pi / 2.0, r=5.0)
++    # 9 a magnet over a narrow way
++    mg = c.magnet(78.0, 56.0, 82.0, r=18.0, force=15.0)
++    c.deck(62.0, 94.0, 66.5, 73.5, 56.0, skip=("x0", "x1"))
++    b.box([78.0, 58.0, 82.0], [4.0, 6.0, 2.0], "#c83a2a")
++    b.box([78.0, 54.4, 82.0], [6.0, 1.2, 4.0], "#8a8a92")
++    c.node(97.0, 56.0, 70.0, m=mg)
++    c.deck(46.0, 62.0, 62.0, 78.0, 56.0, skip=("x1",))
++    c.node(58.0, 56.0, 70.0)
++    # 10 the climb
++    c.climb(46.0, 70.0, 56.0, 72.0, "x+", width=6.0, wall=4.0)
++    c.deck(20.0, 42.0, 62.0, 78.0, 72.0, skip=("x1",))
++    c.node(38.0, 72.0, 70.0)
++    c.checkpoint(34.0, 72.0, 70.0, "the strip", yaw=-math.pi / 2.0, r=5.0)
++    # 11 the glider
++    c.glider(22.5, 72.0, 70.0, (-44.0, 48.0, 70.0))
++    c.deck(-56.0, -32.0, 58.0, 84.0, 48.0, skip=("x0",))
++    c.node(-46.0, 48.0, 70.0)
++    c.checkpoint(-48.0, 48.0, 70.0, "the landing", yaw=-math.pi / 2.0, r=5.0)
++    # 12 the memory path
++    c.memory(-90.8, 59.8, 48.0, along=6, across=4, axis="x", run=-1)
++    c.deck(-106.0, -91.0, 58.0, 84.0, 48.0, skip=("x0",))
++    c.node(-95.0, 48.0, 71.0)
++    c.checkpoint(-98.0, 48.0, 71.0, "the pattern", yaw=-math.pi / 2.0, r=5.0)
++    # 13 the stamps, and the course's own shuttle
++    st = c.stamps([(-112.0, 71.0), (-122.0, 71.0), (-132.0, 71.0)], 48.0, size=(6.0, 9.0), every=1.6)
++    c.deck(-138.0, -106.0, 66.0, 76.0, 48.0, skip=("x0", "x1"))
++    c.node(-104.0, 48.0, 71.0, m=st)
++    c.node(-117.0, 48.0, 71.0, m=st)
++    c.node(-127.0, 48.0, 71.0, m=st)
++    c.node(-137.0, 48.0, 71.0)
++    sh = c.machine("loom_shuttle", a=b.at(-142.0, 50.0, 60.0), b=b.at(-142.0, 50.0, 82.0), r=2.2, period=2.0, shot=0.7)
++    c.deck(-162.0, -138.0, 60.0, 82.0, 48.0, skip=("x1",))
++    c.node(-138.0, 48.0, 71.0, m=sh)
++    c.node(-150.0, 48.0, 71.0)
++    c.checkpoint(-152.0, 48.0, 71.0, "the finish", yaw=-math.pi / 2.0, r=7.0, finish=True)
++    c.node(-152.5, 48.0, 71.0)
++    for x, y, z in ((-128.0, 40.0, -4.0), (-84.0, 40.0, 4.0), (40.0, 67.0, -6.0), (100.0, 56.0, 64.0)):
++        c.power(x, y, z)
++    b.camera(-196.0, 62.0, 34.0, -140.0, 40.0, 0.0)
++    b.camera(-110.0, 66.0, 34.0, -70.0, 44.0, 0.0)
++    b.camera(-50.0, 92.0, 36.0, -10.0, 66.0, 0.0)
++    b.camera(60.0, 96.0, -40.0, 90.0, 70.0, 10.0)
++    b.camera(60.0, 86.0, 120.0, 70.0, 58.0, 70.0)
++    b.camera(-60.0, 80.0, 120.0, -100.0, 48.0, 70.0)
++    for name, x, z in (("the gate", -184.0, 0.0), ("the slats", -108.0, 0.0), ("the walls", 14.0, 0.0),
++                       ("the stream", 140.0, 30.0), ("the strip", 40.0, 70.0), ("the pattern", -74.0, 70.0)):
++        b.landmark(x, z, name)
++    c.done(fall_y=10.0, twist="overtime", twist_every=[30.0, 40.0], twist_for=12.0, warn=3.0, round_seconds=240.0,
++           accent="#a83a2a", twist_rates={"hammer": 1.35, "beat": 1.3, "laser": 1.3}, twist_fx={"speed": 1.1},
++           twist_text={"warn": "THE BELL IS RINGING", "warnSub": "The weaver looks at the clock...", "on": "OVERTIME!",
++                       "onSub": "The whole loom runs faster, and so do you", "off": "The shift is over",
++                       "colour": "#ffb35a", "chip": "OVERTIME"})
+diff --git a/app/game/worlds/area_rules/sky_sprint/loom.py b/app/game/worlds/area_rules/sky_sprint/loom.py
+new file mode 100644
+index 0000000..813e020
+--- /dev/null
++++ b/app/game/worlds/area_rules/sky_sprint/loom.py
+@@ -0,0 +1,70 @@
++"""The Great Loom's own rules: the shuttle that shoots across the warp."""
++from __future__ import annotations
++
++import math
++
++from ... import sky_machines
++from ...sky_machines import Machine, phase
++
++
++@sky_machines.register
++class Shuttle(Machine):
++    """``a`` and ``b`` the ends of its race, shot across in ``shot`` seconds
++    every ``period`` and back the next time; ``r`` round it knocks you."""
++
++    kind = "loom_shuttle"
++    clock = "laser"
++    events = {"shuttled": "m_loom_shuttled"}
++    tallies = ("m_loom_missed",)
++    tests = (("the shuttle shoots across the warp", ("m_loom_shuttled", "m_loom_missed")),)
++
++    def cycle(self):
++        return 2.0 * self.s["period"]
++
++    def at(self, t):
++        """Where it is, and which way it is going (0 at rest)."""
++        s = self.s
++        x = phase(t, self.cycle(), s.get("ph", 0.0)) * 2.0
++        back = x >= 1.0
++        f = min(1.0, (x - (1.0 if back else 0.0)) * s["period"] / s["shot"])
++        u = 1.0 - f if back else f
++        a, b = s["a"], s["b"]
++        return [a[i] + (b[i] - a[i]) * u for i in range(3)], (0 if f >= 1.0 else (-1 if back else 1))
++
++    def extent(self):
++        a, b, r = self.s["a"], self.s["b"], self.s["r"] + 2.0
++        return [min(a[0], b[0]) - r, max(a[0], b[0]) + r, a[1] - 7.0, a[1] + r, min(a[2], b[2]) - r, max(a[2], b[2]) + r]
++
++    def touch(self, body, t, dt):
++        at, going = self.at(t)
++        if not going or body.pos[1] > at[1] + 0.8 or body.pos[1] + 5.4 < at[1] - 0.8:
++            return None
++        if math.hypot(body.pos[0] - at[0], body.pos[2] - at[2]) > self.s["r"]:
++            return None
++        a, b = self.s["a"], self.s["b"]
++        d = math.hypot(b[0] - a[0], b[2] - a[2])
++        return {"knock": ((b[0] - a[0]) / d * going, (b[2] - a[2]) / d * going, 34.0, 14.0), "e": "shuttled"}
++
++    def happened(self, player, e, data, moment):
++        self.w._event("ss_loom_shed", player, player.team)
++
++    def tick(self, dt, moment):
++        # counts whoever is on its race while it is still
++        at, going = self.at(self.t(self.course.T))
++        a, b = self.s["a"], self.s["b"]
++        if not going:
++            for p in self.w.playing():
++                if min(a[0], b[0]) - 2 < p.pos[0] < max(a[0], b[0]) + 2 and min(a[2], b[2]) < p.pos[2] < max(a[2], b[2]) \
++                        and abs(p.pos[1] - a[1]) < 3.0:
++                    self.count("m_loom_missed")
++                    break
++
++
++@sky_machines.twist
++class Overtime(sky_machines.Twist):
++    kind = "overtime"
++    tallies = ("m_loom_overtime",)
++    tests = (("overtime is called", ("m_loom_overtime",)),)
++
++    def on(self, moment):
++        self.w.counts["m_loom_overtime"] += 1
+diff --git a/app/game/worlds/sky_machines.py b/app/game/worlds/sky_machines.py
+new file mode 100644
+index 0000000..2d78563
+--- /dev/null
++++ b/app/game/worlds/sky_machines.py
+@@ -0,0 +1,1128 @@
++"""Sky Sprint's machines: kinds of obstacle that are one class each.
++
++The courses' first machinery (hammers, belts, crushers, cannons, swings...)
++is written into the rules themselves (sky_sprint.py, sky_obstacles.py).  A
++**machine** brings everything about it in one :class:`Machine` here and one
++entry of ``SkyMachines.register`` in the browser (static/js/worlds/
++sky_machines.js, or the course's own script), and nothing else has to hear
++of it.  The stock ones -- movers, slats, drawers, spouts, gazes, walls,
++orbs, currents, magnets, climbs, gliders, memory paths, stamps -- are in
++sky_machines_stock.py; a course's own go in app/game/worlds/area_rules/
++sky_sprint/<course>.py.
++
++A course lists its machines in ``extra["machines"]`` (``Course.machine`` and
++the helpers round it in app/game/maps/events/sky_sprint/common.py), each a
++dict of plain numbers: ``k`` its kind, ``id`` its number on the course, and
++whatever its kind reads.  Everything a machine does is worked out from that
++and the race's clocks, the same way in three places: here for the bots, in
++the browser for a person's own body, and in tools/mapcheck.py for the
++simulated one that proves the course.  So a machine is
++
++``pose(k, t)``      where its ``k``-th solid body is at its clock's time ``t``
++``shapes(k, t)``    that body's boxes about its pose
++``touch(...)``      what it does to a body near it, as an *effect* (below)
++
++and all three carry whoever stands on a body, push whoever is in the way of
++one and apply the same effects.  What it is to a bot is
++
++``footing(k, t)``   is that body fit to stand on then
++``clear(...)``      is now the moment to set off along a leg that names it
++``steer(...)``      a word in the bot's ear while it is on its way
++``pilot(...)``      or the whole leg, flown by the machine
++
++-- and mapcheck flies the same pilot, so what it proves is what the bots do.
++Anything a clock cannot say (a tile that has dropped, a path chosen for the
++round) the server's copy keeps: ``start``, ``tick``, ``told``, ``use``,
++``snapshot`` and ``state`` below.
++
++**An effect** is a dict; every key is optional:
++
++``push`` (vx, vz)       carried along at this speed, on top of its own legs
++``vy`` v                this is its upward speed now (with ``g`` 0: exactly)
++``g``, ``legs``         how much gravity, and how much of its own running, it
++                        has until the next tick (1 = all of it)
++``fling`` (vx, vy, vz, seconds)   thrown: it keeps going until it lands or
++                        the time is up, with ``g`` and ``legs`` as given
++                        (``legs`` 0.25 unless said)
++``knock`` (dx, dz[, force[, up]])   knocked flying (a bubble protects)
++``back`` True or a point   sent back to its checkpoint, or to the point
++``e`` name, ``n`` data  something to hear and see: counted
++                        (:attr:`Machine.events`), told to everybody
++``tally`` key           counted without a word (a stamp ducked under)
++
++The four clocks are ``hazard`` (never changes pace), ``hammer``, ``laser``
++and ``beat``; a twist speeds one up and every machine on it with it.
++"""
++from __future__ import annotations
++
++import math
++from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
++
++from ..bots import body as body_module
++
++GRAVITY = 62.0
++RUN = 22.0
++JUMP_SPEED = 34.0
++TICK = 0.05
++HALF_W, HALF_D, HEIGHT = body_module.HALF_W, body_module.HALF_D, body_module.HEIGHT
++STEP = body_module.STEP_HEIGHT
++MIDDLE = 2.7                # a body's middle over its feet
++LEAP = 6.0                  # a body that moves further than this in a tick was put there
++FLING_LEGS = 0.25
++CLOCKS = ("hazard", "hammer", "laser", "beat")
++WALK, JUMP = 0, 1
++
++KINDS: Dict[str, type] = {}
++TWISTS: Dict[str, type] = {}
++
++Box = Tuple[Sequence[float], Sequence[float]]
++
++
++# ================================================================ the maths
++# The same few helpers are in static/js/worlds/sky_machines.js.
++def clamp(v: float, lo: float, hi: float) -> float:
++    return lo if v < lo else (hi if v > hi else v)
++
++
++def smooth(f: float) -> float:
++    f = clamp(f, 0.0, 1.0)
++    return f * f * (3.0 - 2.0 * f)
++
++
++def phase(t: float, period: float, ph: float = 0.0) -> float:
++    """Where in its cycle something is, 0 to 1."""
++    return ((t + ph) % period) / period
++
++
++def keyed(keys: Sequence[Sequence[float]], x: float) -> float:
++    """A value that eases from key to key: ``keys`` are ``[phase, value]``,
++    from phase 0 to phase 1."""
++    for (x0, v0), (x1, v1) in zip(keys, keys[1:]):
++        if x <= x1:
++            return v0 if v0 == v1 or x1 <= x0 else v0 + (v1 - v0) * smooth((x - x0) / (x1 - x0))
++    return keys[-1][1]
++
++
++def hashed(seed: int, k: int, n: int) -> int:
++    """One of ``n`` for the ``k``-th time round, the same on every machine."""
++    h = (k * 1103515245 + seed * 12345 + 1013904223) % 2147483648
++    return (h // 256) % n
++
++
++def turned(ox: float, oz: float, yaw: float) -> Tuple[float, float]:
++    """An offset in a body's own frame (facing +z) as it lies in the world."""
++    if not yaw:
++        return ox, oz
++    c, s = math.cos(yaw), math.sin(yaw)
++    return ox * c + oz * s, -ox * s + oz * c
++
++
++def wrap(a: float) -> float:
++    return (a + math.pi) % (2.0 * math.pi) - math.pi
++
++
++def flat(a: Sequence[float], b: Sequence[float]) -> float:
++    return math.hypot(a[0] - b[0], a[2] - b[2])
++
++
++def rising(height: float) -> float:
++    """The speed that carries a body ``height`` further up before it stops."""
++    return math.sqrt(2.0 * GRAVITY * max(0.0, height))
++
++
++class Clocks:
++    """The course's four clocks at one moment, and how fast each is running."""
++
++    __slots__ = ("hazard", "hammer", "laser", "beat", "rates")
++
++    def __init__(self, hazard: float = 0.0, hammer: float = 0.0, laser: float = 0.0, beat: float = 0.0,
++                 rates: Sequence[float] = (1.0, 1.0, 1.0)):
++        self.hazard, self.hammer, self.laser, self.beat = hazard, hammer, laser, beat
++        self.rates = rates                       # of the hammer, laser and beat clocks
++
++    def ahead(self, seconds: float) -> "Clocks":
++        r = self.rates
++        return Clocks(self.hazard + seconds, self.hammer + seconds * r[0], self.laser + seconds * r[1],
++                      self.beat + seconds * r[2], r)
++
++    def rate(self, clock: str) -> float:
++        return 1.0 if clock == "hazard" else self.rates[CLOCKS.index(clock) - 1]
++
++
++# ============================================================= the registry
++def register(cls: type) -> type:
++    """``@register`` on a Machine makes its ``kind`` known to the rules."""
++    assert cls.kind and KINDS.get(cls.kind, cls).__name__ == cls.__name__, (cls.kind, KINDS.get(cls.kind))
++    KINDS[cls.kind] = cls
++    return cls
++
++
++def twist(cls: type) -> type:
++    """``@twist`` on a :class:`Twist` gives a course's own twist its behaviour."""
++    TWISTS[cls.kind] = cls
++    return cls
++
++
++def make(spec: Dict[str, Any], course: Optional["Machinery"] = None) -> "Machine":
++    cls = KINDS.get(spec.get("k", ""))
++    if cls is None:
++        raise KeyError("no machine of kind %r (have: %s)" % (spec.get("k"), ", ".join(sorted(KINDS))))
++    return cls(spec, course)
++
++
++def count_keys() -> List[str]:
++    """Every counter the machines keep (they join the world's own)."""
++    keys = []
++    for cls in list(KINDS.values()) + list(TWISTS.values()):
++        for key in list(cls.events.values()) + list(cls.tallies):
++            if key not in keys:
++                keys.append(key)
++    return keys
++
++
++class Twist:
++    """What a course's own twist does beyond running clocks faster.
++
++    Most need none of this: ``Course.done`` takes ``twist_rates`` (which
++    clocks run faster), ``twist_fx`` (everybody's gravity, speed, jump and
++    belts) and ``twist_text`` (the banner), a machine or a roller marked
++    ``tw`` only runs while the twist is on, and a machine's ``twist`` dict
++    overrides its own numbers meanwhile."""
++
++    kind = ""
++    events: Dict[str, str] = {}
++    tallies: Tuple[str, ...] = ()
++    tests: Tuple[Any, ...] = ()
++
++    def __init__(self, world):
++        self.w = world
++
++    def on(self, moment: float) -> None:
++        """It starts (after the warning)."""
++
++    def run(self, dt: float, moment: float) -> None:
++        """Every tick while it is on."""
++
++    def off(self, moment: float) -> None:
++        """It ends."""
++
++
++# ================================================================= machines
++class Machine:
++    """One obstacle of a course: see the module notes for what each part is
++    asked and when.  A subclass sets ``kind`` and overrides what it needs."""
++
++    kind = ""
++    clock = "hammer"            # the clock it runs on (a spec's ``clock`` wins)
++    events: Dict[str, str] = {}     # an effect's ``e`` -> the counter it adds to
++    tallies: Tuple[str, ...] = ()   # the counters its ``tally`` adds to
++    # what the headless tests want to have seen: (row, (counter, ...))
++    tests: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
++    grace = 6.0                 # how far round it a person's movement is allowed for
++    stay = 0.0                  # how long a bot wants to be able to stand on it
++    variants = 1                # how many ways a round may set it up (each is proved)
++    slack = 1.8                 # how far off its line it may push a bot that is crossing
++
++    def __init__(self, spec: Dict[str, Any], course: Optional["Machinery"] = None):
++        self.s = spec
++        self.course = course
++        self.id = int(spec.get("id", 0))
++        self.clock = spec.get("clock") or type(self).clock
++        self.twisted = False        # the course's twist is on
++        self.bodies = 0             # how many solid bodies it has
++        self.box: List[float] = []
++        self.setup()
++
++    def setup(self) -> None:
++        """Read the spec; set ``bodies`` if it has solid ones."""
++
++    def link(self) -> None:
++        """Every machine of the course is made: find the ones it goes with."""
++
++    def choose(self, variant: int) -> None:
++        """Set it up the ``variant``-th way (the prover tries them all)."""
++
++    # ------------------------------------------------------------- helpers
++    @property
++    def w(self):
++        """The world, or None when it is only being proved."""
++        return self.course.world if self.course is not None else None
++
++    def p(self, key: str, default: Any = None) -> Any:
++        """A number of its spec -- or, while the twist is on, of its
++        ``twist`` overrides."""
++        if self.twisted:
++            own = self.s.get("twist")
++            if own and key in own:
++                return own[key]
++        return self.s.get(key, default)
++
++    def live(self) -> bool:
++        """Marked ``tw`` it only runs while the course's twist is on."""
++        return self.twisted or not self.s.get("tw")
++
++    def t(self, T: Clocks) -> float:
++        return getattr(T, self.clock)
++
++    def cycle(self) -> float:
++        """How long until it has done everything it does (its clock's seconds)."""
++        return float(self.s.get("period") or 1.0)
++
++    def count(self, key: str, amount: int = 1) -> None:
++        w = self.w
++        if w is not None:
++            w.counts[key] = w.counts.get(key, 0) + amount
++
++    def say(self, e: str, player=None, **data: Any) -> None:
++        """Tell every browser something happened to it (``heard`` there)."""
++        w = self.w
++        if w is not None:
++            msg = {"t": "ssx", "k": "mx", "i": self.id, "e": e, "id": player.pid if player is not None else 0}
++            msg.update(data)
++            w.broadcast(msg)
++
++    # ------------------------------------------------------ its solid bodies
++    def pose(self, k: int, t: float) -> Optional[Tuple[float, float, float, float]]:
++        """Where solid body ``k`` is at ``t``: x, y, z and the way it faces
++        (None while it is not there at all).  ``y`` is what its shapes are
++        measured from: the top, for something to stand on."""
++        return None
++
++    def shapes(self, k: int, t: float) -> Sequence[Sequence[float]]:
++        """Body ``k``'s boxes about its pose: ``[ox, oz, w, d, y0, y1]``.  They
++        turn about it with its yaw, but a box is always square to the world:
++        one that turns should be made of square ones."""
++        return self.s.get("body") or ()
++
++    def solids(self, t: float) -> List[Tuple[Sequence[float], Sequence[float], int]]:
++        """Every box of it at ``t``: (low corner, high corner, body)."""
++        out = []
++        if not self.live():
++            return out
++        for k in range(self.bodies):
++            at = self.pose(k, t)
++            if at is None:
++                continue
++            x, y, z, yaw = at
++            for ox, oz, w, d, y0, y1 in self.shapes(k, t):
++                if yaw:
++                    ox, oz = turned(ox, oz, yaw)
++                cx, cz = x + ox, z + oz
++                out.append(((cx - w / 2.0, y + y0, cz - d / 2.0), (cx + w / 2.0, y + y1, cz + d / 2.0), k))
++        return out
++
++    def moved(self, k: int, t0: float, t1: float, pos: Sequence[float]) -> Optional[List[float]]:
++        """Where a point that rides body ``k`` has got to between two times
++        (None if the body was put somewhere else meanwhile)."""
++        a, b = self.pose(k, t0), self.pose(k, t1)
++        if a is None or b is None or math.dist(a[:3], b[:3]) > LEAP:
++            return None
++        ox, oz = pos[0] - a[0], pos[2] - a[2]
++        if a[3] != b[3]:
++            ox, oz = turned(ox, oz, b[3] - a[3])
++        return [b[0] + ox, pos[1] + b[1] - a[1], b[2] + oz]
++
++    def footing(self, k: int, t: float) -> bool:
++        """Is body ``k`` fit to stand on at ``t`` (a drawer that is out)?"""
++        return True
++
++    def extent(self) -> List[float]:
++        """Everywhere it can be or reach, ``[x0, x1, y0, y1, z0, z1]``: nothing
++        is asked of it for a body outside that.  By default where its solid
++        bodies go, or its ``rect`` (between ``y0`` and ``y1``) or the ``r``
++        round its ``p``."""
++        if self.bodies:
++            los, his = [], []
++            now = self.twisted
++            for self.twisted in (False, True):
++                for i in range(64):
++                    for lo, hi, _ in self.solids(self.cycle() * i / 64.0):
++                        los.append(lo)
++                        his.append(hi)
++            self.twisted = now
++            if los:
++                return [min(p[0] for p in los) - 3.0, max(p[0] for p in his) + 3.0,
++                        min(p[1] for p in los) - 8.0, max(p[1] for p in his) + 8.0,
++                        min(p[2] for p in los) - 3.0, max(p[2] for p in his) + 3.0]
++        s = self.s
++        if s.get("rect"):
++            x0, x1, z0, z1 = s["rect"]
++            y = float(s.get("y", s.get("y0", 0.0)))
++            return [x0 - 2.0, x1 + 2.0, float(s.get("y0", y)) - 3.0, float(s.get("y1", y + 12.0)) + 3.0,
++                    z0 - 2.0, z1 + 2.0]
++        if s.get("p"):
++            r = float(s.get("r", 3.0)) + 3.0
++            x, y, z = s["p"]
++            return [x - r, x + r, y - r - 6.0, y + r + 6.0, z - r, z + r]
++        return [-1e9, 1e9, -1e9, 1e9, -1e9, 1e9]
++
++    # ------------------------------------------------- what it does to a body
++    def touch(self, body, t: float, dt: float) -> Optional[Dict[str, Any]]:
++        """What it does to ``body`` at ``t``: an effect, or None.  ``body`` has
++        ``pos`` (its feet), ``vy``, ``airborne``, ``speed`` (how fast its own
++        legs are taking it), ``wish`` (the way they are going: x, z),
++        ``look`` and ``pitch`` (where it is looking), ``letgo`` (it just
++        jumped) and ``of(self)``, a dict for this machine to remember it by."""
++        return None
++
++    # ---------------------------------------------------------- for the bots
++    def clear(self, leg: "Leg", body, T: Clocks) -> bool:
++        """Is now the moment to set off along ``leg``?  By default the run is
++        rehearsed: it may not be knocked, sent back, walked into or pushed
++        more than :attr:`slack` off its line on the way."""
++        return leg.rehearse(body, T, self)
++
++    def steer(self, leg: "Leg", body, T: Clocks, order: "Order") -> "Order":
++        """The bot is about to do as ``order`` says on a leg that names this
++        machine: leave it, change it or give another."""
++        return order
++
++    def pilot(self, leg: "Leg", body, T: Clocks, dt: float) -> Optional["Order"]:
++        """Fly the whole leg: an order every tick from the mark before until
++        ``leg.home(body, T)`` (None: the common pilot has it)."""
++        return None
++
++    # ---------------------------------------------------- the server's part
++    def start(self, moment: float) -> None:
++        """The course is set up for a round."""
++
++    def tick(self, dt: float, moment: float) -> None:
++        """Every tick of the round (and of the countdown)."""
++
++    def happened(self, player, e: str, data: Any, moment: float) -> None:
++        """Effect ``e`` came to a racer (its counter has gone up already)."""
++
++    def told(self, player, e: str, message: Dict[str, Any], moment: float) -> bool:
++        """A person's browser says ``e`` came to them; False to ignore it."""
++        return True
++
++    def use(self, player, message: Dict[str, Any], moment: float) -> bool:
++        """E pressed near it: True if that was for this machine."""
++        return False
++
++    def fell(self, player, moment: float) -> None:
++        """A racer it had hold of (or was standing on it) fell."""
++
++    def snapshot(self) -> Any:
++        """Sent with every snapshot (many times a second), if not None."""
++        return None
++
++    def state(self) -> Any:
++        """Sent when it changes and to whoever joins, if not None."""
++        return None
++
++
++# ================================================================== bodies
++class Body:
++    """What the machines know of a body.  The bots' (sky_sprint.py) and the
++    prover's (:class:`Runner`) both are one."""
++
++    skill = 1.0
++
++    def __init__(self) -> None:
++        self.pos: List[float] = [0.0, 0.0, 0.0]
++        self.vy = 0.0
++        self.airborne = False
++        self.speed = 0.0
++        self.wish = (0.0, 0.0)
++        self.look = 0.0
++        self.pitch = 0.0
++        self.letgo = False
++        self.shield = False         # a bubble: nothing knocks it about or sends it back
++        self.rest()
++
++    def rest(self) -> None:
++        """Nothing has hold of it."""
++        self.push = (0.0, 0.0)
++        self.g = 1.0
++        self.legs = 1.0
++        self.fling: Optional[Dict[str, Any]] = None
++        self.drift: Optional[Tuple[float, float]] = None
++        self.on: Optional[Tuple[int, int]] = None
++        self.mem: Dict[int, Dict[str, Any]] = {}
++
++    def of(self, machine: Machine) -> Dict[str, Any]:
++        return self.mem.setdefault(machine.id, {})
++
++    def chance(self) -> float:
++        """A die roll of its own, for the mistakes the unskilled make."""
++        return 1.0
++
++    def still(self, pos: Sequence[float], reach: float = 4.0) -> List[Box]:
++        """The solids about ``pos`` that stay where they are."""
++        return []
++
++    def carried(self) -> Tuple[float, float]:
++        """How fast the world is moving it along, on top of its legs."""
++        x, z = self.push
++        if self.fling:
++            x, z = x + self.fling["v"][0], z + self.fling["v"][1]
++        if self.airborne and self.drift:
++            x, z = x + self.drift[0], z + self.drift[1]
++        return x, z
++
++
++def overlaps(pos: Sequence[float], lo: Sequence[float], hi: Sequence[float], skin: float = 0.05) -> bool:
++    x, y, z = pos
++    return hi[0] > x - HALF_W + skin and lo[0] < x + HALF_W - skin and hi[1] > y + 0.05 and \
++        lo[1] < y + HEIGHT - skin and hi[2] > z - HALF_D + skin and lo[2] < z + HALF_D - skin
++
++
++class Machinery:
++    """All of a course's machines: made at the start of a round (or by the
++    prover), told the time, and asked about bodies."""
++
++    def __init__(self, extra: Dict[str, Any], world=None):
++        self.extra = extra
++        self.world = world
++        self.items: List[Machine] = [make(spec, self) for spec in extra.get("machines") or []]
++        self.by_id = {m.id: m for m in self.items}
++        for m in self.items:
++            m.link()
++        for m in self.items:
++            m.box = m.extent()
++        self.solid_ones = [m for m in self.items if m.bodies]
++        self.T = Clocks()
++        self.solid = self.solids(self.T)
++        self.states: Dict[int, Any] = {}
++
++    def __bool__(self) -> bool:
++        return bool(self.items)
++
++    def twist(self, on: bool) -> None:
++        for m in self.items:
++            m.twisted = on
++
++    # ----------------------------------------------------------- the solids
++    def solids(self, T: Clocks) -> List[Tuple[Sequence[float], Sequence[float], Machine, int]]:
++        out = []
++        for m in self.solid_ones:
++            t = m.t(T)
++            for lo, hi, k in m.solids(t):
++                out.append((lo, hi, m, k))
++        return out
++
++    def near(self, lo: Sequence[float], hi: Sequence[float]) -> List[Box]:
++        """The moving solids about a box, as they are now."""
++        return [(a, b) for a, b, _, _ in self.solid
++                if b[0] > lo[0] and a[0] < hi[0] and b[1] > lo[1] and a[1] < hi[1]
++                and b[2] > lo[2] and a[2] < hi[2]]
++
++    def under(self, body, solid) -> Optional[Tuple[Machine, int]]:
++        """The moving body a body stands on: the one its middle is over, or
++        that holds it up by an edge with nothing still under it."""
++        x, y, z = body.pos
++        edge = None
++        for lo, hi, m, k in solid:
++            if not -0.3 <= y - hi[1] <= 0.35 or hi[0] <= x - HALF_W or lo[0] >= x + HALF_W \
++                    or hi[2] <= z - HALF_D or lo[2] >= z + HALF_D:
++                continue
++            if lo[0] <= x <= hi[0] and lo[2] <= z <= hi[2]:
++                return m, k
++            edge = edge or (m, k)
++        if edge is not None:
++            for lo, hi in body.still(body.pos):
++                if lo[0] <= x <= hi[0] and lo[2] <= z <= hi[2] and abs(y - hi[1]) < 0.4:
++                    return None
++        return edge
++
++    def step(self, T: Clocks, bodies: Iterable[Any], dt: float) -> None:
++        """The clocks have moved on to ``T``: so has everything solid, taking
++        whoever stands on it along and pushing whoever is in its way."""
++        before, was = self.T, self.solid
++        self.T = T
++        self.solid = self.solids(T)
++        if not self.solid and not was:
++            return
++        for body in bodies:
++            self.carry(body, before, was, dt)
++
++    def carry(self, body, before: Clocks, was, dt: float) -> None:
++        on = self.under(body, was) if not body.airborne else None
++        T, pos = self.T, body.pos
++        if on is not None:
++            m, k = on
++            to = m.moved(k, m.t(before), m.t(T), pos)
++            if to is None:
++                on = None
++            else:
++                vx, vz = (to[0] - pos[0]) / dt, (to[2] - pos[2]) / dt
++                pos[1] = to[1]
++                if vx or vz:
++                    body_module.move(body.still(pos), pos, [vx, 0.0, vz], dt)
++                body.drift = (vx, vz)
++                if body.on != (m.id, k):
++                    self.tell(body, m, "ride", k)
++        elif not body.airborne:
++            body.drift = None
++        body.on = (on[0].id, on[1]) if on is not None else None
++        self.shove(body, before, dt)
++
++    def shove(self, body, before: Clocks, dt: float) -> None:
++        """Out of whatever solid has moved into it: up onto it if that is no
++        more than a step, sideways off a corner it only brushes, or along in
++        front of it."""
++        pos = body.pos
++        for lo, hi, m, k in self.solid:
++            if not overlaps(pos, lo, hi):
++                continue
++            still = body.still(pos)
++            if hi[1] - pos[1] <= STEP and not body_module.blocked(still, pos[0], hi[1] + 0.02, pos[2]):
++                pos[1] = hi[1] + 0.02
++                if body.vy < 0.0:
++                    body.vy, body.airborne = 0.0, False
++                continue
++            a, b = m.pose(k, m.t(before)), m.pose(k, m.t(self.T))
++            dx, dz = (b[0] - a[0], b[2] - a[2]) if a is not None and b is not None and \
++                math.dist(a[:3], b[:3]) <= LEAP else (0.0, 0.0)
++            out = [hi[0] + HALF_W - pos[0], lo[0] - HALF_W - pos[0],
++                   hi[2] + HALF_D - pos[2], lo[2] - HALF_D - pos[2]]
++            if abs(dx) < 1e-6 and abs(dz) < 1e-6:
++                way = min(range(4), key=lambda i: abs(out[i]))
++            else:
++                along = (0 if dx > 0 else 1) if abs(dx) >= abs(dz) else (2 if dz > 0 else 3)
++                side = min((2, 3) if along < 2 else (0, 1), key=lambda i: abs(out[i]))
++                way = side if abs(out[side]) < 0.55 else along
++            vel = [0.0, 0.0, 0.0]
++            vel[0 if way < 2 else 2] = (out[way] + math.copysign(0.02, out[way])) / dt
++            body_module.move(still, pos, vel, dt)
++            self.tell(body, m, "shove", k)
++
++    def tell(self, body, m: Machine, e: str, n: Any) -> None:
++        """Something solid took a body along or pushed it: said once a while."""
++        mem = body.of(m)
++        now = self.T.hazard
++        if now - mem.get("said_" + e, -99.0) > 1.5:
++            body.happened(m, e, n)
++        mem["said_" + e] = now
++
++    # ------------------------------------------------------ the effects
++    def act(self, body, dt: float) -> Tuple[Any, Any]:
++        """One tick of what the machines do to a body: its ``vy``, ``push``,
++        ``g``, ``legs`` and ``fling`` are set for its next step.  Returns
++        what is left for the rules: (a knock, where it is sent back to)."""
++        T, pos = self.T, body.pos
++        px = pz = 0.0
++        g = legs = 1.0
++        vy = knock = None
++        f = body.fling
++        if f is not None:
++            f["left"] -= dt
++            f["age"] += dt
++            if f["left"] <= 0.0 or (not body.airborne and f["age"] > 0.12):
++                body.fling = None
++        for m in self.items:
++            b = m.box
++            if not (b[0] <= pos[0] <= b[1] and b[2] <= pos[1] <= b[3] and b[4] <= pos[2] <= b[5]):
++                held = body.mem.get(m.id)
++                if not held or held.get("held") is None:
++                    continue
++            if not m.live():
++                continue
++            fx = m.touch(body, m.t(T), dt)
++            if not fx or (body.shield and (fx.get("back") or fx.get("knock"))):
++                continue
++            if fx.get("e"):
++                body.happened(m, fx["e"], fx.get("n"))
++            if fx.get("tally"):
++                m.count(fx["tally"])
++            if fx.get("back"):
++                return None, fx["back"]
++            if fx.get("fling"):
++                vx, up, vz, seconds = fx["fling"]
++                body.fling = {"v": (vx, vz), "left": seconds, "age": 0.0, "g": fx.get("g", 1.0),
++                              "legs": fx.get("legs", FLING_LEGS)}
++                vy = up
++                continue
++            if fx.get("push"):
++                px += fx["push"][0]
++                pz += fx["push"][1]
++            if fx.get("vy") is not None:
++                vy = fx["vy"] if vy is None else max(vy, fx["vy"])
++            g *= fx.get("g", 1.0)
++            legs = min(legs, fx.get("legs", 1.0))
++            knock = fx.get("knock") or knock
++        f = body.fling
++        if f is not None:
++            g *= f["g"]
++            legs = min(legs, f["legs"])
++        body.push, body.g, body.legs = (px, pz), g, legs
++        if vy is not None:
++            body.vy = vy
++            body.airborne = True
++        return knock, None
++
++    def close(self, pos: Sequence[float]) -> bool:
++        """Is a person near enough to a machine for their movement check to
++        allow for it?"""
++        for m in self.items:
++            b, g = m.box, m.grace
++            if b[0] - g <= pos[0] <= b[1] + g and b[2] - g <= pos[1] <= b[3] + g and b[4] - g <= pos[2] <= b[5] + g:
++                return True
++        return False
++
++    # ----------------------------------------------------------- the marks
++    def live(self, mark: Dict[str, Any], T: Clocks) -> List[float]:
++        """Where a route mark is at ``T``: one that is ``on`` a machine's body
++        (``[machine, body, ox, oz]``) goes where that goes."""
++        on = mark.get("on")
++        if on is None:
++            return list(mark["p"])
++        m = self.by_id[on[0]]
++        at = m.pose(on[1], m.t(T))
++        if at is None:
++            return list(mark["p"])
++        ox, oz = turned(on[2], on[3], at[3]) if len(on) > 2 else (0.0, 0.0)
++        return [at[0] + ox, at[1], at[2] + oz]
++
++    def fit(self, mark: Dict[str, Any], T: Clocks) -> bool:
++        """Is what the mark stands on fit to be stood on at ``T``, and for as
++        long as its machine asks?"""
++        on = mark.get("on")
++        if on is None:
++            return True
++        m = self.by_id[on[0]]
++        if not m.live() or m.pose(on[1], m.t(T)) is None or not m.footing(on[1], m.t(T)):
++            return False
++        return not m.stay or m.footing(on[1], m.t(T.ahead(m.stay)))
++
++    @staticmethod
++    def names(mark: Dict[str, Any]) -> List[int]:
++        ids = mark.get("m")
++        return [] if ids is None else (list(ids) if isinstance(ids, (list, tuple)) else [ids])
++
++    def runs(self, a: Dict[str, Any], b: Dict[str, Any]) -> bool:
++        """Is the leg from mark ``a`` to mark ``b`` one the machines run?"""
++        return a.get("m") is not None or a.get("on") is not None or b.get("on") is not None
++
++    # ------------------------------------------------------ the common pilot
++    def drive(self, leg: "Leg", body, dt: float) -> "Order":
++        """What a bot does now on a leg the machines run: stand at the mark
++        (riding whatever it is on) until every machine the leg names is clear
++        and there will be footing where it comes down, then go."""
++        T = self.T
++        leg.age += dt
++        leg.down = 0.0 if body.airborne else leg.down + dt
++        for m in leg.machines:
++            order = m.pilot(leg, body, T, dt)
++            if order is not None:
++                return order
++        order = self._wait(leg, body, T) if leg.stage == "wait" else self._go(leg, body, T)
++        for m in leg.machines:
++            order = m.steer(leg, body, T, order) or order
++        return order
++
++    def _wait(self, leg: "Leg", body, T: Clocks) -> "Order":
++        at = self.live(leg.a, T)
++        off = flat(at, body.pos)
++        if body.airborne:
++            return Order(to=at)
++        if abs(at[1] - body.pos[1]) > 4.0 or off > 9.0:
++            return Order(lost=True)
++        if off > 0.9:
++            return Order(to=at)
++        if not self.ready(leg, body, T):
++            return Order(to=at if off > 0.5 else None, say="waiting for the moment")
++        leg.set("go")
++        return Order(to=self._aim(leg, body, T), jump=leg.how == JUMP)
++
++    def _go(self, leg: "Leg", body, T: Clocks) -> "Order":
++        if leg.home(body, T):
++            return Order(done=True)
++        a, b = self.live(leg.a, T), self.live(leg.b, T)
++        if not body.airborne and leg.down > 0.2 and leg.age > 0.4:
++            if flat(a, body.pos) < min(4.0, flat(b, body.pos)) and abs(a[1] - body.pos[1]) < 1.5 and \
++                    (leg.how == JUMP or leg.age > leg.limit):
++                leg.set("wait")                  # came down where it set off from
++                return Order(to=a)
++            if leg.age > leg.limit or body.pos[1] < min(a[1], b[1]) - 7.0:
++                return Order(lost=True)
++        return Order(to=self._aim(leg, body, T))
++
++    def _aim(self, leg: "Leg", body, T: Clocks) -> List[float]:
++        """Where to steer for: where the far mark will be on getting there."""
++        b = self.live(leg.b, T)
++        if leg.b.get("on") is None:
++            return b
++        away = flat(b, body.pos) / RUN
++        if body.airborne:
++            away = max(away, landing(body.pos[1], body.vy, b[1]))
++        return self.live(leg.b, T.ahead(min(away, 1.5)))
++
++    def ready(self, leg: "Leg", body, T: Clocks) -> bool:
++        for m in leg.machines:
++            if not m.clear(leg, body, T):
++                return False
++        if leg.a.get("on") is None and leg.b.get("on") is None:
++            return True
++        return self._lands(leg, body, T) if leg.how == JUMP else self._steps(leg, body, T)
++
++    def _lands(self, leg: "Leg", body, T: Clocks) -> bool:
++        """Jumping now, does it come down on the far mark?"""
++        pos = body.pos
++        dx, dz = body.drift if body.drift and body.on else (0.0, 0.0)
++        y, vy, tau = pos[1], JUMP_SPEED, 0.0
++        while tau < 2.6:
++            tau += TICK
++            vy -= GRAVITY * TICK
++            y += vy * TICK
++            if vy > 0.0:
++                continue
++            ahead = T.ahead(tau)
++            b = self.live(leg.b, ahead)
++            if y > b[1] + 0.05:
++                continue
++            away = math.hypot(b[0] - pos[0] - dx * tau, b[2] - pos[2] - dz * tau)
++            return b[1] - y < 1.8 and away <= RUN * tau * 0.92 - 0.4 and self.fit(leg.b, ahead)
++        return False
++
++    def _steps(self, leg: "Leg", body, T: Clocks) -> bool:
++        """Walking now, is there floor under it all the way?"""
++        pos = body.pos
++        span = flat(pos, self.live(leg.b, T))
++        n = max(2, int(math.ceil(span / 0.8)))
++        level = pos[1]
++        for j in range(1, n + 1):
++            f = j / float(n)
++            ahead = T.ahead(span * f / RUN)
++            b = self.live(leg.b, ahead)
++            x, z = pos[0] + (b[0] - pos[0]) * f, pos[2] + (b[2] - pos[2]) * f
++            top = self._floor(body, x, level, z, ahead)
++            if top is None:
++                return False
++            level = top
++        return abs(level - b[1]) < 0.6 and self.fit(leg.b, ahead)
++
++    def _floor(self, body, x: float, y: float, z: float, T: Clocks) -> Optional[float]:
++        """The top of whatever is a step up or down under (x, z) at ``T``."""
++        best = None
++        boxes = list(body.still([x, y, z])) + [(lo, hi) for lo, hi, _, _ in self.solids(T)]
++        for lo, hi in boxes:
++            if hi[0] > x - 0.8 and lo[0] < x + 0.8 and hi[2] > z - 0.6 and lo[2] < z + 0.6 and \
++                    y - 2.2 <= hi[1] <= y + 1.9 and (best is None or hi[1] > best):
++                best = hi[1]
++        return best
++
++    # ------------------------------------------------------------ the rules
++    def begin(self, moment: float) -> None:
++        for m in self.items:
++            m.start(moment)
++
++    def tick(self, dt: float, moment: float) -> None:
++        for m in self.items:
++            m.tick(dt, moment)
++
++    def snapshot(self) -> Optional[Dict[str, Any]]:
++        out = {}
++        for m in self.items:
++            state = m.snapshot()
++            if state is not None:
++                out[str(m.id)] = state
++        return out or None
++
++    def state(self) -> Optional[Dict[str, Any]]:
++        out = {}
++        for m in self.items:
++            state = m.state()
++            if state is not None:
++                out[str(m.id)] = state
++        return out or None
++
++    def tests(self) -> List[Tuple[str, Tuple[str, ...]]]:
++        """The rows the headless tests want for the machines of this course
++        (one that only runs while the twist is on may never meet anybody)."""
++        rows = []
++        for m in self.items:
++            if not m.s.get("tw"):
++                rows += [row for row in m.tests if row not in rows]
++        return rows
++
++    # ----------------------------------------------------------- the prover
++    def prove(self, route: Sequence[Dict[str, Any]], i: int, solid, fall_y: float,
++              starts: int = 16) -> Tuple[bool, str]:
++        """Can the leg from mark ``i`` be crossed, whenever a racer gets to it?
++        A body flown by the bots' own pilot sets out at ``starts`` moments of
++        the machines' cycle; every one of them has to arrive."""
++        a, b = route[i], route[i + 1]
++        involved = {on[0] for on in (a.get("on"), b.get("on")) if on} | set(self.names(a))
++        missing = [ident for ident in involved if ident not in self.by_id]
++        if missing:
++            return False, "machine %s is not on the course" % missing[0]
++        cycle = max(self.by_id[ident].cycle() for ident in involved)
++        variants = max(self.by_id[ident].variants for ident in involved)
++        for j in range(max(starts, variants * 6)):
++            for ident in involved:
++                self.by_id[ident].choose(j % variants)
++            t0 = cycle * ((j * 0.618) % 1.0) + 100.0 * cycle
++            T = Clocks(t0, t0, t0, t0)
++            for _ in range(int(cycle / TICK) + 1):
++                if self.fit(a, T):
++                    break
++                T = T.ahead(TICK)
++            else:
++                return False, "there is never footing at the mark"
++            runner = Runner(self, solid, route, i, T, fall_y)
++            why = runner.run(2.5 * cycle + 14.0)
++            if why:
++                return False, "%s (setting out %.1f s into a %.1f s cycle)" % (why, t0 % cycle, cycle)
++        return True, ""
++
++    def crosses(self, a: Dict[str, Any], b: Dict[str, Any], solid) -> str:
++        """A leg that names no machine should not meet one: what it meets."""
++        p, q = a["p"], b["p"]
++        span = max(flat(p, q), 1e-6)
++        n = max(2, int(span / 1.0))
++        for m in self.items:
++            if m.s.get("tw") or m.id in self.names(b):
++                continue                         # (up to the mark it is taken from)
++            box = m.box
++            if min(p[0], q[0]) > box[1] or max(p[0], q[0]) < box[0] or min(p[2], q[2]) > box[5] or \
++                    max(p[2], q[2]) < box[4] or min(p[1], q[1]) > box[3] or max(p[1], q[1]) + 9.0 < box[2]:
++                continue
++            cycle = m.cycle()
++            for j in range(16):
++                t = 100.0 * cycle + cycle * j / 16.0
++                solids = m.solids(t)
++                for k in range(n + 1):
++                    f = k / float(n)
++                    ghost = Body()
++                    ghost.pos = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f]
++                    if int(a.get("how", 0)) == JUMP:
++                        tau = span * f / RUN
++                        ghost.pos[1] = max(ghost.pos[1], p[1] + JUMP_SPEED * tau - 31.0 * tau * tau)
++                        ghost.airborne = 0.0 < f < 1.0
++                    ghost.speed = RUN
++                    ghost.wish = ((q[0] - p[0]) / span, (q[2] - p[2]) / span)
++                    if any(overlaps(ghost.pos, lo, hi, 0.2) and hi[1] - ghost.pos[1] > STEP for lo, hi, _ in solids):
++                        return "the %s (machine %d) gets in its way: name it (m=%d)" % (m.kind, m.id, m.id)
++                    fx = m.touch(ghost, t, TICK)
++                    if fx and any(fx.get(key) for key in ("push", "vy", "fling", "knock", "back")):
++                        return "it runs through the %s (machine %d): name it (m=%d)" % (m.kind, m.id, m.id)
++        return ""
++
++
++def landing(y: float, vy: float, floor: float) -> float:
++    """Seconds until a body at ``y`` going up at ``vy`` is down to ``floor``."""
++    return (vy + math.sqrt(max(0.0, vy * vy + 2.0 * GRAVITY * (y - floor)))) / GRAVITY
++
++
++class Order:
++    """What a pilot tells a bot's body to do this tick: steer for ``to`` (None:
++    stand), ``jump``; look along ``look`` (a yaw) at ``pitch``; let go of
++    what it holds (``letgo``); it has arrived (``done``); it is nowhere near
++    the leg any more (``lost``).  ``say`` is what it is doing, in words."""
++
++    __slots__ = ("to", "jump", "look", "pitch", "letgo", "done", "lost", "say")
++
++    def __init__(self, to: Optional[Sequence[float]] = None, jump: bool = False, look: Optional[float] = None,
++                 pitch: float = 0.0, letgo: bool = False, done: bool = False, lost: bool = False, say: str = ""):
++        self.to, self.jump, self.look, self.pitch = to, jump, look, pitch
++        self.letgo, self.done, self.lost, self.say = letgo, done, lost, say
++
++
++class Leg:
++    """One leg the machines run, while a body is on it: from mark ``a`` to
++    mark ``b``.  ``stage`` starts as "wait"; a pilot may use any names it
++    likes, and ``memo`` for whatever else it has to remember."""
++
++    def __init__(self, course: Machinery, route: Sequence[Dict[str, Any]], i: int):
++        self.course = course
++        self.i = i
++        self.a, self.b = route[i], route[i + 1]
++        self.how = int(self.a.get("how", 0))
++        self.machines = [course.by_id[ident] for ident in course.names(self.a) if ident in course.by_id]
++        self.memo: Dict[str, Any] = {}
++        self.stage = "wait"
++        self.age = 0.0              # seconds in this stage
++        self.down = 0.0             # seconds since its feet last left the ground
++        # how long a run may take before it is given up: there are stops on
++        # the way where a machine makes them (a gaze to freeze under)
++        self.limit = flat(self.a["p"], self.b["p"]) / RUN * 2.5 + 6.0 + 2.0 * sum(m.cycle() for m in self.machines)
++
++    def set(self, stage: str) -> None:
++        self.stage = stage
++        self.age = 0.0
++
++    def goal(self, T: Clocks) -> List[float]:
++        return self.course.live(self.b, T)
++
++    def start(self, T: Clocks) -> List[float]:
++        return self.course.live(self.a, T)
++
++    def home(self, body, T: Clocks, reach: float = 1.4) -> bool:
++        """Standing on the far mark?"""
++        b = self.goal(T)
++        return not body.airborne and self.down > 0.0 and flat(b, body.pos) < reach and abs(b[1] - body.pos[1]) < 1.6
++
++    def back_to_wait(self, body, T: Clocks) -> bool:
++        """It is standing about where it set off from: start again."""
++        a = self.start(T)
++        if self.stage != "wait" and self.down > 0.3 and self.age > 0.5 and abs(a[1] - body.pos[1]) < 1.5 and \
++                flat(a, body.pos) < min(6.0, flat(self.goal(T), body.pos)):
++            self.set("wait")
++            return True
++        return False
++
++    def way(self, body, T: Clocks, pace: float) -> List[Tuple[float, List[float], bool]]:
++        """The run to come, a tick at a time: (seconds from now, where, in the
++        air)."""
++        a, b = body.pos, self.goal(T)
++        span = flat(a, b)
++        out, tau = [], 0.0
++        flight = landing(a[1], JUMP_SPEED, b[1]) if self.how == JUMP else 0.0
++        total = max(flight, span / pace)
++        while tau <= total + TICK:
++            f = min(1.0, pace * tau / span) if span > 1e-3 else 1.0
++            y = a[1] + (b[1] - a[1]) * f
++            if self.how == JUMP and tau < flight:
++                y = max(min(a[1], b[1]), a[1] + JUMP_SPEED * tau - 0.5 * GRAVITY * tau * tau)
++            out.append((tau, [a[0] + (b[0] - a[0]) * f, y, a[2] + (b[2] - a[2]) * f], tau < flight))
++            tau += TICK
++        return out
++
++    def rehearse(self, body, T: Clocks, machine: Machine, linger: float = 0.15) -> bool:
++        """Would the run be clear of ``machine`` if it set off now?  Run once
++        at full pace and once held up a little, with what it pushes added up
++        on the way, and a moment to spare on the far mark."""
++        for pace in (RUN, 17.0):
++            ghost = Body()
++            off_x = off_z = 0.0
++            samples = self.way(body, T, pace)
++            last = samples[-1]
++            samples += [(last[0] + TICK * j, last[1], False) for j in range(1, int(linger / TICK) + 2)]
++            before = body.pos
++            for tau, pos, air in samples:
++                ghost.pos = [pos[0] + off_x, pos[1], pos[2] + off_z]
++                ghost.airborne = air
++                step = flat(pos, before)
++                ghost.speed = step / TICK
++                ghost.wish = ((pos[0] - before[0]) / step, (pos[2] - before[2]) / step) if step > 1e-4 else (0.0, 0.0)
++                before = pos
++                t = machine.t(T.ahead(tau))
++                fx = machine.touch(ghost, t, TICK)
++                if fx:
++                    if fx.get("knock") or fx.get("back"):
++                        return False
++                    push = fx.get("push")
++                    if push:
++                        # the legs lean against it: what is left over adds up
++                        off_x += push[0] * TICK
++                        off_z += push[1] * TICK
++                size = math.hypot(off_x, off_z)
++                if size > machine.slack:
++                    return False
++                if size > 0.0:
++                    keep = max(0.0, size - RUN * 0.5 * TICK) / size
++                    off_x, off_z = off_x * keep, off_z * keep
++                if machine.bodies:
++                    for lo, hi, _ in machine.solids(t):
++                        if overlaps(ghost.pos, lo, hi, 0.0) and hi[1] - ghost.pos[1] > 0.8:
++                            return False
++        return True
++
++
++class Runner(Body):
++    """A bot's body without the bot: tools/mapcheck.py proves a course's legs
++    with it.  It takes its steps in the order the game does -- its own, then
++    the clocks', the machines', and its orders for the next."""
++
++    def __init__(self, course: Machinery, solid, route: Sequence[Dict[str, Any]], i: int, T: Clocks,
++                 fall_y: float = -60.0):
++        super().__init__()
++        self.course, self.solid, self.fall_y = course, solid, fall_y
++        course.T = T
++        course.solid = course.solids(T)
++        self.pos = course.live(route[i], T)
++        self.leg = Leg(course, route, i)
++        self.order = Order()
++        self.belts = course.extra.get("belts") or []
++        self.trail: List[Tuple[float, List[float], Optional[List[float]], bool]] = []
++
++    def still(self, pos: Sequence[float], reach: float = 4.0) -> List[Box]:
++        return self.solid.near(pos[0], pos[2])
++
++    def happened(self, machine: Machine, e: str, n: Any) -> None:
++        pass
++
++    def run(self, seconds: float) -> str:
++        """Fly the leg; "" once it is there, or what went wrong."""
++        for _ in range(int(seconds / TICK)):
++            why = self.tick()
++            if why is not None:
++                return why
++        return "never got there (at %.1f,%.1f,%.1f, %s)" % (self.pos[0], self.pos[1], self.pos[2],
++                                                            self.order.say or self.leg.stage)
++
++    def tick(self) -> Optional[str]:
++        self.legs_step()
++        course = self.course
++        course.step(course.T.ahead(TICK), [self], TICK)
++        if self.pos[1] < self.fall_y:
++            return "fell, at %.1f,%.1f,%.1f" % tuple(self.pos)
++        knock, back = course.act(self, TICK)
++        if back:
++            return "sent back, at %.1f,%.1f,%.1f" % tuple(self.pos)
++        if knock:
++            return "knocked flying, at %.1f,%.1f,%.1f" % tuple(self.pos)
++        self.letgo = False
++        order = course.drive(self.leg, self, TICK)
++        self.order = order
++        if order.done:
++            return ""
++        if order.lost:
++            return "lost its way, at %.1f,%.1f,%.1f" % tuple(self.pos)
++        if order.look is not None:
++            self.look, self.pitch = order.look, order.pitch
++        self.letgo = order.letgo
++        if order.jump and not self.airborne:
++            self.airborne, self.vy = True, JUMP_SPEED
++        self.trail.append((course.T.hazard, list(self.pos), order.to, order.jump))
++        return None
++
++    def legs_step(self) -> None:
++        """What app/game/bots/brain.py does with a waypoint."""
++        pos, to = self.pos, self.order.to
++        vx = vz = 0.0
++        moving = False
++        if to is not None:
++            dx, dz = to[0] - pos[0], to[2] - pos[2]
++            dist = math.hypot(dx, dz)
++            if dist >= 0.6:
++                if not self.airborne and self.leg.b.get("on") is None and 2.2 < to[1] - pos[1] and dist < 7.0:
++                    self.airborne, self.vy = True, JUMP_SPEED
++                speed = min(RUN * self.legs, dist / TICK)
++                vx, vz = dx / dist * speed, dz / dist * speed
++                moving = True
++        self.speed = math.hypot(vx, vz)
++        self.wish = (vx / self.speed, vz / self.speed) if self.speed > 1e-6 else (0.0, 0.0)
++        px, pz = self.carried()
++        if not self.airborne:
++            for belt in self.belts:
++                x0, x1, z0, z1 = belt["rect"]
++                if x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1 and abs(pos[1] - belt["y"]) < 0.5:
++                    px, pz = px + belt["v"][0], pz + belt["v"][1]
++        if px or pz:
++            vx, vz, moving = vx + px, vz + pz, True
++        if not (moving or self.airborne or self.vy):
++            return
++        self.vy -= GRAVITY * self.g * TICK
++        near = self.solid.near(pos[0], pos[2])
++        lo, hi = [pos[0] - 8.0, pos[1] - 12.0, pos[2] - 8.0], [pos[0] + 8.0, pos[1] + 14.0, pos[2] + 8.0]
++        boxes = near + self.course.near(lo, hi)
++        if moving and not self.airborne and to is not None and to[1] >= pos[1] - STEP - 0.2:
++            if not body_module.supported(boxes, pos[0] + vx * TICK, pos[1], pos[2] + vz * TICK):
++                if vx and body_module.supported(boxes, pos[0] + vx * TICK, pos[1], pos[2]):
++                    vz = 0.0
++                elif vz and body_module.supported(boxes, pos[0], pos[1], pos[2] + vz * TICK):
++                    vx = 0.0
++                else:
++                    vx = vz = 0.0
++        vel = [vx, self.vy, vz]
++        result = body_module.move(boxes, pos, vel, TICK)
++        if result.grounded and vel[1] <= 0.0:
++            self.airborne, self.vy = False, 0.0
++        else:
++            self.airborne, self.vy = True, vel[1]
++
++
++from . import sky_machines_stock  # noqa: E402,F401  (the stock machines register themselves)
+diff --git a/app/game/worlds/sky_machines_stock.py b/app/game/worlds/sky_machines_stock.py
+new file mode 100644
+index 0000000..5b0105b
+--- /dev/null
++++ b/app/game/worlds/sky_machines_stock.py
+@@ -0,0 +1,1119 @@
++"""Sky Sprint's stock machines (see sky_machines.py for how a machine works).
++
++Each class's docstring lists what its spec holds; the helpers in
++app/game/maps/events/sky_sprint/common.py write the specs, and static/js/
++worlds/sky_machines.js moves and draws the same ones in the browser: keep
++the two in step (tools/eventtests.py compares them).
++
++  **mover**     a platform or a beast on a path, that carries you
++  **slats**     a floor whose slats rise and fall in turn (a loom's heddles)
++  **drawers**   steps that slide in and out of a wall
++  **spout**     a jet that throws you up now and then
++  **gaze**      eyes that open and shut: whoever moves while they are open is
++                blown back
++  **walls**     walls that come at you with holes to be standing in line with
++  **orbs**      a chain of orbs in mid-air, each flinging you on to the next
++  **current**   a stream through the air that carries you along it
++  **magnet**    pushes and pulls, changing over on a beat
++  **climb**     a strip up a wall you can run up
++  **glider**    take hold, fly where you look, let go
++  **memory**    a field of tiles: the true ones light in order, then you walk
++                it dark and the wrong ones drop
++  **stamp**     a block that thumps down on one spot after another
++"""
++from __future__ import annotations
++
++import math
++from typing import Any, Dict, List, Optional, Sequence, Tuple
++
++from . import sky_machines as sm
++from .sky_machines import (GRAVITY, HALF_D, HALF_W, HEIGHT, JUMP, JUMP_SPEED, MIDDLE, RUN, Clocks, Leg, Machine, Order,
++                           flat, keyed, landing, phase, register, rising, smooth, turned, wrap)
++
++
++def along(pts: Sequence[Sequence[float]], cum: Sequence[float], s: float) -> List[float]:
++    """The point ``s`` along a line of points (``cum``: how far along each is)."""
++    if s <= 0.0:
++        return list(pts[0])
++    for i in range(1, len(pts)):
++        if s <= cum[i]:
++            f = (s - cum[i - 1]) / max(1e-6, cum[i] - cum[i - 1])
++            p, q = pts[i - 1], pts[i]
++            return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f]
++    return list(pts[-1])
++
++
++def nearest(pts: Sequence[Sequence[float]], cum: Sequence[float], at: Sequence[float]
++            ) -> Tuple[float, float, List[float], List[float]]:
++    """The nearest point of a line to ``at``: how far off it is, how far along,
++    the point and the way the line runs there."""
++    best = (1e18, 0.0, [0.0, 0.0, 0.0], [0.0, 0.0, 1.0])
++    for i in range(1, len(pts)):
++        p, q = pts[i - 1], pts[i]
++        d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]]
++        size2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
++        if size2 < 1e-9:
++            continue
++        f = ((at[0] - p[0]) * d[0] + (at[1] - p[1]) * d[1] + (at[2] - p[2]) * d[2]) / size2
++        f = 0.0 if f < 0.0 else (1.0 if f > 1.0 else f)
++        c = [p[0] + d[0] * f, p[1] + d[1] * f, p[2] + d[2] * f]
++        off = math.dist(c, at)
++        if off < best[0] - 1e-9:
++            size = math.sqrt(size2)
++            best = (off, cum[i - 1] + (cum[i] - cum[i - 1]) * f, c, [d[0] / size, d[1] / size, d[2] / size])
++    return best
++
++
++def thrown(pos: Sequence[float], to: Sequence[float], seconds: float, g: float, dt: float
++           ) -> Tuple[float, float, float]:
++    """The velocity that takes feet at ``pos`` to ``to`` in ``seconds`` under
++    ``g`` of the usual gravity, stepped ``dt`` at a time."""
++    return ((to[0] - pos[0]) / seconds,
++            (to[1] - pos[1]) / seconds + 0.5 * GRAVITY * g * (seconds + dt),
++            (to[2] - pos[2]) / seconds)
++
++
++# ================================================================== movers
++@register
++class Mover(Machine):
++    """``pts`` the line its top's middle follows and ``cum`` how far along each
++    point is; ``plan`` ``[t0, t1, s0, s1]`` rows through the ``period`` (from
++    where to where along the line, and when; the same place twice is a stop);
++    ``ease`` 1 to speed up and slow down between stops; ``n`` bodies spread
++    over the cycle; ``bob`` up and down by this every ``bobp``; ``turn`` 1 to
++    face the way it goes (a closed line); ``body`` its boxes; ``low`` do not
++    be on it when its top is under this (a whale about to dive)."""
++
++    kind = "mover"
++    events = {"ride": "m_rides"}
++    tests = (("the movers carry racers", ("m_rides",)),)
++    stay = 0.35
++
++    def setup(self) -> None:
++        s = self.s
++        self.bodies = int(s.get("n", 1))
++        self.length = float(s["cum"][-1])
++
++    def place(self, k: int, t: float) -> float:
++        """How far along its line body ``k`` is."""
++        s = self.s
++        period = float(s["period"])
++        u = (t + float(s.get("ph", 0.0)) + k * period / self.bodies) % period
++        for t0, t1, s0, s1 in s["plan"]:
++            if u <= t1:
++                if s0 == s1:
++                    return s0
++                f = (u - t0) / (t1 - t0)
++                return s0 + (s1 - s0) * (smooth(f) if s.get("ease") else f)
++        return s["plan"][-1][3]
++
++    def pose(self, k: int, t: float):
++        s = self.s
++        at = self.place(k, t)
++        x, y, z = along(s["pts"], s["cum"], at)
++        yaw = 0.0
++        if s.get("turn"):
++            a = along(s["pts"], s["cum"], (at - 2.5) % self.length)
++            b = along(s["pts"], s["cum"], (at + 2.5) % self.length)
++            yaw = math.atan2(b[0] - a[0], b[2] - a[2])
++        if s.get("bob"):
++            y += self.p("bob") * math.sin(2.0 * math.pi * t / float(s["bobp"]) + k * 1.7)
++        return x, y, z, yaw
++
++    def footing(self, k: int, t: float) -> bool:
++        low = self.s.get("low")
++        return low is None or self.pose(k, t)[1] >= low
++
++
++# =========================================================== slats, drawers
++@register
++class Slats(Machine):
++    """``slats`` ``[x, z, w, d, group]`` each, tops at ``y``, ``h`` thick; every
++    group goes up and down by ``keys`` (``[phase, offset]``) over ``period``,
++    the ``groups`` of them evenly out of step."""
++
++    kind = "slats"
++    events = {"ride": "m_slats", "shove": "m_slats"}
++    tests = (("racers cross the slats", ("m_slats",)),)
++    stay = 0.3
++
++    def setup(self) -> None:
++        self.bodies = len(self.s["slats"])
++
++    def offset(self, k: int, t: float) -> float:
++        s = self.s
++        period = float(s["period"])
++        group = s["slats"][k][4]
++        return keyed(self.p("keys"), phase(t, period, float(s.get("ph", 0.0)) + group * period / s["groups"]))
++
++    def pose(self, k: int, t: float):
++        x, z = self.s["slats"][k][:2]
++        return x, self.s["y"] + self.offset(k, t), z, 0.0
++
++    def shapes(self, k: int, t: float):
++        _, _, w, d, _ = self.s["slats"][k]
++        return ((0.0, 0.0, w, d, -self.s["h"], 0.0),)
++
++    def footing(self, k: int, t: float) -> bool:
++        return abs(self.offset(k, t)) < 1.6
++
++
++@register
++class Drawers(Machine):
++    """``drawers`` ``[x, y, z, w, d, phase]`` each: the middle of its top when
++    it is out; they slide ``reach`` back along ``-dir`` by ``keys`` (0 in, 1
++    out) over ``period``, ``h`` deep."""
++
++    kind = "drawers"
++    events = {"ride": "m_drawers", "shove": "m_drawers"}
++    tests = (("racers climb the drawers", ("m_drawers",)),)
++    stay = 0.5
++
++    def setup(self) -> None:
++        self.bodies = len(self.s["drawers"])
++
++    def out(self, k: int, t: float) -> float:
++        s = self.s
++        return keyed(self.p("keys"), phase(t, float(s["period"]), float(s.get("ph", 0.0)) + s["drawers"][k][5]))
++
++    def pose(self, k: int, t: float):
++        s = self.s
++        x, y, z = s["drawers"][k][:3]
++        back = (1.0 - self.out(k, t)) * s["reach"]
++        return x - s["dir"][0] * back, y, z - s["dir"][1] * back, 0.0
++
++    def shapes(self, k: int, t: float):
++        w, d = self.s["drawers"][k][3:5]
++        return ((0.0, 0.0, w, d, -self.s["h"], 0.0),)
++
++    def footing(self, k: int, t: float) -> bool:
++        return self.out(k, t) > 0.8
++
++
++# ================================================================== spouts
++@register
++class Spout(Machine):
++    """A jet standing on ``p`` (or, ``on`` ``[machine, body, ox, oy, oz]``, on a
++    mover's back: it then runs on that one's clock), ``r`` round, blowing for
++    the first ``on_for`` of every ``period``: whoever is in it is thrown up to
++    ``rise`` over its foot and held there while it blows."""
++
++    kind = "spout"
++    clock = "beat"
++    events = {"spout": "m_spouts"}
++    tests = (("the spouts throw racers up", ("m_spouts",)),)
++
++    def setup(self) -> None:
++        self.host: Optional[Machine] = None
++
++    def link(self) -> None:
++        on = self.s.get("on")
++        if on:
++            self.host = self.course.by_id[on[0]]
++            self.clock = self.host.clock
++
++    def cycle(self) -> float:
++        period = float(self.s["period"])
++        return max(period, self.host.cycle()) if self.host is not None else period
++
++    def foot(self, t: float) -> List[float]:
++        if self.host is None:
++            return self.s["p"]
++        _, k, ox, oy, oz = self.s["on"]
++        x, y, z, yaw = self.host.pose(k, t)
++        ox, oz = turned(ox, oz, yaw)
++        return [x + ox, y + oy, z + oz]
++
++    def blowing(self, t: float) -> float:
++        """How far through its blow it is (0 to 1), or -1 while it is quiet."""
++        x = phase(t, float(self.s["period"]), float(self.s.get("ph", 0.0))) / self.p("on_for")
++        return x if x < 1.0 else -1.0
++
++    def extent(self) -> List[float]:
++        r, up = self.s["r"] + 3.0, self.s["rise"] + 4.0
++        if self.host is None:
++            x, y, z = self.s["p"]
++            return [x - r, x + r, y - 3.0, y + up, z - r, z + r]
++        b = self.host.extent()
++        return [b[0] - r, b[1] + r, b[2] - 3.0, b[3] + up, b[4] - r, b[5] + r]
++
++    def touch(self, body, t: float, dt: float):
++        x, y, z = self.foot(t)
++        pos, mem = body.pos, body.of(self)
++        if self.blowing(t) < 0.0:
++            mem["up"] = False
++            return None
++        rise = self.p("rise")
++        if math.hypot(pos[0] - x, pos[2] - z) > self.s["r"] or not y - 1.0 < pos[1] < y + rise + 1.0:
++            return None
++        fx: Dict[str, Any] = {"vy": min(rising(y + rise - pos[1]), 60.0), "g": 0.0}
++        if not mem.get("up"):
++            mem["up"] = True
++            fx["e"] = "spout"
++        return fx
++
++    def pilot(self, leg: Leg, body, T: Clocks, dt: float) -> Optional[Order]:
++        """Stand in it; once it has thrown the bot up past the ledge, off onto
++        that."""
++        foot, b = self.foot(self.t(T)), leg.goal(T)
++        if leg.home(body, T):
++            return Order(done=True)
++        if leg.stage == "wait":
++            if not body.airborne and flat(leg.start(T), body.pos) > 14.0:
++                return Order(lost=True)
++            high = body.pos[1] > b[1] + 0.6
++            if body.airborne and high:
++                leg.set("over")
++            elif not body.airborne and flat(foot, body.pos) < 0.7:
++                return Order(say="standing on the spout")
++            return Order(to=foot, say="standing on the spout")
++        if not body.airborne and leg.down > 0.2 and body.pos[1] < b[1] - 2.0:
++            leg.set("wait")
++        return Order(to=b, say="up and over")
++
++
++# ==================================================================== gaze
++@register
++class Gaze(Machine):
++    """Eyes over ``rect`` (between ``y0`` and ``y1``) that are shut for the
++    first ``shut`` of every ``period``, flutter for ``wake`` of it (the
++    warning) and then stare: whoever is moving there more than ``grace_for``
++    seconds into the stare is blown back to ``back`` (their checkpoint if there
++    is none).  ``covers`` are rects they cannot see into."""
++
++    kind = "gaze"
++    clock = "beat"
++    events = {"gazed": "m_gazed"}
++    tallies = ("m_frozen",)
++    tests = (("the gaze catches racers, or finds them standing still", ("m_gazed", "m_frozen")),)
++
++    def lid(self, t: float) -> float:
++        """How far open the eyes are, 0 to 1."""
++        x = phase(t, float(self.s["period"]), float(self.s.get("ph", 0.0)))
++        shut, wake = self.p("shut"), self.p("wake")
++        if x < shut:
++            return 0.0 if x > 0.04 else 1.0 - x / 0.04
++        if x < shut + wake:
++            f = (x - shut) / wake
++            return 0.35 * f + 0.15 * math.sin(f * 9.0 * math.pi) ** 2 * f
++        return min(1.0, 0.35 + (x - shut - wake) / 0.02)
++
++    def staring(self, t: float) -> float:
++        """Seconds the eyes have been open for, or -1."""
++        period = float(self.s["period"])
++        x = phase(t, period, float(self.s.get("ph", 0.0))) - self.p("shut") - self.p("wake")
++        return x * period if x >= 0.0 else -1.0
++
++    def opens_in(self, t: float) -> float:
++        """Seconds until they next stare (0 while they do)."""
++        if self.staring(t) >= 0.0:
++            return 0.0
++        period = float(self.s["period"])
++        return (self.p("shut") + self.p("wake") - phase(t, period, float(self.s.get("ph", 0.0)))) * period
++
++    def sees(self, pos: Sequence[float]) -> bool:
++        s = self.s
++        x0, x1, z0, z1 = s["rect"]
++        if not (x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1 and s["y0"] <= pos[1] <= s["y1"]):
++            return False
++        return not any(c[0] <= pos[0] <= c[1] and c[2] <= pos[2] <= c[3] for c in s.get("covers") or ())
++
++    def touch(self, body, t: float, dt: float):
++        mem = body.of(self)
++        since = self.staring(t)
++        if since < 0.0 or not self.sees(body.pos):
++            mem["frozen"] = False
++            return None
++        if since <= self.p("grace_for", 0.45):
++            return None
++        if body.speed > 2.0 or (body.airborne and body.vy > 4.0):
++            return {"back": self.s.get("back") or True, "e": "gazed"}
++        if not mem.get("frozen"):
++            mem["frozen"] = True
++            return {"tally": "m_frozen"}
++        return None
++
++    def clear(self, leg: Leg, body, T: Clocks) -> bool:
++        if leg.how == JUMP:
++            # nobody stops in mid-air: the whole flight before they open
++            for tau, pos, _ in leg.way(body, T, RUN):
++                if self.sees(pos) and self.opens_in(self.t(T.ahead(tau))) <= 0.1:
++                    return False
++            return True
++        return not self.sees(body.pos) or self.opens_in(self.t(T)) / T.rate(self.clock) > 0.35
++
++    def steer(self, leg: Leg, body, T: Clocks, order: Order) -> Order:
++        """Stock still while they stare, and not a step into their sight -- a
++        clumsy bot now and then a moment too late."""
++        if leg.stage != "go" or order.to is None:
++            return order
++        away = max(flat(order.to, body.pos), 1e-6)
++        step = min(2.4, away) / away
++        ahead = [body.pos[0] + (order.to[0] - body.pos[0]) * step, body.pos[1],
++                 body.pos[2] + (order.to[2] - body.pos[2]) * step]
++        if not self.sees(body.pos) and not self.sees(ahead):
++            return order
++        t = self.t(T)
++        opens = self.opens_in(t) / T.rate(self.clock)
++        since = self.staring(t)
++        if since < 0.0:
++            leg.memo["late"] = (1.0 - body.skill) * 0.5 if body.chance() < (1.0 - body.skill) * 0.03 else \
++                leg.memo.get("late", 0.0)
++            if opens > 0.1:
++                return order
++        elif since < leg.memo.get("late", 0.0) + self.p("grace_for", 0.45) * 0.4 and leg.memo.get("late"):
++            return order
++        return Order(say="frozen under its gaze")
++
++
++# =================================================================== walls
++@register
++class Walls(Machine):
++    """Walls that set off from ``a`` (the middle of a wall's foot) every
++    ``period`` and reach ``b`` ``travel`` later, straight along x or z, ``th``
++    thick.  Each has the next of the ``cuts``: ``holes`` ``[u0, u1, v0, v1]``
++    (``u`` across, measured along the other axis from the wall's middle; ``v``
++    up from its foot) and ``bricks``, the same way, what is left."""
++
++    kind = "walls"
++    clock = "laser"
++    events = {"shove": "m_shoved"}
++    tallies = ("m_through",)
++    tests = (("the walls push racers off, or racers slip through their holes", ("m_shoved", "m_through")),)
++
++    def setup(self) -> None:
++        s = self.s
++        a, b = s["a"], s["b"]
++        self.ax = 0 if abs(b[0] - a[0]) >= abs(b[2] - a[2]) else 2
++        self.ac = 2 - self.ax
++        self.way = 1.0 if b[self.ax] > a[self.ax] else -1.0
++        self.pace = abs(b[self.ax] - a[self.ax]) / s["travel"]
++        self.bodies = int(math.ceil(s["travel"] / s["period"])) + 1
++        self.half = s["th"] / 2.0 + (HALF_W if self.ax == 0 else HALF_D)     # to a body's middle, touching
++        self.side = HALF_D if self.ax == 0 else HALF_W
++
++    def cycle(self) -> float:
++        return float(self.s["period"]) * max(len(self.s["cuts"]), self.bodies)
++
++    def wave(self, k: int, t: float) -> Tuple[int, float]:
++        """Which wall body ``k`` is now, and how long ago it set off."""
++        period = float(self.s["period"])
++        u = t + float(self.s.get("ph", 0.0))
++        now = int(math.floor(u / period))
++        j = now - (now - k) % self.bodies
++        return j, u - j * period
++
++    def pose(self, k: int, t: float):
++        s = self.s
++        _, age = self.wave(k, t)
++        if age > s["travel"]:
++            return None
++        f = age / s["travel"]
++        a, b = s["a"], s["b"]
++        return a[0] + (b[0] - a[0]) * f, a[1], a[2] + (b[2] - a[2]) * f, 0.0
++
++    def cut(self, k: int, t: float) -> Dict[str, Any]:
++        cuts = self.s["cuts"]
++        return cuts[self.wave(k, t)[0] % len(cuts)]
++
++    def shapes(self, k: int, t: float):
++        th = self.s["th"]
++        if self.ax == 0:
++            return [(0.0, (u0 + u1) / 2.0, th, u1 - u0, v0, v1) for u0, u1, v0, v1 in self.cut(k, t)["bricks"]]
++        return [((u0 + u1) / 2.0, 0.0, u1 - u0, th, v0, v1) for u0, u1, v0, v1 in self.cut(k, t)["bricks"]]
++
++    def touch(self, body, t: float, dt: float):
++        # (its solid does the pushing: this only counts whoever slips through)
++        mem = body.of(self)
++        inside = None
++        for k in range(self.bodies):
++            at = self.pose(k, t)
++            if at is not None and abs(at[self.ax] - body.pos[self.ax]) < self.half * 0.5 and \
++                    -1.0 < body.pos[1] - at[1] < 12.0 and \
++                    abs(at[self.ac] - body.pos[self.ac]) < self.s["w"] / 2.0:
++                inside = self.wave(k, t)[0]
++        if inside is not None and mem.get("in") != inside:
++            mem["in"] = inside
++            return {"tally": "m_through"}
++        return None
++
++    def clear(self, leg: Leg, body, T: Clocks) -> bool:
++        # walking in, it lines itself up as it goes; a jump into the lane has
++        # to come down clear of them all
++        return leg.how != JUMP or leg.rehearse(body, T, self, linger=0.5)
++
++    def steer(self, leg: Leg, body, T: Clocks, order: Order) -> Order:
++        """In line with a hole of the next wall first, forward second."""
++        if leg.stage != "go" or order.to is None or body.airborne:
++            return order
++        ax, ac, pos, t = self.ax, self.ac, body.pos, self.t(T)
++        goal = leg.goal(T)
++        go = 1.0 if goal[ax] > pos[ax] else -1.0
++        rate = T.rate(self.clock)
++        closing = -self.way * go * self.pace * rate      # how fast a wall ahead comes on
++        best, gap = None, 26.0
++        for k in range(self.bodies):
++            at = self.pose(k, t)
++            if at is None:
++                continue
++            d = (at[ax] - pos[ax]) * go
++            if -(self.half + 0.1) < d < gap:
++                best, gap = k, d
++        # about to walk over the line they set off from: not under one's nose
++        line = (self.s["a"][ax] - pos[ax]) * go
++        period = float(self.s["period"])
++        due = (period - (t + float(self.s.get("ph", 0.0))) % period) / rate
++        if -self.half < line < gap and due < (line + self.half + 0.6) / RUN + 0.05:
++            if line > self.half + 0.3:
++                return self._to(pos, 0.0 if line < self.half + 1.4 else go * 1.0, 0.0, goal, "letting a wall set off")
++            return order
++        if best is None:
++            return order
++        across = pos[ac] - self.pose(best, t)[ac]
++        cut = self.cut(best, t)
++        lane, hop = self._lane(cut["holes"], across)
++        if lane is None:
++            return order
++        wave = self.wave(best, t)[0]
++        slips = leg.memo.setdefault("slips", {})
++        if wave not in slips:
++            slips[wave] = body.chance() < (1.0 - body.skill) * 0.12
++        if slips[wave]:
++            lane += 2.4 if across < lane else -2.4
++        off = lane - across
++        if abs(off) > 0.12:
++            room = gap - self.half - 6.0
++            return self._to(pos, go * min(4.0, room) if room > 0.5 else 0.0, off, goal, "lining up with the hole")
++        if hop:
++            contact = (gap - self.half) / max(1.0, RUN + closing)
++            rise = (JUMP_SPEED - math.sqrt(max(0.0, JUMP_SPEED ** 2 - 2.0 * GRAVITY * (hop + 0.5)))) / GRAVITY
++            if 0.0 < contact <= rise + 0.08:
++                order = self._to(pos, go * 8.0, 0.0, goal, "jumping through the hole")
++                order.jump = True
++                return order
++        return self._to(pos, go * 6.0, off, goal, "through the hole")
++
++    def _to(self, pos, ahead: float, off: float, goal, say: str) -> Order:
++        to = [pos[0], goal[1], pos[2]]
++        to[self.ax] += ahead
++        to[self.ac] += off
++        return Order(to=to if abs(ahead) + abs(off) > 0.05 else None, say=say)
++
++    def _lane(self, holes, across: float) -> Tuple[Optional[float], float]:
++        """The nearest way through a wall: where to stand across it, and how
++        high its sill is (0: walk through)."""
++        best, best_off, sill = None, 1e9, 0.0
++        for u0, u1, v0, v1 in holes:
++            lo, hi = u0 + self.side + 0.12, u1 - self.side - 0.12
++            if lo > hi or v1 < v0 + HEIGHT + 0.1 or v0 > 6.5:
++                continue
++            u = min(hi, max(lo, across))
++            off = abs(u - across) + (3.0 if v0 > 0.3 else 0.0)
++            if off < best_off:
++                best, best_off, sill = u, off, v0 if v0 > 0.3 else 0.0
++        return best, sill
++
++
++# ==================================================================== orbs
++@register
++class Orbs(Machine):
++    """``pts`` the middles of a chain of orbs, ``r`` round; ``hops`` ``[seconds,
++    gravity]`` for the flight from each to the next, the last one's to ``land``
++    (a racer's feet).  Gravity 0 floats you across in a straight line."""
++
++    kind = "orbs"
++    clock = "hazard"
++    events = {"orb": "m_orbs"}
++    tests = (("the orbs fling racers on", ("m_orbs",)),)
++
++    def extent(self) -> List[float]:
++        pts = self.s["pts"] + [self.s["land"]]
++        r = self.s["r"] + 4.0
++        return [min(p[0] for p in pts) - r, max(p[0] for p in pts) + r, min(p[1] for p in pts) - r - 6.0,
++                max(p[1] for p in pts) + r + 4.0, min(p[2] for p in pts) - r, max(p[2] for p in pts) + r]
++
++    def touches(self, i: int, pos: Sequence[float]) -> bool:
++        p, r = self.s["pts"][i], self.s["r"]
++        return math.hypot(pos[0] - p[0], pos[2] - p[2]) < r + 1.0 and abs(pos[1] + MIDDLE - p[1]) < r + 2.4
++
++    def after(self, i: int) -> List[float]:
++        """Where a racer's feet are headed from orb ``i``."""
++        pts = self.s["pts"]
++        if i + 1 < len(pts):
++            q = pts[i + 1]
++            return [q[0], q[1] - MIDDLE, q[2]]
++        return self.s["land"]
++
++    def touch(self, body, t: float, dt: float):
++        mem = body.of(self)
++        mem["cool"] = max(0.0, mem.get("cool", 0.0) - dt)
++        for i in range(len(self.s["pts"])):
++            if (i == mem.get("last") and mem["cool"] > 0.0) or not self.touches(i, body.pos):
++                continue
++            seconds, g = self.s["hops"][i]
++            vx, vy, vz = thrown(body.pos, self.after(i), seconds, g, dt)
++            mem["last"], mem["cool"] = i, 0.9
++            return {"fling": (vx, vy, vz, seconds + 0.3), "g": g, "e": "orb", "n": i}
++        return None
++
++    def pilot(self, leg: Leg, body, T: Clocks, dt: float) -> Optional[Order]:
++        if leg.home(body, T):
++            return Order(done=True)
++        mem, pts, at = body.of(self), self.s["pts"], leg.start(T)
++        if leg.stage == "wait":
++            if body.airborne:
++                return Order(to=at)
++            off = flat(at, body.pos)
++            if off > 9.0 or abs(at[1] - body.pos[1]) > 4.0:
++                return Order(lost=True)
++            if off > 0.9:
++                return Order(to=at)
++            if not all(m.clear(leg, body, T) for m in leg.machines if m is not self):
++                return Order(say="watching the orbs")
++            leg.set("fly")
++            mem.pop("last", None)
++            mem["cool"] = 0.0
++            leg.memo["aim"] = (1.0 - body.skill) * 3.0 if body.chance() < (1.0 - body.skill) * 0.2 else 0.0
++            return Order(to=[pts[0][0], body.pos[1], pts[0][2]], jump=True, say="leaping for the orbs")
++        if leg.back_to_wait(body, T):
++            return Order(to=at)
++        if not body.airborne and leg.age > leg.limit:
++            return Order(lost=True)
++        last = mem.get("last", -1)
++        to = self.after(last) if last >= 0 else pts[0]
++        # (a clumsy leap: wide of the first one)
++        wide = leg.memo.get("aim", 0.0) if last < 0 else 0.0
++        return Order(to=[to[0] + wide, body.pos[1], to[2] + wide] if last < len(pts) - 1 or not body.airborne else to,
++                     say="flying from orb to orb")
++
++
++# ================================================================= current
++@register
++class Current(Machine):
++    """A stream along ``pts`` (``cum``), ``r`` round: it carries whoever is in
++    it at ``v``, drawing them to its middle, and at its end throws them to
++    ``land`` in ``out`` seconds.  With a ``period`` it only runs for the first
++    ``on_for`` of it."""
++
++    kind = "current"
++    clock = "beat"
++    events = {"swept": "m_streams"}
++    tests = (("the currents carry racers", ("m_streams",)),)
++
++    def cycle(self) -> float:
++        return float(self.s.get("period") or 4.0)
++
++    def running(self, t: float) -> bool:
++        period = self.s.get("period")
++        return not period or phase(t, float(period), float(self.s.get("ph", 0.0))) < self.p("on_for", 1.0)
++
++    def extent(self) -> List[float]:
++        pts = self.s["pts"] + [self.s["land"]]
++        r = self.s["r"] + 3.0
++        return [min(p[0] for p in pts) - r, max(p[0] for p in pts) + r, min(p[1] for p in pts) - r - 4.0,
++                max(p[1] for p in pts) + r + 1.0, min(p[2] for p in pts) - r, max(p[2] for p in pts) + r]
++
++    def touch(self, body, t: float, dt: float):
++        s, mem, pos = self.s, body.of(self), body.pos
++        mem["cool"] = max(0.0, mem.get("cool", 0.0) - dt)
++        if mem["cool"] > 0.0 or not self.running(t):
++            mem["in"] = False
++            return None
++        mid = [pos[0], pos[1] + MIDDLE, pos[2]]
++        off, at, c, d = nearest(s["pts"], s["cum"], mid)
++        if off > s["r"] + (0.8 if mem.get("in") else 0.0):
++            mem["in"] = False
++            return None
++        v = self.p("v")
++        if at > s["cum"][-1] - max(1.0, v * dt):
++            mem["in"], mem["cool"] = False, 1.0
++            vx, vy, vz = thrown(pos, s["land"], s["out"], 1.0, dt)
++            return {"fling": (vx, vy, vz, s["out"] + 0.3)}
++        pull = [(c[i] - mid[i]) * 3.0 for i in range(3)]
++        size = math.sqrt(pull[0] ** 2 + pull[1] ** 2 + pull[2] ** 2)
++        if size > 10.0:
++            pull = [q * 10.0 / size for q in pull]
++        fx: Dict[str, Any] = {"push": (d[0] * v + pull[0], d[2] * v + pull[2]), "vy": d[1] * v + pull[1], "g": 0.0,
++                              "legs": 0.35}
++        if not mem.get("in"):
++            mem["in"] = True
++            fx["e"] = "swept"
++        return fx
++
++    def pilot(self, leg: Leg, body, T: Clocks, dt: float) -> Optional[Order]:
++        if leg.home(body, T):
++            return Order(done=True)
++        s, at = self.s, leg.start(T)
++        first = s["pts"][0]
++        if leg.stage == "wait":
++            if body.airborne and not body.of(self).get("in"):
++                return Order(to=at)
++            off = flat(at, body.pos)
++            if not body.airborne and (off > 9.0 or abs(at[1] - body.pos[1]) > 4.0):
++                return Order(lost=True)
++            if not body.airborne and off > 0.9:
++                return Order(to=at)
++            if s.get("period"):
++                need = (s["cum"][-1] / self.p("v") + 1.0) * T.rate(self.clock)
++                x = phase(self.t(T), float(s["period"]), float(s.get("ph", 0.0)))
++                if (self.p("on_for", 1.0) - x) * s["period"] < need:
++                    return Order(say="waiting for the current")
++            leg.set("swim")
++            return Order(to=[first[0], body.pos[1], first[2]], jump=leg.how == JUMP, say="into the current")
++        if leg.back_to_wait(body, T):
++            return Order(to=at)
++        if not body.airborne and leg.age > leg.limit:
++            return Order(lost=True)
++        mem = body.of(self)
++        if mem.get("in"):
++            leg.memo["in"] = True
++            _, along_, _, _ = nearest(s["pts"], s["cum"], [body.pos[0], body.pos[1] + MIDDLE, body.pos[2]])
++            to = along(s["pts"], s["cum"], along_ + 4.0)
++            return Order(to=[to[0], body.pos[1], to[2]], say="riding the current")
++        if leg.memo.get("in"):
++            return Order(to=leg.goal(T), say="out of the current")
++        return Order(to=[first[0], body.pos[1], first[2]], say="into the current")
++
++
++# ================================================================= magnets
++@register
++class Magnet(Machine):
++    """A magnet at ``p`` that reaches ``r``, or a plate over ``rect`` working
++    along ``dir``: it pushes (red, 1) or pulls (blue, -1) at up to ``f``, by
++    ``beats`` ``[until, pole]`` over ``period`` (0 is off).  ``y0`` and ``y1``
++    bound it; ``g`` is the gravity in it while it pulls."""
++
++    kind = "magnet"
++    clock = "beat"
++    events = {"pull": "m_magnets"}
++    tests = (("the magnets push and pull racers", ("m_magnets",)),)
++
++    def pole(self, t: float) -> int:
++        x = phase(t, float(self.s["period"]), float(self.s.get("ph", 0.0)))
++        for until, pole in self.p("beats"):
++            if x < until:
++                return pole
++        return self.p("beats")[-1][1]
++
++    def extent(self) -> List[float]:
++        s = self.s
++        if s.get("rect"):
++            x0, x1, z0, z1 = s["rect"]
++            return [x0, x1, s["y0"] - 1.0, s["y1"] + 1.0, z0, z1]
++        x, _, z = s["p"]
++        return [x - s["r"], x + s["r"], s["y0"] - 1.0, s["y1"] + 1.0, z - s["r"], z + s["r"]]
++
++    def touch(self, body, t: float, dt: float):
++        s, pos, mem = self.s, body.pos, body.of(self)
++        pole = self.pole(t)
++        if not pole or not s["y0"] <= pos[1] <= s["y1"]:
++            return None
++        f = self.p("f") * pole
++        if s.get("rect"):
++            x0, x1, z0, z1 = s["rect"]
++            if not (x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1):
++                return None
++            push = (s["dir"][0] * f, s["dir"][1] * f)
++        else:
++            dx, dz = pos[0] - s["p"][0], pos[2] - s["p"][2]
++            d = math.hypot(dx, dz)
++            if d > s["r"] or (d < 0.8 and pole < 0) or d < 1e-6:
++                return None
++            f *= 1.0 - 0.6 * d / s["r"]
++            push = (dx / d * f, dz / d * f)
++        fx: Dict[str, Any] = {"push": push}
++        if pole < 0 and s.get("g") is not None:
++            fx["g"] = s["g"]
++        if mem.get("pole") != pole:
++            mem["pole"] = pole
++            fx["e"], fx["n"] = "pull", pole
++        return fx
++
++
++# =================================================================== climb
++@register
++class Climb(Machine):
++    """A strip up a wall: ``p`` the middle of its foot on the wall's face,
++    ``n`` the way the wall faces (x, z), ``w`` wide, from ``p``'s height up to
++    ``y1``.  Run into it and you run up it at ``v``; stand off and you slide
++    down.  With a ``period`` it only holds for the first ``on_for`` of it."""
++
++    kind = "climb"
++    clock = "beat"
++    events = {"climb": "m_climbs"}
++    tests = (("racers run up the strips", ("m_climbs",)),)
++
++    def setup(self) -> None:
++        self.half = HALF_W if abs(self.s["n"][0]) > 0.5 else HALF_D
++
++    def cycle(self) -> float:
++        return float(self.s.get("period") or 4.0)
++
++    def extent(self) -> List[float]:
++        x, y, z = self.s["p"]
++        r = self.s["w"] / 2.0 + 3.0
++        return [x - r, x + r, y - 2.0, self.s["y1"] + 2.0, z - r, z + r]
++
++    def holds(self, t: float) -> bool:
++        period = self.s.get("period")
++        return not period or phase(t, float(period), float(self.s.get("ph", 0.0))) < self.p("on_for", 1.0)
++
++    def on_it(self, pos: Sequence[float]) -> bool:
++        s = self.s
++        nx, nz = s["n"]
++        dx, dz = pos[0] - s["p"][0], pos[2] - s["p"][2]
++        gap = dx * nx + dz * nz - self.half
++        return -0.4 <= gap <= 0.5 and abs(dx * nz - dz * nx) <= s["w"] / 2.0 and \
++            s["p"][1] - 1.0 <= pos[1] < s["y1"] + 0.25
++
++    def touch(self, body, t: float, dt: float):
++        mem = body.of(self)
++        if not self.on_it(body.pos) or not self.holds(t):
++            mem["on"] = False
++            return None
++        pressing = -(body.wish[0] * self.s["n"][0] + body.wish[1] * self.s["n"][1])
++        if pressing > 0.35:
++            fx: Dict[str, Any] = {"vy": self.p("v"), "g": 0.0}
++            if not mem.get("on"):
++                mem["on"] = True
++                fx["e"] = "climb"
++            return fx
++        if mem.get("on") and body.airborne and body.vy < 0.0:
++            return {"vy": -5.0, "g": 0.0}
++        return None
++
++    def clear(self, leg: Leg, body, T: Clocks) -> bool:
++        period = self.s.get("period")
++        if not period:
++            return True
++        up = (self.s["y1"] - self.s["p"][1]) / self.p("v")
++        need = (up + flat(self.s["p"], body.pos) / RUN + 0.4) * T.rate(self.clock)
++        x = phase(self.t(T), float(period), float(self.s.get("ph", 0.0)))
++        return (self.p("on_for", 1.0) - x) * period > need
++
++
++# ================================================================= gliders
++@register
++class Glider(Machine):
++    """A rack of gliders at ``p``: step into its ``rect`` (at height ``y``) and
++    you have hold of one.  It lifts you off, then flies where you look at
++    ``v``, turning at most ``turn`` radians a second and sinking ``sink`` a
++    second (faster nose down, slower nose up), until you land, hit something,
++    jump off or have had ``last`` seconds of it.  ``land`` is what a bot makes
++    for; ``lifts`` ``[x, z, r, up]`` are thermals."""
++
++    kind = "glider"
++    clock = "hazard"
++    events = {"glide": "m_glides"}
++    tests = (("racers fly the gliders", ("m_glides",)),)
++    grace = 30.0
++
++    def cycle(self) -> float:
++        return 4.0
++
++    def extent(self) -> List[float]:
++        x0, x1, z0, z1 = self.s["rect"]
++        y = self.s["y"]
++        return [x0 - 1.0, x1 + 1.0, y - 2.0, y + 8.0, z0 - 1.0, z1 + 1.0]
++
++    def touch(self, body, t: float, dt: float):
++        s, pos, mem = self.s, body.pos, body.of(self)
++        held = mem.get("held")
++        if held is None:
++            mem["cool"] = max(0.0, mem.get("cool", 0.0) - dt)
++            x0, x1, z0, z1 = s["rect"]
++            if mem["cool"] > 0.0 or not (x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1 and -1.0 < pos[1] - s["y"] < 6.0):
++                return None
++            mem["held"], mem["yaw"] = 0.0, s["yaw"]
++            return {"push": (0.0, 0.0), "vy": 12.0, "g": 0.0, "legs": 0.0, "e": "glide"}
++        held += dt
++        mem["held"] = held
++        v = self.p("v")
++        yaw = mem["yaw"] = wrap(mem["yaw"] + sm.clamp(wrap(body.look - mem["yaw"]), -s["turn"] * dt, s["turn"] * dt))
++        # stopped dead against something: it folds up
++        was = mem.get("at")
++        hit = was is not None and held > 0.7 and math.hypot(pos[0] - was[0], pos[2] - was[1]) < v * dt * 0.3
++        mem["at"] = (pos[0], pos[2])
++        mem["hits"] = mem.get("hits", 0.0) + dt if hit else 0.0
++        if (held > 0.7 and not body.airborne) or body.letgo or held > s["last"] or mem["hits"] > 0.09:
++            mem["held"], mem["cool"], mem["at"] = None, 1.6, None
++            if not body.airborne:
++                return None
++            return {"fling": (math.sin(yaw) * v * 0.5, 9.0 if body.letgo else 2.0, math.cos(yaw) * v * 0.5, 0.5),
++                    "legs": 1.0}
++        down, up = max(0.0, -body.pitch), max(0.0, body.pitch)
++        sink = self.p("sink")
++        vy = -sink - 20.0 * min(down, 1.0) + min(sink * 0.55, 9.0 * up)
++        for x, z, r, lift in s.get("lifts") or ():
++            if math.hypot(pos[0] - x, pos[2] - z) < r:
++                vy = lift
++        if held < 0.55:
++            vy = 12.0 * (1.0 - held / 0.55) + 2.0
++        speed = v * (1.0 + 0.25 * min(down, 1.0) - 0.2 * min(up, 1.0))
++        mem["v"] = speed
++        return {"push": (math.sin(yaw) * speed, math.cos(yaw) * speed), "vy": vy, "g": 0.0, "legs": 0.0}
++
++    def pilot(self, leg: Leg, body, T: Clocks, dt: float) -> Optional[Order]:
++        if leg.home(body, T, 7.0):
++            return Order(done=True)
++        s, mem = self.s, body.of(self)
++        rect, at = s["rect"], leg.start(T)
++        if mem.get("held") is not None:
++            leg.memo["flown"] = True
++            land = s["land"]
++            away = max(1.0, flat(land, body.pos))
++            look = math.atan2(land[0] - body.pos[0], land[2] - body.pos[2])
++            need = (body.pos[1] - land[1] - 0.4) / (away / s["v"])     # how fast to sink to touch down there
++            sink = s["sink"]
++            pitch = -min(1.0, (need - sink) / 20.0) if need > sink else min(0.6, (sink - need) / 9.0)
++            wobble = (1.0 - body.skill) * 0.25 * math.sin(T.hazard * 1.3 + leg.i)
++            return Order(look=look + wobble, pitch=pitch, letgo=away < 1.5 and body.pos[1] - land[1] < 6.0,
++                         say="gliding")
++        if leg.memo.get("flown"):
++            if not body.airborne and leg.down > 0.3 and flat(leg.goal(T), body.pos) > 16.0:
++                return Order(lost=True)
++            return Order(to=leg.goal(T), say="coming in to land")
++        if not body.airborne and flat(at, body.pos) > 14.0:
++            return Order(lost=True)
++        return Order(to=[(rect[0] + rect[1]) / 2.0, body.pos[1], (rect[2] + rect[3]) / 2.0], say="taking a glider")
++
++    def snapshot(self):
++        w = self.w
++        if w is None:
++            return None
++        out = [p.pid for p in w.playing() if p.extra.get("ss_glide", (0, 0.0))[0] == self.id
++               and p.extra["ss_glide"][1] > self.course.T.hazard]
++        return out or None
++
++    def happened(self, player, e: str, data: Any, moment: float) -> None:
++        if e == "glide":
++            player.extra["ss_glide"] = (self.id, self.course.T.hazard + self.s["last"])
++            player.extra["launch_until"] = moment + self.s["last"] + 2.0
++
++    def told(self, player, e: str, message: Dict[str, Any], moment: float) -> bool:
++        if e == "down":
++            player.extra.pop("ss_glide", None)
++            return False
++        return True
++
++    def tick(self, dt: float, moment: float) -> None:
++        for p in self.w.playing():
++            flying = p.extra.get("ss_glide")
++            if flying and flying[0] == self.id and p.brain is not None and \
++                    self.w._body(p).of(self).get("held") is None:
++                p.extra.pop("ss_glide", None)
++
++
++# ================================================================== memory
++@register
++class Memory(Machine):
++    """A field of switchable ``tiles`` ``[key, x, z, w, d]`` with tops at ``y``.
++    One of the ``paths`` (lists of tile numbers) is the true one for the round.
++    Every ``period`` its tiles light in turn, ``step`` apart; the rest of the
++    time it is dark.  Step on a tile that is not on it and, a moment later, it
++    drops for ``back`` seconds."""
++
++    kind = "memory"
++    clock = "beat"
++    events = {"creak": "m_wrong"}
++    tallies = ("m_true",)
++    tests = (("racers walk the hidden path, or fall through the wrong tiles", ("m_true", "m_wrong")),)
++    grace = 4.0
++
++    def setup(self) -> None:
++        self.path = 0
++        self.gone: Dict[int, float] = {}
++        self.going: Dict[int, float] = {}
++        self.variants = len(self.s["paths"])
++
++    def choose(self, variant: int) -> None:
++        self.path = variant % self.variants
++
++    def true(self) -> List[int]:
++        return self.s["paths"][self.path % len(self.s["paths"])]
++
++    def extent(self) -> List[float]:
++        tiles, y = self.s["tiles"], self.s["y"]
++        return [min(q[1] - q[3] / 2.0 for q in tiles) - 2.0, max(q[1] + q[3] / 2.0 for q in tiles) + 2.0, y - 3.0,
++                y + 8.0, min(q[2] - q[4] / 2.0 for q in tiles) - 2.0, max(q[2] + q[4] / 2.0 for q in tiles) + 2.0]
++
++    def shown(self, t: float) -> float:
++        """How many tiles of the path have lit so far this time round (past
++        the last one: how long it has been dark, as if they went on)."""
++        return phase(t, float(self.s["period"]), float(self.s.get("ph", 0.0))) * self.s["period"] / self.s["step"]
++
++    def under(self, pos: Sequence[float]) -> Optional[int]:
++        if abs(pos[1] - self.s["y"]) > 0.6:
++            return None
++        for i, (_, x, z, w, d) in enumerate(self.s["tiles"]):
++            if abs(pos[0] - x) <= w / 2.0 and abs(pos[2] - z) <= d / 2.0:
++                return i
++        return None
++
++    def start(self, moment: float) -> None:
++        self.path = self.w.rng.randrange(len(self.s["paths"]))
++        self.gone, self.going = {}, {}
++
++    def state(self):
++        return {"path": self.path}
++
++    def tick(self, dt: float, moment: float) -> None:
++        w, true = self.w, self.true()
++        keys = self.s["tiles"]
++        for i, at in list(self.gone.items()):
++            if moment >= at:
++                boxes = ((w.area.get("dynamic") or {}).get(keys[i][0]) or {}).get("boxes") or []
++                if not w._in_the_way(boxes):
++                    del self.gone[i]
++                    w.set_dynamic(keys[i][0], True)
++        for i, at in list(self.going.items()):
++            if moment >= at:
++                del self.going[i]
++                self.gone[i] = moment + self.s["back"]
++                w.set_dynamic(keys[i][0], False)
++        if w.phase != "active":
++            return
++        for p in w.playing():
++            if not p.grounded:
++                continue
++            i = self.under(p.pos)
++            if i is None or i in self.gone:
++                continue
++            if i in true:
++                if p.extra.get("ss_true") != (self.id, i):
++                    p.extra["ss_true"] = (self.id, i)
++                    self.count("m_true")
++            elif i not in self.going:
++                self.going[i] = moment + 0.22
++                self.count("m_wrong")
++                self.say("creak", p, n=i)
++
++    def pilot(self, leg: Leg, body, T: Clocks, dt: float) -> Optional[Order]:
++        """Watch it light once, then walk it -- as well as it is remembered."""
++        if leg.home(body, T):
++            return Order(done=True)
++        s, mem, memo, at = self.s, body.of(self), leg.memo, leg.start(T)
++        tiles, true = s["tiles"], self.true()
++        if leg.stage == "wait":
++            if body.airborne:
++                return Order(to=at)
++            off = flat(at, body.pos)
++            if off > 9.0 or abs(at[1] - body.pos[1]) > 4.0:
++                return Order(lost=True)
++            if off > 0.9:
++                return Order(to=at)
++            if mem.get("knows") != self.path:
++                shown = self.shown(self.t(T))
++                if shown < 0.6:
++                    memo["watched"] = True
++                if not memo.get("watched") or shown < len(true) + 0.3:
++                    return Order(say="learning the path")
++                mem["knows"] = self.path
++            if any(i in self.gone for i in true):
++                return Order(say="waiting for the tiles")
++            memo["path"] = [i if body.chance() > (1.0 - body.skill) * 0.10 else self._beside(i, body) for i in true]
++            memo["j"] = 0
++            leg.set("walk")
++        if not body.airborne and leg.down > 0.3 and abs(body.pos[1] - s["y"]) > 5.0:
++            return Order(lost=True)
++        path, j = memo["path"], memo["j"]
++        if j < len(path):
++            _, x, z, _, _ = tiles[path[j]]
++            to = [x, s["y"], z]
++            if not body.airborne and flat(to, body.pos) < 0.9:
++                memo["j"] = j = j + 1
++        to = [tiles[path[j]][1], s["y"], tiles[path[j]][2]] if j < len(path) else leg.goal(T)
++        # a hop where the next tile is not a step away
++        here = self.under(body.pos)
++        jump = False
++        if not body.airborne and flat(to, body.pos) > 0.9:
++            wide = self._gap(here, path[j] if j < len(path) else None, body.pos, to)
++            jump = wide > 1.3
++        return Order(to=to, jump=jump, say="walking the path by heart")
++
++    def _gap(self, a: Optional[int], b: Optional[int], pos: Sequence[float], to: Sequence[float]) -> float:
++        tiles = self.s["tiles"]
++        if a is None or b is None or a == b:
++            return 0.0
++        _, ax, az, aw, ad = tiles[a]
++        _, bx, bz, bw, bd = tiles[b]
++        return max(abs(ax - bx) - (aw + bw) / 2.0, abs(az - bz) - (ad + bd) / 2.0)
++
++    def _beside(self, i: int, body) -> int:
++        tiles = self.s["tiles"]
++        _, x, z, w, d = tiles[i]
++        near = [j for j, q in enumerate(tiles) if j != i and abs(q[1] - x) < w * 1.4 and abs(q[2] - z) < d * 1.4]
++        return near[int(body.chance() * len(near)) % len(near)] if near else i
++
++
++# ================================================================== stamps
++@register
++class Stamp(Machine):
++    """``n`` blocks ``w`` by ``d`` and ``th`` tall that go round ``spots``
++    (``[x, z]``, on a floor at ``y``) in the order ``seq``: up off the last one,
++    over to the next, a moment's warning, and down.  ``period`` is a thump each;
++    whoever is under one is sent back (``hit`` "back") or knocked flying
++    ("knock").  They wait ``up`` over the floor."""
++
++    kind = "stamp"
++    events = {"stamped": "m_stamped"}
++    tallies = ("m_ducked",)
++    tests = (("the stamps come down on racers, or miss them", ("m_stamped", "m_ducked")),)
++    LIFT, CROSS, WARN = 0.26, 0.52, 0.9     # off the floor by; over the next spot by; coming down from
++
++    def setup(self) -> None:
++        self.heads = int(self.s.get("n", 1))
++        self.seq = self.s.get("seq") or list(range(len(self.s["spots"])))
++
++    def cycle(self) -> float:
++        return float(self.s["period"]) * len(self.seq)
++
++    def head(self, j: int, t: float) -> Tuple[float, float, float, int, float]:
++        """Block ``j``: x, how high its foot is over the floor, z, the spot it is
++        over (or going to) and how far through the thump it is."""
++        s, seq = self.s, self.seq
++        u = (t + float(s.get("ph", 0.0))) / float(s["period"])
++        c = math.floor(u)
++        x = u - c
++        step = int(c) + j * (len(seq) // self.heads if self.heads else 0)
++        here, there = seq[step % len(seq)], seq[(step + 1) % len(seq)]
++        a, b = s["spots"][here], s["spots"][there]
++        up = s["up"]
++        if x < 0.1:
++            return a[0], 0.0, a[1], here, x
++        if x < self.LIFT:
++            return a[0], up * smooth((x - 0.1) / (self.LIFT - 0.1)), a[1], here, x
++        if x < self.CROSS:
++            f = smooth((x - self.LIFT) / (self.CROSS - self.LIFT))
++            return a[0] + (b[0] - a[0]) * f, up, a[1] + (b[1] - a[1]) * f, there, x
++        if x < self.WARN:
++            return b[0], up, b[1], there, x
++        f = (x - self.WARN) / (1.0 - self.WARN)
++        return b[0], up * (1.0 - f * f), b[1], there, x
++
++    def extent(self) -> List[float]:
++        s = self.s
++        xs, zs = [p[0] for p in s["spots"]], [p[1] for p in s["spots"]]
++        r = max(s["w"], s["d"]) / 2.0 + 2.0
++        return [min(xs) - r, max(xs) + r, s["y"] - 2.0, s["y"] + s["up"] + 4.0, min(zs) - r, max(zs) + r]
++
++    def touch(self, body, t: float, dt: float):
++        s, pos, mem = self.s, body.pos, body.of(self)
++        beneath = False
++        for j in range(self.heads):
++            x, up, z, _, _ = self.head(j, t)
++            if abs(pos[0] - x) > s["w"] / 2.0 + 0.6 or abs(pos[2] - z) > s["d"] / 2.0 + 0.6:
++                continue
++            foot = s["y"] + up
++            if pos[1] + 5.0 > foot and pos[1] < foot + s["th"]:
++                if s.get("hit") != "knock":
++                    return {"back": True, "e": "stamped"}
++                dx, dz = pos[0] - x, pos[2] - z
++                d = math.hypot(dx, dz) or 1.0
++                return {"knock": (dx / d, dz / d, 34.0, 16.0), "e": "stamped"}
++            beneath = beneath or abs(pos[1] - s["y"]) < 1.0
++        if beneath and not mem.get("beneath"):
++            mem["beneath"] = True
++            return {"tally": "m_ducked"}
++        mem["beneath"] = beneath
++        return None
+diff --git a/app/game/worlds/sky_sprint.py b/app/game/worlds/sky_sprint.py
+index b764fd7..cb3a7fd 100644
+--- a/app/game/worlds/sky_sprint.py
++++ b/app/game/worlds/sky_sprint.py
+@@ -61,6 +61,13 @@ carry you over -- **portals** (some lie now and then), **colour floors**
+ **tides** that rise and wash you back.  A person's browser rides them; a
+ bot is carried here, held still while it rides (``held_still``).  Any
+ hazard marked ``tw`` only runs while the twist is on.
++
++**Machines** (app/game/worlds/sky_machines.py) are the kinds of obstacle that
++are one class each -- moving platforms that carry you, spouts, a gaze to
++freeze under, walls with holes in them, orbs, currents, magnets, strips to run
++up, gliders, memory paths -- and whatever a course brings in a module of its
++own (app/game/worlds/area_rules/sky_sprint/).  This module keeps their time,
++hands them the bots' bodies and flies the bots along the legs that name them.
+ """
+ from __future__ import annotations
+ 
+@@ -70,9 +77,13 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
+ from .. import instance as engine
+ from ..instance import JUMP_SPEED, Player, normalise
+ from ..maps.events import sky_sprint as ss_map
++from . import area_rules, sky_machines
+ from . import sky_obstacles as obs
+ from .arena import NEVER, ArenaWorld
+ 
++# the machines and twists of the courses that bring files of their own
++area_rules.load("sky_sprint")
++
+ CP_POINTS = 1
+ FIRST_POINTS = 3
+ PLACE_POINTS = (12, 9, 7, 5, 4, 3, 2, 1)
+@@ -388,6 +399,46 @@ def lowg_scale(zones: Sequence[Dict[str, Any]], pos: Sequence[float]) -> float:
+     return 1.0
+ 
+ 
++class BotBody(sky_machines.Body):
++    """A bot's body as the machines see it: its player's place, its brain's
++    fall."""
++
++    def __init__(self, world, player: Player):
++        self.w, self.p = world, player
++        self.speed = 0.0
++        self.wish = (0.0, 0.0)
++        self.look, self.pitch = player.yaw, 0.0
++        self.letgo = self.shield = False
++        self.skill = 0.5
++        self.rest()
++
++    pos = property(lambda self: self.p.pos, lambda self, v: setattr(self.p, "pos", v))
++    vy = property(lambda self: self.p.brain.vy, lambda self, v: setattr(self.p.brain, "vy", v))
++    airborne = property(lambda self: self.p.brain.airborne, lambda self, v: setattr(self.p.brain, "airborne", v))
++
++    def refresh(self) -> None:
++        """What its legs are doing just now."""
++        brain, pos = self.p.brain, self.p.pos
++        self.speed, self.wish = 0.0, (0.0, 0.0)
++        if brain.waypoints:
++            dx, dz = brain.waypoints[0][0] - pos[0], brain.waypoints[0][2] - pos[2]
++            d = math.hypot(dx, dz)
++            if d >= 0.6:
++                self.speed, self.wish = 22.0, (dx / d, dz / d)
++        self.shield = self.w._power(self.p, "shield")
++        self.skill = self.w.pct("skill") * 0.7 + brain.skill * 0.3
++
++    def still(self, pos: Sequence[float], reach: float = 4.0) -> List[Any]:
++        return self.w._still_near([pos[0] - reach, pos[1] - 6.0, pos[2] - reach],
++                                  [pos[0] + reach, pos[1] + 9.0, pos[2] + reach])
++
++    def chance(self) -> float:
++        return self.p.brain.rng.random()
++
++    def happened(self, machine, e: str, n: Any) -> None:
++        self.w._machine_event(self.p, machine, e, n)
++
++
+ class SkySprintWorld(ArenaWorld):
+     MAP = ss_map
+     TEAMS = ("red", "blue")
+@@ -404,6 +455,7 @@ class SkySprintWorld(ArenaWorld):
+     respawn_seconds = 1.0
+     BOT_CHATTER = ["go go go", "gg", "so close", "nooo", "that hammer", "wait up", "lol",
+                    "ez", "how do you do this jump", "nice", "almost there"]
++    mach: Optional[sky_machines.Machinery] = None       # the course's machines
+ 
+     # ------------------------------------------------------------ settings
+     def setting(self, key: str) -> Any:
+@@ -460,6 +512,9 @@ class SkySprintWorld(ArenaWorld):
+                                        "colour_falls": 0, "colour_safe": 0, "punches": 0,
+                                        "punch_dodges": 0, "slides": 0, "washes": 0, "tide_waits": 0,
+                                        "colour_cross": 0, "wades": 0}
++        self.counts.update({key: 0 for key in sky_machines.count_keys()})
++        self.mach = sky_machines.Machinery({}, self)
++        self.twister: Optional[sky_machines.Twist] = None
+         self.events_said: Dict[str, float] = {}
+         self.landmarks: List[Tuple[List[float], str]] = []
+         self.next_progress = 0.0
+@@ -509,6 +564,10 @@ class SkySprintWorld(ArenaWorld):
+         self.twist = {"kind": kind, "on": False, "until": 0.0, "warned": False,
+                       "next": moment + self.SETUP_SECONDS + self.rng.uniform(lo, hi)
+                       if kind else NEVER}
++        self.mach = sky_machines.Machinery(extra, self)
++        self.mach.begin(moment)
++        behaviour = sky_machines.TWISTS.get(kind)
++        self.twister = behaviour(self) if behaviour is not None else None
+         # everything switchable as the course starts: the gates up, every
+         # tile there
+         for key, d in (area.get("dynamic") or {}).items():
+@@ -529,7 +588,7 @@ class SkySprintWorld(ArenaWorld):
+                     "ss_bonked_by", "ss_hit_at", "ss_boost", "ss_push", "ss_mind", "ss_prog",
+                     "ss_node", "ss_slow", "ss_seen_boost", "ss_on_pad", "ss_drift", "ss_belt",
+                     "ss_on_tt", "ss_ride", "ss_riding", "ss_tele_at", "ss_slide", "ss_on_ice",
+-                    "ss_colour", "ss_lane"):
++                    "ss_colour", "ss_lane", "ss_body", "ss_glide", "ss_true"):
+             player.extra.pop(key, None)
+ 
+     # ============================================================ spawning
+@@ -566,6 +625,10 @@ class SkySprintWorld(ArenaWorld):
+             scale *= 2.2
+         if self.twist["on"] and self.twist["kind"] == "sugar_rush":
+             scale *= 1.3
++        scale *= self._fx("speed")
++        body = player.extra.get("ss_body")
++        if body is not None:
++            scale *= body.legs                    # in the grip of a machine
+         if player.brain is not None and player.extra.get("ss_slow", 0.0) > moment:
+             scale *= 0.5                          # a jump misjudged: short of the far side
+         for zone in self.extra.get("taffy") or []:
+@@ -573,6 +636,14 @@ class SkySprintWorld(ArenaWorld):
+                 scale *= float(zone.get("scale", 0.55))
+         return scale
+ 
++    def _fx(self, key: str) -> float:
++        """What the course's own twist (``extra["twist_fx"]``) makes of
++        everybody's ``gravity``, ``speed`` and ``jump``, the ``belts`` and the
++        updrafts' ``lift`` while it is on."""
++        if not self.twist["on"]:
++            return 1.0
++        return float((self.extra.get("twist_fx") or {}).get(key, 1.0))
++
+     def can_fire(self, player: Player) -> bool:
+         # (home already, a racer may still swing: at rivals home too -- _bonk)
+         return self.phase == "active" and self.in_play(player)
+@@ -634,10 +705,15 @@ class SkySprintWorld(ArenaWorld):
+         self.hc += dt * self._rate("hammer")
+         self.lc += dt * self._rate("laser")
+         self.bt += dt * self._rate("beat")
++        if self.mach:
++            self._machines_tick(dt, moment)
+ 
+     def _rate(self, what: str) -> float:
+         if not self.twist["on"]:
+             return 1.0
++        own = self.extra.get("twist_rates")
++        if own and what in own:
++            return float(own[what])              # a twist of the course's own
+         return TWIST_RATES.get(self.twist["kind"], {}).get(what, 1.0)
+ 
+     def _live(self, spec: Dict[str, Any]) -> bool:
+@@ -687,10 +763,81 @@ class SkySprintWorld(ArenaWorld):
+             self.counts["twists"] += 1
+             self.broadcast({"t": "ssx", "k": "twist", "twist": kind, "on": True, "for": length})
+             self._event("ss_twist", None, "", twist=kind)
++            if self.twister is not None:
++                self.twister.on(moment)
+         elif tw["on"] and moment >= tw["until"]:
+             lo, hi = self.extra.get("twist_every") or (40.0, 55.0)
+             tw.update({"on": False, "next": moment + self.rng.uniform(lo, hi)})
+             self.broadcast({"t": "ssx", "k": "twist", "twist": kind, "on": False})
++            if self.twister is not None:
++                self.twister.off(moment)
++        elif tw["on"] and self.twister is not None:
++            self.twister.run(engine.TICK_DT, moment)
++
++    # ============================================================ machines
++    def _still_near(self, lo, hi):
++        """The solids that stay put (the map's own and whatever switchable
++        ones are on), without the machines'."""
++        return super()._colliders_near(lo, hi)
++
++    def _colliders_near(self, lo, hi):
++        out = super()._colliders_near(lo, hi)
++        if self.mach:
++            moving = self.mach.near(lo, hi)
++            if moving:
++                return list(out) + moving
++        return out
++
++    def _body(self, player: Player) -> BotBody:
++        body = player.extra.get("ss_body")
++        if body is None:
++            body = player.extra["ss_body"] = BotBody(self, player)
++        return body
++
++    def _machines_tick(self, dt: float, moment: float) -> None:
++        """The clocks have moved on, and the machines with them: whoever of the
++        bots stands on one goes with it (a person's browser does theirs)."""
++        self.mach.twist(self.twist["on"])
++        clocks = sky_machines.Clocks(self.ht, self.hc, self.lc, self.bt,
++                                     (self._rate("hammer"), self._rate("laser"), self._rate("beat")))
++        self.mach.step(clocks, [self._body(p) for p in self.playing()
++                                if p.brain is not None and not p.extra.get("ss_ride")], dt)
++        self.mach.tick(dt, moment)
++
++    def _machine_event(self, player: Player, machine, e: str, n: Any = None) -> None:
++        """A machine did something to a racer worth counting and hearing."""
++        moment = engine.now()
++        key = machine.events.get(e)
++        if key:
++            self.counts[key] = self.counts.get(key, 0) + 1
++        player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0), moment + 2.6)
++        machine.happened(player, e, n, moment)
++        msg = {"t": "ssx", "k": "mx", "i": machine.id, "e": e, "id": player.pid}
++        if n is not None:
++            msg["n"] = n
++        self.broadcast(msg, exclude=player.pid)
++
++    def _machine_told(self, player: Player, message: Dict[str, Any], moment: float) -> None:
++        """A person's browser says what one of the machines did to them."""
++        try:
++            machine = self.mach.by_id.get(int(message.get("i", -1)))
++        except (TypeError, ValueError):
++            return
++        e = message.get("e")
++        if machine is None or not isinstance(e, str) or len(e) > 24 or not self.in_play(player) or \
++                not machine.told(player, e, message, moment):
++            return
++        n = message.get("n")
++        back = bool(message.get("b"))
++        if back and (self.phase != "active" or self._power(player, "shield")):
++            return
++        self._machine_event(player, machine, e, n if isinstance(n, (int, float)) else None)
++        if message.get("h"):
++            self.counts["hits"] += 1
++            self._stat(player, "hits")
++        if back:
++            self._stat(player, "zaps")
++            self._send_back(player, moment, machine.s.get("back"))
+ 
+     # ===================================================== the switchables
+     def _blink_tick(self) -> None:
+@@ -880,6 +1027,8 @@ class SkySprintWorld(ArenaWorld):
+                     break
+         if not near and (self.extra.get("ice") or self._twist_is("deep_freeze")):
+             near = self._twist_is("deep_freeze") or any(_in_rect(z["rect"], pos, 4.0) for z in self.extra["ice"])
++        if not near and self.mach and self.mach.close(pos):
++            near = True
+         if self._gravity(player) < 0.99:
+             near = True
+         if near or self._power(player, "feather") or self._power(player, "spring"):
+@@ -893,6 +1042,8 @@ class SkySprintWorld(ArenaWorld):
+                 break
+         if player.extra.get("ss_done") is None:
+             self._stat(player, "falls")
++        for machine in self.mach.items:
++            machine.fell(player, moment)
+         hit = player.extra.pop("ss_bonked_by", None)
+         if hit and moment - hit[1] <= RING_OUT_SECONDS:
+             bonker = self.players.get(hit[0])
+@@ -918,11 +1069,20 @@ class SkySprintWorld(ArenaWorld):
+         riding = player.extra.get("ss_riding")
+         return bool(riding) and riding[2] > moment
+ 
+-    def _send_back(self, player: Player, moment: float) -> None:
+-        for key in ("ss_ride", "ss_riding", "ss_slide", "ss_on_ice"):
++    def _send_back(self, player: Player, moment: float, to: Optional[Sequence[float]] = None) -> None:
++        """Back to the last checkpoint -- or to ``to``, a machine's own idea of
++        where (the last perch before the owl)."""
++        for key in ("ss_ride", "ss_riding", "ss_slide", "ss_on_ice", "ss_glide"):
+             player.extra.pop(key, None)
++        body = player.extra.get("ss_body")
++        if body is not None:
++            knows = {ident: {"knows": mem["knows"]} for ident, mem in body.mem.items() if "knows" in mem}
++            body.rest()
++            body.mem = knows                     # (what it has learnt it keeps)
+         cp = int(player.extra.get("ss_cp", 0))
+-        if player.extra.get("ss_done") is not None and self.cps:
++        if to is not None:
++            mark = to
++        elif player.extra.get("ss_done") is not None and self.cps:
+             mark = self.cps[-1]["p"]
+         elif cp > 0 and cp <= len(self.cps):
+             mark = self.cps[cp - 1]["p"]
+@@ -942,6 +1102,7 @@ class SkySprintWorld(ArenaWorld):
+             brain.ground = list(spot)
+             brain.waypoints = []
+             mind = self._mind(player)
++            mind.pop("leg", None)
+             mind["i"] = self._nearest_node(spot, cp + 1 if player.extra.get("ss_done") is None
+                                            else len(self.cps))
+             mind["wait_since"] = 0.0
+@@ -1078,6 +1239,9 @@ class SkySprintWorld(ArenaWorld):
+         """E: light the rocket, if there is one."""
+         if self.phase != "active" or not self.in_play(player):
+             return
++        for machine in self.mach.items:
++            if machine.use(player, message, engine.now()):
++                return
+         if int(player.extra.get("ss_rocket", 0)) <= 0:
+             return
+         player.extra["ss_rocket"] = int(player.extra["ss_rocket"]) - 1
+@@ -1121,6 +1285,9 @@ class SkySprintWorld(ArenaWorld):
+                     self._stat(player, "hits")
+                 player.extra["launch_until"] = moment + (2.6 if kind == "lift" else 1.6)
+             return
++        if kind == "mx":
++            self._machine_told(player, message, moment)
++            return
+         if kind == "hit":
+             # knocked by a hammer or a sweeper on their own screen
+             if self.in_play(player):
+@@ -1205,8 +1372,8 @@ class SkySprintWorld(ArenaWorld):
+     def _nearest_node(self, pos: Sequence[float], seg: int) -> int:
+         best, best_d = 0, 1e9
+         for k, node in enumerate(self.route):
+-            if node.get("seg", 1) != seg:
+-                continue
++            if node.get("seg", 1) != seg or node.get("on") is not None:
++                continue                         # (nor one that is on the move)
+             d = math.dist(node["p"], pos)
+             if d < best_d:
+                 best, best_d = k, d
+@@ -1222,6 +1389,8 @@ class SkySprintWorld(ArenaWorld):
+         if self._ride_tick(player, moment) or self._ride_board(player, moment) or \
+                 self._portal_tick(player, moment):
+             return
++        if self.mach and self._machine_body(player, dt, moment):
++            return
+         pos = player.pos
+         grounded = not brain.airborne
+         extra = self.extra
+@@ -1274,7 +1443,7 @@ class SkySprintWorld(ArenaWorld):
+                 if _in_rect(zone["rect"], pos) and abs(pos[1] - zone["y"]) < 0.6:
+                     brain.airborne = True
+                     brain.vy = float(zone.get("v", 46.0))
+-        lift = FULL_BURN_LIFT if (self.twist["on"] and self.twist["kind"] == "full_burn") else 1.0
++        lift = FULL_BURN_LIFT if (self.twist["on"] and self.twist["kind"] == "full_burn") else self._fx("lift")
+         for ud in extra.get("updrafts") or []:
+             if in_updraft(ud, pos):
+                 if not brain.airborne or brain.vy < ud["lift"] * lift * 0.5:
+@@ -1386,6 +1555,81 @@ class SkySprintWorld(ArenaWorld):
+         if self.phase == "active" and player.extra.get("ss_done") is None:
+             self._bot_legs(player, moment)
+ 
++    def _machine_body(self, player: Player, dt: float, moment: float) -> bool:
++        """What the machines do to a bot's body this tick.  True if it was sent
++        back for it."""
++        body = self._body(player)
++        body.refresh()
++        knock, back = self.mach.act(body, dt)
++        body.letgo = False
++        if back:
++            self._send_back(player, moment, None if back is True else back)
++            self.callout(player.brain, ["nooo", "ugh", "again??", "oh come on"], "back", chance=0.25, every=40.0)
++            return True
++        if body.on or body.fling or body.push != (0.0, 0.0) or body.g < 1.0:
++            player.extra["launch_until"] = max(player.extra.get("launch_until", 0.0), moment + 1.6)
++        if knock and moment >= player.extra.get("ss_hit_at", 0.0) + HIT_COOL:
++            player.extra["ss_hit_at"] = moment
++            self.counts["hits"] += 1
++            force = float(knock[2]) if len(knock) > 2 else HAMMER_KNOCK
++            self._knock(player, knock[0] * force, float(knock[3]) if len(knock) > 3 else KNOCK_UP,
++                        knock[1] * force, moment)
++        return False
++
++    def _machine_legs(self, player: Player, brain, mind: Dict[str, Any], i: int, moment: float) -> bool:
++        """On a leg the machines run, the bot flies as their pilot says (the
++        same one tools/mapcheck.py proves the course with).  True while it
++        does."""
++        course, route = self.mach, self.route
++        body, leg = self._body(player), mind.get("leg")
++        if leg is None or leg.i != i or leg.course is not course:
++            mind.pop("leg", None)
++            if i + 1 >= len(route):
++                return False
++            node = route[i]
++            if node.get("on") is not None and (body.on is None or body.on[0] != node["on"][0]):
++                if not brain.airborne:
++                    # bound for something it has been knocked off: from the last
++                    # mark that stands still
++                    mind["i"] = self._nearest_node(player.pos, int(player.extra.get("ss_cp", 0)) + 1)
++                return False
++            if not course.runs(node, route[i + 1]) or brain.airborne:
++                return False
++            at = course.live(node, course.T)
++            if math.hypot(at[0] - player.pos[0], at[2] - player.pos[2]) > 1.6 or abs(at[1] - player.pos[1]) > 2.6:
++                return False
++            leg = mind["leg"] = sky_machines.Leg(course, route, i)
++        if leg.stage == "wait" and any(leg.a.get(k) is not None for k in ("haz", "blink", "crumble", "colour")) and \
++                not self._clear_to_go(player, leg.a, leg.b, moment):
++            brain.waypoints = []
++            self.doing(brain, "waiting for a gap")
++            return True
++        order = course.drive(leg, body, engine.TICK_DT)
++        if order.done or order.lost:
++            mind.pop("leg", None)
++            mind["wait_since"] = 0.0
++            mind["i"] = leg.i + 1 if order.done else \
++                self._nearest_node(player.pos, int(player.extra.get("ss_cp", 0)) + 1)
++            brain.waypoints = []
++            return True
++        if order.to is None:
++            brain.waypoints = []
++        else:
++            y = order.to[1] if leg.b.get("on") is None else min(player.pos[1], order.to[1])
++            brain.waypoints = [[order.to[0], y, order.to[2]]]
++        if order.look is not None:
++            body.look, body.pitch = order.look, order.pitch
++            player.yaw = order.look
++        body.letgo = order.letgo
++        if order.jump and not brain.airborne:
++            brain.airborne = True
++            brain.vy = JUMP_SPEED * (SPRING_SCALE if self._power(player, "spring") else 1.0) * self._fx("jump")
++            if brain.rng.random() < (1.0 - body.skill) * 0.10:
++                player.extra["ss_slow"] = moment + 0.9          # misjudged: short of it
++        if order.say:
++            self.doing(brain, order.say)
++        return True
++
+     def held_still(self, player: Player) -> bool:
+         # a bot on a ride is carried: its own legs keep still meanwhile
+         if player.brain is not None and player.extra.get("ss_ride"):
+@@ -1405,6 +1649,11 @@ class SkySprintWorld(ArenaWorld):
+         if push and push[2] > moment:
+             vx += push[0]
+             vz += push[1]
++        body = player.extra.get("ss_body")
++        if body is not None:
++            along = body.carried()
++            vx += along[0]
++            vz += along[1]
+         belt = player.extra.get("ss_belt")
+         if belt:
+             vx += belt[0]
+@@ -1609,13 +1858,14 @@ class SkySprintWorld(ArenaWorld):
+         # gravity, or the failure, makes every jump a float
+         falling = player.brain is not None and player.brain.vy < 0.0
+         feather = FEATHER_GRAVITY if falling and self._power(player, "feather") else 1.0
+-        return feather * self._gravity(player)
++        body = player.extra.get("ss_body")
++        return feather * self._gravity(player) * (body.g if body is not None else 1.0)
+ 
+     def _gravity(self, player: Player) -> float:
+         g = lowg_scale(self.extra.get("lowg") or [], player.pos)
+         if self.twist["on"] and self.twist["kind"] == "gravity_off":
+             g *= GRAVITY_OFF
+-        return g
++        return g * self._fx("gravity")
+ 
+     def _belt_scale(self) -> float:
+         """How the belts (and the logs) run: backwards in REVERSE, faster in
+@@ -1624,7 +1874,7 @@ class SkySprintWorld(ArenaWorld):
+             return -1.0
+         if self.twist["on"] and self.twist["kind"] == "flash_flood":
+             return FLOOD_BELTS
+-        return 1.0
++        return self._fx("belts")
+ 
+     def _bot_legs(self, player: Player, moment: float) -> None:
+         """Along the line: when at a mark, wait out what is in the way, then
+@@ -1635,6 +1885,9 @@ class SkySprintWorld(ArenaWorld):
+         if not route:
+             return
+         i = max(0, min(len(route) - 1, int(mind.get("i", 0))))
++        if self.mach and self._machine_legs(player, brain, mind, i, moment):
++            return
++        i = max(0, min(len(route) - 1, int(mind.get("i", 0))))
+         node = route[i]
+         pos = player.pos
+         np_ = node["p"]
+@@ -1723,6 +1976,7 @@ class SkySprintWorld(ArenaWorld):
+                 spring = SPRING_SCALE if self._power(player, "spring") else 1.0
+                 if self.twist["on"] and self.twist["kind"] == "sugar_rush":
+                     spring *= 1.15
++                spring *= self._fx("jump")
+                 brain.airborne = True
+                 brain.vy = JUMP_SPEED * spring
+                 # a misjudged take-off: short, and down
+@@ -2034,7 +2288,7 @@ class SkySprintWorld(ArenaWorld):
+             if i + 2 < len(self.route):
+                 a, b = self.route[i]["p"], self.route[i + 1]["p"]
+                 calm = not any(self.route[i].get(k) is not None
+-                               for k in ("haz", "zip", "cannon", "carry", "portal", "colour")) and \
++                               for k in ("haz", "zip", "cannon", "carry", "portal", "colour", "m", "on")) and \
+                     not obs.ice_under(self.extra.get("ice") or [], p.pos)
+                 if self.route[i].get("how") == 0 and abs(b[1] - a[1]) < 1.0 and \
+                         math.hypot(b[0] - a[0], b[2] - a[2]) > 20.0 and calm:
+@@ -2308,7 +2562,8 @@ class SkySprintWorld(ArenaWorld):
+         other way?"""
+         if a.get("how", 0) not in (0, 1) or a.get("haz") is not None or a.get("blink") is not None \
+                 or a.get("crumble") or any(a.get(k) is not None for k in ("zip", "cannon", "carry", "portal",
+-                                                                          "colour")):
++                                                                          "colour", "m", "on")) or \
++                b.get("on") is not None:
+             return False
+         rise = a["p"][1] - b["p"][1]
+         return rise < 4.5 and math.hypot(a["p"][0] - b["p"][0], a["p"][2] - b["p"][2]) < 24.0
+@@ -2376,7 +2631,9 @@ class SkySprintWorld(ArenaWorld):
+     def hud_state(self) -> Dict[str, Any]:
+         moment = engine.now()
+         tw = self.twist
+-        return {"ss": {"pts": dict(self.points), "cps": len(self.cps), "done": len(self.finished),
++        machines = self.mach.state()
++        return {"ss": {**({"m": machines} if machines else {}),
++                       "pts": dict(self.points), "cps": len(self.cps), "done": len(self.finished),
+                        "racers": sum(1 for p in self.playing() if p.team in self.TEAMS),
+                        "hurry": round(max(0.0, self.hurry_until - moment), 1) if self.hurry_until
+                        else 0, "twist": tw["kind"], "on": tw["on"],
+@@ -2397,6 +2654,9 @@ class SkySprintWorld(ArenaWorld):
+         out["pw"] = [[k, s["kind"]] for k, s in enumerate(self.spots) if s["kind"]]
+         if self.twist["on"]:
+             out["tw"] = self.twist["kind"]
++        machines = self.mach.snapshot()
++        if machines:
++            out["m"] = machines
+         return out
+ 
+     def _flags(self, player: Player) -> int:
+@@ -2503,9 +2763,11 @@ class SkySprintWorld(ArenaWorld):
+         # moved to when the run stops has had nobody near its machinery yet)
+         for area_id in (self.areas_finished or self.areas_played):
+             extra = (self.areas.get(area_id) or {}).get("extra") or {}
++            # (nor need anybody have met what only runs while the twist is on)
+             kinds.update(k for k in ("turntables", "updrafts", "bumpers", "rollers", "crushers",
+                                      "flames", "zips", "cannons", "carriers", "portals", "colours",
+-                                     "punchers", "ice", "tides") if extra.get(k))
++                                     "punchers", "ice", "tides")
++                         if any(not spec.get("tw") for spec in extra.get(k) or []))
+         # each kind has to be in play: racers caught by it, or getting past it
+         # (ducking under a raised crusher, over a grate between bursts,
+         # hopping a roller or across its lane between balls) -- a bot that
+@@ -2527,8 +2789,16 @@ class SkySprintWorld(ArenaWorld):
+                  "ice": ("racers slide on the ice", ("slides",)),
+                  "tides": ("the tides wash racers back, or get waited out (or waded between)",
+                            ("washes", "tide_waits", "wades"))}
+-        for kind in sorted(kinds):
+-            name, keys = tests[kind]
++        rows = [tests[kind] for kind in sorted(kinds)]
++        # the courses' machines each say what they want to have seen, and so
++        # does a twist that brings behaviour of its own, once it has come round
++        for area_id in sorted(self.areas_finished or self.areas_played):
++            extra = (self.areas.get(area_id) or {}).get("extra") or {}
++            rows += sky_machines.Machinery(extra).tests()
++            behaviour = sky_machines.TWISTS.get(extra.get("twist", ""))
++            if behaviour is not None and c["twists"]:
++                rows += list(behaviour.tests)
++        for name, keys in rows:
+             if keys in seen:
+                 continue
+             seen.add(keys)
+diff --git a/app/models/areas/sky_sprint/loom.py b/app/models/areas/sky_sprint/loom.py
+new file mode 100644
+index 0000000..34317d2
+--- /dev/null
++++ b/app/models/areas/sky_sprint/loom.py
+@@ -0,0 +1,15 @@
++"""The Great Loom (a throwaway course that uses every machine)."""
++AREA = {"name": "The Great Loom", "blurb": "Every machine there is, one after another."}
++TWIST = {"kind": "overtime", "line": "Overtime! The whole loom is running fast!", "mind": "mind the shuttle",
++         "says": "the weaver calls overtime and everything runs faster",
++         "place": "a weaving shed the size of a cathedral"}
++BADGES = []
++SPEECH = [("ss_loom_shed", "The shed", 20, "A racer was caught by the shuttle.")]
++CANNED = {("ss_loom_shed", "actor"): ["ow"], ("ss_loom_shed", "ally"): ["ouch"], ("ss_loom_shed", "enemy"): ["lol"]}
++
++
++def describe(kind, event, name, team):
++    by = str(event.get("by") or "somebody")
++    if by == name:
++        return ("The shuttle caught you.", "actor")
++    return ("The shuttle caught %s." % by, "ally" if team and event.get("team") == team else "enemy")
+diff --git a/tools/mapcheck.py b/tools/mapcheck.py
+index 27c9995..7f98dba 100755
+--- a/tools/mapcheck.py
++++ b/tools/mapcheck.py
+@@ -974,6 +974,12 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
+             parts += d["parts"]
+     solid = Solid(parts)
+     problems = []
++    machinery = None
++    if extra.get("machines"):
++        # Sky Sprint's machines (app/game/worlds/sky_machines.py): the legs that
++        # name one are flown by the bots' own pilot, from all through its cycle
++        from app.game.worlds import area_rules, sky_machines, sky_sprint  # noqa: F401  (they register theirs)
++        machinery = sky_machines.Machinery(extra)
+     for mark in route:
+         if int(mark.get("how", 0)) == 2:
+             continue
+@@ -986,7 +992,9 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
+         # a pad is stepped onto from the mark before it, and fires at its rim
+         # -- run that approach too, not a launch from the pad's middle
+         before = route[k - 1] if int(a.get("how", 0)) == 2 and k > 0 else None
+-        if any(key in a for key in ("zip", "cannon", "carry", "portal")):
++        if machinery is not None and machinery.runs(a, b):
++            ok, why = machinery.prove(route, k, solid, fall_y)
++        elif any(key in a for key in ("zip", "cannon", "carry", "portal")):
+             # Sky Sprint's rides and portals (app/game/worlds/sky_obstacles.py):
+             # into the zone, along the ride -- which has to be clear -- and set
+             # down on something, then on to the next mark the usual way
+@@ -996,6 +1004,9 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
+                 lambda x, y: _run_leg(solid, x, y, pads, belts, fall_y, body_module, None, extra))
+         else:
+             ok, why = _run_leg(solid, a, b, pads, belts, fall_y, body_module, before, extra)
++            if ok and machinery is not None:
++                why = machinery.crosses(a, b, solid)
++                ok = not why
+         if not ok:
+             how = ("walk", "jump", "pad")[int(a.get("how", 0)) % 3]
+             problems.append("%s: route %d -> %d (%s from %s): %s"

@@ -1,0 +1,12 @@
+THE HUNDRED-YEAR INN -- working plan (x east, z south, HALF 132 x 138)
+levels: gorge -24 (river bed -26, water -24.5) | cellar/cave -14 | court 0, floors 1.2 | 2F 14, gardens T1 13 | 3F 27, T2 26 | drum terrace 39 | shrine 58
+axis: gatehouse(pen) z108-130 > red bridge z64-100 > court > lobby > grand stair (z24>8) > 2F garden door z0 > garden > gates
+C  main hall  x-46..46 z0..42  GF lobby(-22..22) hearth(-46..-22) left luggage(22..46); 2F music, go parlour, landing; 3F six rooms + moon room
+W  west wing  x-104..-46 z-2..42  GF bath house, 2F banquet hall, roof at 27
+E  east wing  x46..92 z-2..42  GF kitchen, 2F umbrella room (to 33) + mezzanine 27, roof at 33
+under: boiler room x-36..30 z2..40; grotto x-100..-48 z4..46 + lobe x-80..-50 z-22..4; west tunnel x-122..-110 to the falls; south tunnel x-8..4 to under the bridge
+rotenburo x-128..-52 z50..72 y0; east yard x92..132 z-2..64: water wheel x96 z8, stream x94..98
+T1: moss garden, pond, tea house (-126..-106,-44..-24), stone garden (-4..18,-58..-12), storehouse (54..98,-54..-22)
+T2 z-102..-62: grove west, lantern workshop (14..60,-100..-70), covered bridge x20.6..28.4 from 3F, link bridge to storehouse 2F at z-42..-34
+path: leg0 x-20..-10 z-46>-62; T2; leg1 x-30>-70 z-111..-103 26>38; landing A; leg2 x-70>-42 z-119..-111 38>48; landing B; leg3 x-42>-66 z-131..-119 48>58; plateau
+drum terrace x66..132 z-138..-102 y39

@@ -1,0 +1,1 @@
+done 0 times 9 rounds {'found': 67, 'disguised': 67, 'taunts': 15, 'decoys': 4, 'cat': 0, 'dark': 0, 'sale': 0, 'alarm': 0, 'wrong': 145, 'sniffs': 169, 'glitter': 124, 'transfig': 0, 'inspector': 0, 'engine': 0, 'gravity': 0, 'cosmic': 0, 'cuckoo': 0, 'scene': 9, 'twister': 0}

@@ -1,0 +1,11 @@
+SANDCASTLE BAY -- plan (north -z, sea +z)
+hook: the one hot day of the year at a faded, joyful seaside resort; the gulls are the size of dogs and steal anything small.
+levels: bed -2.4, water -0.3, sand 0..2.4, arches/cellar/tunnel/cave floor 2.4 (ceilings 13+), promenade + pier 14, town 15, hotel 16 / 29.2, cliff top 35, old light 59
+z: cliff top -152..-104 | town -104..-42 | promenade -42..-14 | beach -14..58 | sea 58..152
+x: headland (cave, old light) -176..-112 | hotel -112..-14 | the Cut (99 steps, cliff railway) -10..30 | chip shop 36..66, rock shop 72..98 | crazy golf 104..176
+under the promenade (arches): tunnel mouth, aquarium, Sand Counting Office, deckchair store (pen), Crab & Anchor, donkey stable, secret passage behind the huts
+beach: rock pools, sandcastle city + sand kraken, under the pier, windbreak maze, deckchairs, punch & judy, donkeys, 8 huts, lifeboat station + slip
+pier: arcade hall, carousel of sea-horses, ghost train, helter-skelter (walk down the slide), theatre, anglers' deck, landing stage
+cliff top: old light + Admiral's nest, lookout hut (smugglers' stair), model village, bandstand, top station, kite meadow, top golf holes
+routes up: 99 steps; hotel (bridge from first floor); smugglers' stair; headland path; golf terraces
+twist: gulls. Admiral (giant gull, tiny hat) stands up on the old light -> squadron

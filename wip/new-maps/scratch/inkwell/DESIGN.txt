@@ -1,0 +1,8 @@
+THE UNFINISHED MAP (inkwell), twist "quill"
+Hook: you fight on a chart while the colossal cartographer bent over it is still drawing it: the quill inks in bridges and X's, scratches others out.
+Sheet folded in three: two creases (x = +-36..56) = ink-filled canyons. North finished (hypsometric tints + watercolour), south only inked white, then pencil. Giant at south.
+Sheet: HALF 170x130. Middle panel |x|<36; folds 36..56; wings 56..112.
+ Middle: N Mount Blot (black, crater lake, cavern through it) / saddle / plateau y16 with the Cartouche (idol y34) over the Blank Spaces (y0 rooms) / saddle / Coffee-Ring Lagoon
+ Wings: Hatching Hills (gallery through) / Watercolour Jungle (paint box) / Rhumb Road + Tape Bluff / Surveyor's terraces + house / Pencil Flats (set square, protractor arch, pencil) ; corners: Burnt (E)/Moth-eaten (W) N, Insets S on the Scale-Bar pier.
+Crossings of a fold: tape (z0,y16 sticky) | ink-blot stepping stones z+-24 into the Blank Spaces | quill bridges P0 z-96 y3.2, P1 z-56 y8, P2 z+56 y8, P3 z+96 y3.2 (pairs, two pairs stand) | wade at ends
+Twist: warn 6s (dotted outlines, doomed pair trembling) -> quill inks pair (W,E), two X's (bonus), scratches pair, flicks doodled treasure, blots; can be jammed/broken (npc hp).

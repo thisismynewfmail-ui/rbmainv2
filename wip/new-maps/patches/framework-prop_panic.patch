@@ -1,0 +1,3842 @@
+diff --git a/app/game/bots/nav.py b/app/game/bots/nav.py
+index c366762..b3f37b7 100644
+--- a/app/game/bots/nav.py
++++ b/app/game/bots/nav.py
+@@ -574,12 +574,17 @@ def walkable_colliders(map_data: Dict[str, Any], colliders) -> list:
+     """The colliders a map is walked on: its static ones, plus an event
+     world's switchable solids that start switched on (a lift bridge down, a
+     gate across).  When one is switched off the bots' edge guard stops them
+-    at the gap, the way a person waits for the bridge."""
++    at the gap, the way a person waits for the bridge.  And Prop Panic's live
++    props, the ones a twist can pick up, where they start out."""
+     extra = []
+     for area in ((map_data.get("markers") or {}).get("areas") or []):
+         for d in (area.get("dynamic") or {}).values():
+             if d.get("on"):
+                 extra.extend((list(lo), list(hi)) for lo, hi in d.get("boxes") or [])
++        more = area.get("extra") or {}
++        if any(d.get("live") for d in more.get("decor") or []):
++            from ..maps.events.prop_panic.catalogue import live_hulls
++            extra.extend(live_hulls(more))
+     return list(colliders) + extra if extra else colliders
+ 
+ 
+diff --git a/app/game/maps/events/prop_panic/catalogue.py b/app/game/maps/events/prop_panic/catalogue.py
+index 857a13e..869f18e 100644
+--- a/app/game/maps/events/prop_panic/catalogue.py
++++ b/app/game/maps/events/prop_panic/catalogue.py
+@@ -20,6 +20,9 @@ faces of one prop ever share a plane.
+ ``hp`` is how much a hider in it can take: small things go down fast, big
+ things soak a magazine.  ``speed`` is how a hider in it moves (a footstool
+ scuttles, a suit of armour clanks).
++
++A place that brings files of its own keeps the things that belong to it in
++its own module and adds them here as it is imported (:func:`extend`).
+ """
+ from __future__ import annotations
+ 
+@@ -1902,6 +1905,120 @@ kind("washtub", "Washtub", (2.6, 1.6, 2.6), 35, [
+ ])
+ 
+ 
++# ================================================== a place's own kinds
++# A place that brings files of its own (app/models/areas/prop_panic/) brings
++# the things to hide as that belong to it, from its own module, as it is
++# imported::
++#
++#     cat.extend("postoffice", {
++#         "parcel": cat.thing("Parcel", (1.8, 1.5, 1.6), 40, [
++#             B(0.0, 0.0, 0.0, 1.8, 1.4, 1.6, "#c8a070"),
++#             ...], tags=["small"]),
++#         ...})
++#
++# Everywhere outside that module a kind is called after its place as well
++# ("postoffice_parcel"): two places can both have a parcel, and nothing ever
++# changes its name however many places are built.  place() and the rest here
++# take the short name too.
++BROUGHT: Dict[str, List[str]] = {}
++
++THING_W = 3.6              # the widest (and deepest) thing a hider can be
++THING_H = 6.4              # ... and the tallest
++THING_MIN = 0.6
++THING_PARTS = 18           # a hider wearing it is drawn part by part, every frame
++
++
++def thing(name: str, size: Sequence[float], hp: int, parts: List[Part], speed: float = 1.0,
++          tags: Sequence[str] = ()) -> Dict[str, Any]:
++    """One thing to hide as: what the kill feed calls it, its size (w, h, d:
++    every part fits inside it), how much it can take (15 for a flower, 100
++    for a wardrobe), its parts, how it moves (0.85 a wardrobe, 1.15 a cup)
++    and its tags.  Two tags mean something to the rules: ``metal`` (and
++    ``not_metal``, for a thing drawn shiny that is not) for :func:`is_metal`."""
++    return _kind(name, size, hp, parts, speed=speed, tags=tags)
++
++
++def own_key(area_id: str, name: str) -> str:
++    """What a place's own kind is called everywhere else."""
++    return name if name.startswith(area_id + "_") else "%s_%s" % (area_id, name)
++
++
++def faults(entry: Dict[str, Any]) -> List[str]:
++    """What is wrong with a kind, if anything (parts poking out of its size
++    most of all: they would poke through the wall it is pressed against)."""
++    out = []
++    w, h, d = entry["size"]
++    if max(w, d) > THING_W or h > THING_H or min(w, h, d) < THING_MIN:
++        out.append("its size %gx%gx%g is not between %g and %g wide and deep, %g tall" % (
++            w, h, d, THING_MIN, THING_W, THING_H))
++    if not 1 <= len(entry["parts"]) <= THING_PARTS:
++        out.append("%d parts (1 to %d)" % (len(entry["parts"]), THING_PARTS))
++    if not 10 <= entry["hp"] <= 120 or not 0.8 <= entry["speed"] <= 1.25:
++        out.append("hp %d (10 to 120), speed %g (0.8 to 1.25)" % (entry["hp"], entry["speed"]))
++    for i, part in enumerate(entry["parts"]):
++        sx, sy, sz = part["s"]
++        if part.get("turn", 0) % 2:
++            sx, sz = sz, sx
++        px, py, pz = part["p"]
++        over = max(abs(px) + sx / 2.0 - w / 2.0, abs(pz) + sz / 2.0 - d / 2.0,
++                   sy / 2.0 - py, py + sy / 2.0 - h)
++        if over > 0.011:
++            out.append("part %d (%s %s at %s) sticks %.2f out of its size" % (
++                i, part["t"], part["s"], part["p"], over))
++    return out
++
++
++def extend(area_id: str, kinds: Dict[str, Dict[str, Any]]) -> None:
++    """Add a place's own kinds to the catalogue (see above).  Each one is
++    checked as it goes in, so a mistake stops the place's own build and
++    nobody else's.  Its data module says how many there are (``DISGUISES`` in
++    app/models/areas/prop_panic/<area>.py)."""
++    for name, entry in kinds.items():
++        key = own_key(area_id, name)
++        wrong = faults(entry)
++        assert key not in KINDS, "%s is already in the catalogue" % key
++        assert not wrong, "%s: %s" % (key, "; ".join(wrong))
++        KINDS[key] = entry
++        BROUGHT.setdefault(area_id, []).append(key)
++
++
++def named(area_id: str, key: str) -> str:
++    """A kind as a place calls it: one of the catalogue's, or its own by its
++    short name."""
++    if key in KINDS:
++        return key
++    own = own_key(area_id, key)
++    if own not in KINDS:
++        raise KeyError("no %r in the catalogue, nor among %s's own" % (key, area_id))
++    return own
++
++
++def is_metal(key: str) -> bool:
++    """Is a thing (mostly) made of metal?  It says so itself (a ``metal`` or a
++    ``not_metal`` tag), or half of it is drawn in metal."""
++    entry = KINDS[key]
++    if "metal" in entry["tags"] or "not_metal" in entry["tags"]:
++        return "metal" in entry["tags"]
++    whole = shiny = 0.0
++    for part in entry["parts"]:
++        bulk = part["s"][0] * part["s"][1] * part["s"][2]
++        whole += bulk
++        if part.get("m") == "metal":
++            shiny += bulk
++    return shiny >= 0.5 * whole
++
++
++def size_class(size: Sequence[float]) -> str:
++    """``small`` (a gull could carry it, a hand could palm it), ``big`` (a
++    wardrobe, a pallet) or ``middling``."""
++    w, h, d = size
++    if max(w, d) <= 2.0 and h <= 2.2:
++        return "small"
++    if h >= 4.4 or max(w, d) >= 2.8 or w * h * d >= 13.0:
++        return "big"
++    return "middling"
++
++
+ # ======================================================== using the kinds
+ def hull(key: str, quarter: int = 0) -> List[float]:
+     """A kind's size, turned by ``quarter`` quarter turns."""
+@@ -1941,10 +2058,20 @@ def stamp(b, parts: Sequence[Part], x: float, z: float, y: float = 0.0,
+ 
+ 
+ def place(b, key: str, x: float, z: float, y: float = 0.0, quarter: int = 0,
+-          hide: bool = True) -> None:
++          hide: bool = True, live: bool = False) -> None:
+     """Stand a ``key`` at (x, y, z) in area ``b``, facing quarter turn
+     ``quarter`` (0 faces +z).  It is solid; ``hide`` puts it on the list of
+-    things a hider may turn into (and a hunter may mistake for one)."""
++    things a hider may turn into (and a hunter may mistake for one).
++
++    ``live`` is for a thing the place's twist picks up, moves or wakes
++    (app/game/worlds/prop_twists.py): it is kept out of the static map, the
++    client draws it every frame where the rules say it stands, and it
++    collides as one box, its size.  A few dozen of them, not every prop."""
++    key = named(b.id, key)
++    if live:
++        b.extra.setdefault("decor", []).append(
++            {"k": key, "p": b.at(x, y, z), "q": quarter % 4, "live": 1})
++        return
+     entry = KINDS[key]
+     for part in entry["parts"]:
+         placed = turned(part, x, y, z, quarter)
+@@ -1969,5 +2096,45 @@ def finish(b, starter: Optional[str] = None) -> None:
+     and the one a hider starts as if they never pick (``starter``)."""
+     decor = b.extra.get("decor") or []
+     keys = [d["k"] for d in decor]
++    if starter:
++        starter = named(b.id, starter)
+     b.extra["props"] = payload(keys)
+     b.extra["starter"] = starter or (keys[0] if keys else "")
++    if b.id in BROUGHT:
++        # a newer place's own script may want to know what is what
++        for key, entry in b.extra["props"].items():
++            if KINDS[key]["tags"]:
++                entry["tags"] = list(KINDS[key]["tags"])
++            if is_metal(key):
++                entry["metal"] = 1
++
++
++def live_parts(extra: Dict[str, Any]) -> List[Part]:
++    """The parts of an area's live props where they start out (given its
++    ``extra``, in the world's coordinates): what the tools that look at a map
++    from outside a round draw and check in their place."""
++    out: List[Part] = []
++    for d in extra.get("decor") or []:
++        if not d.get("live"):
++            continue
++        x, y, z = d["p"]
++        for part in (extra.get("props") or {})[d["k"]]["parts"]:
++            placed = turned(part, x, y, z, int(d.get("q", 0)))
++            placed.pop("ghost", None)
++            placed["col"] = 1
++            out.append(placed)
++    return out
++
++
++def live_hulls(extra: Dict[str, Any], sizes: Optional[Dict[str, Any]] = None
++               ) -> List[tuple]:
++    """The boxes an area's live props collide as where they start out."""
++    out = []
++    for d in extra.get("decor") or []:
++        if d.get("live"):
++            w, h, depth = ((sizes or extra.get("props") or KINDS)[d["k"]])["size"]
++            if int(d.get("q", 0)) % 2:
++                w, depth = depth, w
++            x, y, z = d["p"]
++            out.append(([x - w / 2.0, y, z - depth / 2.0], [x + w / 2.0, y + h, z + depth / 2.0]))
++    return out
+diff --git a/app/game/maps/events/prop_panic/grounds.py b/app/game/maps/events/prop_panic/grounds.py
+index 29152f5..254a161 100644
+--- a/app/game/maps/events/prop_panic/grounds.py
++++ b/app/game/maps/events/prop_panic/grounds.py
+@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
+ 
+ from ..kit import carve, crenels, plate, rect, slab
+ from ...lastlight.kit import Surfaces  # noqa: F401  (re-exported)
++from .catalogue import KINDS, live_hulls
+ 
+ Rect = Tuple[float, float, float, float]
+ 
+@@ -296,9 +297,23 @@ def solid_boxes(b) -> List[Tuple[List[float], List[float]]]:
+         px, py, pz = part["p"]
+         out.append(([px - sx / 2.0 - b.ox, py - sy / 2.0, pz - sz / 2.0 - b.oz],
+                     [px + sx / 2.0 - b.ox, py + sy / 2.0, pz + sz / 2.0 - b.oz]))
++    # (the live props are not among the parts, and just as solid)
++    for lo, hi in live_hulls(b.extra, KINDS):
++        out.append(([lo[0] - b.ox, lo[1], lo[2] - b.oz], [hi[0] - b.ox, hi[1], hi[2] - b.oz]))
+     return out
+ 
+ 
++def room(b, name: str, area: Rect, y0: float, y1: float, stop: Sequence[float]) -> None:
++    """A room the rules know by name (``extra["rooms"]``): the rectangle its
++    walls enclose, the heights the feet of anybody in it are between, and
++    somewhere in it to stand -- in the area's own coordinates."""
++    x0, x1, z0, z1 = area
++    b.extra.setdefault("rooms", []).append(
++        {"name": name, "r": [round(x0 + b.ox, 2), round(x1 + b.ox, 2), round(z0 + b.oz, 2),
++                             round(z1 + b.oz, 2)],
++         "y": [round(y0, 2), round(y1, 2)], "stop": b.at(*stop)})
++
++
+ class Spots:
+     """The hiding places and search stops of a place, checked as they go
+     in: a spot must have a player's body of clear air over a floor, or it
+diff --git a/app/game/maps/events/prop_panic/penguins.py b/app/game/maps/events/prop_panic/penguins.py
+new file mode 100644
+index 0000000..960bb32
+--- /dev/null
++++ b/app/game/maps/events/prop_panic/penguins.py
+@@ -0,0 +1,171 @@
++"""Penguin Station Zero -- a research hut on the ice.
++
++Plan (north is -z)::
++
++    z -80  ice cliffs
++    z -36  +-- the bunk room --+-- the galley --+
++    z -12  +------- door -----------  door -----+      the garage (pen)
++    z   0        the yard, drums, flags                x 34..62, z -20..6
++    z  40  the terraces down to the shore
++
++The twist is the huddle (app/game/worlds/area_rules/prop_panic/penguins.py).
++"""
++from __future__ import annotations
++
++import math
++import random
++
++from ..kit import ArenaArea, backdrop, flight, ground, perimeter, rect, sign_decal, slab, wall_sign
++from . import catalogue as cat
++from . import furniture as fx
++from .catalogue import B, C, S, place, stamp
++from .grounds import Spots, rig, room, skirt_ring, stepped_roof, wall_with
++from .rooms import pen_door, tiled
++
++HALF = (80.0, 80.0)                          # half the playable size; the margin (16) is outside it
++SKY = {"top": "#7ab8e8", "horizon": "#eaf6ff", "sun": [0.5, 0.35, 0.6], "clouds": 0.4, "tint": "#f4fbff"}
++AMBIENT = "#b8c8d8"
++GROUND = "#eef6fb"
++FOG = 800.0
++
++ICE, RED, WOOD, STEEL = "#dceef8", "#d8402a", "#a07a52", "#8a96a2"
++T = 1.0                                      # outer walls
++F, TOP = 1.2, 12.0                           # the hut's floor and its ceiling
++HUT = rect(-44.0, 12.0, -36.0, -12.0)
++MID = -14.0                                  # the wall between its two rooms
++PEN = rect(34.0, 62.0, -20.0, 6.0)
++
++# ------------------------------------------------ the things that belong to it
++cat.extend("penguins", {
++    "fish_crate": cat.thing("Crate of fish", (2.2, 1.6, 1.6), 40, [
++        B(0.0, 0.0, 0.0, 2.2, 1.0, 1.6, WOOD, dec="planks"),
++        B(0.0, 1.0, 0.0, 1.9, 0.1, 1.3, "#e8f4fa"),
++        S(-0.4, 1.0, 0.1, 1.0, 0.4, 0.5, "#8aa0b0"), S(0.5, 1.05, -0.2, 0.9, 0.4, 0.45, "#a8bcc8"),
++    ], tags=["small"]),
++    "fuel_drum": cat.thing("Fuel drum", (1.8, 2.8, 1.8), 70, [
++        C(0.0, 0.0, 0.0, 1.7, 2.7, 1.7, RED, m="metal"),
++        C(0.0, 0.8, 0.0, 1.8, 0.16, 1.8, "#a82a1a", m="metal"), C(0.0, 1.8, 0.0, 1.8, 0.16, 1.8, "#a82a1a", m="metal"),
++        C(0.5, 2.7, 0.0, 0.3, 0.1, 0.3, "#3a3a3a", m="metal"),
++    ], speed=0.95, tags=["metal"]),
++    "snow_globe": cat.thing("Snow globe", (1.2, 1.5, 1.2), 20, [
++        C(0.0, 0.0, 0.0, 1.1, 0.4, 1.1, "#7a3a24"), S(0.0, 0.3, 0.0, 1.2, 1.2, 1.2, "#cfeaff"),
++        B(0.0, 0.45, 0.0, 0.4, 0.5, 0.4, "#2a2a30"),
++    ], speed=1.15, tags=["small", "table"]),
++})
++
++
++def _ground(b: ArenaArea, rng: random.Random) -> None:
++    ground(b, GROUND, soil="#a8c0d0", material="")
++    perimeter(b, 14.0, ICE, cap="#ffffff", rng=rng, ragged=16.0)
++    backdrop(b, "peaks", 0.0, rng, ["#c8dcea", "#dceaf4", "#b0c8da"])
++    skirt_ring(b, "#dceaf4")
++    # terraces down to the shore: every tier sits on the ground, none overlap
++    for i in range(3):
++        slab(b, rect(-70.0, 70.0, 44.0 + i * 10.0, 54.0 + i * 10.0), 1.2 + i * 1.2, 1.2 + i * 1.2,
++             ("#e4f0f8", "#d4e6f2", "#c4dcec")[i])
++    tiled(b, rect(-44.0, 30.0, -11.0, 8.0), 0.0, "#d0e2ee", "ea_earth", 12.0)
++
++
++def _hut(b: ArenaArea) -> None:
++    x0, x1, z0, z1 = HUT
++    inner = rect(x0 + T, x1 - T, z0 + T, z1 - T)
++    slab(b, HUT, F, F, STEEL)
++    tiled(b, inner, F, "#b8906a", "planks", 8.0)
++    doors = [(-32.0, -26.0, F, F + 8.5), (-4.0, 2.0, F, F + 8.5)]
++    wall_with(b, "x", z1 - T / 2.0, T, x0 + T, x1 - T, F, TOP, RED, doors,
++              [(-40.0, -35.0, F + 3.0, F + 7.0), (-22.0, -16.0, F + 3.0, F + 7.0)], out=1)
++    wall_with(b, "x", z0 + T / 2.0, T, x0 + T, x1 - T, F, TOP, RED, (),
++              [(-36.0, -26.0, F + 3.0, F + 7.0), (-8.0, 4.0, F + 3.0, F + 7.0)], out=-1)
++    for x, out in ((x0 + T / 2.0, -1), (x1 - T / 2.0, 1)):
++        wall_with(b, "z", x, T, z0, z1, F, TOP, RED, (), [(-28.0, -20.0, F + 3.0, F + 7.0)], out=out)
++    wall_with(b, "z", MID, 0.6, z0 + T, z1 - T, F, TOP, "#e8dcc8", [(-26.0, -20.0, F, F + 8.5)], ())
++    slab(b, inner, TOP + 0.6, 0.6, "#5a6470")
++    stepped_roof(b, rect(x0 - 1.0, x1 + 1.0, z0 - 1.0, z1 + 1.0), TOP + 0.6, "#ffffff", tiers_n=3, rise=1.4)
++    for a, c in ((-33.0, -25.0), (-5.0, 3.0)):
++        flight(b, "z", z1 + 2.4, z1, a, c, 0.0, F, STEEL, fill=0.0)
++    wall_sign(b, -10.0, 10.0, z1 + 0.35, 10.0, 1.6, sign_decal("STATION ZERO", RED, "#ffffff", 6.2), "z+", RED)
++    # the bunk room, the galley: fixed furniture (stamp) and things to be (place)
++    for x in (-39.0, -29.0, -20.0):
++        stamp(b, fx.bed("#3a6ab0", 6.0, 9.0), x, z0 + T + 4.8, F)
++    stamp(b, fx.counter(12.0), 0.0, z0 + T + 1.8, F)
++    stamp(b, fx.table(8.0, 4.0), -4.0, -22.0, F)
++    for x, z, key, y, q in ((-41.0, -15.0, "armchair", F, 1), (-34.0, -23.0, "fuel_drum", F, 0),
++                            (-24.0, -15.0, "footstool", F, 0), (-17.0, -23.5, "space_helmet", F, 0),
++                            (-4.0, -22.0, "snow_globe", F + fx.TABLE_TOP, 0), (-2.0, -22.4, "teapot", F + fx.TABLE_TOP, 0),
++                            (3.0, -34.0, "fish_crate", F + fx.COUNTER_TOP, 0), (-3.0, -34.0, "stock_pot", F + fx.COUNTER_TOP, 0),
++                            (-4.0, -18.4, "dining_chair", F, 2), (8.0, -16.0, "bin", F, 0), (-11.0, -33.0, "log_basket", F, 0)):
++        place(b, key, x, z, y, q)
++
++
++def _yard(b: ArenaArea, rng: random.Random) -> None:
++    for x, z, key, q in ((-50.0, -20.0, "fuel_drum", 0), (-52.5, -18.0, "fuel_drum", 0), (-60.0, 20.0, "fish_crate", 1),
++                         (20.0, 16.0, "fish_crate", 0), (24.0, -30.0, "box_pallet", 0), (-20.0, 24.0, "beacon", 0),
++                         (50.0, 24.0, "spare_tyre", 0), (10.0, 30.0, "traffic_cone", 0), (-36.0, 30.0, "oars", 0),
++                         (64.0, -50.0, "satellite_model", 0), (-64.0, -56.0, "lifebuoy", 0)):
++        place(b, key, x, z, 0.0, q)
++    for i, (x, z) in enumerate(((-40.0, 49.0), (0.0, 59.0), (40.0, 69.0))):
++        place(b, ("lawn_flamingo", "treasure_chest", "fish_crate")[i], x, z, 1.2 + i * 1.2)
++    # live props (what the twist may pick up): drawn by the client, one box to walk into
++    for x, z in ((-8.0, 14.0), (0.0, 18.0), (-30.0, 6.0)):
++        place(b, "snow_globe", x, z, 0.0, live=True)
++
++
++def _pen(b: ArenaArea) -> None:
++    x0, x1, z0, z1 = PEN
++    slab(b, rect(x0 + T, x1 - T, z0 + T, z1 - T), 0.4, 0.4, STEEL)
++    wall_with(b, "x", z1 - T / 2.0, T, x0 + T, x1 - T, 0.0, TOP, "#4a6a8a", [(45.0, 51.0, 0.4, 9.4)], ())
++    wall_with(b, "x", z0 + T / 2.0, T, x0 + T, x1 - T, 0.0, TOP, "#4a6a8a", (), ())
++    for x in (x0 + T / 2.0, x1 - T / 2.0):
++        wall_with(b, "z", x, T, z0, z1, 0.0, TOP, "#4a6a8a", (), ())
++    slab(b, rect(x0 - 1.0, x1 + 1.0, z0 - 1.0, z1 + 1.0), TOP + 0.8, 0.8, "#ffffff")
++    pen_door(b, "x", z1 - T / 2.0, 45.0, 51.0, 0.4, 9.4, T, "#c8a030")      # the only way out
++
++
++def _rigs(b: ArenaArea) -> None:
++    rig(b, "pp_weather", 0.0, 0.0, 0.0, weather="snow", wind=[0.7, 0.2])
++    rig(b, "pp_birds", 0.0, 40.0, 30.0, bird="gull", n=5, r=34.0)
++    rig(b, "pp_smoke", -30.0, TOP + 6.0, -24.0, n=6)
++    rig(b, "penguins_flag", 24.0, 0.0, 0.0, h=16.0)
++
++
++def _meta(b: ArenaArea) -> None:
++    # the rooms the rules know by name: their inner walls, the heights feet are at in them, a place to stand
++    room(b, "the bunk room", rect(-43.0, MID - 0.3, -35.0, -13.0), F, F + 8.0, (-30.0, F, -18.0))
++    room(b, "the galley", rect(MID + 0.3, 11.0, -35.0, -13.0), F, F + 8.0, (2.0, F, -28.0))
++    for x, y, z in ((-30.0, F, -18.0), (4.0, F, -18.0), (-20.0, 0.0, 0.0), (10.0, 0.0, 10.0), (-50.0, 0.0, 10.0),
++                    (-10.0, 0.0, 34.0), (30.0, 0.0, 34.0), (-60.0, 0.0, -40.0), (20.0, 0.0, -50.0)):
++        b.team_spawn("props", x, y + 0.6, z, yaw=math.pi)                    # the hiders (8 or more)
++    for x in (40.0, 45.0, 51.0, 56.0):
++        for z in (-14.0, -7.0):
++            b.team_spawn("hunters", x, 1.0, z, yaw=0.0)                      # the seekers, in the pen
++    b.mark("pen", 48.0, 1.0, -8.0, r=12.0)
++    spots = Spots(b)
++    for level, x, z in ((F, -24.5, -20.0), (F, -36.0, -16.0), (F, 8.0, -22.0), (F, -10.0, -28.0), (F, 2.0, -16.0),
++                        (0.0, -56.0, -24.0), (0.0, -48.0, 0.0), (0.0, -20.0, 18.0), (0.0, 16.0, 22.0), (0.0, 26.0, -36.0),
++                        (0.0, 70.0, -40.0), (0.0, 70.0, 20.0), (0.0, -70.0, 30.0), (0.0, -20.0, -50.0), (0.0, 40.0, -50.0),
++                        (1.2, -60.0, 49.0), (1.2, 10.0, 49.0), (2.4, -20.0, 59.0), (2.4, 50.0, 59.0), (3.6, 0.0, 69.0),
++                        (3.6, -50.0, 69.0), (0.0, -30.0, 38.0), (0.0, 60.0, 34.0), (0.0, -72.0, -10.0)):
++        spots.mark("hide", level, x, z)                                      # where the bots hide
++    for level, x, z, name in ((F, -28.0, -18.0, "the bunk room"), (F, 0.0, -18.0, "the galley"), (0.0, -14.0, 6.0, "the yard"),
++                              (0.0, -58.0, -6.0, "the drums"), (0.0, 0.0, -52.0, "the back of the hut"), (0.0, 48.0, 20.0, "the garage"),
++                              (1.2, -30.0, 49.0, "the first terrace"), (3.6, 30.0, 69.0, "the shore")):
++        spots.mark("search", level, x, z, name=name)                         # where they look
++        b.landmark(x, z, name)
++    b.camera(30.0, 26.0, 40.0, -14.0, 4.0, -14.0)
++    b.camera(-60.0, 18.0, 36.0, 0.0, 4.0, 0.0)
++    b.camera(-40.0, 9.0, -14.6, -26.0, 4.0, -30.0)
++    b.extra.update({"accent": RED, "twist": "huddle", "pen_key": "pen", "round_seconds": 200.0,
++                    "rookery": b.at(-10.0, 0.0, 26.0)})
++    if spots.dropped:
++        b.extra["dropped_spots"] = [list(d) for d in spots.dropped]
++
++
++def build(b: ArenaArea) -> None:
++    rng = random.Random(1911)
++    _ground(b, rng)
++    _hut(b)
++    _yard(b, rng)
++    _pen(b)
++    _rigs(b)
++    _meta(b)
++    cat.finish(b, "footstool")               # last: the starter is something plain, small and common
+diff --git a/app/game/worlds/area_rules/prop_panic/penguins.py b/app/game/worlds/area_rules/prop_panic/penguins.py
+new file mode 100644
+index 0000000..a1db746
+--- /dev/null
++++ b/app/game/worlds/area_rules/prop_panic/penguins.py
+@@ -0,0 +1,125 @@
++"""The huddle: Penguin Station Zero's twist.
++
++A dozen penguins wander the station.  A hider who keeps still too long has
++the nearest of them waddle over and huddle round it; once three are there
++it is shown up for as long as they stay.  Moving off breaks the huddle, and
++a taunt sends them running.
++"""
++from __future__ import annotations
++
++import math
++
++from ...prop_twists import Twist, flat, r2, register
++
++PENGUINS = 12
++WADDLE, RUN = 5.0, 11.0
++STILL = 14.0               # a hider this long still is worth a look
++REACH = 45.0               # how far off a penguin notices
++CROWD = 4                  # how many come
++BORED = 9.0                # how long they stay
++REST = 25.0                # and how long they then leave that hider alone
++SHOO = 14.0
++
++
++@register
++class Huddle(Twist):
++    kind = "huddle"
++    every = None                                   # always about: everything is in tick
++    stat = "pp_huddle"
++    award = ("Penguin Whisperer", "found %d hiders by their huddle")
++    welcome = ("The penguins are curious: keep still too long and they huddle round you for everyone "
++               "to see. Move now and then, or taunt to scare them off.")
++    knows = "Penguins huddle round any hider who has kept still too long, and show it up."
++    leads = {"huddle": ["follow the penguins", "theyre round something", "penguins got one"]}
++    lead_names = {"huddle": "huddle of penguins"}
++    tests = (("the penguins huddle round somebody", lambda c: c["huddles"] > 0,
++              lambda c: "%d huddles, %d shown up, %d shooed off" % (c["huddles"], c["shown"], c["shooed"])),)
++
++    def setup(self, area, extra, points):
++        home = extra.get("rookery") or area["centre"]
++        self.flock = [dict(self.walker(self.roam(home, 30.0), WADDLE), id=i, round=0, wait=0.0, a=0.0)
++                      for i in range(PENGUINS)]
++        self.crowds = {}                           # pid -> {"since": when three were there, or 0}
++        self.rest = {}                             # pid -> not again before
++        self.scares = []
++
++    def tick(self, props, dt, moment):
++        for prop in props:
++            if prop.pid not in self.crowds and self.still_for(prop) > STILL and \
++                    self.rest.get(prop.pid, 0.0) < moment and len(self.crowds) < 2:
++                self.gather(prop)
++        for pid, crowd in list(self.crowds.items()):
++            prop = self.player(pid)
++            mine = [g for g in self.flock if g["round"] == pid]
++            if prop is None or self.still_for(prop) < 1.0 or not mine or \
++                    (crowd["since"] and moment > crowd["since"] + BORED):
++                self.scatter(pid, moment)
++                continue
++            there = sum(1 for g in mine if flat(g["p"], prop.pos) < 5.0)
++            if there >= 3 and not crowd["since"]:
++                crowd["since"] = moment
++                self.count("huddles")
++                self.event("pp_huddle", prop, what=self.place_name(prop.pos))
++                self.say("huddle", id=pid, p=r2(prop.pos))
++            if crowd["since"]:
++                self.show_up(prop, 2.0)            # again and again: it shows while they stay
++        for g in self.flock:
++            if self.step(g, dt, RUN if g["round"] or g["wait"] < 0.0 else None):
++                continue
++            if g["round"]:                         # there: face the one in the middle
++                prop = self.player(g["round"])
++                if prop is not None:
++                    g["yaw"] = math.atan2(prop.pos[0] - g["p"][0], prop.pos[2] - g["p"][2])
++            elif g["wait"] <= 0.0:
++                g["wait"] = moment + self.rng.uniform(2.0, 8.0)
++            elif moment > g["wait"]:
++                g["wait"] = 0.0
++                self.send(g, self.roam(g["p"], 40.0))
++
++    def gather(self, prop):
++        near = sorted((g for g in self.flock if not g["round"]), key=lambda g: flat(g["p"], prop.pos))
++        near = [g for g in near if flat(g["p"], prop.pos) < REACH][:CROWD]
++        if len(near) < 3:
++            return
++        self.crowds[prop.pid] = {"since": 0.0}
++        for i, g in enumerate(near):
++            a = i * math.tau / len(near)
++            g["round"] = prop.pid
++            self.send(g, [prop.pos[0] + math.sin(a) * 3.0, prop.pos[1], prop.pos[2] + math.cos(a) * 3.0])
++
++    def scatter(self, pid, moment):
++        self.crowds.pop(pid, None)
++        self.rest[pid] = moment + REST
++        for g in self.flock:
++            if g["round"] == pid:
++                g["round"], g["wait"] = 0, -1.0
++                self.send(g, self.roam(g["p"], 30.0))
++
++    def taunted(self, prop, worth):
++        if any(g["round"] == prop.pid and flat(g["p"], prop.pos) < SHOO for g in self.flock):
++            self.count("shooed")
++            self.scatter(prop.pid, self.now)
++        return worth
++
++    # ---- what the clients draw: [id, x, y, z, yaw, huddling]
++    def snapshot(self):
++        return {"p": [[g["id"]] + r2(g["p"]) + [round(g["yaw"], 2), 1 if g["round"] else 0]
++                      for g in self.flock]}
++
++    def me(self, player):
++        if not self.is_hider(player):
++            return {}
++        left = STILL - self.still_for(player)
++        return {"still": max(0, int(left))} if left < 6.0 else {}
++
++    # ---- the bots
++    def bot_job(self, brain, mind, moment):
++        """A hider with its wits about it shuffles along before they notice."""
++        p = brain.p
++        if not mind.get("hidden") or self.still_for(p) < STILL - 3.0 or not self.wits(brain, str(int(moment // 60))):
++            return False
++        return self.relocate(brain, ok=lambda h: flat(h, p.pos) > 8.0, within=40.0,
++                             doing="shuffling along before the penguins notice")
++
++    def bot_suspect(self, prop):
++        return 0.5 if (self.crowds.get(prop.pid) or {}).get("since") else 0.0
+diff --git a/app/game/worlds/prop_panic.py b/app/game/worlds/prop_panic.py
+index 341720a..ad3ae68 100644
+--- a/app/game/worlds/prop_panic.py
++++ b/app/game/worlds/prop_panic.py
+@@ -69,6 +69,10 @@ named after them:
+ ``twister``   the Big Red Barn: a tornado crosses the farm along a track everyone
+               is shown; a hider in the open it passes over is thrown somewhere
+               else and shown up.  One with a roof over it is safe.
++
++Every place built since brings its twist in files of its own: a class made
++from app/game/worlds/prop_twists.py (``self.plug`` here), kept in
++app/game/worlds/area_rules/prop_panic/.
+ """
+ from __future__ import annotations
+ 
+@@ -78,6 +82,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+ from .. import instance as engine
+ from ..instance import EYE_HEIGHT, JUMP_SPEED, MAX_HEALTH, Player, ray_aabb
+ from ..maps.events import prop_panic as pp_map
++from . import area_rules, prop_twists
+ from .arena import NEVER, ArenaWorld
+ 
+ HIDE_TOOLS = ("pp_taunt", "pp_decoy", "pp_scurry")
+@@ -253,6 +258,12 @@ TWIST_TEXT["twister"] = (
+     "in the open it passes over is thrown somewhere else and shown up -- get under a roof.",
+     "A twister throws any hider in the open that it passes over -- get under a roof.")
+ 
++# the twists of the places that bring files of their own
++area_rules.load("prop_panic")
++for _kind, _twist in prop_twists.TWISTS.items():
++    assert _kind not in CYCLES and _kind not in ("cat", "blackout", "sale", "alarm"), _kind
++    TWIST_TEXT[_kind] = (_twist.welcome, _twist.knows)
++
+ 
+ def _defaults() -> Dict[str, Any]:
+     if not DEFAULTS:
+@@ -321,7 +332,7 @@ def _kit(role: str) -> List[Dict[str, Any]]:
+     ]
+ 
+ 
+-class PropPanicWorld(ArenaWorld):
++class PropPanicWorld(prop_twists.Handling, ArenaWorld):
+     MAP = pp_map
+     TEAMS = ("red", "blue")
+     TEAM_NAMES = {"red": "Dust Bunnies", "blue": "Feather Dusters"}
+@@ -377,8 +388,10 @@ class PropPanicWorld(ArenaWorld):
+         self.counts: Dict[str, int] = {"found": 0, "disguised": 0, "taunts": 0, "decoys": 0,
+                                        "cat": 0, "dark": 0, "sale": 0, "alarm": 0,
+                                        "wrong": 0, "sniffs": 0, "glitter": 0}
+-        for kind in CYCLES:
++        for kind in list(CYCLES) + list(prop_twists.TWISTS):
+             self.counts[kind] = 0
++        self.plug: Optional[prop_twists.Twist] = None      # the place's own twist, if it brings one
++        self.handling_reset()
+ 
+     def round_setup(self) -> None:
+         area = self.area
+@@ -397,6 +410,8 @@ class PropPanicWorld(ArenaWorld):
+             lo, hi = hull_box(d["p"], size)
+             self.decor.append({"i": i, "k": d["k"], "p": list(d["p"]), "q": int(d.get("q", 0)),
+                                "lo": lo, "hi": hi})
++            if d.get("live"):
++                self.decor[-1]["live"] = True
+         self.decor_grid = {}
+         for entry in self.decor:
+             key = (int(entry["p"][0] // 24), int(entry["p"][2] // 24))
+@@ -436,11 +451,15 @@ class PropPanicWorld(ArenaWorld):
+             self._tw_call("setup", [], moment)
+         for player in self.players.values():
+             self._clear(player)
++        self.handling_reset()
++        self.plug = prop_twists.make(self, self.twist)
++        if self.plug is not None:
++            self.plug._setup(area)
+ 
+     def _clear(self, player: Player) -> None:
+         for key in ("dis", "q", "dis_at", "taunt_at", "decoys", "scurry_until", "scurry_at",
+                     "sniff_at", "glitter", "pp_mind", "pp_hp", "last_pos", "last_at",
+-                    "moved_at", "role"):
++                    "moved_at", "still_at", "role", "pp_size", "pp_hop", "pp_push"):
+             player.extra.pop(key, None)
+ 
+     # ------------------------------------------------------------- teams
+@@ -486,6 +505,8 @@ class PropPanicWorld(ArenaWorld):
+             player.extra.pop("dis", None)
+             self.set_loadout(player, _kit("hunter"), quiet=True)
+             self.broadcast({"t": "ppd", "id": player.pid, "k": "", "q": 0})
++        if self.plug is not None:
++            self.plug.spawned(player)
+ 
+     def reset_player(self, player: Player) -> None:
+         self._clear(player)
+@@ -508,7 +529,18 @@ class PropPanicWorld(ArenaWorld):
+ 
+     def on_player_ready(self, player: Player) -> None:
+         super().on_player_ready(player)
+-        player.send({"t": "ppall", "d": self._disguises(), "decoys": self._decoy_list()})
++        news = {"t": "ppall", "d": self._disguises(), "decoys": self._decoy_list()}
++        if self.live:
++            news["props"] = self.live_moved()
++        player.send(news)
++        if self.plug is not None and self.phase == "active":
++            self.plug.join(player)
++
++    def on_player_leave(self, player: Player) -> None:
++        super().on_player_leave(player)
++        self._forget_handled(player.pid)
++        if self.plug is not None:
++            self.plug.left(player)
+ 
+     # ========================================================== disguises
+     def _become(self, player: Player, key: str, quarter: int, quiet: bool = False,
+@@ -523,19 +555,38 @@ class PropPanicWorld(ArenaWorld):
+         hp = float(self.kinds[key].get("hp", 50))
+         player.health = max(1.0, round(hp * frac, 1))
+         player.extra["pp_hp"] = hp
+-        self.broadcast({"t": "ppd", "id": player.pid, "k": key, "q": player.extra["q"]})
++        self.broadcast(self._dressed(player, key))
+         if not first:
+             self._stat(player, "disguises")
+             self.badge(player, "pp_disguises")
+             self.counts["disguised"] += 1
+             if not quiet:
+                 player.send({"t": "ppx", "k": "became", "what": self.kinds[key]["name"]})
++        if self.plug is not None and not first and old != key:
++            self.plug.changed(player, key, old or "")
+         self._send_me(player, force=True)
+         return True
+ 
++    def _dressed(self, player: Player, key: str) -> Dict[str, Any]:
++        """What everybody is told a hider looks like."""
++        news = {"t": "ppd", "id": player.pid, "k": key, "q": int(player.extra.get("q", 0))}
++        if player.extra.get("pp_size"):
++            news["s"] = player.extra["pp_size"]
++        return news
++
++    def hull_of(self, player: Player) -> Tuple[float, float, float]:
++        """A hider's hull as it stands: its thing's size, the way it is turned
++        and as big as a twist has made it."""
++        w, h, d = hull_size(self.kinds, player.extra.get("dis") or self.starter,
++                            int(player.extra.get("q", 0)))
++        k = player.extra.get("pp_size")
++        return (w * k, h * k, d * k) if k else (w, h, d)
++
++    def hull_at(self, pos: Sequence[float], key: str, quarter: int) -> Tuple[List[float], List[float]]:
++        return hull_box(pos, hull_size(self.kinds, key, quarter))
++
+     def _hull(self, player: Player) -> Tuple[List[float], List[float]]:
+-        key = player.extra.get("dis") or self.starter
+-        return hull_box(player.pos, hull_size(self.kinds, key, int(player.extra.get("q", 0))))
++        return hull_box(player.pos, self.hull_of(player))
+ 
+     def hull_fits(self, x: float, y: float, z: float, size: Sequence[float]) -> bool:
+         """Is there room for a hull of ``size`` standing at (x, y, z)?"""
+@@ -564,6 +615,8 @@ class PropPanicWorld(ArenaWorld):
+             if not (0 <= index < len(self.decor)):
+                 return None
+             entry = self.decor[index]
++            if entry.get("held"):
++                return None
+             centre = [(entry["lo"][i] + entry["hi"][i]) / 2.0 for i in range(3)]
+             if math.dist(eye, centre) > DISGUISE_REACH + 4.0:
+                 return None
+@@ -605,6 +658,8 @@ class PropPanicWorld(ArenaWorld):
+ 
+     # ============================================================== input
+     def use(self, player: Player, message: Dict[str, Any]) -> None:
++        if self.plug is not None and self.phase == "active" and self.plug._act(player, message):
++            return
+         if not self.is_prop(player):
+             return
+         if self.locked(player):
+@@ -624,23 +679,41 @@ class PropPanicWorld(ArenaWorld):
+             self.use(player, message)
+         elif kind == "spin":
+             self.spin(player)
++        elif kind == "twist":
++            # (E, when the client was told it is the twist's: if it is not any
++            # more, it does nothing rather than change a hider's disguise)
++            if self.plug is not None and self.phase == "active":
++                self.plug._act(player, message)
++        elif self.plug is not None and self.in_play(player):
++            self.plug.action(player, str(kind), message)
+ 
+     def spin(self, player: Player) -> None:
+-        if not self.is_prop(player) or not self.in_play(player):
++        if not self.is_prop(player) or not self.in_play(player) or self.helpless(player):
+             return
+         key = player.extra.get("dis") or self.starter
+         q = (int(player.extra.get("q", 0)) + 1) % 4
+         player.extra["q"] = q
+-        self.broadcast({"t": "ppd", "id": player.pid, "k": key, "q": q})
++        self.broadcast(self._dressed(player, key))
+         self._send_me(player, force=True)
+ 
+     def held_still(self, player: Player) -> bool:
+         """Eyes shut: the seekers stand stock still in the pen through the
+-        whole countdown while the hiders find their places."""
++        whole countdown while the hiders find their places.  (Or somebody a
++        twist has turned to stone, or carried off.)"""
++        if self.helpless(player):
++            return True
+         return self.phase == "setup" and self.in_play(player) and not self.is_prop(player) \
+             and player.team in self.TEAMS
+ 
+     def move_scale(self, player: Player) -> float:
++        speed = self._own_speed(player)
++        if self.plug is not None:
++            scale = self.plug.move_scale(player)
++            if scale is not None:
++                speed *= max(0.0, scale)
++        return speed
++
++    def _own_speed(self, player: Player) -> float:
+         if not self.is_prop(player):
+             return 1.0
+         moment = engine.now()
+@@ -650,7 +723,7 @@ class PropPanicWorld(ArenaWorld):
+         return speed
+ 
+     def can_fire(self, player: Player) -> bool:
+-        return self.phase == "active" and self.in_play(player)
++        return self.phase == "active" and self.in_play(player) and not self.helpless(player)
+ 
+     # ============================================================ the kit
+     def custom_fire(self, player: Player, stats: Dict[str, Any], direction: List[float],
+@@ -781,6 +854,8 @@ class PropPanicWorld(ArenaWorld):
+         close = any(math.dist(h.pos, prop.pos) < 12.0 for h in near)
+         last = len(self.props_alive()) == 1 and self.started_hiders >= 3
+         worth = (2 + min(4, len(near))) * (3 if last else 1)
++        if self.plug is not None:
++            worth = int(self.plug.taunted(prop, worth))
+         prop.score += worth
+         self.counts["taunts"] += 1
+         self._stat(prop, "taunts")
+@@ -807,18 +882,20 @@ class PropPanicWorld(ArenaWorld):
+             return
+         key = prop.extra.get("dis") or self.starter
+         q = int(prop.extra.get("q", 0))
+-        size = hull_size(self.kinds, key, q)
+-        lo, hi = hull_box(prop.pos, size)
++        lo, hi = self._hull(prop)
+         prop.extra["decoys"] = left - 1
+         self.decoy_seq += 1
+         decoy = {"id": self.decoy_seq, "k": key, "q": q, "p": [round(v, 2) for v in prop.pos],
+                  "lo": lo, "hi": hi, "owner": prop.pid}
++        if prop.extra.get("pp_size"):
++            decoy["s"] = prop.extra["pp_size"]
+         self.decoys.append(decoy)
+         self.broadcast({"t": "ppx", "k": "decoy", "d": self._decoy_entry(decoy)})
+         self._send_me(prop, force=True)
+ 
+     def _decoy_entry(self, decoy: Dict[str, Any]) -> List[Any]:
+-        return [decoy["id"], decoy["k"], decoy["p"][0], decoy["p"][1], decoy["p"][2], decoy["q"]]
++        entry = [decoy["id"], decoy["k"], decoy["p"][0], decoy["p"][1], decoy["p"][2], decoy["q"]]
++        return entry + [decoy["s"]] if decoy.get("s") else entry
+ 
+     def _decoy_list(self) -> List[List[Any]]:
+         return [self._decoy_entry(d) for d in self.decoys]
+@@ -867,6 +944,7 @@ class PropPanicWorld(ArenaWorld):
+         # a found hider is out of this round, watching the rest
+         victim.respawn_at = NEVER
+         victim.extra["out"] = True
++        self._forget_handled(victim.pid)
+         self.counts["found"] += 1
+         key = victim.extra.get("dis") or self.starter
+         self.broadcast({"t": "ppx", "k": "found", "id": victim.pid,
+@@ -886,16 +964,22 @@ class PropPanicWorld(ArenaWorld):
+                 if stat:
+                     self.badge(killer, stat)
+                     self._stat(killer, reveal["why"])
++                elif reveal.get("tw") and self.plug is not None:
++                    self._plug_credit(killer)
+             elif self.twist in CYCLES and self._tw_call("credit", [], moment, victim):
+                 # a twist that gives hiders away without a reveal (the
+                 # transfiguration) credits a find made while it holds
+                 self.badge(killer, "pp_" + self.twist)
+                 self._stat(killer, self.twist)
++            elif self.plug is not None and self.plug.credit(victim, moment):
++                self._plug_credit(killer)
+             if self.dark.get("on") and self.twist == "blackout":
+                 self.badge(killer, "pp_dark")
+             self._event("pp_found", killer, killer.team, victim=victim.username,
+                         what=self.kinds.get(key, {}).get("name", "a prop"),
+                         where=self._place(victim.pos))
++        if self.plug is not None:
++            self.plug.found(victim, killer)
+         left = self.props_alive()
+         if len(left) == 1 and self.started_hiders >= 3 and not self.last_called:
+             self.last_called = True
+@@ -906,6 +990,12 @@ class PropPanicWorld(ArenaWorld):
+             self._event("pp_last", last, last.team)
+         self._broadcast_state()
+ 
++    def _plug_credit(self, seeker: Player) -> None:
++        """A find the place's own twist gave away: its badge, its award."""
++        self.badge(seeker, self.plug.stat or "pp_" + self.plug.kind)
++        self._stat(seeker, self.plug.kind)
++        self.plug.count("credited")
++
+     # ============================================================== rounds
+     def on_live(self) -> None:
+         moment = engine.now()
+@@ -918,6 +1008,10 @@ class PropPanicWorld(ArenaWorld):
+             self.sale["next"] = moment + self.rng.uniform(*SALE_EVERY) * 0.6
+         elif self.twist in CYCLES:
+             self.tw["next"] = moment + self.rng.uniform(*CYCLES[self.twist][0]) * 0.55
++        elif self.plug is not None:
++            for prop in self.props_alive():
++                prop.extra["still_at"] = moment        # (the countdown does not count)
++            self.plug._live(moment)
+         self.broadcast({"t": "ppx", "k": "release"})
+         self.system_message("Ready or not, here they come! %s are out of the pen." %
+                             self.team_name(self.seekers))
+@@ -954,10 +1048,18 @@ class PropPanicWorld(ArenaWorld):
+             return
+         last = prop.extra.get("last_pos") or list(prop.pos)
+         moved = math.hypot(prop.pos[0] - last[0], prop.pos[2] - last[2])
+-        if moved > MOVING * 0.5 or abs(prop.pos[1] - last[1]) > 0.8:
++        went = moved > MOVING * 0.5 or abs(prop.pos[1] - last[1]) > 0.8
++        if went:
+             prop.extra["moved_at"] = moment
++        if went or "still_at" not in prop.extra:
++            prop.extra["still_at"] = moment
+         prop.extra["last_pos"] = list(prop.pos)
+         prop.extra["last_at"] = moment
++        if self.plug is not None and self.phase == "active":
++            if went:
++                self.plug.moved(prop, moved, moment)
++            else:
++                self.plug.stayed(prop, moment - prop.extra["still_at"], moment)
+ 
+     def moving(self, prop: Player) -> bool:
+         return engine.now() - float(prop.extra.get("moved_at", -9.0)) < 0.8
+@@ -1016,6 +1118,9 @@ class PropPanicWorld(ArenaWorld):
+             self._spot_tick(props, dt, moment)
+         elif self.twist in CYCLES:
+             self._cycle_tick(props, dt, moment)
++        elif self.plug is not None:
++            self._carry_tick(moment)
++            self.plug._tick(props, dt, moment)
+ 
+     # ---- the cycle the newer twists run on
+     def _tw_call(self, stage: str, props: List[Player], moment: float, *more: Any) -> Any:
+@@ -1552,6 +1657,8 @@ class PropPanicWorld(ArenaWorld):
+         return GRAVITY_LOW
+ 
+     def bot_gravity(self, player: Player) -> float:
++        if self.plug is not None:
++            return self.plug.gravity(player)
+         return self.gravity_for(player)
+ 
+     def _gravity_spot(self, props: List[Player], moment: float, spot: Sequence[float]) -> float:
+@@ -1979,9 +2086,11 @@ class PropPanicWorld(ArenaWorld):
+             walker["yaw"] = math.atan2(dx, dz)
+             step = 0.0
+ 
+-    def _room_for(self, prop: Player, key: str) -> Optional[Tuple[float, float, int]]:
+-        """Where (and which way round) a hider can be ``key``: where it
+-        stands, turned if need be, or a short step aside."""
++    def _room_for(self, prop: Player, key: str, scale: float = 1.0
++                  ) -> Optional[Tuple[float, float, int]]:
++        """Where (and which way round) a hider can be ``key`` (``scale``
++        times its size): where it stands, turned if need be, or a short step
++        aside."""
+         q0 = int(prop.extra.get("q", 0))
+         x, y, z = prop.pos
+         for dist in (0.0, 0.7, 1.4, 2.1):
+@@ -1989,20 +2098,24 @@ class PropPanicWorld(ArenaWorld):
+                 a = k * math.pi / 4.0
+                 px, pz = x + math.cos(a) * dist, z + math.sin(a) * dist
+                 for q in (q0, (q0 + 1) % 4):
+-                    if self.hull_fits(px, y, pz, hull_size(self.kinds, key, q)) and \
++                    w, h, d = hull_size(self.kinds, key, q)
++                    if self.hull_fits(px, y, pz, (w * scale, h * scale, d * scale)) and \
+                             (not dist or self.hull_fits(px, y, pz, BODY_BOX)):
+                         return (px, pz, q)
+         return None
+ 
+     def locked(self, player: Player) -> bool:
+         """Held in a shape by a twist (the transfiguration): no changing."""
+-        return self.tw_on() and float(player.extra.get("dis_at", 0.0)) > engine.now()
++        if self.helpless(player):
++            return True
++        return self.twist in CYCLES and self.tw_on() and \
++            float(player.extra.get("dis_at", 0.0)) > engine.now()
+ 
+     def tw_on(self) -> bool:
+-        return self.twist in CYCLES and self.tw.get("phase") == "on"
++        return (self.twist in CYCLES or self.plug is not None) and self.tw.get("phase") == "on"
+ 
+     def tw_warning(self) -> bool:
+-        return self.twist in CYCLES and self.tw.get("phase") == "warn"
++        return (self.twist in CYCLES or self.plug is not None) and self.tw.get("phase") == "warn"
+ 
+     def _reveal(self, prop: Player, why: str, seconds: float) -> None:
+         moment = engine.now()
+@@ -2257,6 +2370,8 @@ class PropPanicWorld(ArenaWorld):
+         for p in self.players.values():
+             if p.team == self.hiders and self.in_play(p):
+                 out[str(p.pid)] = [p.extra.get("dis") or self.starter, int(p.extra.get("q", 0))]
++                if p.extra.get("pp_size"):
++                    out[str(p.pid)].append(p.extra["pp_size"])
+         return out
+ 
+     # ========================================================== the end
+@@ -2279,6 +2394,10 @@ class PropPanicWorld(ArenaWorld):
+                 self.badge(player, "pp_area_" + self.area_id, 1, "max")
+         self.decoys = []
+         self.reveals = {}
++        for player in list(self.players.values()):
++            if player.pid in self.carried and self.in_play(player):
++                self.put_player(player, self.carried[player.pid]["path"][-1])
++            self.thaw(player)
+ 
+     def results_rows(self) -> List[Dict[str, Any]]:
+         rows = []
+@@ -2311,7 +2430,17 @@ class PropPanicWorld(ArenaWorld):
+                   "decoy_hits": ("Decoy Duck", "fooled %d seekers with decoys"),
+                   "disguises": ("Quick Change", "changed disguise %d times"),
+                   "wrong": ("Trigger Happy", "made %d wrong guesses")}
+-        for key in ("found", "close", "taunts", "decoy_hits", "disguises", "wrong"):
++        order = ("found", "close", "taunts", "decoy_hits", "disguises", "wrong")
++        if self.plug is not None and self.plug.award:
++            # what the place's own twist gave away, for the seeker who made
++            # the most of it
++            kind = self.plug.kind
++            order = ("found", kind) + order[1:]
++            labels[kind] = self.plug.award
++            for pid, st in self.round_stats.items():
++                if st.get(kind, 0) > best.get(kind, (0, 0.0))[1]:
++                    best[kind] = (pid, st[kind])
++        for key in order:
+             if key not in best:
+                 continue
+             pid, value = best[key]
+@@ -2348,7 +2477,7 @@ class PropPanicWorld(ArenaWorld):
+                           if self.sale.get("warn") else 0,
+                           "left": round(max(0.0, self.sale.get("until", 0) - moment), 1)
+                           if self.sale.get("until") else 0})
+-        elif self.twist in CYCLES:
++        elif self.twist in CYCLES or self.plug is not None:
+             phase = self.tw.get("phase", "idle")
+             twist.update({"phase": phase,
+                           "warn": round(max(0.0, self.tw.get("until", 0) - moment), 1)
+@@ -2356,6 +2485,8 @@ class PropPanicWorld(ArenaWorld):
+                           "left": round(max(0.0, self.tw.get("until", 0) - moment), 1)
+                           if phase == "on" else 0})
+             twist.update(self.tw.get("data") or {})
++            if self.plug is not None:
++                twist.update(self.plug.hud() or {})
+         reveals = {str(pid): [r["why"], round(max(0.0, r["until"] - moment), 1)]
+                    for pid, r in self.reveals.items() if r["until"] > moment}
+         return {"pp": {"hiders": self.hiders, "seekers": self.seekers,
+@@ -2378,6 +2509,10 @@ class PropPanicWorld(ArenaWorld):
+             more = self._tw_call("snap", [], engine.now())
+             if more:
+                 out.update(more)
++        elif self.plug is not None and self.phase == "active":
++            more = self.plug.snapshot()
++            if more:
++                out["tw"] = more
+         return out or None
+ 
+     def me_state(self, player: Player) -> Dict[str, Any]:
+@@ -2393,6 +2528,8 @@ class PropPanicWorld(ArenaWorld):
+         else:
+             out.update({"sniff": round(max(0.0, float(player.extra.get("sniff_at", 0)) - moment), 1),
+                         "glitter": int(player.extra.get("glitter", 0))})
++        if self.plug is not None:
++            out.update(self.plug._me(player))
+         return out
+ 
+     def score_row(self, player: Player, row: Dict[str, Any]) -> None:
+@@ -2470,6 +2607,8 @@ class PropPanicWorld(ArenaWorld):
+         mind = self._mind(p)
+         if self.phase == "setup":
+             return True               # counting in the pen, not wandering into its door
++        if self.phase == "active" and self.plug is not None and self.plug.bot_urgent(brain):
++            return True
+         return self.phase == "active" and bool(mind.get("lead"))
+ 
+     def bot_tick(self, moment: float) -> None:
+@@ -2497,7 +2636,9 @@ class PropPanicWorld(ArenaWorld):
+         p = brain.p
+         moment = engine.now()
+         mind = self._mind(p)
+-        if self.phase not in ("setup", "active"):
++        if self.phase not in ("setup", "active") or self.helpless(p):
++            return
++        if self.plug is not None and self.phase == "active" and self.plug._hider(brain, mind, moment):
+             return
+         spot = mind.get("spot")
+         if spot is None:
+@@ -2601,6 +2742,8 @@ class PropPanicWorld(ArenaWorld):
+                 score -= 80.0
+             if self.twist in CYCLES:
+                 score += self._tw_call("spot", [], moment, h) or 0.0
++            elif self.plug is not None:
++                score += self.plug.bot_spot(h)
+             for hunter in self.players.values():
+                 if hunter.team == self.seekers and self.in_play(hunter) and \
+                         math.dist(hunter.pos, h) < 30.0 and self.phase == "active":
+@@ -2639,6 +2782,8 @@ class PropPanicWorld(ArenaWorld):
+                                                                    1.0 / (1.0 + math.dist(entry["p"], p.pos) / 8.0))
+             if brain.role == "taunter" or brain.t("chaos", 0.1) > 0.6:
+                 score += brain.rng.random() * 0.8
++            if self.plug is not None:
++                score += self.plug.bot_dress(brain, entry["k"])
+             options.append((score, entry))
+         if not options:
+             return
+@@ -2734,7 +2879,7 @@ class PropPanicWorld(ArenaWorld):
+             brain.waypoints = []
+             self.doing(brain, "eyes shut in the pen, counting")
+             return
+-        if self.phase != "active":
++        if self.phase != "active" or self.helpless(p):
+             return
+         if moment - self.live_since < 6.0:
+             self.callout(brain, ["ready or not", "here we come", "lets find them", "spread out",
+@@ -2742,6 +2887,8 @@ class PropPanicWorld(ArenaWorld):
+                          "release", chance=0.35, every=120.0)
+         self._bot_perceive(brain, mind, moment)
+         self._bot_fidget(brain, moment)
++        if self.plug is not None and self.plug._seeker(brain, mind, moment):
++            return
+         if self._bot_suspect(brain, mind, moment):
+             return
+         lead = mind.get("lead")
+@@ -2760,13 +2907,15 @@ class PropPanicWorld(ArenaWorld):
+             d = math.hypot(p.pos[0] - spot[0], p.pos[2] - spot[2])
+             if d > 3.5 and not lead.get("arrived"):
+                 brain.go(spot, "lead%d" % int(lead["at"] * 10))
+-                self.callout(brain, LEAD_LINES.get(lead["why"], LEAD_LINES["taunt"]),
++                lines = (self.plug.leads if self.plug is not None else {}).get(lead["why"])
++                self.callout(brain, lines or LEAD_LINES.get(lead["why"], LEAD_LINES["taunt"]),
+                              "lead" + lead["why"], chance=0.45, every=30.0, team=True)
+                 self.doing(brain, "following a %s near %s" % (
+                     {"taunt": "taunt", "sniff": "sniff", "creak": "creak", "cat": "staring cat",
+                      "sale": "price tag", "alarm": "alarm", "glitter": "glint",
+                      "prints": "glowing trail", "twister": "thrown prop"}.get(
+-                         lead["why"], "noise"), self._place(lead["p"]) or "here"))
++                         lead["why"], (self.plug.lead_names if self.plug is not None else {}).get(
++                             lead["why"], "noise")), self._place(lead["p"]) or "here"))
+                 return
+             # at the spot: look round it, guess at what is there, glitter it
+             lead.setdefault("arrived", moment)
+@@ -2937,10 +3086,12 @@ class PropPanicWorld(ArenaWorld):
+                 others.append(sweep["tour"][sweep["k"]])
+         roam = 0.2 + brain.t("explore", 0.2) * 0.4
+         best, best_s = None, -1e9
+-        for i, (point, _) in enumerate(self.searches):
++        for i, (point, name) in enumerate(self.searches):
+             age = moment - self.searched.get(i, -300.0)
+             d = math.dist(point, p.pos)
+             score = min(age, 240.0) - d * (0.45 - roam) + brain.rng.uniform(0.0, 45.0)
++            if self.plug is not None:
++                score += self.plug.bot_look(brain, point, name)
+             crowd = sum(1 for o in others if math.dist(o, point) < SWEEP_APART)
+             score -= 90.0 * crowd
+             if score > best_s:
+@@ -3029,6 +3180,8 @@ class PropPanicWorld(ArenaWorld):
+                 chance += 0.06
+             if self.twist in CYCLES:
+                 chance += float(self._tw_call("sus", [], moment, prop) or 0.0)
++            elif self.plug is not None:
++                chance += float(self.plug.bot_suspect(prop) or 0.0)
+             chance *= eyes * max(0.15, 1.0 - d / 60.0)
+             if dark:
+                 chance *= 0.25
+@@ -3127,6 +3280,8 @@ class PropPanicWorld(ArenaWorld):
+             lines.append("The place's twist is about to happen.")
+         elif self.tw_on():
+             lines.append("The place's twist is happening right now.")
++        if self.plug is not None and self.phase == "active":
++            lines.extend(self.plug.context())
+         return lines
+ 
+     def bot_me(self, brain) -> Dict[str, Any]:
+@@ -3139,6 +3294,8 @@ class PropPanicWorld(ArenaWorld):
+         else:
+             info["context"].append("you are seeking this round: find the hiders")
+             info["found"] = int(self.round_stats.get(p.pid, {}).get("found", 0))
++        if self.plug is not None and self.phase == "active":
++            info["context"].extend(self.plug.context(p))
+         return info
+ 
+     def bot_spread(self, players: List[Player]) -> None:
+@@ -3181,10 +3338,36 @@ class PropPanicWorld(ArenaWorld):
+         disguised = max((o["disguised"] / max(1, o["alive"]) for o in live), default=0.0)
+         counts = self.counts
+         twists = {k: counts.get(k, 0) for k in ("cat", "dark", "sale", "alarm") + tuple(CYCLES)}
++        for kind, cls in prop_twists.TWISTS.items():
++            # (one that is always about never comes round: what it did counts)
++            twists[kind] = max(cls.tally(counts).values())
+         seen = {o["area"] for o in obs}
+         twisted = {a for a in seen if ((self.areas.get(a) or {}).get("extra") or {}).get("twist")}
++        from ...models import areas
+         from ...models.event_worlds import prop_panic as meta
+         from ..maps.events.prop_panic import catalogue
++        # the places that bring files of their own: what each says it adds to
++        # the world page's count, and how its twist went (once it was played
++        # long enough to come round)
++        more = []
++        for area_id, module in areas.modules("prop_panic"):
++            if area_id not in self.areas:
++                continue
++            listed, there = int(getattr(module, "DISGUISES", 0)), len(catalogue.BROUGHT.get(area_id, ()))
++            more.append(("%s counts the kinds it brings" % area_id, listed == there,
++                         "%d listed, %d in the catalogue" % (listed, there)))
++            unused = [k for k in catalogue.BROUGHT.get(area_id, ()) if k not in
++                      (self.areas[area_id].get("extra") or {}).get("props", {})]
++            more.append(("every kind %s brings stands somewhere in it" % area_id, not unused, unused))
++            twist = str((self.areas[area_id].get("extra") or {}).get("twist") or "")
++            brought = getattr(module, "TWIST", {}).get("kind")
++            more.append(("%s's twist is the one it says, and is there" % area_id,
++                         twist == brought and twist in prop_twists.TWISTS, "%s / %s" % (twist, brought)))
++            played = sum(1 for o in live if o["area"] == area_id) * 0.5
++            if twist in prop_twists.TWISTS and played >= 240.0:
++                more.extend(prop_twists.TWISTS[twist](self)._rows())
++        whole = set(areas.ORDER.get("prop_panic", [])) & {a for a, _ in areas.modules("prop_panic")} \
++            <= set(self.areas)
+         return [
+             ("hiders take disguises from the room they hide in", disguised >= 0.6,
+              "%.0f%% at best" % (disguised * 100)),
+@@ -3194,9 +3377,10 @@ class PropPanicWorld(ArenaWorld):
+              counts.get("wrong", 0) + counts.get("sniffs", 0) + counts.get("glitter", 0) > 0,
+              counts),
+             ("the areas' twists happen", sum(twists.values()) > 0 or not twisted, twists),
+-            ("the world page counts every disguise", meta.DISGUISES == len(catalogue.KINDS),
++            # (one place on its own has only its own kinds in the catalogue)
++            ("the world page counts every disguise", meta.DISGUISES == len(catalogue.KINDS) or not whole,
+              "%d listed, %d in the catalogue" % (meta.DISGUISES, len(catalogue.KINDS))),
+-        ]
++        ] + more
+ 
+ 
+ WORLD_CLASS = PropPanicWorld
+diff --git a/app/game/worlds/prop_twists.py b/app/game/worlds/prop_twists.py
+new file mode 100644
+index 0000000..d2b4c9d
+--- /dev/null
++++ b/app/game/worlds/prop_twists.py
+@@ -0,0 +1,1133 @@
++"""The twists of Prop Panic's places that bring files of their own.
++
++The first twelve places keep their twists in the world itself
++(app/game/worlds/prop_panic.py).  A place built since names one of these in
++``extra["twist"]``; the world makes the matching :class:`Twist` at the start
++of each round there and hands it the round wherever a twist can matter.
++Its class lives in the place's rules module
++(app/game/worlds/area_rules/prop_panic/<place>.py) and its client half in
++the place's script (``PPTwists.register(kind, {...})``).
++
++**The clock.**  A twist that comes and goes says how with ``every``,
++``warning`` and ``length``: quiet for a while, a warning everybody sees
++coming, then the thing itself.  One that is always about (a flock wandering
++the place) sets ``every = None`` and does everything in ``tick``.
++
++``setup``       read the place (its ``extra`` and ``points``), reset
++``on_live``     the seekers are out of the pen
++``warn``        the warning starts (what it returns, every client is told)
++``warned``      every tick of the warning
++``on``          it starts (what it returns, every client is told)
++``run``         every tick while it is on
++``off``         it is over
++``tick``        every tick of the round, whatever the clock says
++
++**The people.**  ``spawned``, ``left``, ``found`` (a hider is popped),
++``changed`` (a hider becomes something else), ``moved`` and ``stayed`` (every
++half second, for every hider), ``taunted``; ``wants`` and ``act`` (E is the
++twist's, for whoever it says so); ``move_scale`` and ``gravity``; ``credit``
++(a find the twist gave away without showing the hider up).
++
++**The clients.**  ``snapshot`` (moving things, twenty times a second),
++``hud`` (what the panel says, once a second and at every turn of the
++clock), ``me`` (what only one player is told), ``join``, ``action``.
++
++**The bots.**  ``bot_flee`` (get there, now), ``bot_job`` (a hider's errand)
++and ``bot_seek`` (a seeker's), ``bot_spot``, ``bot_dress``, ``bot_look`` and
++``bot_suspect`` (how much a hiding place, a disguise, a room and a prop are
++worth to them), ``bot_urgent``, ``context``.
++
++What a twist does to people and things it does through the helpers below --
++``show_up``, ``put``, ``fling``, ``carry``, ``freeze``, ``resize``, ``swap``,
++``lift`` and ``put_down`` -- which keep the server, the player's own browser
++and a bot's brain agreed about where everybody is.
++"""
++from __future__ import annotations
++
++import math
++from collections import defaultdict
++from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
++
++from .. import instance as engine
++from ..instance import GRAVITY, Player
++
++Point = Sequence[float]
++# a row of the headless tests: (what it says, ok(counts), detail(counts))
++Row = Tuple[str, Callable[[Dict[str, int]], bool], Callable[[Dict[str, int]], Any]]
++
++SCALE = (0.4, 2.5)          # how small and how big a hider can be made
++HOP = 1.0                   # how long what a browser sent before it was moved may still arrive
++BODY_BOX = (2.6, 5.5, 2.6)  # room enough for a person's body, whichever way it faces
++
++TWISTS: Dict[str, type] = {}
++
++
++def flat(a: Point, b: Point) -> float:
++    return math.hypot(a[0] - b[0], a[2] - b[2])
++
++
++def r2(values: Iterable[float], places: int = 2) -> List[float]:
++    return [round(v, places) for v in values]
++
++
++def arc(a: Point, b: Point, height: float, n: int = 10) -> List[List[float]]:
++    """A path from ``a`` to ``b`` that rises ``height`` over the higher of
++    them on the way (for :meth:`Twist.carry`)."""
++    out = []
++    for i in range(n + 1):
++        u = i / float(n)
++        lift = 4.0 * u * (1.0 - u) * (height + abs(a[1] - b[1]) / 2.0)
++        out.append([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + lift,
++                    a[2] + (b[2] - a[2]) * u])
++    return out
++
++
++def register(cls: type) -> type:
++    """Make a twist known to the world by its ``kind``."""
++    assert cls.kind and TWISTS.get(cls.kind, cls) is cls, "two twists are called %r" % cls.kind
++    TWISTS[cls.kind] = cls
++    return cls
++
++
++def make(world, kind: str) -> Optional["Twist"]:
++    cls = TWISTS.get(kind)
++    return cls(world) if cls is not None else None
++
++
++class Twist:
++    """The do-nothing twist every real one starts from."""
++
++    kind = ""                        # = the place's extra["twist"]
++    # ---- the clock (seconds)
++    every: Optional[Tuple[float, float]] = (50.0, 64.0)   # quiet between two goes; None: always about
++    first: Optional[Tuple[float, float]] = None   # quiet before the first (about half of every)
++    warning = 6.0                    # 0: it just happens
++    length = 12.0
++    announce = True                  # the bots hear of it as it starts (TWIST["line"])
++    # ---- what it says of itself
++    welcome = ""                     # told to a newcomer: two sentences, what to do about it
++    knows = ""                       # what a bot knows of it: one sentence
++    leads: Dict[str, List[str]] = {}        # why -> what a seeking bot calls out going after it
++    lead_names: Dict[str, str] = {}         # why -> "following a <glowing trail> near ..."
++    # ---- what a find it gave away counts for
++    stat = ""                        # the badge's stat (pp_<kind> if it does not say)
++    award: Optional[Tuple[str, str]] = None   # ("Penguin Whisperer", "found %d by their huddle")
++    tests: Tuple[Row, ...] = ()
++
++    def __init__(self, world):
++        self.w = world
++        self.area: Dict[str, Any] = {}
++        self.extra: Dict[str, Any] = {}
++        self.points: Dict[str, List[Dict[str, Any]]] = {}
++        self.rooms: List[Dict[str, Any]] = []
++        self._me_was: Dict[int, Any] = {}
++
++    # =============================================================== hooks
++    # ---------------------------------------------------------------- round
++    def setup(self, area: Dict[str, Any], extra: Dict[str, Any],
++              points: Dict[str, List[Dict[str, Any]]]) -> None:
++        """A round is about to start here (nobody has spawned yet)."""
++
++    def on_live(self, moment: float) -> None:
++        """The countdown is over: the seekers are out."""
++
++    def tick(self, props: List[Player], dt: float, moment: float) -> None:
++        """Every tick of the round (20 a second); ``props`` are the hiders
++        still standing."""
++
++    def warn(self, props: List[Player], moment: float) -> Optional[Dict[str, Any]]:
++        """The warning starts.  What it returns goes to every client with
++        the news, and stays in the HUD's state until the next warning."""
++
++    def warned(self, props: List[Player], dt: float, moment: float) -> None:
++        pass
++
++    def on(self, props: List[Player], moment: float) -> Optional[Dict[str, Any]]:
++        """It starts.  (Returns more for the clients, like ``warn``.)"""
++
++    def run(self, props: List[Player], dt: float, moment: float) -> None:
++        pass
++
++    def off(self, props: List[Player], moment: float) -> None:
++        pass
++
++    # --------------------------------------------------------------- people
++    def spawned(self, player: Player) -> None:
++        pass
++
++    def left(self, player: Player) -> None:
++        """Somebody left the server (or changed sides): forget them."""
++
++    def found(self, prop: Player, seeker: Optional[Player]) -> None:
++        """A hider was popped (it is out of the round already)."""
++
++    def changed(self, prop: Player, key: str, was: str) -> None:
++        """A hider became a ``key``."""
++
++    def moved(self, prop: Player, distance: float, moment: float) -> None:
++        """Half a second at a time: this hider went ``distance``."""
++
++    def stayed(self, prop: Player, seconds: float, moment: float) -> None:
++        """Half a second at a time: this hider has kept still ``seconds`` now."""
++
++    def taunted(self, prop: Player, worth: int) -> int:
++        """A hider taunts: what it is worth to it (return it, or more)."""
++        return worth
++
++    def wants(self, player: Player) -> str:
++        """What E would do for ``player`` right now ("open your eye"), or ""
++        when E is not the twist's.  Asked often: keep it cheap."""
++        return ""
++
++    def act(self, player: Player, message: Dict[str, Any]) -> None:
++        """``player`` pressed E while ``wants`` had something for them."""
++
++    def action(self, player: Player, kind: str, message: Dict[str, Any]) -> None:
++        """Anything else the place's own script sent (``this.send(kind, {...})``)."""
++
++    def move_scale(self, player: Player) -> Optional[float]:
++        """How fast ``player`` may go (1 is normal, 0 not at all), or None."""
++        return None
++
++    def gravity(self, player: Player) -> float:
++        """How hard gravity pulls on ``player`` (1 is normal)."""
++        return 1.0
++
++    def credit(self, prop: Player, moment: float) -> bool:
++        """Was this find the twist's doing, though it never showed the hider
++        up?  (A find after ``show_up`` counts by itself.)"""
++        return False
++
++    # -------------------------------------------------------------- clients
++    def snapshot(self) -> Any:
++        """Moving things, every tick: small numbers only, as few as will do."""
++        return None
++
++    def hud(self) -> Dict[str, Any]:
++        """More for the HUD's state (``st`` in the client's ``hud``)."""
++        return {}
++
++    def me(self, player: Player) -> Dict[str, Any]:
++        """What only ``player`` is told (``this.me()`` in their client)."""
++        return {}
++
++    def join(self, player: Player) -> None:
++        """Somebody joined in the middle of the round and has the place on
++        their screen: ``tell`` them what the HUD's state and the snapshots do
++        not say."""
++
++    # ----------------------------------------------------------------- bots
++    def bot_flee(self, brain) -> Optional[Point]:
++        """Somewhere this bot (hiding or seeking) should run to, now, or None."""
++        return None
++
++    def bot_job(self, brain, mind: Dict[str, Any], moment: float) -> bool:
++        """A hiding bot (``mind.get("hidden")``: in its place, or still on its
++        way there) thinks, several times a second: do something about the
++        twist and return True, or False to go on hiding."""
++        return False
++
++    def bot_seek(self, brain, mind: Dict[str, Any], moment: float) -> bool:
++        """The same for a seeking bot; False to go on searching."""
++        return False
++
++    def bot_spot(self, spot: Point) -> float:
++        """How much better (or, below 0, worse) a hiding place is for the
++        twist: -40 puts a bot off it, -80 rules it out."""
++        return 0.0
++
++    def bot_dress(self, brain, key: str) -> float:
++        """How much better a disguise is for the twist (about -1 to 1)."""
++        return 0.0
++
++    def bot_look(self, brain, point: Point, name: str) -> float:
++        """How much sooner a seeking bot should search this room (30 is a
++        nudge, 120 is next)."""
++        return 0.0
++
++    def bot_suspect(self, prop: Player) -> float:
++        """How odd this hider looks because of the twist: a chance a glance
++        notices it (0.1 a little, 0.4 a lot)."""
++        return 0.0
++
++    def bot_urgent(self, brain) -> bool:
++        """A seeking bot is busy with the twist and should not wander off.
++        (Hiding ones always see to their hiding first.)"""
++        return False
++
++    def context(self, player: Optional[Player] = None) -> List[str]:
++        """What a bot would say is going on: about the round (no ``player``),
++        or about itself."""
++        return []
++
++    # ============================================================= helpers
++    @property
++    def rng(self):
++        return self.w.rng
++
++    @property
++    def now(self) -> float:
++        return engine.now()
++
++    @property
++    def phase(self) -> str:
++        """``idle``, ``warn`` or ``on``."""
++        return self.w.tw.get("phase", "idle")
++
++    @property
++    def left_of_it(self) -> float:
++        """Seconds left of the warning, or of the thing itself."""
++        return max(0.0, self.w.tw.get("until", 0.0) - engine.now()) if self.phase != "idle" else 0.0
++
++    def lasts(self, seconds: float) -> None:
++        """This go lasts ``seconds`` (said in ``warn`` or ``on``: of the thing
++        itself; while it is on: from now)."""
++        if self.phase == "on" and not self.w.tw.get("starting"):
++            self.w.tw["until"] = engine.now() + seconds
++        else:
++            self.w.tw["length"] = float(seconds)
++
++    def stop(self) -> None:
++        """This go is over (``off`` comes on the next tick)."""
++        self.w.tw["until"] = engine.now()
++
++    def again(self, seconds: float) -> None:
++        """The next warning comes in ``seconds``, whatever ``every`` says
++        (from ``off``, or while it is quiet)."""
++        self.w.tw["again"] = engine.now() + seconds
++
++    # ---- counting
++    def count(self, key: str, amount: int = 1) -> None:
++        """Count something for ``tests`` (and the Bots Zone's logs)."""
++        name = "%s.%s" % (self.kind, key)
++        self.w.counts[name] = self.w.counts.get(name, 0) + amount
++
++    @classmethod
++    def tally(cls, counts: Dict[str, int]) -> Dict[str, int]:
++        """This twist's own counts, by their short names; ``goes`` is how many
++        times it came round."""
++        out: Dict[str, int] = defaultdict(int)
++        out["goes"] = counts.get(cls.kind, 0)
++        lead = cls.kind + "."
++        for key, value in counts.items():
++            if key.startswith(lead):
++                out[key[len(lead):]] = value
++        return out
++
++    # ---- who and where
++    def hiders(self) -> List[Player]:
++        return self.w.props_alive()
++
++    def seekers(self) -> List[Player]:
++        return [p for p in self.w.players.values()
++                if p.team == self.w.seekers and self.w.in_play(p)]
++
++    def everybody(self) -> List[Player]:
++        return self.w.playing()
++
++    def player(self, pid: int) -> Optional[Player]:
++        """Somebody by number, if they are still in the round."""
++        player = self.w.players.get(pid)
++        return player if player is not None and self.w.in_play(player) else None
++
++    def is_hider(self, player: Player) -> bool:
++        return self.w.is_prop(player)
++
++    def wearing(self, prop: Player) -> str:
++        """The kind a hider is disguised as (a key of ``w.kinds``)."""
++        return prop.extra.get("dis") or self.w.starter
++
++    def key(self, name: str) -> str:
++        """The full key of one of the place's own kinds ("parcel")."""
++        from ..maps.events.prop_panic import catalogue
++        return catalogue.named(self.w.area_id, name)
++
++    def is_metal(self, prop_or_key: Any) -> bool:
++        from ..maps.events.prop_panic import catalogue
++        return catalogue.is_metal(prop_or_key if isinstance(prop_or_key, str)
++                                  else self.wearing(prop_or_key))
++
++    def size(self, prop: Player) -> Tuple[float, float, float]:
++        """A hider's hull, (w, h, d) as it stands."""
++        return self.w.hull_of(prop)
++
++    def size_class(self, prop: Player) -> str:
++        """``small``, ``middling`` or ``big``, as it stands."""
++        from ..maps.events.prop_panic import catalogue
++        return catalogue.size_class(self.size(prop))
++
++    def still_for(self, prop: Player) -> float:
++        """How long a hider has kept still."""
++        since = prop.extra.get("still_at")
++        return max(0.0, engine.now() - since) if since else 0.0
++
++    def in_the_open(self, player: Player, reach: float = 40.0) -> bool:
++        """Is there nothing solid within ``reach`` over them (a roof, a table,
++        a tree)?"""
++        return self.open_at(player.pos, self.size(player)[1] if self.is_hider(player) else 5.4, reach)
++
++    def open_at(self, point: Point, height: float = 3.0, reach: float = 40.0) -> bool:
++        return not self.w.covered(point, height, reach)
++
++    def sees(self, eye: Point, player: Player, reach: float = 1e9) -> bool:
++        """Is any of a player (its top, its middle, its feet) in plain sight
++        of ``eye``?"""
++        x, y, z = player.pos
++        h = self.size(player)[1] if self.is_hider(player) else 5.2
++        if math.dist(eye, [x, y + h / 2.0, z]) > reach:
++            return False
++        return any(self.w.line_of_sight(eye, [x, y + h * k, z]) for k in (0.55, 0.95, 0.15))
++
++    def room_at(self, point: Point) -> Optional[Dict[str, Any]]:
++        """The room (one of ``self.rooms``: ``name``, ``r``, ``y``, ``stop``,
++        ``kinds``) a point is in, if any."""
++        return self.w._room_at(point, self.rooms)
++
++    def place_name(self, point: Point) -> str:
++        """What the place nearest a point is called."""
++        room = self.room_at(point)
++        return room["name"] if room is not None else self.w._place(point)
++
++    def spot_in(self, room: Dict[str, Any], size: Point = (2.0, 2.0, 2.0)) -> List[float]:
++        """Somewhere in a room with floor under it and room for a hull of
++        ``size`` (and for a body): never the same place twice running."""
++        x0, x1, z0, z1 = room["r"]
++        for _ in range(30):
++            near = [self.rng.uniform(x0 + 1.5, x1 - 1.5), room["stop"][1],
++                    self.rng.uniform(z0 + 1.5, z1 - 1.5)]
++            spot = self.clear_spot(near, size, reach=0.1)
++            if spot is not None and self.room_at(spot) is room:
++                return spot
++        return self.clear_spot(room["stop"], size, reach=8.0) or list(room["stop"])
++
++    def far_spot(self, player: Player, lo: float, hi: float,
++                 ok: Optional[Callable[[Point], bool]] = None) -> Optional[List[float]]:
++        """Somewhere between ``lo`` and ``hi`` away that somebody could be set
++        down (and walk off from), or None."""
++        size = self.size(player) if self.is_hider(player) else BODY_BOX
++        for _ in range(40):
++            a, d = self.rng.random() * math.tau, self.rng.uniform(lo, hi)
++            near = [player.pos[0] + math.sin(a) * d, player.pos[1], player.pos[2] + math.cos(a) * d]
++            spot = self.clear_spot(near, size, reach=1.6)
++            if spot is not None and flat(spot, player.pos) >= lo and (ok is None or ok(spot)):
++                return spot
++        return None
++
++    def clear_spot(self, near: Point, size: Point = (2.0, 2.0, 2.0), reach: float = 8.0
++                   ) -> Optional[List[float]]:
++        """The nearest place to ``near`` with floor under it, room for a hull of
++        ``size`` and for a person's body, and a way off it; None if there is
++        none within ``reach``."""
++        return self.w.clear_spot(near, size, reach)
++
++    # ---- walking a creature about (the inspector's way)
++    def walker(self, at: Point, speed: float) -> Dict[str, Any]:
++        """A creature that walks the bots' paths: ``p``, ``yaw``, ``speed``
++        and ``path`` (empty: it has got there)."""
++        return {"p": [float(v) for v in at], "yaw": 0.0, "speed": float(speed), "path": []}
++
++    def send(self, walker: Dict[str, Any], to: Point) -> None:
++        walker["path"] = self.w._walk_to(walker["p"], to)
++
++    def step(self, walker: Dict[str, Any], dt: float, speed: Optional[float] = None) -> bool:
++        """One tick of its walk.  True while it is on its way."""
++        self.w._step_along(walker, (walker["speed"] if speed is None else speed) * dt)
++        return bool(walker["path"])
++
++    def roam(self, near: Optional[Point] = None, radius: float = 60.0) -> List[float]:
++        """Somewhere walkable to send a creature next."""
++        return self.w.random_spot(self.rng, near, radius) or list(near or self.w.area["centre"])
++
++    # ---- telling people
++    def say(self, k: str, **data: Any) -> None:
++        """News for every client: ``messages: {k: fn(msg)}`` in the client's
++        half gets it (and every rig, as the event ``pp_<k>``)."""
++        assert k not in self.w.OWN_NEWS, "%r is one of the world's own messages" % k
++        msg = {"t": "ppx", "k": k}
++        msg.update(data)
++        self.w.broadcast(msg)
++
++    def tell(self, player: Player, k: str, **data: Any) -> None:
++        """The same, for one player."""
++        assert k not in self.w.OWN_NEWS, "%r is one of the world's own messages" % k
++        msg = {"t": "ppx", "k": k}
++        msg.update(data)
++        player.send(msg)
++
++    def note(self, player: Optional[Player], text: str, kind: str = "") -> None:
++        """A line on one player's screen (or everybody's): ``kind`` is
++        ``good``, ``bad`` or nothing."""
++        msg = {"t": "ppx", "k": "note", "m": text, "kind": kind}
++        if player is None:
++            self.w.broadcast(msg)
++        else:
++            player.send(msg)
++
++    def banner(self, title: str, sub: str = "", kind: str = "area", seconds: float = 2.6) -> None:
++        """Big letters across every screen."""
++        self.w.broadcast({"t": "ppx", "k": "banner", "m": title, "sub": sub, "kind": kind,
++                          "ms": int(seconds * 1000)})
++
++    def refresh(self, player: Optional[Player] = None) -> None:
++        """Send ``me`` (and ``wants``, ``move_scale``...) to a player, or the
++        HUD's state to everybody, now rather than at the next beat."""
++        if player is None:
++            self.w._broadcast_state()
++        else:
++            self.w._send_me(player, force=True)
++
++    def event(self, kind: str = "pp_twist", player: Optional[Player] = None,
++              team: str = "", **extra: Any) -> None:
++        """Something the bots talk about: one of the data module's SPEECH
++        events, or (as it stands) that the twist has started."""
++        if kind == "pp_twist":
++            extra.setdefault("twist", self.kind)
++        self.w._event(kind, player, team or (player.team if player else self.w.seekers), **extra)
++
++    # ---- points and badges
++    def score(self, player: Player, points: int, badge: str = "") -> None:
++        player.score += points
++        if badge:
++            self.w.badge(player, badge)
++
++    def badge(self, player: Player, stat: str, amount: int = 1) -> None:
++        self.w.badge(player, stat, amount)
++
++    # ---- giving a hider away
++    def show_up(self, prop: Player, seconds: float = 6.0, why: str = "") -> None:
++        """Show a hider up to everybody: the twist's mark over it, its name
++        tag to the seekers, a lead for their bots -- and a find while it
++        lasts (or just after) counts for the badge.  Called again while it
++        is still showing, it only shows for longer."""
++        why = why or self.kind
++        now = engine.now()
++        shown = self.w.reveals.get(prop.pid)
++        if shown is not None and shown["why"] == why and shown["until"] > now:
++            shown["until"] = max(shown["until"], now + seconds)
++            shown["for"] = shown["until"] - shown["at"]
++            self.w.broadcast({"t": "ppx", "k": "reveal", "id": prop.pid, "why": why,
++                              "for": round(shown["until"] - now, 1), "more": 1})
++            return
++        self.w._reveal(prop, why, seconds)
++        self.w.reveals[prop.pid]["tw"] = True
++        self.count("shown")
++
++    def shown(self, prop: Player) -> bool:
++        rev = self.w.reveals.get(prop.pid)
++        return rev is not None and rev["until"] > engine.now()
++
++    def lead(self, point: Point, noise: float = 4.0, why: str = "") -> None:
++        """Something the seekers' bots could have heard or seen there."""
++        self.w._lead(point, noise, self.w.seekers, why or self.kind)
++
++    # ---- moving people about
++    def put(self, player: Player, point: Point, yaw: Optional[float] = None,
++            settle: bool = True) -> None:
++        """Stand somebody somewhere else, there and then."""
++        self.w.put_player(player, point, yaw, settle)
++
++    def fling(self, player: Player, velocity: Point) -> None:
++        """Throw somebody (units a second: a jump is 34 up)."""
++        self.w.fling(player, velocity)
++
++    def carry(self, player: Player, path: Sequence[Point], seconds: float,
++              then: Optional[Callable[[Player], None]] = None) -> None:
++        """Take somebody along ``path`` over ``seconds`` -- in a beak, in a
++        hand -- and set them down at the end of it (``then`` is called with
++        them).  They can do nothing about it but look."""
++        self.w.carry_player(player, path, seconds, then)
++
++    def carried(self, player: Player) -> bool:
++        return player.pid in self.w.carried
++
++    def freeze(self, player: Player, seconds: float, look: str = "stone") -> None:
++        """Hold somebody stock still: no step, no jump, no shot, no change.
++        ``look``: ``stone``, ``ice`` or "" for how everybody sees them."""
++        self.w.freeze(player, seconds, look)
++
++    def thaw(self, player: Player) -> None:
++        self.w.thaw(player)
++
++    def frozen(self, player: Player) -> bool:
++        return self.w.frozen(player)
++
++    def resize(self, prop: Player, k: float) -> float:
++        """Make a hider ``k`` times its size (1 is its own), hull and all, or
++        as near to it as there is room for.  Returns what it is now."""
++        return self.w.resize(prop, k)
++
++    def swap(self, a: Player, b: Player) -> bool:
++        """Two hiders change places (and costumes, if one would not fit).
++        False if one of them is being carried off."""
++        return self.w.swap_players(a, b)
++
++    def become(self, prop: Player, key: str, quarter: Optional[int] = None) -> bool:
++        """Turn a hider into something else where it stands, if it fits."""
++        w = self.w
++        spot = None if self.carried(prop) else \
++            w._room_for(prop, key, prop.extra.get("pp_size") or 1.0)
++        if spot is None:
++            return False
++        x, z, q = spot
++        if flat((x, 0.0, z), prop.pos) > 1e-3:
++            w.put_player(prop, [x, prop.pos[1], z], settle=False)
++        return w._become(prop, key, q if quarter is None else quarter, quiet=True)
++
++    # ---- the real things (the ones the place put down with live=True)
++    def live(self) -> List[Dict[str, Any]]:
++        """The place's live props: ``i`` (its number, the client's too), ``k``,
++        ``p``, ``q``, ``held`` while it is lifted."""
++        return self.w.live
++
++    def props_near(self, point: Point, radius: float) -> List[Dict[str, Any]]:
++        """The real props (live or not) near a point."""
++        return list(self.w._decor_near(point[0], point[2], radius))
++
++    def lift(self, entry: Dict[str, Any]) -> None:
++        """Pick a live prop up: it stands nowhere until it is put down."""
++        self.w.lift_prop(entry)
++
++    def put_down(self, entry: Dict[str, Any], point: Point, quarter: Optional[int] = None) -> bool:
++        """Stand a live prop at ``point`` (False: somebody is in the way)."""
++        return self.w.put_prop(entry, point, quarter)
++
++    # ---- helping the bots
++    def mind(self, brain) -> Dict[str, Any]:
++        return self.w._mind(brain.p)
++
++    def once(self, brain, what: str = "") -> bool:
++        """True the first time it is asked of a bot in each go of the twist."""
++        mind, at = self.mind(brain), self.w.tw.get("at", 0.0)
++        if mind.get("once:" + what) == at:
++            return False
++        mind["once:" + what] = at
++        return True
++
++    def wits(self, brain, what: str = "", weight: float = 0.55) -> bool:
++        """Does this bot keep its wits about it this time?  Rolled once in
++        each go, by its skill and the Bots Zone's "Play the place's twist"."""
++        mind, at = self.mind(brain), self.w.tw.get("at", 0.0)
++        got = mind.get("wits:" + what)
++        if got is None or got[0] != at:
++            got = (at, brain.rng.random() < self.w.pct("twist") * (weight + brain.skill * 0.5))
++            mind["wits:" + what] = got
++        return got[1]
++
++    def go(self, brain, point: Point, doing: str, near: float = 3.0, fast: bool = True) -> bool:
++        """Send a bot to a point.  True while it is still on its way."""
++        p, w, mind = brain.p, self.w, self.mind(brain)
++        if flat(p.pos, point) <= near and abs(p.pos[1] - point[1]) < 3.0:
++            return False
++        mind["hidden"] = False
++        brain.go(list(point), "tw%d_%d_%d" % (point[0], point[1], point[2]))
++        w.doing(brain, doing)
++        if fast and w.is_prop(p) and w.phase == "active" and \
++                engine.now() >= float(p.extra.get("scurry_at", 0.0)):
++            w._scurry(p)
++        return True
++
++    def relocate(self, brain, ok: Optional[Callable[[Point], bool]] = None, within: float = 70.0,
++                 doing: str = "moving somewhere better") -> bool:
++        """Send a hiding bot to the nearest free hiding place (``ok`` picks
++        among them).  False if there is none."""
++        w, p = self.w, brain.p
++        taken = {i for i, pid in w.claims.items() if pid != p.pid and pid in w.players
++                 and w.in_play(w.players[pid])}
++        best, best_d = None, within
++        for i, h in enumerate(w.hides):
++            d = math.dist(h, p.pos)
++            if i in taken or d >= best_d or (ok is not None and not ok(h)):
++                continue
++            best, best_d = i, d
++        if best is None:
++            return False
++        w._drop_claims(p.pid)
++        w.claims[best] = p.pid
++        self.mind(brain).update({"spot": best, "hidden": False, "fleeing": True})
++        w.doing(brain, doing)
++        return True
++
++    def dress(self, brain, ok: Callable[[str], bool], within: float = 24.0,
++              doing: str = "changing into something better") -> bool:
++        """A hiding bot becomes the nearest thing ``ok(key)`` likes that fits
++        where it stands."""
++        w, p = self.w, brain.p
++        if w.locked(p):
++            return False
++        near = [e for e in w._decor_near(p.pos[0], p.pos[2], within)
++                if abs(e["p"][1] - p.pos[1]) < 3.0 and ok(e["k"])]
++        for entry in sorted(near, key=lambda e: math.dist(e["p"], p.pos)):
++            if self.become(p, entry["k"], entry["q"]):
++                w.doing(brain, doing)
++                return True
++        return False
++
++    def doing(self, brain, text: str) -> None:
++        """What a bot is up to (the Bots Zone shows it; its chat knows it)."""
++        self.w.doing(brain, text)
++
++    def callout(self, brain, lines: Sequence[str], key: str = "tw", chance: float = 0.6,
++                every: float = 30.0) -> bool:
++        """A bot shouts one of these to its team in quick chat."""
++        return self.w.callout(brain, list(lines), key, chance=chance, every=every, team=True)
++
++    # =========================================== run by the world, not by you
++    def _setup(self, area: Dict[str, Any]) -> None:
++        self.area = area
++        self.extra = area.get("extra") or {}
++        self.points = area.get("points") or {}
++        self.rooms = []
++        for room in self.extra.get("rooms") or []:
++            self.rooms.append({"name": room["name"], "r": list(room["r"]), "y": list(room["y"]),
++                               "stop": list(room.get("stop") or []), "kinds": set()})
++        for entry in self.w.decor if self.rooms else ():
++            room = self.room_at(entry["p"])
++            if room is not None:
++                room["kinds"].add(entry["k"])
++        self.setup(area, self.extra, self.points)
++
++    def _live(self, moment: float) -> None:
++        self.w.tw["at"] = moment
++        if self.every is not None:
++            lo, hi = self.first or (self.every[0] * 0.55, self.every[1] * 0.55)
++            self.w.tw["next"] = moment + self.rng.uniform(lo, hi)
++        self.on_live(moment)
++
++    def _tick(self, props: List[Player], dt: float, moment: float) -> None:
++        if self.every is not None:
++            self._clock(props, dt, moment)
++        self.tick(props, dt, moment)
++
++    def _clock(self, props: List[Player], dt: float, moment: float) -> None:
++        w, tw = self.w, self.w.tw
++        phase = tw["phase"]
++        if phase == "idle":
++            if "again" in tw:
++                tw["next"] = tw.pop("again")
++            if moment < tw["next"]:
++                return
++            tw.update(phase="warn", at=moment, until=moment + self.warning, length=0.0, data={})
++            tw["data"].update(self.warn(props, moment) or {})
++            if self.announce:
++                self.event("pp_twist")
++            if self.warning > 0.0:
++                w._tw_send("warn", self.warning)
++                return
++        elif phase == "warn":
++            self.warned(props, dt, moment)
++            if moment < tw["until"]:
++                return
++        else:
++            self.run(props, dt, moment)
++            if moment >= tw["until"]:
++                tw.update(phase="idle", next=moment + self.rng.uniform(*self.every), length=0.0)
++                self.off(props, moment)
++                w._tw_send("off", 0.0)
++            return
++        # it starts
++        tw.update(phase="on", at=moment, until=moment + self.length, starting=True)
++        w.counts[self.kind] = w.counts.get(self.kind, 0) + 1
++        tw["data"].update(self.on(props, moment) or {})
++        tw["starting"] = False
++        length = tw["length"] or self.length
++        if tw["until"] > moment:             # (unless ``on`` has stopped it already)
++            tw["until"] = moment + length
++        w._tw_send("on", max(0.0, tw["until"] - moment))
++
++    def _act(self, player: Player, message: Dict[str, Any]) -> bool:
++        if not self.w.in_play(player) or not self.wants(player):
++            return False
++        self.act(player, message)
++        self.w._send_me(player, force=True)
++        return True
++
++    def _me(self, player: Player) -> Dict[str, Any]:
++        out: Dict[str, Any] = {}
++        if not self.w.in_play(player):
++            return out
++        mine = self.me(player)
++        if mine:
++            out["tw"] = mine
++        if self.w.phase == "active":
++            label = self.wants(player)
++            if label:
++                out["e"] = label
++        scale = self.move_scale(player)
++        if scale is not None and abs(scale - 1.0) > 1e-3:
++            out["mv"] = round(max(0.0, scale), 3)
++        pull = self.gravity(player)
++        if abs(pull - 1.0) > 1e-3:
++            out["gv"] = round(pull, 3)
++        return out
++
++    def _hider(self, brain, mind: Dict[str, Any], moment: float) -> bool:
++        return self._run(brain) or bool(self.bot_job(brain, mind, moment))
++
++    def _seeker(self, brain, mind: Dict[str, Any], moment: float) -> bool:
++        return self._run(brain) or bool(self.bot_seek(brain, mind, moment))
++
++    def _run(self, brain) -> bool:
++        to = self.bot_flee(brain)
++        if to is None:
++            return False
++        mind = self.mind(brain)
++        if self.w.is_prop(brain.p) and mind.get("spot") is not None:
++            self.w._drop_claims(brain.p.pid)
++            mind["spot"] = None
++        self.go(brain, to, "getting out of the way", near=1.0)
++        return True
++
++    def _rows(self) -> List[Tuple[str, bool, Any]]:
++        counts = self.tally(self.w.counts)
++        rows = []
++        if self.every is not None:
++            rows.append(("the twist (%s) comes round" % self.kind, counts["goes"] > 0,
++                         "%d times" % counts["goes"]))
++        for name, ok, detail in self.tests:
++            rows.append((name, bool(ok(counts)), detail(counts)))
++        return rows
++
++
++class Handling:
++    """What a place's twist may do to people and things, mixed into the
++    world: moved, thrown, carried, frozen, grown and swapped so that the
++    server, the player's own browser and a bot's brain never disagree about
++    where anybody is; and the live props, picked up and put down."""
++
++    # what the world itself sends as ``ppx`` messages: a twist's own news
++    # goes by other names
++    OWN_NEWS = frozenset((
++        "tw", "shot", "hit", "wrong", "became", "fooled", "decoy", "decoy_pop", "sniff", "glitter",
++        "taunt", "scurry", "found", "last", "release", "creak", "reveal", "cat", "hiss", "flicker",
++        "lights", "sale_warn", "sale_on", "alarm", "locked", "note", "banner", "freeze", "carry",
++        "prop"))
++
++    def handling_reset(self) -> None:
++        """A new round: nobody held, everything back where it belongs."""
++        self.stone: Dict[int, Dict[str, Any]] = {}
++        self.carried: Dict[int, Dict[str, Any]] = {}
++        had = bool(getattr(self, "live", None))
++        self.live: List[Dict[str, Any]] = [e for e in self.decor if e.get("live")]
++        if self.live or had:
++            self._rebuild_dynamic()
++
++    def _forget_handled(self, pid: int) -> None:
++        self.stone.pop(pid, None)
++        self.carried.pop(pid, None)
++
++    # ----------------------------------------------------------- the input
++    def handle_input(self, player: Player, message: Dict[str, Any]) -> None:
++        with self.lock:
++            if player.pid in self.carried or self._old_news(player, message):
++                # carried off, or sent before the browser heard it was moved
++                try:
++                    player.yaw = float(message.get("y", player.yaw))
++                    player.pitch = max(-1.55, min(1.55, float(message.get("pi", player.pitch))))
++                except (TypeError, ValueError):
++                    pass
++                player.last_input = player.last_pos_time = engine.now()
++                return
++        super().handle_input(player, message)
++
++    def _old_news(self, player: Player, message: Dict[str, Any]) -> bool:
++        hop = player.extra.get("pp_hop")
++        if hop is None:
++            return False
++        was, to, until = hop
++        pos = message.get("p")
++        try:
++            pos = [float(pos[0]), float(pos[1]), float(pos[2])]
++        except (TypeError, ValueError, IndexError, KeyError):
++            return False
++        if engine.now() > until or math.dist(pos, to) <= math.dist(pos, was):
++            player.extra.pop("pp_hop", None)
++            return False
++        return True
++
++    # ------------------------------------------------------------- moving
++    def _drop_claims(self, pid: int) -> None:
++        for i, claimed in list(self.claims.items()):
++            if claimed == pid:
++                self.claims.pop(i)
++
++    def put_player(self, player: Player, point: Point, yaw: Optional[float] = None,
++                   settle: bool = True) -> None:
++        """Stand ``player`` at ``point`` at once.  What their browser sent
++        before it heard is not taken for them walking back; a bot plans
++        afresh from there (a hider's, with ``settle``, finds itself a new
++        hiding place)."""
++        moment = engine.now()
++        was = list(player.pos)
++        spot = [float(point[0]), float(point[1]), float(point[2])]
++        self.carried.pop(player.pid, None)
++        player.pos = list(spot)
++        player.vel = [0.0, 0.0, 0.0]
++        player.airborne_since = 0.0
++        floor = self._floor_at(spot[0], spot[1], spot[2], 1.0, 80.0)
++        ground = [spot[0], spot[1] if floor is None else floor, spot[2]]
++        player.last_ground_pos = list(ground)
++        player.extra["last_pos"] = list(spot)
++        player.extra["last_at"] = player.extra["moved_at"] = moment
++        player.extra["still_at"] = moment
++        if yaw is not None:
++            player.yaw = float(yaw)
++        brain = player.brain
++        if brain is None:
++            player.corrections = 0
++            player.extra["tp_grace"] = moment + HOP
++            player.extra["pp_hop"] = (was, list(spot), moment + HOP)
++            self.correct(player)
++            return
++        brain.ground = ground
++        brain.airborne = True                  # (it settles onto whatever is under it)
++        brain.vy = 0.0
++        brain.climb = None
++        brain.waypoints = []
++        brain.dest_key = ""
++        brain.repath_at = 0.0
++        brain.last_progress = (list(spot), moment)
++        player.extra.pop("pp_push", None)
++        if settle:
++            mind = self._mind(player)
++            if self.is_prop(player):
++                self._drop_claims(player.pid)
++                mind.update({"spot": None, "hidden": False, "fleeing": False})
++            else:
++                mind.update({"lead": None, "sweep": None})
++
++    def fling(self, player: Player, velocity: Point) -> None:
++        """Throw somebody: a person's browser flies them, a bot's body flies
++        itself, and the server lets both go as fast as it takes."""
++        if self.helpless(player):
++            return
++        vx, vy, vz = (float(v) for v in velocity)
++        moment = engine.now()
++        air = 2.0 * max(0.0, vy) / GRAVITY
++        player.extra["launch_until"] = max(float(player.extra.get("launch_until", 0.0)),
++                                           moment + air + 0.8)
++        if player.brain is None:
++            player.send({"t": "knock", "v": r2((vx, vy, vz))})
++            return
++        player.extra["pp_push"] = (vx, vz, moment + max(0.3, air * 0.8))
++        player.brain.waypoints = []
++        if vy > 0.0:
++            player.brain.airborne = True
++            player.brain.vy = max(player.brain.vy, vy)
++
++    def bot_push(self, player: Player) -> Optional[Tuple[float, float]]:
++        push = player.extra.get("pp_push")
++        if not push:
++            return None
++        if push[2] < engine.now():
++            player.extra.pop("pp_push", None)
++            return None
++        return push[0], push[1]
++
++    def carry_player(self, player: Player, path: Sequence[Point], seconds: float,
++                     then: Optional[Callable[[Player], None]] = None) -> None:
++        points = [r2(pt) for pt in path]
++        if len(points) < 2 or not self.in_play(player):
++            return
++        lengths = [math.dist(a, b) for a, b in zip(points, points[1:])]
++        moment = engine.now()
++        self.carried[player.pid] = {"path": points, "legs": lengths, "all": sum(lengths) or 1.0,
++                                    "at": moment, "for": max(0.1, float(seconds)), "then": then}
++        self.broadcast({"t": "ppx", "k": "carry", "id": player.pid, "path": points,
++                        "for": round(max(0.1, float(seconds)), 2)})
++
++    def _carry_tick(self, moment: float) -> None:
++        for pid, ride in list(self.carried.items()):
++            player = self.players.get(pid)
++            if player is None or not self.in_play(player):
++                self.carried.pop(pid, None)
++                continue
++            u = (moment - ride["at"]) / ride["for"]
++            if u >= 1.0:
++                end = ride["path"][-1]
++                if not self.hull_fits(end[0], end[1], end[2], BODY_BOX):
++                    # (set down in a wall or a ceiling: beside it, then)
++                    end = self.clear_spot(end, BODY_BOX, 12.0) or end
++                self.put_player(player, end)
++                if ride["then"] is not None:
++                    ride["then"](player)
++                continue
++            along = u * ride["all"]
++            for (a, b), leg in zip(zip(ride["path"], ride["path"][1:]), ride["legs"]):
++                if along <= leg:
++                    f = along / leg if leg > 1e-6 else 1.0
++                    player.pos = [a[i] + (b[i] - a[i]) * f for i in range(3)]
++                    break
++                along -= leg
++            player.vel = [0.0, 0.0, 0.0]
++            if player.brain is not None:
++                player.brain.ground = list(player.pos)
++                player.brain.airborne = False
++                player.brain.vy = 0.0
++                player.brain.waypoints = []
++
++    def clear_spot(self, near: Point, size: Point, reach: float = 8.0) -> Optional[List[float]]:
++        nav = getattr(self.host, "nav", None)
++        nav = nav if nav is not None and nav.ready else None
++        cx, _, cz = self.area["centre"]
++        hx, hz = self.area.get("half") or (1e9, 1e9)
++        r, start = 0.0, self.rng.random() * math.tau
++        while r <= reach + 1e-6:
++            for k in range(12 if r else 1):
++                a = start + k * math.tau / 12.0
++                x, z = near[0] + math.sin(a) * r, near[2] + math.cos(a) * r
++                if abs(x - cx) > hx - 1.5 or abs(z - cz) > hz - 1.5:
++                    continue
++                y = self._floor_at(x, near[1], z)
++                if y is None or not self.hull_fits(x, y, z, size) or \
++                        not self.hull_fits(x, y, z, BODY_BOX):
++                    continue
++                if nav is not None and not nav.walkable(x, y, z):
++                    continue
++                return [round(x, 2), round(y, 2), round(z, 2)]
++            r += 1.5
++        return None
++
++    # ----------------------------------------------------------- stock still
++    def freeze(self, player: Player, seconds: float, look: str = "stone") -> None:
++        if not self.in_play(player) or seconds <= 0.0 or player.pid in self.carried:
++            return
++        moment = engine.now()
++        if player.brain is None and not player.grounded:
++            # caught in mid-jump: down on the floor first, or their browser
++            # and the server would argue about how far they had fallen
++            floor = self._floor_at(player.pos[0], player.pos[1], player.pos[2], 0.5, 80.0)
++            if floor is not None:
++                self.put_player(player, [player.pos[0], floor, player.pos[2]], settle=False)
++        until = max(moment + seconds, (self.stone.get(player.pid) or {}).get("until", 0.0))
++        self.stone[player.pid] = {"until": until, "look": look}
++        if player.brain is not None:
++            player.brain.waypoints = []
++        self.broadcast({"t": "ppx", "k": "freeze", "id": player.pid,
++                        "for": round(until - moment, 2), "look": look})
++        self._send_me(player, force=True)
++
++    def thaw(self, player: Player) -> None:
++        if self.stone.pop(player.pid, None) is not None:
++            self.broadcast({"t": "ppx", "k": "freeze", "id": player.pid, "for": 0, "look": ""})
++            self._send_me(player, force=True)
++
++    def frozen(self, player: Player) -> bool:
++        held = self.stone.get(player.pid)
++        return held is not None and held["until"] > engine.now()
++
++    def helpless(self, player: Player) -> bool:
++        """Frozen or carried off: nothing they press does anything."""
++        return player.pid in self.carried or self.frozen(player)
++
++    # ----------------------------------------------------------- the hull
++    def resize(self, prop: Player, k: float) -> float:
++        now = float(prop.extra.get("pp_size") or 1.0)
++        k = max(SCALE[0], min(SCALE[1], float(k)))
++        if not self.is_prop(prop) or not self.in_play(prop) or abs(k - now) < 1e-3 or \
++                prop.pid in self.carried:
++            return now
++        key = prop.extra.get("dis") or self.starter
++        tries = [k] if k <= now else [now + (k - now) * f for f in (1.0, 0.75, 0.5, 0.25)]
++        for size in tries:
++            spot = self._room_for(prop, key, size)
++            if spot is None:
++                continue
++            x, z, q = spot
++            if abs(x - prop.pos[0]) > 1e-3 or abs(z - prop.pos[2]) > 1e-3:
++                self.put_player(prop, [x, prop.pos[1], z], settle=False)
++            prop.extra["q"] = q
++            if abs(size - 1.0) < 1e-3:
++                prop.extra.pop("pp_size", None)
++            else:
++                prop.extra["pp_size"] = round(size, 3)
++            self.broadcast(self._dressed(prop, key))
++            self._send_me(prop, force=True)
++            return size
++        return now
++
++    def swap_players(self, a: Player, b: Player) -> bool:
++        """``a`` and ``b`` change places; each keeps its costume if it fits
++        where the other was, and they change those too if not."""
++        if not (self.in_play(a) and self.in_play(b)) or a is b or \
++                a.pid in self.carried or b.pid in self.carried:
++            return False
++        pa, pb = list(a.pos), list(b.pos)
++        if not (self.hull_fits(pb[0], pb[1], pb[2], self.hull_of(a)) and
++                self.hull_fits(pa[0], pa[1], pa[2], self.hull_of(b))):
++            wore = [(p.extra.get("dis") or self.starter, int(p.extra.get("q", 0)),
++                     p.extra.get("pp_size")) for p in (a, b)]
++            for p, (key, q, size) in ((a, wore[1]), (b, wore[0])):
++                if size:
++                    p.extra["pp_size"] = size
++                else:
++                    p.extra.pop("pp_size", None)
++                self._become(p, key, q, quiet=True)
++        minds = self._mind(a), self._mind(b)
++        spots = minds[0].get("spot"), minds[1].get("spot")
++        self.put_player(a, pb, settle=False)
++        self.put_player(b, pa, settle=False)
++        self._drop_claims(a.pid)
++        self._drop_claims(b.pid)
++        for p, mind, spot in ((a, minds[0], spots[1]), (b, minds[1], spots[0])):
++            mind["spot"] = spot
++            if spot is not None:
++                self.claims[spot] = p.pid
++        return True
++
++    # ------------------------------------------------------ the live props
++    def _rebuild_dynamic(self) -> None:
++        super()._rebuild_dynamic()
++        cell = engine.COLLIDER_CELL
++        for entry in getattr(self, "live", None) or ():
++            if entry.get("held"):
++                continue
++            lo, hi = entry["lo"], entry["hi"]
++            self._dyn_boxes.append((lo, hi))
++            index = len(self._dyn_boxes) - 1
++            for cx in range(int(math.floor(lo[0] / cell)), int(math.floor(hi[0] / cell)) + 1):
++                for cz in range(int(math.floor(lo[2] / cell)), int(math.floor(hi[2] / cell)) + 1):
++                    self._dyn_grid.setdefault((cx, cz), []).append(index)
++
++    def _live_news(self, entry: Dict[str, Any]) -> Dict[str, Any]:
++        return {"t": "ppx", "k": "prop", "i": entry["i"], "q": entry["q"],
++                "p": None if entry.get("held") else r2(entry["p"])}
++
++    def live_moved(self) -> List[List[Any]]:
++        """The live props that are not where the map has them (for somebody
++        joining): [number, point or null, quarter]."""
++        return [[e["i"], None if e.get("held") else r2(e["p"]), e["q"]]
++                for e in self.live if e.get("held") or e.get("off")]
++
++    def lift_prop(self, entry: Dict[str, Any]) -> None:
++        if not entry.get("live") or entry.get("held"):
++            return
++        entry["held"] = True
++        cell = (int(entry["p"][0] // 24), int(entry["p"][2] // 24))
++        if entry["i"] in self.decor_grid.get(cell, ()):
++            self.decor_grid[cell].remove(entry["i"])
++        self._rebuild_dynamic()
++        self.broadcast(self._live_news(entry))
++
++    def put_prop(self, entry: Dict[str, Any], point: Point, quarter: Optional[int] = None) -> bool:
++        if not entry.get("live"):
++            return False
++        q = int(entry["q"] if quarter is None else quarter) % 4
++        lo, hi = self.hull_at(point, entry["k"], q)
++        for player in self.players.values():
++            if not self.in_play(player):
++                continue
++            w, h, d = self.hull_of(player) if self.is_prop(player) else (2.4, 5.4, 1.8)
++            if player.brain is not None:           # (whatever it is dressed as, a bot is body-sized)
++                w, h, d = max(w, 2.4), max(h, 5.4), max(d, 1.8)
++            x, y, z = player.pos
++            if lo[0] < x + w / 2.0 and hi[0] > x - w / 2.0 and lo[2] < z + d / 2.0 and \
++                    hi[2] > z - d / 2.0 and lo[1] < y + h and hi[1] > y + 0.05:
++                return False
++        if not entry.get("held"):
++            self.lift_prop(entry)
++        entry.pop("held", None)
++        entry.update({"p": [float(v) for v in point], "q": q, "lo": lo, "hi": hi, "off": True})
++        self.decor_grid.setdefault((int(point[0] // 24), int(point[2] // 24)), []).append(entry["i"])
++        self._rebuild_dynamic()
++        self.broadcast(self._live_news(entry))
++        return True
+diff --git a/app/models/areas/prop_panic/penguins.py b/app/models/areas/prop_panic/penguins.py
+new file mode 100644
+index 0000000..a278461
+--- /dev/null
++++ b/app/models/areas/prop_panic/penguins.py
+@@ -0,0 +1,47 @@
++"""Penguin Station Zero (Prop Panic): what the web side knows about it."""
++from __future__ import annotations
++
++AREA = {
++    "name": "Penguin Station Zero",
++    "blurb": "A research hut at the bottom of the world: bunks, a galley, a radio that only "
++             "gets penguins. The locals are curious -- stand still too long and they gather round.",
++}
++
++TWIST = {
++    "kind": "huddle",                                   # the rules' Twist.kind and extra["twist"]
++    "mind": "keep moving or be huddled",                # website: "Penguin Station Zero (keep moving...)"
++    "says": "the penguins huddle round any hider who has kept still too long",
++    "line": "The penguins are gathering -- watch what they huddle round!",       # the seekers' bots
++    "hide": "The penguins are gathering -- keep moving, or they will huddle round you.",
++    "place": "an Antarctic research station",
++}
++
++DISGUISES = 3                                           # how many kinds the place brings (cat.extend)
++
++BADGES = [
++    ("pp_huddle_up", "Huddle Up", "pp_huddle", [1, 5, 15, 40, 100],
++     ["Chick", "Waddler", "Emperor", "Colony Leader", "The Marching Order"],
++     "At Penguin Station Zero, found a hider the penguins had huddled round.",
++     "em_pp_penguin", "huddles broken up"),
++]
++
++# speech events of its own (optional: pp_twist already says TWIST's line)
++SPEECH = [
++    ("pp_huddle", "Huddled", 30, "Penguin Station Zero: the penguins huddle round a hider."),
++]
++
++
++def describe(kind, event, name, team):
++    """How it reads from one bot's side: (text, "actor" | "ally" | "victim" | "neutral")."""
++    by = str(event.get("by") or "somebody")
++    if by == name:
++        return ("The penguins have huddled round you. Everybody can see.", "victim")
++    if team and str(event.get("by_team") or "") == team:
++        return ("The penguins have huddled round your teammate %s." % by, "victim")
++    return ("The penguins are huddled round something -- that is a hider!", "ally")
++
++
++CANNED = {
++    ("pp_huddle", "victim"): ["shoo", "go away", "not me", "ugh penguins"],
++    ("pp_huddle", "ally"): ["follow the penguins", "theyve got one", "huddle!"],
++}
+diff --git a/app/models/event_worlds/prop_panic.py b/app/models/event_worlds/prop_panic.py
+index 87d70f0..21c46b4 100644
+--- a/app/models/event_worlds/prop_panic.py
++++ b/app/models/event_worlds/prop_panic.py
+@@ -11,6 +11,8 @@ from __future__ import annotations
+ 
+ from typing import Any, Dict, List, Optional, Tuple
+ 
++from .. import areas as _areas
++
+ WORLD: Dict[str, Any] = {
+     "id": "prop_panic",
+     # the day it opened (the home page's "Newest added")
+@@ -146,7 +148,8 @@ WORLD: Dict[str, Any] = {
+                  "that moves leaves glowing footprints; at Tock & Sons the cuckoo clocks point "
+                  "out whoever is nearest when they strike; at the Theatre Royal's scene changes every "
+                  "hider must become something else before the curtain goes up; and at the Big Red "
+-                 "Barn a twister throws anything caught in the open."},
++                 "Barn a twister throws anything caught in the open."
++                 + _areas.listed(_areas.happens("prop_panic"), " In the newest places, ", ".")},
+     ],
+     "howto_note": "Seekers win by finding every hider before the clock runs out. One hider "
+                   "left standing wins it for the hiders. In the last minute the house "
+@@ -154,9 +157,12 @@ WORLD: Dict[str, Any] = {
+     "team_names": {"red": "Dust Bunnies", "blue": "Feather Dusters"},
+ }
+ 
++# the places that bring all their own files (app/models/areas/prop_panic/)
++WORLD["areas"] += _areas.entries("prop_panic")
++
+ # Every place as the texts name it, what to mind there and what happens
+ # there (the description and the language model's prompt are built from
+-# this, so a new place needs a line here and its entry in WORLD["areas"])
++# this; the places with files of their own say it in their TWIST)
+ MINDS = {
+     "grandma": ("Grandma's Cottage", "mind the cat", "her cat Mittens stares at hiders"),
+     "toyshop": ("Tinker's Toy Emporium", "mind the power cuts", "the power cuts out"),
+@@ -181,8 +187,8 @@ MINDS = {
+     "farm": ("The Big Red Barn", "get under a roof when the siren goes",
+              "a twister crosses the farm and throws any hider in the open in its path"),
+ }
+-_WORDS = {4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
+-          11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
++MINDS.update({area_id: (name, tw["mind"], tw["says"])
++              for area_id, name, tw in _areas.twists("prop_panic")})
+ 
+ 
+ def _places(which: str) -> str:
+@@ -193,17 +199,20 @@ def _places(which: str) -> str:
+     return ", ".join(names[:-1]) + " and " + names[-1]
+ 
+ 
+-# how many things a hider can be across the places: len(catalogue.KINDS) in
+-# app/game/maps/events/prop_panic/catalogue.py (kept here as a number, so the
+-# web side never imports game code; tools/eventtests.py's selftest checks it)
+-DISGUISES = 220
++# how many things a hider can be across the places: the ones in
++# app/game/maps/events/prop_panic/catalogue.py, and what each place with files
++# of its own says it adds (``DISGUISES`` in its data module).  Kept as numbers,
++# so the web side never imports game code; tools/eventtests.py's selftest
++# checks them all
++DISGUISES = 220 + sum(int(getattr(module, "DISGUISES", 0))
++                      for _, module in _areas.modules("prop_panic"))
+ 
+ 
+ def _kinds() -> int:
+     return DISGUISES
+ 
+ 
+-WORLD["description"] = WORLD["description"] % {"n": _WORDS[len(WORLD["areas"])],
++WORLD["description"] = WORLD["description"] % {"n": _areas.spelled(len(WORLD["areas"])),
+                                                "places": _places("description")}
+ WORLD["features"] = [f % {"kinds": _kinds(), "count": len(WORLD["areas"])} if "%" in f else f
+                      for f in WORLD["features"]]
+@@ -294,17 +303,19 @@ BADGES: List[Tuple[Any, ...]] = [
+     ("pp_storm_chaser", "Storm Chaser", "pp_twister", [1, 5, 15, 40, 100],
+      ["Breeze", "Gale", "Twister", "Cyclone", "Wizard of Oz"],
+      "At the Big Red Barn, found a hider the twister had thrown.", "em_pp_tornado", "twister finds"),
++    *_areas.badges("prop_panic"),
+     ("pp_every_room", "Every Room", "pp_areas", ROOM_STEPS,
+      ["Visitor", "Regular", "Know Every Room", "Owns the Place", "Keeper of Keys",
+       "Every Room in Every House"][:len(ROOM_STEPS)],
+-     "Won a round in each of Prop Panic's %s places." % _WORDS[len(WORLD["areas"])], "em_pp_map",
+-     "places"),
++     "Won a round in each of Prop Panic's %s places." % _areas.spelled(len(WORLD["areas"])),
++     "em_pp_map", "places"),
+ ]
+ 
+ DERIVED = {"pp_areas": "pp_area_"}
+ 
+ # the stats the newer places' twists keep (a find the twist gave away)
+-TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine", "pp_gravity", "pp_cosmic", "pp_cuckoo", "pp_scene", "pp_twister"]
++TWIST_STATS = ["pp_transfig", "pp_inspector", "pp_engine", "pp_gravity", "pp_cosmic", "pp_cuckoo", "pp_scene", "pp_twister"] + \
++    [spec[2] for spec in _areas.badges("prop_panic")]
+ 
+ # ------------------------------------------------------------------- speech
+ SPEECH: List[Tuple[str, str, int, str]] = [
+@@ -349,8 +360,15 @@ SPEECH: List[Tuple[str, str, int, str]] = [
+     ("pp_cuckoo", "The clocks strike", 35,
+      "Tock & Sons Curiosities: every cuckoo clock strikes and each cuckoo points out the nearest "
+      "hider."),
++    ("pp_twist", "The place's twist", 35,
++     "One of the newest places: its twist is starting."),
++    *_areas.speech("prop_panic"),
+ ]
+ 
++# what a bot hears as the twist of one of the newest places starts: its line,
++# and (``hide``, if it has one) the hiders' side of it
++_TWISTS = {tw["kind"]: tw for _, _, tw in _areas.twists("prop_panic")}
++
+ 
+ def _side(event: Dict[str, Any], name: str, team: str) -> Tuple[bool, bool, bool]:
+     """(the bot did it, its team did it, the bot's team is hiding)."""
+@@ -477,7 +495,13 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
+                     "hider.", "ally")
+         return ("The clocks are about to strike -- get away from them before the cuckoos come "
+                 "out.", "victim")
+-    return None
++    if kind == "pp_twist":
++        twist = _TWISTS.get(str(event.get("twist") or "")) or {}
++        line = str(twist.get("line") or "The place's twist is starting!")
++        if str(event.get("team") or "") == team:
++            return (line, "ally")
++        return (str(twist.get("hide") or line), "victim")
++    return _areas.describe("prop_panic", kind, event, name, team)
+ 
+ 
+ CANNED: Dict[Tuple[str, str], List[str]] = {
+@@ -517,6 +541,9 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
+     ("pp_twister", "victim"): ["get inside", "storm cellar", "hold on to something", "toto"],
+     ("pp_scene", "victim"): ["change change change", "new costume", "quick change", "break a leg"],
+     ("pp_cuckoo", "victim"): ["away from the clocks", "run", "not the cuckoo", "tick tock"],
++    ("pp_twist", "ally"): ["here we go", "watch for it", "eyes open", "one will slip now"],
++    ("pp_twist", "victim"): ["uh oh", "not now", "shhh", "here it comes"],
++    **_areas.canned("prop_panic"),
+ }
+ 
+ # ----------------------------------------------------------------- the bots
+@@ -586,9 +613,10 @@ PROMPT = ("Prop Panic is prop hunt on BLOCKHAVEN: each round one team hides by t
+           "team seeks with prop poppers -- popping a real prop by mistake hurts the seeker. "
+           "The teams are the Dust Bunnies (red) and the Feather Dusters (blue) and they "
+           "swap every round. Hiders taunt, leave decoys and scurry; seekers sniff and "
+-          "throw glitter bombs. There are %(n)s places: %(places)s. Players talk in short bursts: 'found one', 'that lamp moved', "
++          "throw glitter bombs. There are %(n)s places: %(places)s. Players talk in short "
++          "bursts: 'found one', 'that lamp moved', "
+           "'sus teapot', 'its close', 'follow the cat', 'one left'.") % {
+-              "n": _WORDS[len(WORLD["areas"])], "places": _places("prompt")}
++              "n": _areas.spelled(len(WORLD["areas"])), "places": _places("prompt")}
+ HISTORY = {"kills": 0.5, "deaths": 0.45, "round_minutes": 4.5, "win": 0.5}
+ 
+ 
+diff --git a/static/js/worlds/prop_panic.js b/static/js/worlds/prop_panic.js
+index eb82b7f..3935e86 100644
+--- a/static/js/worlds/prop_panic.js
++++ b/static/js/worlds/prop_panic.js
+@@ -15,7 +15,9 @@
+    the seekers' torches), MegaMart's flash-sale price tags and the museum's
+    searchlight and alarm.
+ 
+-   Four arrival scenes, one per place, are registered at the bottom. */
++   The first four places' arrival scenes are registered at the bottom; every
++   place since has a script of its own (static/js/worlds/prop_panic/), and the
++   newest of them bring their twist's client half too, through PPTwists. */
+ (function (global) {
+   'use strict';
+   var Arena = global.Arena || { register: function () {} };
+@@ -71,20 +73,95 @@
+     });
+   }
+ 
++  // ================================================= the places' own twists
++  /* A place that brings files of its own registers how its twist looks and
++     sounds from its own script (loaded after this one):
++
++       if (global.PPTwists) PPTwists.register('huddle', {
++         reset()  warn(msg)  on(msg)  off(msg)  messages: {k: fn(msg)}
++         snapshot(data)  me(mine)  hud(st) -> text  draw(renderer, dt, time)
++         reveal: text or {why: text}  mark(renderer, pos, size, top, time, id, why)
++         pose(id, parts, pos, hider) -> parts  prop(d, time) -> pose
++         tag(player, tag) -> tag  veil() -> {bg, a, html}  ambient(tw) -> colour
++         prompt() -> text  use() -> data  gravity() -> scale  locked: text })
++
++     Every one of them is optional and is called with ``this`` = what a twist
++     may use of the plugin (``api``, below).  The rules' half is a Twist of
++     app/game/worlds/prop_twists.py by the same name. */
++  var PLUGS = {};
++
++  /* Things that walk or fly about by the numbers in the snapshots: each is
++     drawn easing after where the server last had it, turning the short way
++     round, and knows the ground it has covered (for a stride that does not
++     skate).  ``set`` takes [[id, x, y, z, yaw, ...more], ...] and forgets the
++     ones no longer in it; ``step(dt)`` returns [{id, p, yaw, went, speed, age,
++     more}, ...] to draw. */
++  function Movers(o) {
++    o = o || {};
++    this.rate = o.rate || 9;         // how hard it eases
++    this.jump = o.jump || 16;        // further than this and it is just there
++    this.all = {};
++  }
++  Movers.prototype.set = function (list) {
++    var seen = {}, all = this.all, jump = this.jump;
++    (list || []).forEach(function (n) {
++      var m = all[n[0]];
++      seen[n[0]] = 1;
++      if (!m || Math.hypot(n[1] - m.p[0], n[2] - m.p[1], n[3] - m.p[2]) > jump) {
++        m = all[n[0]] = { id: n[0], p: [n[1], n[2], n[3]], yaw: n[4] || 0, went: m ? m.went : 0, speed: 0, age: 0 };
++      }
++      m.to = [n[1], n[2], n[3]];
++      m.face = n[4] || 0;
++      m.more = n.slice(5);
++    });
++    Object.keys(all).forEach(function (id) { if (!seen[id]) delete all[id]; });
++  };
++  Movers.prototype.step = function (dt) {
++    var k = 1 - Math.exp(-this.rate * dt), all = this.all;
++    return Object.keys(all).map(function (id) {
++      var m = all[id], dx = (m.to[0] - m.p[0]) * k, dy = (m.to[1] - m.p[1]) * k, dz = (m.to[2] - m.p[2]) * k;
++      m.p[0] += dx; m.p[1] += dy; m.p[2] += dz;
++      var went = Math.hypot(dx, dz), turn = ((m.face - m.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
++      m.yaw += turn * k;
++      m.went += went;
++      m.speed += ((dt > 0 ? went / dt : 0) - m.speed) * Math.min(1, dt * 8);
++      m.age += dt;
++      return m;
++    });
++  };
++  Movers.prototype.clear = function () { this.all = {}; };
++
++  global.PPTwists = {
++    register: function (kind, spec) { PLUGS[kind] = spec; },
++    get: function (kind) { return PLUGS[kind] || null; },
++    Movers: Movers
++  };
++
++  /* A colour mixed ``k`` of the way to another. */
++  function mixed(a, b, k) {
++    var x = rgb(a), y = rgb(b);
++    return '#' + [0, 1, 2].map(function (i) {
++      return ('0' + Math.round((x[i] + (y[i] - x[i]) * k) * 255).toString(16)).slice(-2);
++    }).join('');
++  }
++
+   // ============================================================ plugin
+   Arena.register('prop_panic', function (arena) {
+     var client = arena.client;
+     var kinds = {}, decor = [], starter = '', twistKind = '', accent = PINK;
+     var turned = {};               // kind -> [parts at q 0..3]
+-    var dis = {};                  // pid -> [kind, q]
+-    var decoys = [];               // [id, kind, x, y, z, q]
++    var dis = {};                  // pid -> [kind, q(, size: a twist can grow or shrink a hider)]
++    var decoys = [];               // [id, kind, x, y, z, q(, size)]
++    var live = [];                 // the real props a twist can move or wake (the entries of decor)
++    var stone = {};                // pid -> {until, look}: held stock still by a twist
++    var rides = {};                // pid -> {path, at, secs}: carried off by one
+     var reveals = {};              // pid -> {why, left}
+     var hiders = 'red', alive = 0, started = 0, creak = 0;
+     var twist = { kind: '' };
+     var cat = null, catShown = null, spot = null;
+     var notes = [], bursts = [], shots = [];
+     var dark = 0, flicker = 0, sale = { kind: '', name: '', warn: 0, left: 0 };
+-    var pick = null, lastPick = 0, myQ = 0, myDis = '', sniffText = '', sniffUntil = 0;
++    var pick = null, lastPick = 0, myQ = 0, myDis = '', myS = 1, sniffText = '', sniffUntil = 0;
+     var veil = null, baseAmbient = null;
+     // the place's moving scenery (prop_panic_rigs.js and each place's own
+     // script, static/js/worlds/prop_panic/<area>.js): built from the map's
+@@ -124,7 +201,9 @@
+       // the place's twist as the HUD has it: {kind, phase: idle|warn|on, warn, left, ...}
+       twist: function () { return twist; },
+       round: function () { return { phase: arena.phase, hiders: hiders, alive: alive, started: started }; },
+-      dark: function () { return dark > 0; }
++      dark: function () { return dark > 0; },
++      // somebody a twist is holding still: 'stone', 'ice', or ''
++      frozen: function (id) { return frozen(id); }
+     };
+     function notifyRigs(kind, msg) {
+       if (rigs.length && global.Rigs) global.Rigs.notify(rigs, kind, msg || {}, rigCtx);
+@@ -135,20 +214,58 @@
+     }
+ 
+     function kindName(k) { return (kinds[k] && kinds[k].name) || 'prop'; }
+-    function size(k, q) {
++    function size(k, q, by) {
+       var s = (kinds[k] && kinds[k].size) || [2, 2, 2];
+-      return q % 2 ? { w: s[2], h: s[1], d: s[0] } : { w: s[0], h: s[1], d: s[2] };
++      by = by || 1;
++      return q % 2 ? { w: s[2] * by, h: s[1] * by, d: s[0] * by } : { w: s[0] * by, h: s[1] * by, d: s[2] * by };
+     }
+-    function partsOf(k, q) {
++    function partsOf(k, q, by) {
+       if (!kinds[k]) return [];
+-      if (!turned[k]) turned[k] = [0, 1, 2, 3].map(function (n) { return turnParts(kinds[k].parts, n); });
+-      return turned[k][q % 4];
++      var key = by && by !== 1 ? k + '@' + by : k;
++      if (!turned[key]) {
++        turned[key] = [0, 1, 2, 3].map(function (n) {
++          var parts = turnParts(kinds[k].parts, n);
++          if (key !== k) {
++            parts.forEach(function (p) {
++              p.p = [p.p[0] * by, p.p[1] * by, p.p[2] * by];
++              p.s = [p.s[0] * by, p.s[1] * by, p.s[2] * by];
++            });
++          }
++          return parts;
++        });
++      }
++      return turned[key][q % 4];
+     }
+     function amHider() { return client.myTeam === hiders; }
+     function amProp() { return amHider() && !arena.me.out && client.local.alive && arena.phase !== 'intermission'; }
+     function isHider(player) { return player && player.team === hiders; }
+-    function hullOf(pos, k, q) {
+-      var sz = size(k, q);
++    /* Held stock still by a twist (what they look like: 'stone', 'ice'), or
++       ''; carried off by one. */
++    function frozen(id) {
++      var h = stone[id];
++      if (!h) return '';
++      if (h.until < nowS()) { delete stone[id]; return ''; }
++      return h.look || 'still';
++    }
++    function rideAt(id) {
++      var r = rides[id];
++      if (!r) return null;
++      var u = (nowS() - r.at) / r.secs;
++      if (u >= 1) return null;
++      var along = Math.max(0, u) * r.all;
++      for (var i = 0; i + 1 < r.path.length; i++) {
++        var a = r.path[i], b = r.path[i + 1], leg = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
++        if (along <= leg || i + 2 === r.path.length) {
++          var f = leg > 1e-6 ? Math.min(1, along / leg) : 1;
++          return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
++        }
++        along -= leg;
++      }
++      return null;
++    }
++    function helpless() { return !!frozen(client.myId) || !!rideAt(client.myId); }
++    function hullOf(pos, k, q, by) {
++      var sz = size(k, q, by);
+       return [[pos[0] - sz.w / 2, pos[1], pos[2] - sz.d / 2], [pos[0] + sz.w / 2, pos[1] + sz.h, pos[2] + sz.d / 2]];
+     }
+ 
+@@ -195,6 +312,20 @@
+         return;
+       }
+       v.style.transition = 'opacity .35s';
++      // what the place's own twist does to the picture, or being stone
++      var own = PLUGS[twistKind], over = own && own.veil ? own.veil.call(api) : null;
++      var held = arena.me.out ? '' : frozen(client.myId);
++      if (!over && held) {
++        over = held === 'ice'
++          ? { bg: 'radial-gradient(ellipse at 50% 50%, rgba(190,230,255,0.10) 30%, rgba(190,230,255,0.75) 100%)', a: 1 }
++          : { bg: 'radial-gradient(ellipse at 50% 50%, rgba(120,120,116,0.25) 25%, rgba(70,70,68,0.88) 100%)', a: 1 };
++      }
++      if (over && over.a !== 0) {
++        v.style.background = over.bg || 'none';
++        v.innerHTML = over.html || '';
++        v.style.opacity = String(over.a === undefined ? 1 : over.a);
++        return;
++      }
+       v.style.opacity = '0';
+     }
+ 
+@@ -222,19 +353,49 @@
+       accent = extra.accent || PINK;
+       decor = (extra.decor || []).map(function (d, i) {
+         var h = hullOf(d.p, d.k, d.q || 0);
+-        return { i: i, k: d.k, q: d.q || 0, p: d.p, lo: h[0], hi: h[1] };
++        var entry = { i: i, k: d.k, q: d.q || 0, p: d.p, lo: h[0], hi: h[1] };
++        if (d.live) { entry.live = true; entry.home = [d.p, d.q || 0]; }
++        return entry;
+       });
++      live = decor.filter(function (d) { return d.live; });
++      stone = {}; rides = {};
++      syncLive();
+       dis = {}; decoys = []; reveals = {}; notes = []; bursts = []; shots = [];
+       cat = null; catShown = null; spot = null; dark = 0; flicker = 0;
+       sale = { kind: '', name: '', warn: 0, left: 0 };
+       setDark(false);
+       tw = { kind: twistKind, phase: 'idle', at: 0, until: 0, msg: {} };
+       twistAmbient = null;
+-      if (TWISTS[twistKind] && TWISTS[twistKind].reset) TWISTS[twistKind].reset.call(api);
++      if (specOf(twistKind) && specOf(twistKind).reset) specOf(twistKind).reset.call(api);
+       applySize();
+       rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
+     }
+ 
++    /* The live props: solid where they stand now (the arena's own gates and
++       doors with them), back where the map has them for a new round. */
++    function syncLive() {
++      if (!live.length || !client.physics || !client.physics.setDynamic) return;
++      var boxes = [];
++      Object.keys(arena.dynamic || {}).forEach(function (key) {
++        if (arena.dynOn[key]) boxes = boxes.concat(arena.dynamic[key].boxes || []);
++      });
++      live.forEach(function (d) { if (!d.held) boxes.push([d.lo, d.hi]); });
++      client.physics.setDynamic(boxes);
++    }
++    function standProp(i, p, q) {
++      var d = decor[i];
++      if (!d || !d.live) return;
++      d.held = !p;
++      if (p) {
++        var h = hullOf(p, d.k, q || 0);
++        d.p = p; d.q = q || 0; d.lo = h[0]; d.hi = h[1];
++      }
++    }
++    function propsHome() {
++      live.forEach(function (d) { standProp(d.i, d.home[0], d.home[1]); });
++      syncLive();
++    }
++
+     function applyState(pp) {
+       if (!pp) return;
+       hiders = pp.hiders || hiders;
+@@ -262,6 +423,11 @@
+       if (twist.kind === 'sale') {
+         sale = { kind: twist.sale || '', name: twist.name || '', warn: twist.warn || 0, left: twist.left || 0 };
+       }
++      if (PLUGS[twistKind] && twist.phase && twist.phase !== tw.phase) {
++        // joined in the middle of it: the clock as the state has it
++        tw = { kind: twistKind, phase: twist.phase, at: nowS(), msg: twist,
++               until: nowS() + (twist.phase === 'warn' ? (twist.warn || 0) : (twist.left || 0)) };
++      }
+       applySize();
+     }
+ 
+@@ -271,8 +437,8 @@
+       if (!local) return;
+       var mine = dis[client.myId];
+       if (amHider() && mine && !arena.me.out) {
+-        myDis = mine[0]; myQ = mine[1];
+-        local.size = size(myDis, myQ);
++        myDis = mine[0]; myQ = mine[1]; myS = mine[2] || 1;
++        local.size = size(myDis, myQ, myS);
+       } else {
+         delete local.size;
+       }
+@@ -311,10 +477,15 @@
+                   'pp_raspberry'];
+     var messages = {
+       ppd: function (msg) {
+-        if (msg.k) dis[msg.id] = [msg.k, msg.q || 0];
++        var grown = msg.k && dis[msg.id] && (dis[msg.id][2] || 1) !== (msg.s || 1);
++        if (msg.k) dis[msg.id] = msg.s ? [msg.k, msg.q || 0, msg.s] : [msg.k, msg.q || 0];
+         else delete dis[msg.id];
++        if (grown) {
++          var gp = api.posOf(msg.id);
++          if (gp && (amHider() || msg.id === client.myId)) popBurst(gp, '#ffffff', 8);
++        }
+         if (msg.id === client.myId) {
+-          if (msg.k && msg.k !== myDis) play('pp_change', null, 0.7);
++          if (msg.k && (msg.k !== myDis || grown)) play('pp_change', null, 0.7);
+           applySize();
+         } else if (msg.k) {
+           var p = client.players[msg.id];
+@@ -324,6 +495,10 @@
+       ppall: function (msg) {
+         dis = msg.d || {};
+         decoys = msg.decoys || [];
++        if (msg.props) {
++          msg.props.forEach(function (d) { standProp(d[0], d[1], d[2]); });
++          syncLive();
++        }
+         applySize();
+       },
+       pps: function (msg) { applyState(msg.s); },
+@@ -395,12 +570,35 @@
+           client.audio.play('pp_creak', { volume: 0.8 });
+         } else if (k === 'reveal') {
+           reveals[msg.id] = { why: msg.why, left: msg['for'] || 5 };
+-          if (msg.id === me) {
++          if (msg.id === me && !msg.more) {
+             var text = { glitter: "You've been glittered!", cat: 'The cat is staring at you!',
+                          sale: "You've got a price tag on you!", alarm: 'You set off the alarm!' }[msg.why] ||
+-              (TWISTS[msg.why] && TWISTS[msg.why].reveal);
++              (TWISTS[msg.why] && TWISTS[msg.why].reveal) || plugReveal(msg.why);
+             if (text) client.hud.toast(text, 'bad');
+           }
++        } else if (k === 'note') {
++          client.hud.toast(esc(msg.m), msg.kind || undefined);
++        } else if (k === 'banner') {
++          arena.banner(esc(msg.m), esc(msg.sub || ''), msg.kind || 'area', msg.ms || 2600);
++        } else if (k === 'freeze') {
++          if (msg['for'] > 0) stone[msg.id] = { until: nowS() + msg['for'], look: msg.look };
++          else delete stone[msg.id];
++          var fp = api.posOf(msg.id);
++          if (fp && msg['for'] > 0) {
++            popBurst(fp, msg.look === 'ice' ? '#cfeaff' : '#a8a49c', 12);
++            play(msg.look === 'ice' ? 'pp_freeze' : 'pp_stone', fp, 1);
++          }
++        } else if (k === 'carry') {
++          var all = 0;
++          for (var c = 0; c + 1 < msg.path.length; c++) {
++            all += Math.hypot(msg.path[c + 1][0] - msg.path[c][0], msg.path[c + 1][1] - msg.path[c][1],
++                              msg.path[c + 1][2] - msg.path[c][2]);
++          }
++          rides[msg.id] = { path: msg.path, at: nowS(), secs: msg['for'] || 1, all: all };
++        } else if (k === 'prop') {
++          standProp(msg.i, msg.p, msg.q);
++          syncLive();
++          if (msg.p) play('pp_thud', msg.p, 0.5);
+         } else if (k === 'cat') {
+           play('pp_meow', msg.p, 1);
+         } else if (k === 'hiss') {
+@@ -429,7 +627,8 @@
+           play('pp_alarm', msg.p, 1);
+           arena.flashScreen('rgba(255,30,30,0.25)', 400);
+         } else if (k === 'locked') {
+-          client.hud.toast('The spell holds you -- no changing until it wears off', 'bad');
++          client.hud.toast(PLUGS[twistKind] ? PLUGS[twistKind].locked || 'You cannot do that just now'
++                           : 'The spell holds you -- no changing until it wears off', 'bad');
+         }
+       }
+     };
+@@ -452,7 +651,7 @@
+       var best = null, bestT = world + 0.8;
+       for (var i = 0; i < decor.length; i++) {
+         var d = decor[i];
+-        if (Math.abs(d.p[0] - me[0]) > REACH + 4 || Math.abs(d.p[2] - me[2]) > REACH + 4) continue;
++        if (d.held || Math.abs(d.p[0] - me[0]) > REACH + 4 || Math.abs(d.p[2] - me[2]) > REACH + 4) continue;
+         var t = rayBox(ray.eye, ray.dir, d.lo, d.hi);
+         if (t === null || t >= bestT) continue;
+         var cx = (d.lo[0] + d.hi[0]) / 2, cy = (d.lo[1] + d.hi[1]) / 2, cz = (d.lo[2] + d.hi[2]) / 2;
+@@ -465,7 +664,7 @@
+     /* Room for a hull here, or just beside? */
+     function roomFor(k, q) {
+       var phys = client.physics, pos = client.local.pos;
+-      var sz = size(k, q);
++      var sz = size(k, q, myS);
+       if (!phys || !phys.blocked) return pos.slice();
+       if (!phys.blocked(pos[0], pos[1] + 0.05, pos[2], null, sz)) return pos.slice();
+       var steps = [0.6, 1.2, 1.8];
+@@ -542,10 +741,24 @@
+       }
+     }
+ 
+-    function drawReveal(renderer, id, pos, k, q, time) {
++    /* What a hider shown up by the place's own twist reads, and the mark
++       over it: the twist's own, or an arrow in the place's colour. */
++    function plugReveal(why) {
++      var own = PLUGS[twistKind], text = own && own.reveal;
++      return text && typeof text === 'object' ? text[why] : text;
++    }
++    function plugMark(renderer, pos, sz, top, time, id, why) {
++      var own = PLUGS[twistKind];
++      if (!own) return;
++      if (own.mark) { own.mark.call(api, renderer, pos, sz, top, time, id, why); return; }
++      renderer.pushRaw('cone', pos[0], top + 0.9 + Math.sin(time * 5) * 0.25, pos[2], Math.PI, time * 2, 0, 1.0, 1.5, 1.0,
++                       rgb(accent), 1, 0, 2, 0, null);
++    }
++
++    function drawReveal(renderer, id, pos, k, q, time, by) {
+       var r = reveals[id];
+       if (!r) return;
+-      var sz = size(k, q);
++      var sz = size(k, q, by);
+       var top = pos[1] + sz.h + 1.2 + Math.sin(time * 4) * 0.2;
+       if (r.why === 'glitter') {
+         for (var i = 0; i < 6; i++) {
+@@ -565,9 +778,9 @@
+       } else if (r.why === 'cat') {
+         rawBox(renderer, pos[0], top + 0.4, pos[2], 0.3, 1.0, 0.3, '#ffd23a', { m: 2 });
+         rawBox(renderer, pos[0], top - 0.4, pos[2], 0.3, 0.3, 0.3, '#ffd23a', { m: 2 });
+-      } else if (TWISTS[r.why] && TWISTS[r.why].mark) {
+-        TWISTS[r.why].mark.call(api, renderer, pos, sz, top, time, id);
+-      }
++      } else if (TWISTS[r.why]) {
++        if (TWISTS[r.why].mark) TWISTS[r.why].mark.call(api, renderer, pos, sz, top, time, id);
++      } else plugMark(renderer, pos, sz, top, time, id, r.why);
+     }
+ 
+     function drawSpot(renderer, time) {
+@@ -593,11 +806,13 @@
+     var mapExtra = {};
+     function nowS() { return performance.now() / 1000; }
+ 
+-    function twistSpec() { return TWISTS[twistKind] || null; }
++    // (the ones kept here, and the ones the places' own scripts register)
++    function specOf(kind) { return TWISTS[kind] || PLUGS[kind] || null; }
++    function twistSpec() { return specOf(twistKind); }
+ 
+     function twistMessage(msg) {
+       if (msg.k === 'tw') {
+-        var spec = TWISTS[msg.kind] || {};
++        var spec = specOf(msg.kind) || {};
+         var phase = msg.phase === 'off' ? 'idle' : msg.phase;
+         tw = { kind: msg.kind, phase: phase, at: nowS(), msg: msg,
+                until: nowS() + (phase === 'warn' ? (msg['in'] || 0) : (msg['for'] || 0)) };
+@@ -662,9 +877,103 @@
+         return p ? p.pos : null;
+       },
+       rgb: rgb, esc: esc,
+-      extra: function () { return mapExtra; }
++      extra: function () { return mapExtra; },
++      // ---- the rest is for the places' own twists
++      phase: function () { return tw.phase; },
++      left: function () { return Math.max(0, tw.until - nowS()); },   // of the warning, or of it
++      now: nowS,
++      me: function () { return arena.me.tw || {}; },          // the rules' ``me`` for this player
++      myId: function () { return client.myId; },
++      isMe: function (id) { return String(id) === String(client.myId); },
++      isHider: function (id) {
++        if (String(id) === String(client.myId)) return amHider();
++        return isHider(client.players[id]);
++      },
++      live: function () { return live; },                     // {i, k, q, p, lo, hi, held}
++      kind: function (k) { return kinds[k] || null; },        // {name, size, parts, tags, metal}
++      sizeOf: function (id) { var d = dis[id]; return d ? size(d[0], d[1], d[2]) : { w: 2.4, h: 5.4, d: 1.8 }; },
++      frozen: frozen, riding: function (id) { return !!rideAt(id); },
++      send: function (kind, data) { arena.send(kind, data || {}); },   // to the rules' ``action``
++      say: function (text, kind) { client.hud.toast(esc(text), kind); },
++      pen: function (renderer) {
++        var pen = global.Rigs ? new global.Rigs.Pen(renderer) : null;
++        if (pen) { pen.near = true; pen.eye = rigEye(); }
++        return pen;
++      },
++      eye: rigEye,
++      near: function (p, far) {
++        var e = rigEye();
++        return Math.hypot(p[0] - e[0], p[1] - e[1], p[2] - e[2]) < far;
++      },
++      lookalikes: function (key, far, limit) { return lookalikes(key, far, limit); },
++      drawKind: function (renderer, k, q, p, pose) { drawPosed(renderer, partsOf(k, q || 0), p, pose); },
++      tinted: function (parts, colour, k) { return tinted(parts, colour, k); },
++      blackout: function (on) { setDark(on); },
++      rigs: function (kind, msg) { notifyRigs(kind, msg); }
+     };
+ 
++    /* Parts at ``p``, moved by ``pose``: x, y, z off it, turned ``yaw``, tipped
++       ``lean`` (about x) and ``roll`` (about z) on its foot, ``s`` times its
++       size; or not at all (``hide``). */
++    function drawPosed(renderer, parts, p, pose) {
++      if (!pose) { pushParts(renderer, parts, p, 0); return; }
++      if (pose.hide) return;
++      var R = global.Rigs, s = pose.s || 1, tip = pose.yaw || pose.lean || pose.roll;
++      var base = [p[0] + (pose.x || 0), p[1] + (pose.y || 0), p[2] + (pose.z || 0)];
++      if (!tip || !R) {
++        pushParts(renderer, s === 1 ? parts : parts.map(function (q) {
++          var c = {}; for (var k in q) c[k] = q[k];
++          c.p = [q.p[0] * s, q.p[1] * s, q.p[2] * s]; c.s = [q.s[0] * s, q.s[1] * s, q.s[2] * s];
++          return c;
++        }), base, 0);
++        return;
++      }
++      var turn = R.rot(pose.lean || 0, pose.yaw || 0, pose.roll || 0);
++      for (var i = 0; i < parts.length; i++) {
++        var q = parts[i], x = q.p[0] * s, y = q.p[1] * s, z = q.p[2] * s;
++        var e = R.euler(q.r ? R.mul(turn, R.rot(q.r[0], q.r[1], q.r[2])) : turn);
++        var part = { t: q.t, p: [base[0] + turn[0] * x + turn[1] * y + turn[2] * z, base[1] + turn[3] * x + turn[4] * y + turn[5] * z,
++                                 base[2] + turn[6] * x + turn[7] * y + turn[8] * z],
++                     s: [q.s[0] * s, q.s[1] * s, q.s[2] * s], c: q.c, r: e };
++        if (q.m) part.m = q.m;
++        if (q.dec) part.dec = q.dec;
++        if (q.dw) part.dw = 1;
++        if (q.a !== undefined) part.a = q.a;
++        renderer.push(part);
++      }
++    }
++
++    function tinted(parts, colour, k) {
++      return parts.map(function (q) {
++        var c = {};
++        for (var n in q) c[n] = q[n];
++        c.c = mixed(q.c || '#c0c0c0', colour, k === undefined ? 0.85 : k);
++        if (k === undefined || k > 0.6) { delete c.dec; delete c.dw; delete c.m; }
++        return c;
++      });
++    }
++
++    /* Somebody as the place's own twist has them: posed by it, and grey if
++       they are stone. */
++    function asTwisted(id, parts, pos, hider) {
++      var own = PLUGS[twistKind], held = frozen(id);
++      if (own && own.pose) parts = own.pose.call(api, id, parts, pos, hider) || parts;
++      if (held === 'stone') return tinted(parts, '#9a968c');
++      if (held === 'ice') return tinted(parts, '#bfe4ff', 0.7);
++      return parts;
++    }
++
++    /* The live props: each where it stands, as the twist poses it. */
++    function drawLive(renderer, time) {
++      if (!live.length) return;
++      var own = PLUGS[twistKind], e = rigEye();
++      for (var i = 0; i < live.length; i++) {
++        var d = live[i];
++        if (d.held || Math.hypot(d.p[0] - e[0], d.p[2] - e[2]) > 260) continue;
++        drawPosed(renderer, partsOf(d.k, d.q), d.p, own && own.prop ? own.prop.call(api, d, time) : null);
++      }
++    }
++
+     function article(name) {
+       name = String(name || 'thing').toLowerCase();
+       return (/^[aeiou]/.test(name) ? 'an ' : 'a ') + esc(name);
+@@ -1259,8 +1568,8 @@
+         sub += sale.warn > 0 ? ' &bull; <b>Flash sale</b> on ' + esc(sale.name) + ' in ' + Math.ceil(sale.warn) + 's'
+           : (sale.left > 0 ? ' &bull; <b>SALE ON ' + esc(String(sale.name).toUpperCase()) + '</b>' : '');
+       } else if (twist.kind === 'alarm') sub += ' &bull; mind the searchlight';
+-      else if (TWISTS[twist.kind] && TWISTS[twist.kind].hud) {
+-        var line = TWISTS[twist.kind].hud.call(api, twist);
++      else if (specOf(twist.kind) && specOf(twist.kind).hud) {
++        var line = specOf(twist.kind).hud.call(api, twist);
+         if (line) sub += ' &bull; ' + line;
+       }
+       if (sniffText && performance.now() / 1000 < sniffUntil) sub += '<br>' + sniffText;
+@@ -1279,12 +1588,27 @@
+     return {
+       init: function () { makeVeil(); },
+       onMap: loadMap,
+-      onArea: function () { arena.setRole(''); },
++      onArea: function (msg) {
++        arena.setRole('');
++        stone = {}; rides = {};
++        if (!msg || !msg.map) {
++          // another round in the same place: everything back where it was
++          propsHome();
++          if (PLUGS[twistKind]) {
++            tw = { kind: twistKind, phase: 'idle', at: 0, until: 0, msg: {} };
++            if (PLUGS[twistKind].reset) PLUGS[twistKind].reset.call(api);
++          }
++        }
++      },
++      onDynamic: function () { syncLive(); },
+       onState: function (state) { applyState(state.pp); },
+       onSnapshot: function (msg) {
+         var ax = msg.ax;
+         var own = twistSpec();
+-        if (own && own.snapshot) own.snapshot.call(api, ax || {});
++        if (own && own.snapshot) {
++          if (PLUGS[twistKind] === own) own.snapshot.call(api, (ax && ax.tw) || null);
++          else own.snapshot.call(api, ax || {});
++        }
+         if (!ax) { cat = null; spot = null; return; }
+         if (ax.cat) {
+           cat = { p: [ax.cat[0], ax.cat[1], ax.cat[2]], yaw: ax.cat[3], mode: ax.cat[4] };
+@@ -1296,14 +1620,24 @@
+       },
+       onMe: function (me) {
+         if (me.hiders) hiders = me.hiders;
+-        if (me.dis !== undefined && me.dis) { myDis = me.dis; myQ = me.q || 0; dis[client.myId] = [myDis, myQ]; }
++        if (me.dis !== undefined && me.dis) {
++          var by = (dis[client.myId] || [])[2];
++          myDis = me.dis; myQ = me.q || 0;
++          dis[client.myId] = by ? [myDis, myQ, by] : [myDis, myQ];
++        }
+         applySize();
+         roleChip();
++        var own = PLUGS[twistKind];
++        if (own && own.me) own.me.call(api, me.tw || {});
+       },
+       onPhase: function () { roleChip(); notifyRigs('phase', { phase: arena.phase }); },
+       messages: messages,
+       hud: hud,
+       prompt: function () {
++        // E is the twist's when the rules say so (Twist.wants), whoever you are
++        if (arena.me.e && !arena.me.out && arena.phase === 'active') return 'E: ' + arena.me.e;
++        var own = PLUGS[twistKind], said = own && own.prompt ? own.prompt.call(api) : '';
++        if (said) return said;
+         if (amProp()) {
+           var now = performance.now() / 1000;
+           if (now - lastPick > 0.15) { pick = findPick(); lastPick = now; }
+@@ -1316,7 +1650,7 @@
+       thirdPerson: function () { return amProp(); },
+       camera: function () {
+         if (!amProp()) return null;
+-        var pos = client.local.pos, sz = size(myDis, myQ);
++        var pos = client.local.pos, sz = size(myDis, myQ, myS);
+         var dir = client.lookDirection();
+         var pivot = [pos[0], pos[1] + Math.min(4.5, sz.h * 0.6 + 1.2), pos[2]];
+         var back = 6 + Math.max(sz.w, sz.h, sz.d) * 1.4;
+@@ -1330,7 +1664,13 @@
+                  yaw: client.local.yaw, pitch: client.local.pitch };
+       },
+       useDown: function (repeat) {
++        if (!repeat && arena.me.e && !arena.me.out && arena.phase === 'active') {
++          var own = PLUGS[twistKind];
++          arena.send('twist', (own && own.use && own.use.call(api)) || {});
++          return true;
++        }
+         if (repeat || !amProp()) return false;
++        if (helpless()) return true;
+         var target = findPick();
+         if (!target) {
+           client.hud.toast('Look at something to become it');
+@@ -1348,30 +1688,43 @@
+       },
+       reloadDown: function () {
+         if (!amProp()) return false;
++        if (helpless()) return true;
+         var q = (myQ + 1) % 4;
+         if (!roomFor(myDis, q) || (client.physics && client.physics.blocked &&
+-            client.physics.blocked(client.local.pos[0], client.local.pos[1] + 0.05, client.local.pos[2], null, size(myDis, q)))) {
++            client.physics.blocked(client.local.pos[0], client.local.pos[1] + 0.05, client.local.pos[2], null, size(myDis, q, myS)))) {
+           client.hud.toast('No room to turn here', 'bad');
+           return true;
+         }
+         myQ = q;
+-        dis[client.myId] = [myDis, q];
++        dis[client.myId] = myS !== 1 ? [myDis, q, myS] : [myDis, q];
+         applySize();
+         arena.send('spin');
+         return true;
+       },
+       moveScale: function () {
+-        if (!amProp()) return 1;
++        if (helpless()) return 0;
++        var by = arena.me.mv === undefined ? 1 : arena.me.mv;     // the twist's say (Twist.move_scale)
++        if (!amProp()) return by;
+         var k = kinds[myDis];
+         var s = k ? (k.speed || 1) : 1;
+         if ((arena.me.fast || 0) > 0) s *= 1.6;
+-        return s;
++        return s * by;
+       },
++      canJump: function () { return !helpless(); },
+       gravityScale: function () {
+         var own = twistSpec();
+-        return own && own.gravity ? own.gravity.call(api) : 1;
++        if (own && own.gravity) return own.gravity.call(api);
++        return arena.me.gv === undefined ? 1 : arena.me.gv;
++      },
++      /* Carried off by a twist: along with it, whatever is in the way. */
++      afterStep: function (local, result) {
++        var at = rideAt(client.myId);
++        if (!at) return;
++        local.pos = at;
++        local.vel = [0, 0, 0];
++        result.grounded = true;
+       },
+-      canFire: function () { return arena.phase === 'active'; },
++      canFire: function () { return arena.phase === 'active' && !helpless(); },
+       isCustom: function (stats) { return !!(stats && String(stats.kind || '').indexOf('pp_') === 0); },
+       localFire: function (stats, origin, dir) {
+         var kind = stats.kind;
+@@ -1382,12 +1735,12 @@
+           Object.keys(dis).forEach(function (id) {
+             var p = client.players[id];
+             if (!p || !p.alive) return;
+-            var h = hullOf(p.pos, dis[id][0], dis[id][1]);
++            var h = hullOf(p.pos, dis[id][0], dis[id][1], dis[id][2]);
+             var t = rayBox(origin, dir, h[0], h[1]);
+             if (t !== null && t < dist + 0.3) { dist = Math.min(dist, t); hitProp = true; }
+           });
+           decoys.forEach(function (d) {
+-            var h = hullOf([d[2], d[3], d[4]], d[1], d[5]);
++            var h = hullOf([d[2], d[3], d[4]], d[1], d[5], d[6]);
+             var t = rayBox(origin, dir, h[0], h[1]);
+             if (t !== null && t < dist) dist = t;
+           });
+@@ -1428,13 +1781,14 @@
+         else if (sale.left > 0) sale.left = Math.max(0, sale.left - dt);
+         updateVeil();
+         // decoys: the real thing, standing where it was left
+-        decoys.forEach(function (d) { pushParts(renderer, partsOf(d[1], d[5]), [d[2], d[3], d[4]]); });
++        decoys.forEach(function (d) { pushParts(renderer, partsOf(d[1], d[5], d[6]), [d[2], d[3], d[4]]); });
++        drawLive(renderer, time);
+         // the reveals over the hiders
+         Object.keys(dis).forEach(function (id) {
+           var pid = parseInt(id, 10);
+           var p = pid === client.myId ? { pos: client.local.pos } : client.players[id];
+           if (!p) return;
+-          drawReveal(renderer, id, p.pos, dis[id][0], dis[id][1], time);
++          drawReveal(renderer, id, p.pos, dis[id][0], dis[id][1], time, dis[id][2]);
+         });
+         if (cat && catShown) {
+           var k = Math.min(1, dt * 8);
+@@ -1463,16 +1817,14 @@
+       avatarParts: function (player, parts, self) {
+         var id = self ? client.myId : player.id;
+         var mine = dis[id];
+-        if (!mine || (self ? !amProp() : !isHider(player))) return parts;
++        if (!mine || (self ? !amProp() : !isHider(player))) return asTwisted(id, parts, player.pos, false);
+         var moving = self ? Math.hypot(client.local.vel[0], client.local.vel[2]) > 2
+           : (player.anim === 'walk' || player.anim === 'run');
+         var bob = moving ? Math.abs(Math.sin(performance.now() / 1000 * 11 + id)) * 0.35 : 0;
+-        var own = twistSpec();
+         var out = [];
+-        pushParts({ push: function (p) { out.push(p); } }, partsOf(mine[0], mine[1]), player.pos, bob);
+-        // a twist may move what it caught (gravity lifts a hider off the floor)
+-        if (own && own.pose) return own.pose.call(api, id, out, player.pos) || out;
+-        return out;
++        pushParts({ push: function (p) { out.push(p); } }, partsOf(mine[0], mine[1], mine[2]), player.pos,
++                  frozen(id) ? 0 : bob);
++        return asTwisted(id, out, player.pos, true);
+       },
+       disguised: function (player) { return isHider(player) && !!dis[player.id]; },
+       noPet: function (id) {
+@@ -1481,10 +1833,13 @@
+         return !!p && isHider(p);
+       },
+       nameTag: function (player) {
+-        if (!isHider(player) || !dis[player.id]) return null;
+-        if (amHider()) return { sub: 'as a ' + kindName(dis[player.id][0]).toLowerCase() };
+-        if (reveals[player.id]) return { colour: '#ff7a9a', sub: '???' };
+-        return { hide: true };
++        var own = PLUGS[twistKind], tag = null;
++        if (isHider(player) && dis[player.id]) {
++          if (amHider()) tag = { sub: 'as a ' + kindName(dis[player.id][0]).toLowerCase() };
++          else if (reveals[player.id]) tag = { colour: '#ff7a9a', sub: '???' };
++          else tag = { hide: true };
++        }
++        return own && own.tag ? own.tag.call(api, player, tag) || tag : tag;
+       },
+       scoreHead: function () {
+         return '<th>Player</th><th>Team</th><th>Role</th><th>Found</th><th>Taunts</th><th>Score</th>';
+@@ -1698,6 +2053,18 @@
+       this.tone({ type: 'sawtooth', freq: 620, freqEnd: 940, dur: 0.8, gain: 0.04 * vol });
+       this.later(800, function () { this.tone({ type: 'sawtooth', freq: 940, freqEnd: 620, dur: 0.8, gain: 0.04 * vol }); });
+     });
++    // somebody turned to stone; somebody frozen
++    GA.register('pp_stone', function (vol) {
++      this.noise({ filter: 'lowpass', freq: 900, freqEnd: 120, dur: 0.5, gain: 0.22 * vol });
++      this.later(140, function () { this.noise({ filter: 'bandpass', freq: 500, freqEnd: 260, dur: 0.35, gain: 0.16 * vol }); });
++      this.tone({ type: 'sine', freq: 120, freqEnd: 55, dur: 0.45, gain: 0.12 * vol });
++    });
++    GA.register('pp_freeze', function (vol) {
++      this.noise({ filter: 'highpass', freq: 3200, freqEnd: 6000, dur: 0.35, gain: 0.1 * vol });
++      [1568, 2093, 2637].forEach(function (f, i) {
++        this.later(i * 50, function () { this.tone({ type: 'sine', freq: f, freqEnd: f * 0.92, dur: 0.25, gain: 0.05 * vol }); });
++      }, this);
++    });
+     GA.register('pp_thud', function (vol) {
+       this.noise({ filter: 'lowpass', freq: 500, freqEnd: 90, dur: 0.3, gain: 0.3 * vol });
+       this.tone({ type: 'sine', freq: 110, freqEnd: 50, dur: 0.3, gain: 0.12 * vol });
+diff --git a/static/js/worlds/prop_panic/penguins.js b/static/js/worlds/prop_panic/penguins.js
+new file mode 100644
+index 0000000..de5ee49
+--- /dev/null
++++ b/static/js/worlds/prop_panic/penguins.js
+@@ -0,0 +1,137 @@
++/* Penguin Station Zero (Prop Panic): its moving scenery, its twist's client
++   half, its arrival scene and its world-page picture
++   (app/game/maps/events/prop_panic/penguins.py builds the place). */
++(function (global) {
++  'use strict';
++  var NAME = 'Penguin Station Zero', ACCENT = '#d8402a', TAU = Math.PI * 2;
++
++  // =============================================================== sounds
++  var GA = global.GameAudio;
++  if (GA && GA.register) {
++    GA.register('pp_pg_honk', function (vol) {
++      this.tone({ type: 'sawtooth', freq: 420, freqEnd: 260, dur: 0.18, gain: 0.07 * vol });
++      this.later(200, function () { this.tone({ type: 'sawtooth', freq: 380, freqEnd: 240, dur: 0.24, gain: 0.07 * vol }); });
++    });
++  }
++
++  // ================================================================= rigs
++  var Rigs = global.Rigs;
++  if (Rigs) {
++    Rigs.register('penguins_flag', function (spec) {
++      return {
++        radius: 40,
++        draw: function (pen, t) {
++          var h = spec.h || 14, f = Rigs.frame(spec.p, spec.yaw || 0, 1);
++          pen.part(f, 'cyl', [0, h / 2, 0], [0.4, h, 0.4], '#8a96a2', { m: 'metal' });
++          for (var i = 0; i < 5; i++) {
++            pen.part(f, 'box', [0.7 + i * 1.1, h - 1.6 + Math.sin(t * 5 - i * 0.9) * 0.14 * i, Math.sin(t * 4 - i * 0.8) * 0.12 * i],
++                     [1.1, 2.6, 0.1], i % 2 ? '#ffffff' : ACCENT);
++          }
++        }
++      };
++    });
++  }
++
++  /* One penguin, all boxes: ``step`` its waddle (the ground it has covered). */
++  function penguin(pen, p, yaw, step, t, look) {
++    var R = Rigs, f = R.child(R.frame(p, yaw, 1), [0, 0, 0], 0, 0, Math.sin(step * 2.2) * 0.12);
++    pen.part(f, 'box', [0, 1.25, 0], [1.3, 1.9, 1.0], '#20242c');
++    pen.part(f, 'box', [0, 1.15, 0.32], [0.95, 1.5, 0.44], '#f6f8fa');
++    pen.part(f, 'box', [0, 2.45, 0.05], [0.95, 0.75, 0.85], '#20242c');
++    pen.part(f, 'box', [0, 2.4, 0.6], [0.3, 0.2, 0.45], '#f0a030');
++    pen.part(f, 'box', [-0.24, 2.6, 0.49], [0.14, 0.16, 0.05], '#ffffff');
++    pen.part(f, 'box', [0.24, 2.6, 0.49], [0.14, 0.16, 0.05], '#ffffff');
++    var flap = look ? Math.abs(Math.sin(t * 9)) * 0.9 : 0.12;
++    pen.part(R.child(f, [-0.72, 1.95, 0], 0, 0, -flap), 'box', [0, -0.6, 0], [0.14, 1.3, 0.6], '#20242c');
++    pen.part(R.child(f, [0.72, 1.95, 0], 0, 0, flap), 'box', [0, -0.6, 0], [0.14, 1.3, 0.6], '#20242c');
++    pen.part(f, 'box', [-0.34, 0.13, 0.15 + Math.sin(step * 2.2) * 0.3], [0.5, 0.26, 0.75], '#f0a030');
++    pen.part(f, 'box', [0.34, 0.13, 0.15 - Math.sin(step * 2.2) * 0.3], [0.5, 0.26, 0.75], '#f0a030');
++  }
++
++  // ================================================== the twist's client half
++  if (global.PPTwists) {
++    var flock = new global.PPTwists.Movers({ rate: 8 });
++    global.PPTwists.register('huddle', {
++      reset: function () { flock.clear(); },
++      snapshot: function (data) { if (data) flock.set(data.p); },
++      messages: {
++        huddle: function (msg) {
++          this.play('pp_pg_honk', msg.p, 1);
++          if (this.isMe(msg.id)) this.banner('HUDDLE!', 'The penguins have found you', 'bad', 2200);
++        }
++      },
++      hud: function () {
++        var mine = this.me();
++        if (mine.still !== undefined) return '<b>MOVE!</b> The penguins have noticed you (' + mine.still + 's)';
++        return this.amHider() ? 'keep still too long and the penguins gather round' : 'watch what the penguins huddle round';
++      },
++      reveal: 'The penguins are huddled round you!',
++      draw: function (renderer, dt, time) {
++        var pen = this.pen(renderer), self = this;
++        flock.step(dt).forEach(function (m) {
++          if (self.near(m.p, 160)) penguin(pen, m.p, m.yaw, m.went, time, m.more[0]);
++        });
++      }
++    });
++  }
++
++  // ================================================= the arrival scene
++  var Intro = global.AreaIntro;
++  if (Intro) {
++    var K = Intro.kit, VW = K.VW, VH = K.VH, seg = K.seg;
++    Intro.register('pp_penguins', {
++      name: NAME, tagline: 'Do not stand still. They will notice.', accent: ACCENT,
++      cues: [[0.6, 'pp_pg_honk', 0.7], [2.4, 'pp_pg_honk', 0.8], [3.4, 'slam', 0.3]],
++      shakes: [[3.4, 3, 0.25]], tagY: 660, tagAt: 3.9,
++      setup: function (r) {
++        var d = { snow: [] };
++        for (var i = 0; i < 90; i++) d.snow.push({ x: r() * VW, y: r() * VH, v: K.between(r, 60, 160), s: K.between(r, 2, 6) });
++        return d;
++      },
++      draw: function (ctx, t, d) {
++        var sky = ctx.createLinearGradient(0, 0, 0, VH);
++        sky.addColorStop(0, '#5a9ad8'); sky.addColorStop(1, '#eaf6ff');
++        ctx.fillStyle = sky; ctx.fillRect(0, 0, VW, VH);
++        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 640, VW, VH - 640);
++        for (var i = 0; i < 9; i++) {
++          var x = K.lerp(-900, 200, K.outCubic(seg(t, 0.2, 3.0))) + i * 150, hop = Math.abs(Math.sin(t * 7 + i)) * 14;
++          ctx.fillStyle = '#20242c'; ctx.fillRect(x, 560 - hop, 70, 110);
++          ctx.fillStyle = '#f6f8fa'; ctx.fillRect(x + 14, 584 - hop, 42, 80);
++          ctx.fillStyle = '#f0a030'; ctx.fillRect(x + 58, 580 - hop, 26, 10);
++        }
++        ctx.fillStyle = 'rgba(255,255,255,0.9)';
++        d.snow.forEach(function (s) { ctx.fillRect((s.x + t * 40) % VW, (s.y + t * s.v) % VH, s.s, s.s); });
++      },
++      title: function (ctx, t, d, run) {
++        var name = (run.info.name || NAME).toUpperCase(), k = K.outBack(seg(t, 3.2, 3.7), 1.6);
++        if (k <= 0) return;
++        ctx.save(); ctx.translate(800, 260); ctx.scale(k, k);
++        var size = K.fitSize(ctx, name, 'bold #px ' + K.HEAVY, 92, 1150, 0.05);
++        ctx.font = 'bold ' + size + 'px ' + K.HEAVY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
++        ctx.fillStyle = ACCENT; ctx.fillRect(-640, -size * 0.8, 1280, size * 1.6);
++        ctx.fillStyle = '#ffffff'; ctx.fillText(name, 0, 4);
++        ctx.restore();
++      }
++    });
++  }
++
++  // ======================================================= world page
++  var Thumbs = global.Thumbs;
++  if (Thumbs && Thumbs.registerWorld) {
++    Thumbs.registerWorld('pp_penguins', {
++      sky: { top: '#7ab8e8', horizon: '#eaf6ff', sun: [0.5, 0.6, 0.6], clouds: 0.4, tint: '#f4fbff' },
++      camera: [[9, 6, 14], [0, 2.4, -2], 46],
++      build: function (parts, k) {
++        k.box([0, -0.25, 0], [90, 0.5, 70], '#eef6fb');
++        k.box([-4, 5, -12], [24, 10, 8], ACCENT); k.box([-4, 10.6, -12], [26, 1.2, 10], '#ffffff');
++        [[-3, 2, 0.4], [1, 0, -0.2], [4, 3, -0.8]].forEach(function (p) {
++          k.attach(p[0], 0, p[1], p[2], [{ t: 'box', p: [0, 1.25, 0], s: [1.3, 1.9, 1.0], c: '#20242c' },
++            { t: 'box', p: [0, 1.15, 0.32], s: [0.95, 1.5, 0.44], c: '#f6f8fa' }, { t: 'box', p: [0, 2.45, 0.05], s: [0.95, 0.75, 0.85], c: '#20242c' },
++            { t: 'box', p: [0, 2.4, 0.6], s: [0.3, 0.2, 0.45], c: '#f0a030' }]);
++        });
++        k.attach(0.4, 0, 3.4, 0, [{ t: 'cyl', p: [0, 1.35, 0], s: [1.7, 2.7, 1.7], c: '#3a6ab0', m: 'metal' },
++          { t: 'sph', p: [-0.35, 1.9, 0.85], s: [0.45, 0.45, 0.2], c: '#ffffff' }, { t: 'sph', p: [0.35, 1.9, 0.85], s: [0.45, 0.45, 0.2], c: '#ffffff' }]);
++      }
++    });
++  }
++})(window);
+diff --git a/tools/mapcheck.py b/tools/mapcheck.py
+index 27c9995..e8e7068 100755
+--- a/tools/mapcheck.py
++++ b/tools/mapcheck.py
+@@ -1180,6 +1180,12 @@ def audit(name: str, module) -> int:
+     switched = [part for area in (data.get("markers") or {}).get("areas") or []
+                 for d in (area.get("dynamic") or {}).values() if d.get("on")
+                 for part in d.get("parts") or []]
++    # and so are Prop Panic's live props (the ones a twist can pick up), where
++    # they start out
++    for area in (data.get("markers") or {}).get("areas") or []:
++        if any(d.get("live") for d in (area.get("extra") or {}).get("decor") or []):
++            from app.game.maps.events.prop_panic.catalogue import live_parts
++            switched += live_parts(area["extra"])
+     if switched:
+         parts = parts + switched
+         data = dict(data, parts=parts)
+diff --git a/tools/roundshots.js b/tools/roundshots.js
+new file mode 100644
+index 0000000..20ab46d
+--- /dev/null
++++ b/tools/roundshots.js
+@@ -0,0 +1,122 @@
++#!/usr/bin/env node
++/* The browser half of tools/roundshots.py: the Game View's own page, its
++   clock and its connection worked from here, given a recorded round and
++   photographed.  A job is JSON: {html, messages: [[ms, text], ...], due (ms),
++   shots, every (ms), look: [yaw, pitch] or null, cams: [[eye, target], ...],
++   centre, name}. */
++'use strict';
++
++var fs = require('fs');
++var path = require('path');
++
++function arg(name, fallback) {
++  var i = process.argv.indexOf('--' + name);
++  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
++}
++
++function loadPlaywright() {
++  var tries = ['playwright', '/opt/node22/lib/node_modules/playwright'];
++  for (var i = 0; i < tries.length; i++) {
++    try { return require(tries[i]); } catch (e) { /* next */ }
++  }
++  throw new Error('playwright is not installed');
++}
++
++var ROOT = path.resolve(__dirname, '..');
++var TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
++
++/* Run in the page before anything of its own: time, frames, timers and the
++   socket are ours. */
++function rigged() {
++  var T = 0, timers = [], next = 1, frames = [];
++  performance.now = function () { return T; };
++  var RealDate = Date, base = 1.8e12;
++  Date.now = function () { return base + T; };
++  window.requestAnimationFrame = function (cb) { frames.push(cb); return frames.length; };
++  window.setTimeout = function (fn, ms) { timers.push({ id: next, at: T + (ms || 0), fn: fn }); return next++; };
++  window.setInterval = function (fn, ms) { timers.push({ id: next, at: T + (ms || 0), fn: fn, every: Math.max(20, ms || 0) }); return next++; };
++  window.clearTimeout = window.clearInterval = function (id) { timers = timers.filter(function (t) { return t.id !== id; }); };
++  window.fetch = function (url) {
++    var body = String(url).indexOf('/api/game/join') >= 0 ? { ok: true, ws: '/ws' } : { ok: false };
++    return Promise.resolve({ ok: true, json: function () { return Promise.resolve(body); }, text: function () { return Promise.resolve(''); } });
++  };
++  window.WebSocket = function () { this.readyState = 1; window.__socket = this; };
++  window.WebSocket.prototype.send = function () {};
++  window.WebSocket.prototype.close = function () {};
++  /* Time goes on to ``to`` in steps of ``step`` ms, the messages that fall due
++     delivered on the way; ``draw`` frames too, or just the news. */
++  window.__play = function (messages, to, step, draw) {
++    while (T < to) {
++      T = Math.min(to, T + step);
++      timers.slice().forEach(function (t) {
++        if (t.at > T) return;
++        if (t.every) t.at = T + t.every;
++        else timers = timers.filter(function (o) { return o !== t; });
++        try { t.fn(); } catch (e) { console.error('timer: ' + e.message); }
++      });
++      while (messages.length && messages[0][0] <= T) window.__socket.onmessage({ data: messages.shift()[1] });
++      if (draw) frames.splice(0).forEach(function (f) { f(T); });
++    }
++  };
++}
++
++(async function main() {
++  var job = JSON.parse(fs.readFileSync(arg('job'), 'utf8'));
++  var out = arg('out', process.cwd());
++  fs.mkdirSync(out, { recursive: true });
++  var browser = await loadPlaywright().chromium.launch({
++    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
++  });
++  var page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
++  var wrong = 0;
++  page.on('pageerror', function (err) { wrong++; console.error('[page]', err.message); });
++  page.on('console', function (msg) { if (msg.type() === 'error') { wrong++; console.error('[page]', msg.text()); } });
++  await page.route('**/*', function (route) {
++    var url = new URL(route.request().url());
++    if (url.pathname === '/play') { route.fulfill({ contentType: 'text/html', body: job.html }); return; }
++    var file = path.join(ROOT, decodeURIComponent(url.pathname));
++    if (url.pathname.indexOf('/static/') !== 0 || !fs.existsSync(file)) { route.fulfill({ status: 204, body: '' }); return; }
++    route.fulfill({ contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
++  });
++  await page.addInitScript(rigged);
++  await page.goto('http://round.test/play', { waitUntil: 'load' });
++  await page.waitForFunction(function () { return window.gameClient && window.__socket; }, null, { polling: 50 });
++  await page.evaluate(function (args) {
++    window.__news = args[0];
++    window.__socket.onopen();
++    // the news up to a couple of seconds before, then real frames
++    window.__play(window.__news, args[1] - 2500, 50, false);
++    var c = window.gameClient;
++    c.paused = false;
++    var loading = document.getElementById('loading');
++    if (loading) loading.classList.add('hide');
++    c.enterFullscreen = function () {};
++    document.querySelectorAll('.overlay, #click-to-play, #focus-note').forEach(function (el) { el.style.display = 'none'; });
++    if (args[2]) { c.local.yaw = args[2][0]; c.local.pitch = args[2][1] || 0; }
++  }, [job.messages, job.due, job.look]);
++  for (var s = 0; s < (job.shots || 1); s++) {
++    await page.evaluate(function (to) { window.__play(window.__news, to, 1000 / 20, true); }, job.due + s * job.every);
++    var cams = job.cams.length ? job.cams : [null];
++    for (var k = 0; k < cams.length; k++) {
++      await page.evaluate(function (cam) {
++        var c = window.gameClient;
++        if (cam) {
++          var d = [cam[1][0] - cam[0][0], cam[1][1] - cam[0][1], cam[1][2] - cam[0][2]];
++          c.cameraPosition = function () {
++            return { eye: cam[0].slice(), yaw: Math.atan2(d[0], d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) };
++          };
++        } else { delete c.cameraPosition; }
++        window.__play(window.__news, performance.now() + 1, 1, true);
++      }, cams[k]);
++      // the page's own fades and slides run in real time: let them finish,
++      // then the frame again
++      await page.waitForTimeout(k || s ? 120 : 900);
++      await page.evaluate(function () { window.__play(window.__news, performance.now() + 1, 1, true); });
++      var file = path.join(out, job.name + (job.shots > 1 ? '_' + s : '') + (cams[k] ? '_cam' + k : '') + '.png');
++      await page.screenshot({ path: file });
++      console.log(file);
++    }
++  }
++  await browser.close();
++  if (wrong) { console.error(wrong + ' error(s) on the page'); process.exit(1); }
++})().catch(function (err) { console.error(err); process.exit(1); });
+diff --git a/tools/roundshots.py b/tools/roundshots.py
+new file mode 100644
+index 0000000..b27443e
+--- /dev/null
++++ b/tools/roundshots.py
+@@ -0,0 +1,185 @@
++#!/usr/bin/env python3
++"""Pictures of an event world's round as somebody playing it sees it.
++
++    python3 tools/roundshots.py prop_panic farm --when on+3 --as hider
++    python3 tools/roundshots.py prop_panic farm --when warn+1 --as seeker --at "-20,0,0" --look "0.4,-0.1"
++    python3 tools/roundshots.py prop_panic farm --when on+2 --cam "30,20,40,0,2,0" --cam "..."
++    python3 tools/roundshots.py ... --shots 4 --every 0.5 --out /tmp/shots
++
++Needs no server.  A round of bots is played on a simulated clock, the way
++tools/eventtests.py plays one, with one more player in it: whatever their
++browser would have been sent is kept, and then given to the real Game View
++(templates/game.html and every script on it, its clock wound to match) in
++headless Chromium.  So the twist, its creatures, the marks over people's
++heads, the banners and the panel are all as they are in a round, and what
++the server sends has to be what the client expects.
++
++``--when`` is what to wait for: ``live+20`` (twenty seconds after the round
++went live), ``warn+2`` / ``on+3`` / ``idle+1`` (a clock twist's phase, Prop
++Panic's), or ``news:<k>+0.5`` (a message whose ``k`` is that: a twist's own
++news).  ``--go 2`` waits for the second time.
++
++``--at`` stands the player somewhere (area coordinates; as a hider, ``--wear``
++says what they are); ``--look`` is their yaw and pitch.  Each ``--cam`` is a
++picture from there instead ("x,y,z,tx,ty,tz"), of the same moment.
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import os
++import random
++import subprocess
++import sys
++import tempfile
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++sys.path.insert(0, ROOT)
++
++
++class Wire:
++    """The player's end of the connection: everything sent, with its time."""
++
++    last_frame = 0.0
++
++    def __init__(self, clock):
++        self.clock = clock
++        self.sent = []
++
++    def send_json(self, payload) -> None:
++        self.sent.append([self.clock.t, json.dumps(payload)])
++
++    def close(self, *_args) -> None:
++        pass
++
++
++def record(args) -> dict:
++    import tools.bottests as bottests
++    import tools.eventtests as eventtests
++    import app.game.instance as engine
++    from app.game.bots.runner import BotRunner
++    clock = eventtests.Clock()
++    eventtests._patch(clock)
++    host = bottests.FakeHost(args.world)
++    inst = host.cls(host, host.world, 7, host.map)
++    rng = random.Random(args.seed)
++    inst.rng = random.Random(args.seed)
++    inst.bots = BotRunner(inst)
++    teams = inst.team_names()
++    specs = [bottests._spec(500 + i, rng, teams[i % len(teams)]) for i in range(args.bots)]
++    inst.bots.wake({"mode": inst.mode, "round": 1, "between": True}, specs)
++    wire = Wire(clock)
++    avatar = {"user_id": 1, "username": "you", "colors": {}, "items": {}, "hotbar": [None] * 5}
++    me = inst.add_player(1, "you", avatar, wire)
++    inst.bots.bot_cfg = host.bot_cfg
++    host.bot_cfg["near_radius"] = 5000
++    want, _, more = args.when.partition("+")
++    more = float(more or 0.0)
++    centre = inst.area["centre"]
++    due, went, was, seen = None, 0, "", 0
++    for _ in range(int(args.limit / engine.TICK_DT)):
++        clock.t += engine.TICK_DT
++        me.last_message = clock.t
++        if inst.phase == "setup" and args.role and hasattr(inst, "hiders"):
++            # (which team hides changes from round to round)
++            team = inst.hiders if args.role == "hider" else inst.seekers
++            if me.team != team:
++                me.team = team
++                me.send({"t": "team", "team": team})
++                inst.broadcast({"t": "teams", "map": {me.pid: team}})
++                inst.respawn_for_round(me)
++        live = inst.phase
++        inst.tick()
++        if inst.phase == "active" and live != "active" and args.at:
++            at = [float(v) for v in args.at.split(",")]
++            at = [at[0] + centre[0], at[1], at[2] + centre[2]]
++            if hasattr(inst, "put_player"):
++                inst.put_player(me, at)
++            else:
++                me.pos = at
++                inst.correct(me)
++        if inst.phase == "active" and live != "active" and args.wear and hasattr(inst, "_become"):
++            inst._become(me, args.wear if args.wear in inst.kinds else
++                         "%s_%s" % (inst.area_id, args.wear), 0)
++        if due is None and inst.phase == "active":
++            if want == "live":
++                went = args.go
++            elif want.startswith("news:"):
++                key = want[5:]
++                for _t, text in wire.sent[seen:]:
++                    went += json.loads(text).get("k") == key
++                seen = len(wire.sent)
++            else:
++                phase = (getattr(inst, "tw", None) or {}).get("phase", "")
++                went += phase == want and was != want
++                was = phase
++            if went >= args.go:
++                due = clock.t + more
++                print("%s at %.0f s into the round" % (args.when, clock.t - inst.live_since))
++        if due is not None and clock.t >= due + args.every * (args.shots - 1) + 0.2:
++            break
++    if due is None:
++        raise SystemExit("nothing to wait for: %s never came in %d s" % (args.when, args.limit))
++    start = wire.sent[0][0]
++    # every message, but only the last few seconds of the twenty-a-second ones
++    kept = [m for m in wire.sent if m[0] > due - 6.0 or not m[1].startswith('{"t": "snap"')]
++    errors = dict(getattr(inst, "_stage_errors", {}) or {})
++    if errors:
++        print("tick stages that threw:", errors)
++    return {"messages": [[round((t - start) * 1000.0), text] for t, text in kept],
++            "due": round((due - start) * 1000.0), "centre": centre}
++
++
++def page(world: dict) -> str:
++    from app.http import templating
++    from app.views.base import to_json
++    return templating.render(
++        "game.html", world=world, avatar={"user_id": 1, "username": "you", "colors": {}, "items": {},
++                                          "hotbar": [None] * 5},
++        status={}, controls={}, instance="", plan="", pin=False, ui="modern", csrf="",
++        user={"id": 1, "username": "you", "is_admin": False}, SITE_NAME="BLOCKHAVEN", to_json=to_json)
++
++
++def main(argv) -> int:
++    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    parser.add_argument("world")
++    parser.add_argument("area")
++    parser.add_argument("--when", default="live+20")
++    parser.add_argument("--go", type=int, default=1)
++    parser.add_argument("--as", dest="role", default="seeker", choices=["hider", "seeker", ""])
++    parser.add_argument("--at", default="")
++    parser.add_argument("--wear", default="")
++    parser.add_argument("--look", default="")
++    parser.add_argument("--cam", action="append", default=[])
++    parser.add_argument("--shots", type=int, default=1)
++    parser.add_argument("--every", type=float, default=1.0)
++    parser.add_argument("--bots", type=int, default=13)
++    parser.add_argument("--seed", type=int, default=5)
++    parser.add_argument("--limit", type=float, default=900.0, help="seconds of play to look through")
++    parser.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "shots"))
++    from tools.shots import joined
++    args = parser.parse_args(joined(argv[1:], ("--at", "--look", "--cam")))
++    from app.game.maps import solo
++    os.environ[solo.ENV] = os.environ["BLOCKHAVEN_FIRST_AREA"] = args.area
++    import tools.eventtests as eventtests
++    eventtests.isolate()
++    from app.models import worlds
++    job = record(args)
++    ox, _, oz = job["centre"]
++    job["cams"] = []
++    for text in args.cam:
++        v = [float(t) for t in text.split(",")]
++        job["cams"].append([[v[0] + ox, v[1], v[2] + oz], [v[3] + ox, v[4], v[5] + oz]])
++    job["look"] = [float(t) for t in args.look.split(",")] if args.look else None
++    job.update(shots=args.shots, every=round(args.every * 1000.0), html=page(dict(worlds.get_any(args.world))),
++               name="%s_%s_%s" % (args.area, args.when.replace(":", "_").replace("+", "_"), args.role))
++    handle, path = tempfile.mkstemp(suffix=".json")
++    with os.fdopen(handle, "w") as f:
++        json.dump(job, f)
++    code = subprocess.call(["node", os.path.join(ROOT, "tools", "roundshots.js"), "--job", path, "--out", args.out])
++    os.remove(path)
++    return code
++
++
++if __name__ == "__main__":
++    raise SystemExit(main(sys.argv))
+diff --git a/tools/shots.py b/tools/shots.py
+index 726857d..38b951b 100644
+--- a/tools/shots.py
++++ b/tools/shots.py
+@@ -44,7 +44,20 @@ def _scene_info(world, area):
+             "line": "One round, then the server moves on", "kicker": "NOW ENTERING"}
+ 
+ 
++def joined(argv, names):
++    """``--cam -60,18,...`` as argparse will have it (a value that starts with
++    a minus sign looks like an option to it): ``--cam=-60,18,...``."""
++    out = []
++    for arg in argv:
++        if out and out[-1] in names:
++            out[-1] += "=" + arg
++        else:
++            out.append(arg)
++    return out
++
++
+ def main(argv):
++    argv = joined(argv, ("--cam",))
+     parser = argparse.ArgumentParser()
+     parser.add_argument("world")
+     parser.add_argument("area", nargs="?")
+@@ -101,6 +114,11 @@ def main(argv):
+             package = importlib.import_module("app.game.maps.events.%s" % args.world)
+             data = package.build()
+             payload = kit.area_payload(data, args.area)
++            if any(d.get("live") for d in payload["markers"]["extra"].get("decor") or []):
++                # Prop Panic's live props (drawn by its plugin in a round),
++                # where they start out
++                payload["parts"] = payload["parts"] + \
++                    package.catalogue.live_parts(payload["markers"]["extra"])
+         ox, _, oz = payload["markers"]["centre"]
+         views, names = [], []
+         for i, text in enumerate(args.cam):

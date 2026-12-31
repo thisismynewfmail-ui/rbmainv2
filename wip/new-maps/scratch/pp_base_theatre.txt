@@ -1,0 +1,55 @@
+==========================================================================
+Prop Panic
+  PASS  prop_panic: theatre is in the registry
+  PASS  prop_panic: /static/js/worlds/prop_panic_thumbs.js exists
+  PASS  prop_panic: /static/js/worlds/prop_panic_rigs.js exists
+  PASS  prop_panic: /static/js/worlds/prop_panic.js exists
+  PASS  prop_panic: /static/js/worlds/prop_panic/academy.js exists
+  PASS  prop_panic: /static/js/worlds/prop_panic/chef.js exists
+  PASS  prop_panic: /static/js/worlds/prop_panic/firehouse.js exists
+  PASS  prop_panic: /static/js/worlds/prop_panic/orbital.js exists
+  PASS  prop_panic: /static/js/worlds/prop_panic/lanes.js exists
+  PASS  prop_panic: /static/js/worlds/prop_panic/curio.js exists
+  PASS  prop_panic: /static/js/worlds/prop_panic/theatre.js exists
+  PASS  prop_panic: /static/js/worlds/prop_panic/farm.js exists
+  PASS  prop_panic: The Theatre Royal's own script is loaded with the game
+  PASS  prop_panic: an arrival scene for The Theatre Royal
+  PASS  prop_panic: a thumbnail for The Theatre Royal
+  PASS  prop_panic: a card for the world
+  PASS  prop_panic: a client plugin
+  PASS  prop_panic: every rig theatre uses is registered  ([])
+  PASS  prop_panic: something in theatre moves  (['pp_birds', 'pp_clouds', 'pp_moon', 'pp_smoke', 'theatre_actors', 'theatre_applause', 'theatre_audience', 'theatre_boxoffice', 'theatre_cat', 'theatre_chandelier', 'theatre_curtain', 'theatre_dresser', 'theatre_flys', 'theatre_footlights', 'theatre_fountain', 'theatre_ghostking', 'theatre_greylady', 'theatre_lamps', 'theatre_marquee', 'theatre_painter', 'theatre_patrons', 'theatre_pigeons', 'theatre_pit', 'theatre_rabbit', 'theatre_ropes', 'theatre_searchlights', 'theatre_spots', 'theatre_stagehands', 'theatre_street', 'theatre_trap', 'theatre_wind'])
+==========================================================================
+prop_panic -- Prop Panic
+  parts 3317   colliders 2396   spawn/marker probes 28
+  z-fighting           clean
+  decor over a void    clean
+  lights in the air    clean
+  walk-through clutter clean
+  loose decor          clean
+  strung through       clean
+  mirror symmetry      clean
+  spawns and markers   clean
+  playfield            clean
+  routes               clean
+  PASS  prop_panic: the map passes its geometry audit  (0)
+  PASS  prop_panic: no tick stage ever throws  ({})
+  PASS  prop_panic: rounds go live  ({'setup': 7350, 'active': 15404, 'intermission': 2246})
+  PASS  prop_panic: a round of theatre ends and another starts  (9 rounds)
+  FAIL  prop_panic: no bot is ever inside the map's geometry  (1 samples)
+  PASS  prop_panic: no bot falls out of the world  (0)
+  PASS  prop_panic: bots get about (all but a couple move)  (0 of 14 stayed put)
+  PASS  prop_panic: tick cost stays low  (23.9 ms worst)
+  PASS  prop_panic: hiders take disguises from the room they hide in  (100% at best)
+  PASS  prop_panic: seekers find hiders  ({'found': 62, 'disguised': 84, 'taunts': 16, 'decoys': 12, 'cat': 0, 'dark': 0, 'sale': 0, 'alarm': 0, 'wrong': 168, 'sniffs': 172, 'glitter': 119, 'transfig': 0, 'inspector': 0, 'engine': 0, 'gravity': 0, 'cosmic': 0, 'cuckoo': 0, 'scene': 10, 'twister': 0})
+  PASS  prop_panic: hiders taunt  (16)
+  PASS  prop_panic: seekers guess, sniff and glitter  ({'found': 62, 'disguised': 84, 'taunts': 16, 'decoys': 12, 'cat': 0, 'dark': 0, 'sale': 0, 'alarm': 0, 'wrong': 168, 'sniffs': 172, 'glitter': 119, 'transfig': 0, 'inspector': 0, 'engine': 0, 'gravity': 0, 'cosmic': 0, 'cuckoo': 0, 'scene': 10, 'twister': 0})
+  PASS  prop_panic: the areas' twists happen  ({'cat': 0, 'dark': 0, 'sale': 0, 'alarm': 0, 'transfig': 0, 'inspector': 0, 'engine': 0, 'gravity': 0, 'cosmic': 0, 'cuckoo': 0, 'scene': 10, 'twister': 0})
+  PASS  prop_panic: the world page counts every disguise  (220 listed, 220 in the catalogue)
+
+32 passed, 1 failed
+  failed: prop_panic: no bot is ever inside the map's geometry
+
+real	0m51.016s
+user	0m50.655s
+sys	0m0.222s

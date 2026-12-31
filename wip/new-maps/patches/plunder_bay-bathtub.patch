@@ -1,0 +1,602 @@
+diff --git a/app/game/maps/events/plunder_bay/bathtub.py b/app/game/maps/events/plunder_bay/bathtub.py
+new file mode 100644
+index 0000000..911e765
+--- /dev/null
++++ b/app/game/maps/events/plunder_bay/bathtub.py
+@@ -0,0 +1,445 @@
++"""Rub-a-Dub Bay: the seven seas in somebody's bathtub.
++
++A pirate here is as tall as a thumbnail.  The sea is bathwater over white
++enamel, the cliffs round it are the sides of the tub, and over them stands
++the bathroom: tiles with painted fish on them, the window with the moon in
++it and the cat on its sill, the mirror somebody has drawn a face on.  Two toy
++galleons lie at the ends of the bath, and between them an archipelago of
++whatever was in it -- and whoever is in it: two knees stand up out of the
++water with a storybook propped open across them, and the rest of somebody
++enormous is behind the foam.
++
++Layout (north is -z, the tap side; the Scarlet Corsairs' ship off the west
++end, the Azure Buccaneers' off the east)::
++
++    z -142   the tiled wall, the window ====( the tap )==== the soap shelf
++    z -126   flannel | shampoo | comb  = the rim =  comb | shampoo | flannel
++    z  -82   beach   | SOAP HILL     ( the plughole )     SOAP HILL | beach
++    z  -44   beach     razor pier  bath bomb | tail |  ...
++   SCARLET   ============ nailbrush causeway === [ THE RUBBER DUCK ] ===    BLUE
++    QUEEN    beach     submarine   toes     | (the idol's on | ...        MARLIN
++    z   34             the cups   shin      |  its head)     |
++    z   62   SPONGE JUNGLE   KNEE ==== THE OPEN BOOK ==== KNEE   SPONGE JUNGLE
++    z  104   (caves)               ( the Foam Alps )             (caves)
++    z  126   the glass screen all along the south
++
++The halves are mirror images (pink soap and a yellow sponge in the west,
++mint soap and a blue sponge in the east).  Ways across: through the duck --
++the causeway comes in at one side of its engine room and out at the other --
++the shallows between it and the book, over the pages from knee to knee, and
++the high road: up the flannel, the comb or the shampoo tower onto the rim,
++over the loofahs onto the duck's back, up through its head, out along its
++beak and down the ribbon it holds onto the book.  And underneath, the
++U-bend: copper pipes from under each soap and each sponge to the plughole,
++with a stair up into the duck.
++
++The pipes are under the water's level and bone dry: the rules
++(app/game/worlds/area_rules/plunder_bay/bathtub.py) read ``extra["dry"]``,
++and nobody wades down there.  The twist is the bubbles (``extra["twist"]``,
++the same file): the tap runs, the bath foams, and bubbles come up at the
++``bubble`` marks -- lifts, rafts and targets.
++"""
++from __future__ import annotations
++
++import math
++import random
++from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
++
++from ..kit import ArenaArea, carve, flight, sign_decal, slab
++from .common import IRON, SEA_TOP, SEABED, SHIP_X, SHORE_X, TIMBER, Isle, galleon
++from .sirenreef import _noise
++from .wilds import mirror
++
++Rect = Tuple[float, float, float, float]
++
++HALF = (170.0, 126.0)
++SKY = {"top": "#ffe2c4", "horizon": "#f2e2da", "sun": [0.34, 0.8, 0.5], "clouds": 0.5, "tint": "#fff2dc"}
++AMBIENT = "#cfe6e2"
++GROUND = "#5cc4cc"
++FOG = 1300.0
++
++# ----------------------------------------------------------------- colours
++ENAMEL = ("#f4f7f7", "#eaf0f1", "#dfe8ea")
++AQUA = "#8ad8d2"
++WATER = "#4cc6d2"
++CHROME = "#cdd8de"
++CHROME_DARK = "#8a98a2"
++COPPER = ("#c8743e", "#b5622f", "#d98a52")
++BRASS = "#e0ac3e"
++GOLD = "#f2c02e"
++DUCK = ("#f7c614", "#ffd11f", "#ffda3c", "#ffe25a")
++BEAK = ("#f47a1c", "#ff8f2a")
++FOAM = ("#ffffff", "#f1f8ff", "#fdf1fa", "#effdf8")
++SKIN = ("#eaa88c", "#f0b498", "#e49c80")
++NAIL = "#f8d2c4"
++PAPER = ("#fbf5e4", "#f3ead2")
++BOOK = "#8e2f3a"
++PLANKS = ("#b0793e", "#a06a33", "#c28a4c")
++RUBBER = "#33363c"
++GROUT = "#e9f4ef"
++TILE = "#a9dccb"
++WALL = "#f3dfc0"
++NIGHT = "#1a2352"
++CUPS = ("#e8453c", "#ff9a2e", "#ffd23a", "#4cb85a", "#3a94e0", "#9a5ad0")
++
++# what differs between the halves: 1 is the east (the Azure crew's), -1 the west
++SOAP = {1.0: ("#7fdcb4", "#95e6c2", "#6ccfa4", "#c4f5e0"), -1.0: ("#f58cb8", "#fba3c8", "#ea78a8", "#ffd0e2")}
++SPONGE = {1.0: ("#4fb8d4", "#62c6de", "#42a6c4", "#1f6f8c"), -1.0: ("#f3c02c", "#fbd04a", "#e4ae1c", "#a8740e")}
++CLOTH = {1.0: ("#3f8fe0", "#f7f4ea", "#f7f4ea", "#7cc0f4"), -1.0: ("#ee5a4e", "#f7f4ea", "#f7f4ea", "#ffa08a")}
++BOTTLE = {1.0: "#6a7cf0", -1.0: "#ff6fa8"}
++BRUSH = {1.0: ("#d9a45e", "#c98f46"), -1.0: ("#d9a45e", "#c98f46")}
++
++# ------------------------------------------------------------------ layout
++RIM = 31.0                                    # the top of the tub's sides
++BASE = -6.0                                   # the underside of its bottom
++WALL_Z = -142.0                               # the tiled wall's face
++# the U-bend: its floor and its ceiling, and its rooms (east half)
++PIPE = -17.0
++PIPE_TOP = -6.5
++DRAIN = (-18.0, 18.0, -98.0, -66.0)           # the chamber under the plughole
++DRAIN_FLOOR = -19.0
++BILGE = (-15.0, 15.0, -44.0, 2.0)             # under the duck
++JOINT = (-13.0, 13.0, 58.0, 80.0)             # under the book
++NORTH_ARM = (18.0, 50.0, -88.0, -76.0)
++SOUTH_ARM = (13.0, 64.0, 63.0, 75.0)
++MAIN_N = (-6.0, 6.0, -66.0, -44.0)
++MAIN_S = (-6.0, 6.0, 2.0, 58.0)
++SOAP_STAIR = (50.0, 70.0, -88.0, -76.0)
++SPONGE_STAIR = (64.0, 84.0, 63.0, 75.0)
++DUCK_STAIR = (-4.0, 4.0, -38.0, -18.0)
++# the openings those stairs come up through, and the plughole
++WELLS: List[Rect] = [(52.0, 70.0, -88.0, -76.0), (66.0, 84.0, 63.0, 75.0), (-4.0, 4.0, -36.0, -18.0)]
++PLUGHOLE = (-8.0, 8.0, -90.0, -74.0)
++FLOOR = 1.0                                   # the floors indoors: the duck's, the soap's, the sponge's
++# the rubber duck
++DOOR = (-20.0, -12.0)                         # its side doors, along z
++BACK = 17.0                                   # the deck of its back
++BRIDGE = 19.0                                 # the floor of its head
++CROWN = 45.0                                  # the deck on top of it
++# the soap (east)
++SOAP_R = (42.0, 80.0, -100.0, -64.0)
++SOAP_TOP = 21.0
++HALL = (46.0, 76.0, -92.0, -72.0)
++# the open book
++BOOK_R = (-48.0, 48.0, 62.0, 104.0)
++PAGE = 25.6
++KNEE_X = 34.0
++SPONGE_R = (58.0, 110.0, 56.0, 122.0)
++TAP_X = 26.0
++
++
++# =============================================================== the tools
++def box(b: ArenaArea, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, colour: str,
++        **kw: Any) -> Dict[str, Any]:
++    xa, xb = sorted((x0, x1))
++    za, zb = sorted((z0, z1))
++    return b.box([(xa + xb) / 2.0, (y0 + y1) / 2.0, (za + zb) / 2.0], [xb - xa, y1 - y0, zb - za], colour, **kw)
++
++
++def floor(b: ArenaArea, x: float, z: float, below: float = 60.0) -> float:
++    """The highest solid top under (x, z) at or below ``below`` -- the pipes
++    under the tub included (the kit's surface stops at 0)."""
++    wx, wz = x + b.ox, z + b.oz
++    best = -60.0
++    for part in b.parts[b.start:]:
++        if not part.get("col") or "r" in part:
++            continue
++        px, py, pz = part["p"]
++        sx, sy, sz = part["s"]
++        if part.get("t") == "cyl":
++            sx, sz = sx * 0.86, sz * 0.86
++        if abs(wx - px) > sx / 2.0 or abs(wz - pz) > sz / 2.0:
++            continue
++        top = py + sy / 2.0
++        if best < top <= below:
++            best = top
++    return best
++
++
++def printed(part: Dict[str, Any], decal: str) -> Dict[str, Any]:
++    """``part`` with ``decal`` over the whole of it, its top included."""
++    part["dec"] = decal
++    part["dw"] = 1
++    return part
++
++
++def lying(b: ArenaArea, x: float, y: float, z: float, w: float, d: float, colour: str, decal: str,
++          turn: float = 0.0, t: float = 0.08) -> None:
++    """A thin sheet lying on a floor with a picture on it, its top to the
++    north (or turned by quarter turns)."""
++    if turn:
++        w, d = (d, w) if int(round(turn / (math.pi / 2.0))) % 2 else (w, d)
++    kw: Dict[str, Any] = {"collide": False}
++    if turn:
++        kw["r"] = [0.0, turn, 0.0]
++    printed(b.box([x, y + t / 2.0, z], [w, t, d], colour, **kw), decal)
++
++
++def sign_on(b: ArenaArea, x: float, y: float, z: float, w: float, h: float, text: str, face: str,
++            board: str, ink: str, t: float = 0.3, **kw: Any) -> None:
++    """A painted board flat against whatever is behind it, facing ``face``."""
++    turn = {"z+": 0.0, "z-": math.pi, "x+": math.pi / 2.0, "x-": -math.pi / 2.0}[face]
++    b.box([x, y, z], [w, h, t], board, r=[0.0, turn, 0.0], decal=sign_decal(text, board, ink, w / h), **kw)
++
++
++class Mass:
++    """A solid thing shaped cell by cell -- a duck, a sponge, a knee, a bank of
++    foam: blocks of ``cell`` size on a grid from ``at``, each with its colour.
++    :meth:`lay` puts it on the map as as few boxes as will do: cells of one
++    colour go together, and one that nobody can see takes any colour.  What
++    stands on the map is exactly what is seen, so all of it collides true."""
++
++    def __init__(self, cell: Tuple[float, float, float], at: Tuple[float, float, float]):
++        self.cx, self.cy, self.cz = cell
++        self.ox, self.oy, self.oz = at
++        self.cells: Dict[Tuple[int, int, int], str] = {}
++
++    def span(self, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float):
++        """The cells whose middles are in a block of space."""
++        def run(a: float, c: float, o: float, s: float) -> range:
++            return range(int(math.ceil((min(a, c) - o) / s - 0.5 - 1e-6)),
++                         int(math.floor((max(a, c) - o) / s - 0.5 + 1e-6)) + 1)
++        return run(x0, x1, self.ox, self.cx), run(y0, y1, self.oy, self.cy), run(z0, z1, self.oz, self.cz)
++
++    def middle(self, i: int, j: int, k: int) -> Tuple[float, float, float]:
++        return self.ox + (i + 0.5) * self.cx, self.oy + (j + 0.5) * self.cy, self.oz + (k + 0.5) * self.cz
++
++    def fill(self, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float,
++             colour: Callable[[float, float, float], Optional[str]]) -> None:
++        """Every cell in the block that ``colour(x, y, z)`` gives a colour."""
++        ii, jj, kk = self.span(x0, x1, y0, y1, z0, z1)
++        for i in ii:
++            for j in jj:
++                for k in kk:
++                    c = colour(*self.middle(i, j, k))
++                    if c:
++                        self.cells[(i, j, k)] = c
++
++    def cut(self, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float,
++            where: Optional[Callable[[float, float, float], bool]] = None) -> None:
++        ii, jj, kk = self.span(x0, x1, y0, y1, z0, z1)
++        for i in ii:
++            for j in jj:
++                for k in kk:
++                    if (i, j, k) in self.cells and (where is None or where(*self.middle(i, j, k))):
++                        del self.cells[(i, j, k)]
++
++    def _merge(self, order: Tuple[int, int, int]) -> List[Tuple[Tuple[int, int, int], Tuple[int, int, int], str]]:
++        cells = self.cells
++        around = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
++        seen: Dict[Tuple[int, int, int], Optional[str]] = {}
++        for c, colour in cells.items():
++            hidden = all((c[0] + d[0], c[1] + d[1], c[2] + d[2]) in cells for d in around)
++            seen[c] = None if hidden else colour
++        used = set()
++        out = []
++        for seed in sorted(cells, key=lambda c: (c[order[2]], c[order[1]], c[order[0]])):
++            if seed in used:
++                continue
++            lo, hi = list(seed), list(seed)
++            colour = seen[seed]
++            for axis in order:
++                while True:
++                    ranges = [range(lo[a], hi[a] + 1) for a in range(3)]
++                    ranges[axis] = range(hi[axis] + 1, hi[axis] + 2)
++                    want = colour
++                    ok = True
++                    for i in ranges[0]:
++                        for j in ranges[1]:
++                            for k in ranges[2]:
++                                c = (i, j, k)
++                                if c not in cells or c in used:
++                                    ok = False
++                                    break
++                                s = seen[c]
++                                if s is not None:
++                                    if want is None:
++                                        want = s
++                                    elif want != s:
++                                        ok = False
++                                        break
++                            if not ok:
++                                break
++                        if not ok:
++                            break
++                    if not ok:
++                        break
++                    colour = want
++                    hi[axis] += 1
++            for i in range(lo[0], hi[0] + 1):
++                for j in range(lo[1], hi[1] + 1):
++                    for k in range(lo[2], hi[2] + 1):
++                        used.add((i, j, k))
++            out.append((tuple(lo), tuple(hi), colour or cells[seed]))
++        return out
++
++    def lay(self, b: ArenaArea, sides: Sequence[float] = (1.0,), paint: Optional[Dict[str, str]] = None,
++            decal: str = "", material: str = "", studs: bool = True) -> int:
++        """Onto the map -- on both sides of x = 0 for ``sides`` (1, -1), with
++        ``paint`` naming other colours for a mirrored one.  Returns how many
++        boxes it took."""
++        best = None
++        for order in ((0, 2, 1), (2, 0, 1), (1, 0, 2), (1, 2, 0)):
++            made = self._merge(order)
++            if best is None or len(made) < len(best):
++                best = made
++        for sgn in sides:
++            for lo, hi, colour in best or []:
++                x0, x1 = self.ox + lo[0] * self.cx, self.ox + (hi[0] + 1) * self.cx
++                y0, y1 = self.oy + lo[1] * self.cy, self.oy + (hi[1] + 1) * self.cy
++                z0, z1 = self.oz + lo[2] * self.cz, self.oz + (hi[2] + 1) * self.cz
++                if paint and sgn < 0:
++                    colour = paint.get(colour, colour)
++                part = box(b, sgn * x0, sgn * x1, y0, y1, z0, z1, colour, studs=studs, material=material)
++                if decal:
++                    printed(part, decal)
++        return len(best or [])
++
++
++# ================================================================== the tub
++def _tub(isle: Isle) -> None:
++    """The bath itself: its white bottom (open where the stairs come up from
++    the pipes, and over the plughole), its four sides, the rolled rim on top
++    of them, and the water."""
++    b = isle.b
++    hx, hz = HALF
++    m = b.margin
++    holes = WELLS + [mirror(r) for r in WELLS[:2]] + [PLUGHOLE]
++    for k, piece in enumerate(carve((-hx, hx, -hz, hz), holes)):
++        slab(b, piece, SEABED, SEABED - BASE, ENAMEL[k % 2], studs=True)
++    wells = WELLS + [mirror(r) for r in WELLS[:2]]
++    for piece in carve((-hx, hx, -hz, hz), wells):
++        isle.water(piece, SEABED, colour=WATER, alpha=0.5)
++    # the sides, and the rolled rim along the top of them, a little proud
++    for sgn in (1.0, -1.0):
++        box(b, -hx - m, hx + m, BASE, RIM - 1.6, sgn * hz, sgn * (hz + m), ENAMEL[1])
++        box(b, -hx - m, hx + m, RIM - 1.6, RIM, sgn * (hz - 1.4), sgn * (hz + m), ENAMEL[0], studs=True)
++        box(b, sgn * hx, sgn * (hx + m), BASE, RIM - 1.6, -hz, hz, ENAMEL[1])
++        box(b, sgn * (hx - 1.4), sgn * (hx + m), RIM - 1.6, RIM, -hz + 1.4, hz - 1.4, ENAMEL[0], studs=True)
++        # a painted line round the inside, and the tide mark somebody will have
++        # to scrub off
++        for y0, y1, colour, t in ((22.0, 24.0, AQUA, 0.12), (24.6, 25.2, AQUA, 0.12), (1.6, 2.2, "#d8dccb", 0.1)):
++            box(b, -hx, hx, y0, y1, sgn * hz, sgn * (hz - t), colour, collide=False)
++            box(b, sgn * hx, sgn * (hx - t), y0, y1, -hz + t, hz - t, colour, collide=False)
++
++
++def _screen(isle: Isle) -> None:
++    """The glass screen that stands on the rim along the south and round both
++    ends, in its chrome frame: the bathroom shows through it, and nobody
++    walks off the edge of the bath."""
++    b = isle.b
++    hx, hz = HALF[0] + b.margin, HALF[1] + b.margin
++    top = 104.0
++    glass = {"material": "glass", "alpha": 0.13}
++    box(b, -hx, hx, RIM, top, hz - 0.8, hz, "#d8f4f4", **glass)
++    for sgn in (1.0, -1.0):
++        box(b, sgn * (hx - 0.8), sgn * hx, RIM, top, -hz, hz - 0.8, "#d8f4f4", **glass)
++        for z in (-hz + 1.0, -70.0, 0.0, 70.0):
++            box(b, sgn * (hx - 1.7), sgn * (hx - 0.9), RIM, top, z - 0.7, z + 0.7, CHROME, material="metal")
++        box(b, sgn * (hx - 1.7), sgn * (hx - 0.9), top - 1.6, top, -hz + 1.8, hz - 1.8, CHROME, material="metal",
++            collide=False)
++    for x in (-hx + 1.2, -124.0, -62.0, 0.0, 62.0, 124.0, hx - 1.2):
++        box(b, x - 0.7, x + 0.7, RIM, top, hz - 1.7, hz - 0.9, CHROME, material="metal")
++    box(b, -hx + 2.0, hx - 2.0, top - 1.6, top + 0.02, hz - 1.72, hz - 0.88, CHROME, material="metal", collide=False)
++
++
++# ============================================================ the rubber duck
++# its body, a layer at a time from the bottom of the tub: (half width, half
++# length, middle z); then the tail
++BODY = [(17.0, 30.0, -18.0), (20.0, 34.0, -19.0), (23.0, 37.0, -20.0), (25.0, 39.0, -20.0), (26.0, 40.0, -21.0),
++        (26.0, 41.0, -21.0), (26.0, 41.0, -22.0), (25.0, 41.0, -22.0), (23.0, 39.0, -23.0), (20.0, 35.0, -24.0)]
++TAIL = [(10.0, 9.0, -53.0), (8.6, 8.0, -55.0), (6.6, 6.6, -57.0), (4.6, 5.0, -59.0), (2.6, 3.4, -61.0)]
++HEAD = (0.0, 31.0, 4.0, 18.0, 14.5)           # x, y, z, radius across, radius up
++
++
++def _body_at(y: float) -> Optional[Tuple[float, float, float]]:
++    j = int((y - SEABED) // 2.0)
++    return BODY[j] if 0 <= j < len(BODY) else None
++
++
++def _in_ring(x: float, z: float, ring: Tuple[float, float, float], less: float = 0.0) -> bool:
++    a, c, mid = ring
++    return ((x / max(0.5, a - less)) ** 2 + ((z - mid) / max(0.5, c - less)) ** 2) <= 1.0
++
++
++def _head_r(y: float) -> float:
++    """How far the head reaches at height y: rounder than a ball, so it has
++    room in it."""
++    t = abs(y - HEAD[1]) / HEAD[4]
++    if t >= 1.0:
++        return 0.0
++    r = HEAD[3] * (1.0 - t ** 3.0) ** (1.0 / 3.0)
++    return max(r, 14.6) if y < 23.0 else r
++
++
++def _duck(isle: Isle) -> None:
++    """The rubber duck, run aground in the middle of the bath, and what the
++    pirates have made of it: an engine room in its belly with a door in each
++    side, a stair up into its head (the bridge), the head's mouth open onto
++    its beak, two stairs on up out of the back of the head to the deck on its
++    crown -- and on the deck the idol's altar."""
++    b = isle.b
++    m = Mass((2.0, 2.0, 2.0), (-32.0, SEABED, -70.0))
++
++    def body(x: float, y: float, z: float) -> Optional[str]:
++        ring = _body_at(y)
++        if ring is None or not _in_ring(x, z, ring):
++            return None
++        return DUCK[0] if y < 3.0 else (DUCK[1] if y < 11.0 else DUCK[2])
++
++    def tail(x: float, y: float, z: float) -> Optional[str]:
++        j = int((y - 17.0) // 2.0)
++        return DUCK[3 if j > 2 else 2] if 0 <= j < len(TAIL) and _in_ring(x, z, TAIL[j]) else None
++
++    def head(x: float, y: float, z: float) -> Optional[str]:
++        if math.hypot(x, z - HEAD[2]) > _head_r(y):
++            return None
++        return DUCK[1] if y < 25.0 else (DUCK[2] if y < 37.0 else DUCK[3])
++
++    m.fill(-28.0, 28.0, SEABED, BACK, -66.0, 24.0, body)
++    m.fill(-12.0, 12.0, BACK, 27.0, -66.0, -40.0, tail)
++    m.fill(-20.0, 20.0, BACK, CROWN, -18.0, 24.0, head)
++
++    # ---- the engine room in its belly, three thick all round
++    m.cut(-26.0, 26.0, FLOOR, 13.0, -58.0, 12.0,
++          lambda x, y, z: _in_ring(x, z, _body_at(y) or (0.0, 0.0, 0.0), 4.0) and z < 8.0)
++    # its doors, east and west
++    m.cut(-28.0, 28.0, FLOOR, 11.0, DOOR[0], DOOR[1])
++    # the well of the stair up from the pipes
++    m.cut(DUCK_STAIR[0], DUCK_STAIR[1], SEABED, FLOOR, WELLS[2][2], WELLS[2][3])
++
++    # ---- the bridge: the inside of its head, from its floor up
++    m.cut(-18.0, 18.0, BRIDGE, 41.0, -16.0, 22.0,
++          lambda x, y, z: math.hypot(x, z - HEAD[2]) <= _head_r(y) - 3.4)
++    # the stair up to it from the engine room, open to the sky where it
++    # crosses the duck's back
++    for k in range(9):
++        z0 = -22.0 + 2.0 * k
++        m.cut(-4.0, 4.0, FLOOR + 2.0 * (k + 1), FLOOR + 2.0 * (k + 1) + 10.0, z0, z0 + 2.0)
++        m.fill(-4.0, 4.0, FLOOR, FLOOR + 2.0 * (k + 1), z0, z0 + 2.0, lambda x, y, z: PLANKS[0])
++    # the way in off its back: either side of the stair, under the nape
++    m.cut(-8.0, 8.0, BRIDGE, 28.0, -16.0, -4.0)
++    # the mouth
++    m.cut(-5.0, 5.0, BRIDGE, 29.0, 14.0, 24.0)
++    # ---- the two stairs on up to the crown, out through the back of the head
++    for k in range(13):
++        z1 = 16.0 - 2.0 * k
++        top = BRIDGE + 2.0 * (k + 1)
++        for sgn in (1.0, -1.0):
++            m.cut(sgn * 6.0, sgn * 12.0, top, top + 10.0, z1 - 2.0, z1)
++            m.fill(sgn * 6.0, sgn * 12.0, max(BRIDGE, top - 2.0), top, z1 - 2.0, z1, lambda x, y, z: PLANKS[1])
++    m.lay(b)
++
++
++def build(b: ArenaArea) -> None:
++    rng = random.Random(0xBA7B)
++    isle = Isle(b, rng)
++    _tub(isle)
++    _screen(isle)
++    _duck(isle)
++    galleon(isle, "red", 0.0)
++    galleon(isle, "blue", 0.0)
++    b.camera(0.0, 60.0, 118.0, 0.0, 10.0, -30.0)
++    b.idol_y = 0.0
++    b.mark("idol", 0.0, 0.0, 0.0)
++    b.extra.update({"twist": "bubbles"})
+diff --git a/app/models/areas/plunder_bay/bathtub.py b/app/models/areas/plunder_bay/bathtub.py
+new file mode 100644
+index 0000000..71fc1a3
+--- /dev/null
++++ b/app/models/areas/plunder_bay/bathtub.py
+@@ -0,0 +1,35 @@
++"""Rub-a-Dub Bay (Plunder Bay) -- what the website and the bots' chat know of it.
++
++The place: app/game/maps/events/plunder_bay/bathtub.py; its twist, the
++bubbles: app/game/worlds/area_rules/plunder_bay/bathtub.py; what the client
++draws of both: static/js/worlds/plunder_bay/bathtub.js.
++"""
++from __future__ import annotations
++
++AREA = {
++    "name": "Rub-a-Dub Bay",
++    "blurb": "The seven seas in somebody's bathtub: a giant rubber duck run aground with an engine room in its "
++             "belly and the idol on its head, hills of soap, a sponge full of caves, a storybook propped open on "
++             "two enormous knees -- walk across the pages, there is an X on the map. Then the tap runs, the bath "
++             "foams up, and great bubbles rise: step into one and float home over everybody's heads, until "
++             "somebody bursts it.",
++}
++
++TWIST = {
++    "kind": "bubbles",
++    "line": "The tap's running -- bubbles! Step into one and ride it home, and burst theirs!",
++    "mind": "mind the bubbles",
++    "says": "the tap runs in Rub-a-Dub Bay and the crews float home in bubbles",
++    "place": "a bathtub with somebody enormous in it, two toy galleons, a giant rubber duck and islands of soap and sponge",
++}
++
++BADGES = [
++    ("pb_rub_a_dub", "Rub-a-Dub-Dub", "pb_bubbles", [1, 5, 15, 40, 100],
++     ["Soap Dodger", "Bath Toy", "Bubble Rider", "Suds Captain", "Admiral of the Tub"],
++     "Rode a bubble with treasure in your arms and brought it home to your crew's hold, in Rub-a-Dub Bay.",
++     "em_pb_bubble", "loads floated home"),
++    ("pb_burst", "Burst Your Bubble", "pb_pops", [1, 10, 40, 120, 300],
++     ["Pin", "Prickly", "Party Pooper", "Pop Star", "Sharp Practice"],
++     "Burst the bubbles with treasure in them -- or with a rival in them -- in Rub-a-Dub Bay.",
++     "em_pb_pop", "bubbles burst"),
++]
+diff --git a/static/js/worlds/plunder_bay/bathtub.js b/static/js/worlds/plunder_bay/bathtub.js
+new file mode 100644
+index 0000000..f972b4a
+--- /dev/null
++++ b/static/js/worlds/plunder_bay/bathtub.js
+@@ -0,0 +1,104 @@
++/* Plunder Bay -- Rub-a-Dub Bay (app/game/maps/events/plunder_bay/bathtub.py). */
++(function (global) {
++  'use strict';
++  var TAU = Math.PI * 2;
++  function hash(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
++  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
++  function lerp(a, b, k) { return a + (b - a) * k; }
++  function ease(k) { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }
++
++  // ============================================================== the paints
++  /* What is painted on things: every painter fills a 128 x 128 cell, and
++     whatever it leaves clear shows the colour of the thing itself. */
++  var T = global.Textures, C = 128;
++  function rrect(c, x, y, w, h, r) {
++    c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
++    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
++  }
++  if (T && T.registerPainter) {
++    var paint = T.registerPainter;
++
++    // two tiles by two, glazed, in their grout
++    paint('bathtub_tile', function (c) {
++      c.fillStyle = '#eef8f4'; c.fillRect(0, 0, C, C);
++      for (var i = 0; i < 2; i++) {
++        for (var j = 0; j < 2; j++) {
++          var x = 3 + i * 64, y = 3 + j * 64;
++          c.fillStyle = (i + j) % 2 ? '#9ed8c6' : '#aadfce'; rrect(c, x, y, 58, 58, 5); c.fill();
++          c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(x + 5, y + 4, 48, 5); c.fillRect(x + 4, y + 5, 5, 40);
++          c.fillStyle = 'rgba(30,90,80,0.14)'; c.fillRect(x + 6, y + 50, 48, 5); c.fillRect(x + 50, y + 10, 5, 44);
++        }
++      }
++    });
++    // one tile with a fish on it, in the blue of old Dutch tiles
++    var fishTile = function (name, body) {
++      paint(name, function (c) {
++        c.fillStyle = '#eef8f4'; c.fillRect(0, 0, C, C);
++        c.fillStyle = '#fbfaf2'; rrect(c, 5, 5, 118, 118, 8); c.fill();
++        c.strokeStyle = '#2f62a8'; c.lineWidth = 3; rrect(c, 11, 11, 106, 106, 6); c.stroke();
++        c.fillStyle = '#2f62a8';
++        [[14, 14], [114, 14], [14, 114], [114, 114]].forEach(function (q) {
++          c.beginPath(); c.arc(q[0], q[1], 9, 0, TAU); c.fill();
++        });
++        body(c);
++        c.strokeStyle = 'rgba(47,98,168,0.7)'; c.lineWidth = 3;
++        for (var w = 0; w < 3; w++) {
++          c.beginPath(); c.moveTo(24 + w * 28, 104); c.quadraticCurveTo(31 + w * 28, 96, 38 + w * 28, 104); c.stroke();
++        }
++      });
++    };
++    fishTile('bathtub_fish1', function (c) {
++      c.fillStyle = '#3a72bc'; c.beginPath(); c.ellipse(60, 60, 32, 19, 0, 0, TAU); c.fill();
++      c.beginPath(); c.moveTo(84, 60); c.lineTo(108, 42); c.lineTo(108, 78); c.closePath(); c.fill();
++      c.fillStyle = '#9cc4ea'; for (var k = 0; k < 4; k++) { c.beginPath(); c.arc(56 + k * 9, 60, 10, -1.1, 1.1); c.lineWidth = 3; c.strokeStyle = '#bcd8f2'; c.stroke(); }
++      c.fillStyle = '#fff'; c.beginPath(); c.arc(40, 55, 5, 0, TAU); c.fill(); c.fillStyle = '#1a3a6a'; c.beginPath(); c.arc(39, 55, 2.4, 0, TAU); c.fill();
++    });
++    fishTile('bathtub_fish2', function (c) {
++      // a little ship under sail
++      c.fillStyle = '#3a72bc'; c.beginPath(); c.moveTo(28, 74); c.lineTo(100, 74); c.lineTo(88, 92); c.lineTo(40, 92); c.closePath(); c.fill();
++      c.fillRect(62, 24, 4, 50); c.fillStyle = '#7aaede';
++      c.beginPath(); c.moveTo(60, 28); c.quadraticCurveTo(36, 48, 34, 70); c.lineTo(60, 70); c.fill();
++      c.beginPath(); c.moveTo(69, 28); c.quadraticCurveTo(94, 46, 96, 70); c.lineTo(69, 70); c.fill();
++    });
++    fishTile('bathtub_fish3', function (c) {
++      // a whale, blowing
++      c.fillStyle = '#3a72bc'; c.beginPath(); c.moveTo(22, 70); c.quadraticCurveTo(30, 44, 62, 46); c.quadraticCurveTo(92, 48, 94, 66);
++      c.lineTo(110, 50); c.lineTo(112, 74); c.lineTo(94, 80); c.quadraticCurveTo(60, 96, 32, 84); c.closePath(); c.fill();
++      c.fillStyle = '#e8f2fb'; c.beginPath(); c.arc(40, 64, 3.4, 0, TAU); c.fill();
++      c.strokeStyle = '#7aaede'; c.lineWidth = 4; c.beginPath(); c.moveTo(50, 44); c.quadraticCurveTo(46, 24, 34, 28); c.moveTo(50, 44); c.quadraticCurveTo(54, 24, 68, 28); c.stroke();
++    });
++    // the wallpaper: small ships and stars on cream, a wave under each row
++    paint('bathtub_paper', function (c) {
++      c.fillStyle = '#f6e6c8'; c.fillRect(0, 0, C, C);
++      c.fillStyle = 'rgba(214,170,110,0.18)'; for (var s = 0; s < 4; s++) c.fillRect(s * 32, 0, 16, C);
++      function boat(x, y, col) {
++        c.fillStyle = col; c.beginPath(); c.moveTo(x - 17, y); c.lineTo(x + 17, y); c.lineTo(x + 11, y + 9); c.lineTo(x - 11, y + 9); c.fill();
++        c.fillRect(x - 1, y - 24, 2, 24);
++        c.beginPath(); c.moveTo(x - 3, y - 23); c.lineTo(x - 15, y - 3); c.lineTo(x - 3, y - 3); c.fill();
++        c.beginPath(); c.moveTo(x + 3, y - 20); c.lineTo(x + 13, y - 3); c.lineTo(x + 3, y - 3); c.fill();
++      }
++      function star(x, y, r, col) {
++        c.fillStyle = col; c.beginPath();
++        for (var k = 0; k < 10; k++) { var a = -Math.PI / 2 + k * Math.PI / 5, q = k % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
++        c.closePath(); c.fill();
++      }
++      boat(32, 42, '#3f7fc0'); boat(96, 106, '#d8604c'); star(96, 26, 9, '#e8a83c'); star(32, 92, 9, '#e8a83c');
++      star(64, 62, 4, '#d8604c'); star(4, 62, 4, '#3f7fc0'); star(124, 62, 4, '#3f7fc0');
++      c.strokeStyle = 'rgba(63,127,192,0.65)'; c.lineWidth = 2.5;
++      [58, 122].forEach(function (y, r) {
++        for (var w = 0; w < 6; w++) { c.beginPath(); c.arc(11 + w * 21.4, y - 4, 10.7, 0.25, Math.PI - 0.25); c.stroke(); }
++      });
++    });
++    // the pores of a sponge
++    paint('bathtub_pores', function (c) {
++      for (var i = 0; i < 46; i++) {
++        var x = hash(i * 3.1) * C, y = hash(i * 7.7 + 2) * C, r = 2.2 + hash(i * 1.9) * 7;
++        [[0, 0], [C, 0], [-C, 0], [0, C], [0, -C]].forEach(function (o) {
++          c.fillStyle = 'rgba(255,255,255,0.2)'; c.beginPath(); c.ellipse(x + o[0], y + o[1] + 1.6, r + 1.2, r * 0.8 + 1, 0, 0, TAU); c.fill();
++          c.fillStyle = 'rgba(60,34,0,0.34)'; c.beginPath(); c.ellipse(x + o[0], y + o[1], r, r * 0.78, 0, 0, TAU); c.fill();
++          c.fillStyle = 'rgba(40,20,0,0.32)'; c.beginPath(); c.ellipse(x + o[0], y + o[1] - r * 0.2, r * 0.66, r * 0.46, 0, 0, TAU); c.fill();
++        });
++      }
++    });
++  }
++})(window);

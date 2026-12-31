@@ -1,0 +1,28 @@
+diff --git a/app/models/areas/prop_panic/airport.py b/app/models/areas/prop_panic/airport.py
+new file mode 100644
+index 0000000..39c8677
+--- /dev/null
++++ b/app/models/areas/prop_panic/airport.py
+@@ -0,0 +1,22 @@
++"""Jetway Terminal -- a jet-age airport on a wet violet evening, home of
++Marmalade Air ("Spread your wings").
++
++The place itself is app/game/maps/events/prop_panic/airport.py, its rules
++app/game/worlds/area_rules/prop_panic/airport.py and its moving scenery, its
++arrival scene and the client half of the security sweep
++static/js/worlds/prop_panic/airport.js.
++"""
++from __future__ import annotations
++
++from typing import Any, Dict, List, Tuple
++
++AREA = {
++    "name": "Jetway Terminal",
++    "blurb": "A jet-age airport under great white shells of concrete, a jumbo's nose at the "
++             "lounge window and the rain coming down violet over the runway: the check-in hall and "
++             "its flapping board, duty free, the noodle bar, the crew academy, a whole jumbo to "
++             "board from its cargo hold to the piano upstairs, the baggage hall and its belts "
++             "underneath, the control tower, the hangar -- and Gate 13 1/2. When security sweeps the "
++             "terminal, a tall green X-ray goes through every wall in it, and only something made of "
++             "metal looks like what it says it is.",
++}

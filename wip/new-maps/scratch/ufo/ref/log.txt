@@ -1,0 +1,14 @@
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/renfaire_spec0.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/renfaire_spec1.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/renfaire_spec2.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/renfaire_spec3.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/renfaire_over0.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/renfaire_over1.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/renfaire_over2.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/riverboat_spec0.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/riverboat_spec1.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/riverboat_spec2.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/riverboat_spec3.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/riverboat_over0.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/riverboat_over1.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ufo/ref/riverboat_over2.png

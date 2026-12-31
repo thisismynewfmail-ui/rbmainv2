@@ -1,0 +1,53 @@
+==========================================================================
+Whodunit
+  PASS  whodunit: riad is in the registry
+  PASS  whodunit: /static/js/worlds/whodunit_thumbs.js exists
+  PASS  whodunit: /static/js/worlds/whodunit.js exists
+  PASS  whodunit: /static/js/worlds/whodunit_rigs.js exists
+  PASS  whodunit: /static/js/worlds/whodunit_twists.js exists
+  PASS  whodunit: /static/js/worlds/whodunit/opera.js exists
+  PASS  whodunit: /static/js/worlds/whodunit/airship.js exists
+  PASS  whodunit: /static/js/worlds/whodunit/speakeasy.js exists
+  PASS  whodunit: /static/js/worlds/whodunit/villa.js exists
+  PASS  whodunit: /static/js/worlds/whodunit/station.js exists
+  PASS  whodunit: /static/js/worlds/whodunit/hacienda.js exists
+  PASS  whodunit: /static/js/worlds/whodunit/riad.js exists
+  PASS  whodunit: /static/js/worlds/whodunit/tomb.js exists
+  PASS  whodunit: Dar Zellij's own script is loaded with the game
+  PASS  whodunit: an arrival scene for Dar Zellij
+  PASS  whodunit: a thumbnail for Dar Zellij
+  PASS  whodunit: a card for the world
+  PASS  whodunit: a client plugin
+  PASS  whodunit: every rig riad uses is registered  ([])
+  PASS  whodunit: something in riad moves  (['riad_band', 'riad_carpets', 'riad_cats', 'riad_falcon', 'riad_fountain', 'riad_gnawa', 'riad_juice', 'riad_lanterns', 'riad_muezzin', 'riad_pool', 'riad_radio', 'riad_sand', 'riad_secret', 'riad_snake', 'riad_storks', 'riad_storyteller', 'wd_birds', 'wd_candles', 'wd_fan', 'wd_npc', 'wd_smoke', 'wd_walker'])
+==========================================================================
+whodunit -- Whodunit
+  parts 2021   colliders 1031   spawn/marker probes 16
+  z-fighting           clean
+  decor over a void    clean
+  lights in the air    clean
+  walk-through clutter clean
+  loose decor          clean
+  strung through       clean
+  mirror symmetry      clean
+  spawns and markers   clean
+  playfield            clean
+  routes               clean
+  PASS  whodunit: the map passes its geometry audit  (0)
+  PASS  whodunit: no tick stage ever throws  ({})
+  PASS  whodunit: rounds go live  ({'setup': 1348, 'active': 6968, 'intermission': 1284})
+  PASS  whodunit: a round of riad ends and another starts  (5 rounds)
+  PASS  whodunit: no bot is ever inside the map's geometry  (0 samples)
+  PASS  whodunit: no bot falls out of the world  (0)
+  PASS  whodunit: bots get about (all but a couple move)  (0 of 14 stayed put)
+  PASS  whodunit: tick cost stays low  (29.0 ms worst)
+  PASS  whodunit: murders happen  ({'murders': 13, 'caught': 9, 'misfires': 0, 'clues': 65, 'burned': 2, 'hints': 10, 'throws': 3, 'rounds': 5, 'gun_drops': 0, 'heroes': 0, 'twists': 6, 'falls': 0})
+  PASS  whodunit: murderers get caught  (9)
+  PASS  whodunit: clues fill the case file  (65)
+  PASS  whodunit: the case file gives hints  (10)
+
+32 passed, 0 failed
+
+real	0m39.357s
+user	0m39.201s
+sys	0m0.111s

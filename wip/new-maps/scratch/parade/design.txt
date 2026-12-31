@@ -1,0 +1,14 @@
+PARADE NIGHT -- layout numbers (x east, z north)
+square rim  x[-66,66] z[-46,46] y .8 ; pit x[-58,58] z[-38,38], tiers to floor -4
+ring street x[-112,112] z[-92,92] (46 wide), floats on centre lines x=+-89 z=+-69
+banquette (10 wide) to x+-122 z+-102 ; gallery y=13, 9.4 deep, over it
+W: den x[-226,-122] z[-44,44] (doors z[-14,14]); lanes z[44,56], z[-56,-44]
+N: masks x[-122,-80] | lane x[-80,-60] | hotel x[-60,40] | steps x[40,60] | club x[60,122]
+E: bakery z[46,102] | alley z[30,46] | grand steps z[-30,30] | alley z[-46,-30] | emporium z[-102,-46]
+S: S1 x[-122,-74] | lane x[-74,-54] | market x[-54,50] | lane x[50,70] | flambeaux works x[70,122]
+upper terrace y=6: z>176 all, z>112 at NW (puppet yard) and NE (cemetery)
+levee street z[-186,-152], streetcar z -170 ; levee crest y=10 z[-218,-200] ; river z<-240
+SW car barn, SE pump house, E confetti works + dunes, NW puppet crane, NE cemetery
+under: arcades floor -20; rotunda under the square; A->den, B->club->mausoleum, C->pump house
+floats: W dragon swan (3 decks 5/14.5/23), N jester (mouth 5, brain 17), N cake (top 16), E whale (3 / back 17.5),
+        S gator (back 16), S peacock (5/13.5), band wagon in the square (lure)

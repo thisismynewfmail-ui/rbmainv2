@@ -1,0 +1,1044 @@
+diff --git a/app/game/maps/relay/hourglass.py b/app/game/maps/relay/hourglass.py
+new file mode 100644
+index 0000000..586f869
+--- /dev/null
++++ b/app/game/maps/relay/hourglass.py
+@@ -0,0 +1,1022 @@
++"""The Hourglass -- everything that was ever lost to time, and the two teams after it.
++
++Somebody has laid an hourglass on its side in its fitted velvet case, on a
++watchmaker's desk, in a study so big that from in here it is only a blur.
++The whole match is inside the glass.  Red's bulb is the end of the day, a
++gold desert in the last of the sun; blue's is the start of the next, silver
++under the moon; and sticking out of the sand of both is whatever has gone
++missing down the years: a railway station still expecting the 8:15, a street
++of shops that will be BACK IN 5 MINUTES, a Roman aqueduct, a picture house
++showing last week, a ship that put it off, a mountain of odd socks.
++
++Between the bulbs is the NECK: a brass collar station built round the
++throat of the glass, a river of sand going past overhead in its tube.  Every
++couple of minutes a gloved hand picks the case up and turns it over -- the
++room wheels round outside, the river hangs still in the air -- and then the
++sand runs the other way: on one side it falls, and on the other it rises.
++
++Layout (red to the west; mirrored about x = 0)::
++
++      z +206 .... case rim / the glass ....................................................
++      z +165   the far dunes, the rail up by the glass     SOCK MOUNTAIN
++      z +104   SCHOOL HILL   the 8:15 -- platform 1        CAROUSEL
++      z  +72   crack         EVERNEAR JUNCTION (outpost)              the back
++      z  +50   (terrace      Station Road, the subway      sundial     yard
++      z  +20    stairs)      LOST PROPERTY  shops \\ aqueduct
++      z    0  THE NECK == steps = square ===== Yesterday Street ==== THE LAST MINUTE (flag)
++      z  -28                 THE SECOND HAND  shops / aqueduct
++      z  -51                 ~~~~~~~~ the Runaway, ten down, to the tower's side ~~~~~
++      z  -97   ALARM CLOCKS  THE YESTERDAY picture house (outpost)    THE PROCRASTINATION
++      z -160   port          the far dunes, the rail up by the glass  a crescent dune
++      z -206 .... case rim / the glass ....................................................
++
++    Outside the waist, between the bulbs' shoulders, is the case itself:
++      north, the WATCH TRAY, a pocket watch open on its back;
++      south, the CANDLE'S EDGE, where the wax has come over the rim.
++
++Lanes: the street up the middle; the station side and the picture-house side,
++each of which can leave the glass by a hole in it and go round the outside of
++the neck; the Runaway, a cutting the sand has made; the meridian rail, thirty
++up, all the way round the inside of the glass from the neck to the tower's
++roof; and the Lost Hours, a gallery on the glass floor under everything, with
++a room off it for every hour anybody ever lost.
++"""
++from __future__ import annotations
++
++import math
++import random
++from typing import Any, Dict, List, Sequence, Tuple
++
++from . import kit
++from .kit import Half, carve, flight, halves, holed_wall, rect, slab, strip_light
++
++HALF = (312.0, 214.0)
++SKY = {"top": "#6e4a63", "horizon": "#e8b592", "sun": [-0.25, 0.8, 0.42],
++       "clouds": 0.0, "tint": "#ffe0b0"}
++AMBIENT = "#b8a294"
++GROUND = "#e3b765"
++FOG = 1000.0
++
++# ------------------------------------------------------------------ palette
++BRASS = "#d9a53c"
++BRASS_DARK = "#a9772a"
++BRASS_LIGHT = "#f4cd6a"
++COPPER = "#c06a3a"
++WALNUT = "#5a3422"
++WALNUT_DARK = "#3f2317"
++WALNUT_LIGHT = "#7c4c31"
++CREAM = "#f6ecd4"
++IVORY = "#fff8e6"
++INK = "#2a2230"
++IRON = "#4a4652"
++GLASS_C = "#dff4f0"
++GLASS_FLOOR = "#9fd8d0"
++WAX = "#f7e3b4"
++WAX_LIGHT = "#fff2d2"
++WAX_DARK = "#eccb8c"
++CARPET = "#7a2432"
++TILE_A = "#f2e6cc"
++TILE_B = "#c9a878"
++
++# the two halves' own colours: the end of a day and the start of one
++TONES: Dict[str, Dict[str, str]] = {
++    "red": {
++        "s0": "#c07f2c", "s1": "#d69638", "s2": "#e8ac45", "s3": "#f4c058", "s4": "#fcd67c",
++        "rock": "#a85a30", "rock2": "#c4763e", "rock3": "#87441f", "soil": "#b06c34",
++        "wall": "#c9593a", "wall2": "#e39250", "wall3": "#a8402f", "wall4": "#ecc27a",
++        "plaster": "#f5deb4", "roof": "#8f3526", "stone": "#e2bf8c", "stone2": "#caa06c",
++        "wood": "#8a5530", "wood2": "#643a1f", "velvet": "#8e1f3a", "velvet2": "#a92e4c",
++        "velvet3": "#6c142b", "cloth": "#d23c2c", "cloth2": "#f6b93c", "glow": "#ffb54a",
++        "tile": "#f0d6a2", "pave": "#d8a868", "accent": "#e8562c"},
++    "blue": {
++        "s0": "#6f84b6", "s1": "#879ccc", "s2": "#9fb5e0", "s3": "#b9cdf0", "s4": "#d6e4fc",
++        "rock": "#54649e", "rock2": "#6d7eb8", "rock3": "#3f4c82", "soil": "#5d6ea6",
++        "wall": "#4069ba", "wall2": "#6fa2de", "wall3": "#32508f", "wall4": "#a6caee",
++        "plaster": "#e6effc", "roof": "#2b3f7c", "stone": "#c3d2ea", "stone2": "#9cafd2",
++        "wood": "#66709a", "wood2": "#454d72", "velvet": "#233c8c", "velvet2": "#3253aa",
++        "velvet3": "#192b68", "cloth": "#2f7fd4", "cloth2": "#a4e4f4", "glow": "#a4e6ff",
++        "tile": "#d2def4", "pave": "#93a6cc", "accent": "#2fb4d8"},
++}
++
++# ------------------------------------------------------------------ layout
++AXIS_Y = 40.0                 # the glass's own axis
++# the glass: half its width across (z) and up (y) at each distance from the
++# middle; it starts at the collar and is closed by the brass cap at the end
++PROFILE = ((58.0, 77.0, 69.0), (66.0, 81.0, 73.0), (76.0, 91.0, 83.0), (88.0, 107.0, 97.0),
++           (100.0, 124.0, 110.0), (114.0, 143.0, 123.0), (130.0, 161.0, 135.0),
++           (150.0, 179.0, 146.0), (170.0, 192.0, 152.0), (190.0, 200.0, 155.0),
++           (210.0, 203.0, 156.0), (230.0, 200.0, 154.0), (250.0, 190.0, 148.0),
++           (268.0, 172.0, 137.0), (282.0, 147.0, 120.0), (292.0, 116.0, 101.0),
++           (300.0, 88.0, 82.0))
++END_X = 300.0
++CRACK = (100.0, 114.0)        # the hole in the glass on the station's side
++PORT = (100.0, 114.0)         # the brass filling port on the other
++NECK_X = 58.0
++NECK_Z = 62.0
++PORCH_X = 74.0
++L1 = 15.0
++L2 = 30.0
++TUBE_R = 11.0
++RIM_Y = 20.0                  # the case's own rim
++
++DOWN = (10.0, 50.0)           # the neck's stairs down to the undercroft
++DOWN_Z = (24.0, 33.0)
++DOWN_HOLE = 34.0
++
++STREET_Y = -6.0
++STEPS_W = (80.0, 92.0)
++SQUARE = (92.0, 132.0, 22.0)
++STREET = (132.0, 196.0, 9.0)
++STEPS_E = (196.0, 206.0)
++ALLEY = (142.0, 158.0)
++AQ_X = (144.0, 156.0)         # the aqueduct
++AQ_Y = 18.0
++ROOF_Y = 9.0
++OFFICE = (94.0, 130.0, 22.0, 44.0)         # Lost Property
++SHOP = (94.0, 130.0, -38.0, -22.0)         # the Second Hand
++
++RUN_X = (84.0, 252.0)         # the Runaway
++RUN_Z = (-58.0, -44.0)
++RUN_Y = -10.0
++LINK_X = (240.0, 250.0)       # ...and its way into the tower
++RUN_DOWN = (160.0, 182.0, -58.0, -51.0)    # its stair on down to the Lost Hours
++
++TOWER = (216.0, 276.0, 28.0)
++FLAG_X = 246.0
++DEEP = -26.0                  # the glass floor
++TERRACE_Y = 18.0
++DRAWER = (240.0, 250.0, 28.0, 60.0)        # the sock drawer: a way in on the other side
++
++HALL_C = -10.0                # the Lost Hours' ceiling
++HALL_Z = 8.0
++ROOMS = ((60.0, 94.0), (96.0, 130.0), (132.0, 166.0), (168.0, 202.0))
++ROOM_Z = 32.0
++SUBWAY = (152.0, 190.0, 36.0, 45.0)        # from Station Road down to them
++SUBWAY_HOLE = 174.0
++
++STATION = (128.0, 180.0, 60.0, 84.0)
++CINEMA = (120.0, 184.0, -130.0, -64.0)
++RAIL_Y = 30.0
++VELVET_Y = 1.2
++
++
++# ================================================================== helpers
++def box(b, x0, x1, y0, y1, z0, z1, c, **kw):
++    """A box by its extents."""
++    return b.box([(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0],
++                 [abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)], c, **kw)
++
++
++def hbox(h: Half, x0, x1, y0, y1, z0, z1, c, **kw):
++    """A box on ``h``'s half, x given as distances from the middle."""
++    return box(h.b, h.sx * x0, h.sx * x1, y0, y1, z0, z1, c, **kw)
++
++
++TURN = {"z+": 0.0, "z-": math.pi, "x+": math.pi / 2.0, "x-": -math.pi / 2.0}
++OUT = {"z+": (0.0, 1.0), "z-": (0.0, -1.0), "x+": (1.0, 0.0), "x-": (-1.0, 0.0)}
++
++
++def panel(b, x, y, z, w, hgt, facing, colour, decal="", d=0.14, **kw):
++    """A flat board on a wall: (x, z) is on the wall's face, y its middle."""
++    ox, oz = OUT[facing]
++    kw.setdefault("collide", False)
++    return b.box([x + ox * d / 2.0, y, z + oz * d / 2.0], [w, hgt, d], colour,
++                 r=[0.0, TURN[facing], 0.0], decal=decal, **kw)
++
++
++def hpanel(h: Half, x, y, z, w, hgt, facing, colour, decal="", d=0.14, **kw):
++    return panel(h.b, h.x(x), y, z, w, hgt, h.face(facing), colour, decal, d, **kw)
++
++
++def wrapped(part, on=True):
++    """Print a part's decal over all its faces (a coat of it, not a sticker)."""
++    if on:
++        part["dw"] = 1
++    return part
++
++
++def sign(text, back, ink, w, hgt):
++    return kit.sign_decal(text, back, ink, w / float(hgt))
++
++
++def rod(b, a, c, w, colour, **kw):
++    """A bar from point ``a`` to point ``c`` (turned, so only to look at)."""
++    dx, dy, dz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
++    length = math.sqrt(dx * dx + dy * dy + dz * dz)
++    theta = math.acos(max(-1.0, min(1.0, dy / length)))
++    phi = math.atan2(dx, dz)
++    kw.setdefault("collide", False)
++    return b.box([(a[0] + c[0]) / 2.0, (a[1] + c[1]) / 2.0, (a[2] + c[2]) / 2.0],
++                 [w, length, w], colour, r=[theta, phi, 0.0], **kw)
++
++
++def hrod(h: Half, a, c, w, colour, **kw):
++    return rod(h.b, [h.x(a[0]), a[1], a[2]], [h.x(c[0]), c[1], c[2]], w, colour, **kw)
++
++
++def _hermite(x: float, column: int) -> float:
++    """The glass's profile between its named stations, smooth all the way."""
++    pts = PROFILE
++    if x <= pts[0][0]:
++        return pts[0][column]
++    if x >= pts[-1][0]:
++        return pts[-1][column]
++    i = 0
++    while pts[i + 1][0] < x:
++        i += 1
++
++    def slope(k):
++        lo, hi = max(0, k - 1), min(len(pts) - 1, k + 1)
++        return (pts[hi][column] - pts[lo][column]) / (pts[hi][0] - pts[lo][0])
++    x0, x1 = pts[i][0], pts[i + 1][0]
++    d = x1 - x0
++    t = (x - x0) / d
++    p0, p1, m0, m1 = pts[i][column], pts[i + 1][column], slope(i) * d, slope(i + 1) * d
++    return ((2 * t ** 3 - 3 * t ** 2 + 1) * p0 + (t ** 3 - 2 * t ** 2 + t) * m0 +
++            (-2 * t ** 3 + 3 * t ** 2) * p1 + (t ** 3 - t ** 2) * m1)
++
++
++def glass(x: float, y: float = 0.0) -> float:
++    """How far out from the middle line the glass stands, ``x`` from the
++    centre of the map and ``y`` up."""
++    a, c = _hermite(x, 1), _hermite(x, 2)
++    k = 1.0 - ((y - AXIS_Y) / c) ** 2
++    return a * math.sqrt(max(0.0, k))
++
++
++def tone(h: Half) -> Dict[str, str]:
++    return TONES[h.team]
++
++
++def _placed(b, r):
++    """A rectangle of the area's own given to a rig in the world's
++    coordinates (the relay's rig() only moves points under q and *_p)."""
++    return [r[0] + b.ox, r[1] + b.ox, r[2] + b.oz, r[3] + b.oz]
++
++
++def dune(b, h: Half, cx, cz, rx, rz, levels, rise=1.6, band=4.0, y0=0.0, lee=0.0, tones=None):
++    """A dune in terraces.  ``lee`` 0 is a round one; above it the dune is a
++    crescent, its horns running out away from the middle of the map and its
++    slip face, on the inside of the crescent, too steep to climb."""
++    t = tone(h)
++    colours = tones or (t["s1"], t["s2"], t["s3"], t["s4"], t["s3"], t["s4"])
++    for k in range(levels):
++        f = 1.0 - 0.72 * k / max(1.0, levels - 0.4)
++        n = max(1, int(round(rz * f / band)))
++        for j in range(-n, n):
++            z0, z1 = cz + j * band, cz + (j + 1) * band
++            u = (j + 0.5) * band / (rz * f)
++            if abs(u) >= 1.0:
++                continue
++            half = rx * f * math.sqrt(1.0 - u * u)
++            left, right = cx - half, cx + half
++            if lee > 0.0:
++                # the bite out of the lee side, shallower towards the horns
++                right = cx + rx * (0.18 - 0.06 * k / levels) + lee * rx * u * u
++                right = min(right, cx + half)
++                left = max(left, cx - half)
++            left, right = round(left), round(right)
++            if right - left < 2.5:
++                continue
++            hbox(h, left, right, y0 + rise * k, y0 + rise * (k + 1), z0, z1,
++                 colours[k % len(colours)], studs=True)
++    return y0 + rise * levels
++
++
++# ==================================================================== build
++def build(b: kit.RelayArea) -> None:
++    b.relay("the Neck", 60.0)
++    b.intro = ["The Hourglass -- everything that was ever lost to time, and two flags with it.",
++               "Muster in the brass collar round the neck; the flags are at the bottom of the sunken "
++               "clocktowers. Stairs in the neck go down to the Lost Hours, which come up by the flag.",
++               "Every couple of minutes somebody turns the glass over. Hold on to your hat."]
++    b.extra.update({"accent": "#ffcf5e", "weather": "motes"})
++    hh = halves(b)
++    _ground(b, hh)
++    _glass_walls(b, hh)
++    _neck(b, hh)
++    _undercroft(b, hh)
++    for h in hh:
++        _porch(b, h)
++        _hours(b, h)
++        _tower(b, h)
++    _rigs(b, hh)
++    _landmarks(b)
++
++
++# =================================================================== ground
++def _holes(h: Half) -> List[Tuple[float, float, float, float]]:
++    """Everything dug out of the sand on ``h``'s half."""
++    cut = [(STEPS_W[0], STEPS_W[1], -14.0, 14.0),
++           (SQUARE[0], SQUARE[1], -SQUARE[2], SQUARE[2]),
++           (OFFICE[0] + 2.0, OFFICE[1] - 2.0, OFFICE[2], OFFICE[3] - 2.0),
++           (SHOP[0] + 2.0, SHOP[1] - 2.0, SHOP[2] + 2.0, SHOP[3]),
++           (STREET[0], STEPS_E[1], -STREET[2], STREET[2]),
++           (ALLEY[0], ALLEY[1], STREET[2], STREET[2] + 8.0),
++           (ALLEY[0], ALLEY[1], -STREET[2] - 8.0, -STREET[2]),
++           (RUN_X[0], RUN_X[1], RUN_Z[0], RUN_Z[1]),
++           (LINK_X[0], LINK_X[1], RUN_Z[1], -TOWER[2]),
++           (TOWER[0], TOWER[1], -TOWER[2], TOWER[2]),
++           DRAWER,
++           (SUBWAY[0], SUBWAY_HOLE, SUBWAY[2], SUBWAY[3])]
++    return [h.r(*r) for r in cut]
++
++
++def _ground(b: kit.RelayArea, hh: Sequence[Half]) -> None:
++    """The sand in both bulbs, with everything that is dug out of it; the
++    station's floor in the neck; and the velvet of the case outside."""
++    mx, mz = b.half_x + b.margin, b.half_z + b.margin
++    for h in hh:
++        t = tone(h)
++        pieces = carve(h.r(NECK_X, mx, -mz, mz), _holes(h))
++        kit.plate(b, pieces, 0.0, 0.6, t["s1"], studs=True)
++        kit.plate(b, pieces, -0.6, 5.4, t["soil"])
++        # outside the waist: the case's floor, and the velvet laid on it
++        for sz in (-1, 1):
++            zlo, zhi = sorted((sz * NECK_Z, sz * mz))
++            slab(b, h.r(0.0, NECK_X, zlo, zhi), 0.0, 6.0, t["velvet3"])
++    _velvet(b, hh)
++    stairs = [h.r(DOWN[0], DOWN_HOLE, sz * DOWN_Z[0], sz * DOWN_Z[1])
++              for h in hh for sz in (-1, 1)]
++    floor = carve(rect(-NECK_X, NECK_X, -NECK_Z, NECK_Z), stairs + [rect(-8.0, 8.0, -8.0, 8.0)])
++    kit.plate(b, floor, 0.0, 0.6, TILE_A, studs=True)
++    kit.plate(b, floor, -0.6, 5.4, WALNUT_DARK)
++    # the well: a glass eye in the station's floor, the undercroft under it
++    slab(b, rect(-8.0, 8.0, -8.0, 8.0), 0.0, 1.2, GLASS_FLOOR, material="glass", alpha=0.42)
++
++
++def _velvet(b: kit.RelayArea, hh: Sequence[Half]) -> None:
++    """The case's padding: up to the glass's shoulders outside the waist and
++    round the far corners, with a roll of it along the foot of the glass."""
++    for h in hh:
++        t = tone(h)
++        for sz in (-1, 1):
++            zlo, zhi = sorted((sz * NECK_Z, sz * HALF[1]))
++            slab(b, h.r(0.0, NECK_X, zlo, zhi), VELVET_Y, VELVET_Y, t["velvet"])
++            x = NECK_X
++            while x < HALF[0] - 0.1:
++                x1 = min(x + 6.0, HALF[0])
++                near = max(glass(x), glass(x1)) + 2.4 if x < END_X else 0.0
++                if x1 > END_X + 0.1:
++                    near = 60.0
++                near = round(min(near, HALF[1] - 3.0), 1)
++                lo, hi = sorted((sz * near, sz * HALF[1]))
++                if HALF[1] - near > 6.0:
++                    slab(b, h.r(x, x1, lo, hi), VELVET_Y, VELVET_Y, t["velvet"])
++                    # the roll it is finished with, all along the glass
++                    opening = CRACK if sz > 0 else PORT
++                    if not (x1 > opening[0] - 1.0 and x < opening[1] + 1.0):
++                        a, c = sorted((sz * near, sz * (near + 3.4)))
++                        hbox(h, x, x1, VELVET_Y, VELVET_Y + 1.8 + (0.12 if int(x) % 12 else 0.0),
++                             a, c, t["velvet2"])
++                x = x1
++    # the rim of the case: walnut, a brass line let into it all round
++    hx, hz, m = HALF[0], HALF[1], b.margin
++    kit.room_walls(b, rect(-hx - m, hx + m, -hz - m, hz + m), m, 0.0, RIM_Y, WALNUT)
++    for sz in (-1, 1):
++        zz = sz * hz
++        box(b, -hx, hx, RIM_Y - 3.0, RIM_Y - 2.2, *sorted((zz, zz - sz * 0.12)), BRASS,
++            collide=False, material="metal")
++        box(b, -hx - m - 1.0, hx + m + 1.0, -44.0, RIM_Y - 0.5,
++            *sorted((sz * (hz + m), sz * (hz + m + 1.0))), WALNUT_DARK, collide=False)
++    for sx in (-1, 1):
++        xx = sx * hx
++        box(b, *sorted((xx, xx - sx * 0.12)), RIM_Y - 3.0, RIM_Y - 2.2, -hz, hz, BRASS,
++            collide=False, material="metal")
++        box(b, *sorted((sx * (hx + m), sx * (hx + m + 1.0))), -44.0, RIM_Y - 0.5, -hz - m, hz + m,
++            WALNUT_DARK, collide=False)
++        # brass corners, as every good case has
++        for sz in (-1, 1):
++            box(b, *sorted((sx * (hx - 14.0), sx * (hx + m + 1.6))), RIM_Y, RIM_Y + 0.8,
++                *sorted((sz * (hz + 1.0), sz * (hz + m + 1.6))), BRASS, collide=False, material="metal")
++            box(b, *sorted((sx * (hx + 1.0), sx * (hx + m + 1.6))), RIM_Y, RIM_Y + 0.8,
++                *sorted((sz * (hz - 14.0), sz * (hz + 1.0))), BRASS, collide=False, material="metal")
++
++
++# ==================================================================== glass
++def _glass_walls(b: kit.RelayArea, hh: Sequence[Half]) -> None:
++    """What stops a body where the glass is drawn (static/js/worlds/
++    blackout_relay/hourglass.js draws it, from the same profile): clear
++    blocks stepping round it, open where there is a hole."""
++    for h in hh:
++        for sz in (-1, 1):
++            opening = CRACK if sz > 0 else PORT
++            x = NECK_X
++            while x < END_X - 0.1:
++                x1 = x + 4.0 if x + 4.0 < END_X else END_X
++                if x < NECK_X + 0.1:
++                    x1 = 60.0
++                g0, g1 = glass(x), glass(x1)
++                z0 = min(g0, g1) - 0.8
++                z1 = max(g0, g1) + 2.4
++                foot = 14.0 if opening[0] - 0.1 <= x and x1 <= opening[1] + 0.1 else -12.0
++                lo, hi = sorted((sz * round(z0, 2), sz * round(z1, 2)))
++                hbox(h, x, x1, foot, 70.0, lo, hi, GLASS_C, alpha=0.0)
++                x = x1
++        # the brass cap the bulb ends in
++        hbox(h, END_X, END_X + 3.0, -6.0, 70.0, -96.0, 96.0, GLASS_C, alpha=0.0)
++        y = AXIS_Y
++        for x0, x1, r, c in ((301.0, 309.0, 1.0, BRASS), (309.0, 311.6, 1.05, BRASS_DARK)):
++            h.b.cyl([h.x((x0 + x1) / 2.0), y, 0.0], [2 * 86.0 * r, x1 - x0, 2 * 92.0 * r], c,
++                    r=[0.0, 0.0, math.pi / 2.0], collide=False, material="metal")
++        for r, c in ((0.82, BRASS_DARK), (0.76, BRASS_LIGHT), (0.42, BRASS_DARK), (0.37, BRASS)):
++            h.b.cyl([h.x(300.9 - 0.12 * (1.0 - r)), y, 0.0], [2 * 86.0 * r, 0.4 - r * 0.1, 2 * 92.0 * r], c,
++                    r=[0.0, 0.0, math.pi / 2.0], collide=False, material="metal")
++
++
++# ===================================================================== neck
++def _collar_rows(b, h: Half) -> None:
++    """The collar's face above the terrace: a round wall of brass plate that
++    fills the glass's rim, cut for the tube, for the gallery's two arches
++    onto the terrace and for the doors onto the rail."""
++    ys = (L1, 20.5, 26.0, L2, 35.0, 40.0, 45.5, 51.0, 57.0, 63.0, 69.0, 75.0, 81.0, 87.0, 93.0,
++          98.0, 103.0, 107.0)
++    holes = ((-23.0, -12.0, L1, 26.0), (12.0, 23.0, L1, 26.0),
++             (-42.0, -28.0, L2, 40.0), (28.0, 42.0, L2, 40.0),
++             (-TUBE_R, TUBE_R, L2, 51.0))
++    for i, (y0, y1) in enumerate(zip(ys, ys[1:])):
++        w = round(glass(NECK_X, (y0 + y1) / 2.0) - 0.6, 1)
++        cuts = sorted((lo, hi) for lo, hi, a, c in holes if a < y1 - 0.1 and c > y0 + 0.1)
++        at = -w
++        spans = []
++        for lo, hi in cuts:
++            if lo > at:
++                spans.append((at, lo))
++            at = max(at, hi)
++        spans.append((at, w))
++        for lo, hi in spans:
++            if hi - lo > 0.2:
++                hbox(h, 54.0, NECK_X, y0, y1, lo, hi, BRASS_DARK if i % 2 else BRASS, material="metal")
++
++
++def _neck(b: kit.RelayArea, hh: Sequence[Half]) -> None:
++    """The Neck: the station round the throat of the glass.  Muster halls
++    east and west with the clockmaker's gallery on their roofs; a gear hall
++    north and south, straight through, with the stairs up to the gallery,
++    on up to the walks beside the tube, and down to the undercroft; and the
++    atrium in the middle with the river going past over it."""
++    for h in hh:
++        t = tone(h)
++        # the muster hall
++        for lo, hi, gaps in ((24.0, 26.0, 1),):
++            holed_wall(b, "z", h.x((lo + hi) / 2.0), hi - lo, -24.0, 24.0, 0.0, 13.0, t["wall"],
++                       holes=[(9.0, 17.0, -1.0, 9.0), (-17.0, -9.0, -1.0, 9.0)])
++        for sz in (-1, 1):
++            hbox(h, 26.0, 54.0, 0.0, 13.0, *sorted((sz * 22.0, sz * 24.0)), t["wall"])
++        hbox(h, 24.0, 54.0, 13.0, L1, -24.0, 24.0, t["tile"], studs=True)
++        strip_light(b, h.x(40.0), 10.0, 13.0, 22.0, "x", t["glow"])
++        strip_light(b, h.x(40.0), -10.0, 13.0, 22.0, "x", t["glow"])
++        hbox(h, 26.0, 54.0, 0.0, 0.08, -5.0, 5.0, CARPET if h.sx < 0 else "#26366e", collide=False)
++        for i in range(2):
++            for z in (-17.0, -6.4, 6.4, 17.0):
++                b.muster(h.team, h.x(33.0 + 12.6 * i), 0.0, z, h.yaw_out)
++        h.sign(53.64, 11.6, 0.0, 12.0, 2.6, "sign_%s" % h.team, "x-")
++        # the collar: its foot (behind the porch) and its round face above
++        holed_wall(b, "z", h.x(56.0), 4.0, -NECK_Z, NECK_Z, 0.0, L1, WALNUT_LIGHT,
++                   holes=[(-7.0, 7.0, -1.0, 10.0), (34.0, 46.0, -1.0, 10.0),
++                          (-46.0, -34.0, -1.0, 10.0)])
++        _collar_rows(b, h)
++        for sz in (-1, 1):
++            _gear_hall(b, h, sz)
++        # rails round the atrium, on the gallery and on the walks
++        hbox(h, 24.0, 24.6, L1, L1 + 2.6, -24.0, 24.0, BRASS, material="metal")
++    # the outer walls: walnut below, tall glazed windows above, a door out
++    # onto the velvet in the middle of each
++    for sz in (-1, 1):
++        windows = []
++        for a, c in ((12.0, 24.0), (29.0, 41.0)):
++            windows += [(a, c, 18.0, 41.0), (-c, -a, 18.0, 41.0)]
++        holed_wall(b, "x", sz * 61.0, 2.0, -54.0, 54.0, 0.0, 44.0, WALNUT,
++                   holes=[(-7.0, 7.0, -1.0, 11.0)] + windows, glass=True)
++        face = "z+" if sz > 0 else "z-"
++        # pilasters, a cornice and the great dial over the door, outside
++        for x in (-48.0, -26.5, -9.6, 9.6, 26.5, 48.0):
++            box(b, x - 1.4, x + 1.4, VELVET_Y, 44.0, *sorted((sz * 62.0, sz * 63.0)), BRASS,
++                material="metal")
++        box(b, -54.0, 54.0, 44.0, 46.0, *sorted((sz * 58.6, sz * 64.0)), BRASS_DARK, material="metal")
++        panel(b, 0.0, 14.0, sz * 62.0, 15.0, 3.6, face, WALNUT_DARK,
++              decal=sign("THE NECK", WALNUT_DARK, "#f4cd6a", 15.0, 3.6), d=0.3)
++        b.rig("hourglass_dial", 0.0, 30.0, sz * 62.2, yaw=0.0 if sz > 0 else math.pi, r=8.4,
++              back=0, real=1)
++        # the throat's walks, thirty up, either side of the tube
++        zlo, zhi = sorted((sz * 14.0, sz * 24.0))
++        box(b, -54.0, 54.0, L2 - 1.6, L2, zlo, zhi, BRASS_DARK, studs=True, material="metal")
++        for z, lo, hi in ((sz * 14.3, -54.0, 54.0), (sz * 23.7, -48.0, 48.0)):
++            box(b, lo, hi, L2, L2 + 2.4, z - 0.3, z + 0.3, BRASS, material="metal")
++        for x in (-36.0, 36.0):
++            box(b, x - 1.2, x + 1.2, L1, L2 - 1.6, *sorted((sz * 17.8, sz * 20.2)), BRASS,
++                material="metal")
++        # the gallery's side walks across the atrium
++        zlo, zhi = sorted((sz * 24.0, sz * 33.0))
++        box(b, -34.0, 34.0, L1 - 1.6, L1, zlo, zhi, WALNUT_LIGHT, studs=True)
++        box(b, -24.0, 24.0, L1, L1 + 2.6, *sorted((sz * 24.0, sz * 24.6)), BRASS, material="metal")
++        box(b, -14.0, 14.0, L1, L1 + 2.6, *sorted((sz * 32.4, sz * 33.0)), BRASS, material="metal")
++    # the tube the river runs in is drawn; this is what is solid of it
++    box(b, -54.0, 54.0, 31.0, 49.0, -9.0, 9.0, GLASS_C, alpha=0.0)
++    # the vault's springing: ribs of brass over the hall, wall to wall
++    for i in range(7):
++        x = -48.0 + 16.0 * i
++        n = 14
++        for k in range(n):
++            a0, a1 = math.pi * k / n, math.pi * (k + 1) / n
++            p0 = [x, 45.0 + 60.0 * math.sin(a0), 61.0 * math.cos(a0)]
++            p1 = [x, 45.0 + 60.0 * math.sin(a1), 61.0 * math.cos(a1)]
++            rod(b, p0, p1, 1.5, BRASS, material="metal")
++    box(b, -54.0, 54.0, 104.2, 105.8, -0.9, 0.9, BRASS_LIGHT, collide=False, material="metal")
++    for a in (0.55, 1.05, math.pi - 1.05, math.pi - 0.55):
++        y, z = 45.0 + 60.0 * math.sin(a), 61.0 * math.cos(a)
++        rod(b, [-54.0, y, z], [54.0, y, z], 1.0, BRASS_DARK, material="metal")
++    # inlaid round the well: the hours, in brass
++    for k in range(12):
++        a = k * math.pi / 6.0
++        r = 17.0
++        b.box([math.sin(a) * r, 0.04, math.cos(a) * r], [1.2 if k % 3 else 2.2, 0.08, 4.6], BRASS,
++              r=[0.0, a, 0.0], collide=False, material="metal")
++    for sz in (-1, 1):
++        for sx in (-1, 1):
++            box(b, *sorted((sx * 8.0, sx * 8.8)), 0.0, 1.4, *sorted((sz * 1.0, sz * 8.8)), BRASS,
++                material="metal")
++            box(b, *sorted((sx * 1.0, sx * 8.0)), 0.0, 1.4, *sorted((sz * 8.0, sz * 8.8)), BRASS,
++                material="metal")
++
++
++def _gear_hall(b: kit.RelayArea, h: Half, sz: int) -> None:
++    """Half of one of the two gear halls: the way straight through the neck
++    past the machinery, and all the stairs."""
++    t = tone(h)
++
++    def z(a, c):
++        return sorted((sz * a, sz * c))
++    # down to the undercroft, along the muster hall's wall
++    h.flight_x(DOWN[0], DOWN[1], *z(*DOWN_Z), 0.0, DEEP, WALNUT_LIGHT, fill=DEEP, lights=t["glow"])
++    for a, c, za, zc in ((DOWN[0], 24.0, 23.4, 24.0), (DOWN[0], DOWN_HOLE, 33.0, 33.6),
++                         (DOWN_HOLE, DOWN_HOLE + 0.6, 24.0, 33.0)):
++        hbox(h, a, c, 0.0, 2.6, *z(za, zc), BRASS, material="metal")
++    # up to the gallery, and on up to the walks
++    h.flight_x(50.0, 26.0, *z(50.0, 60.0), 0.0, L1, WALNUT_LIGHT, fill=0.0, lights=t["glow"])
++    hbox(h, 14.0, 26.0, L1 - 1.6, L1, *z(33.0, 60.0), WALNUT_LIGHT, studs=True)
++    h.flight_x(26.0, 48.0, *z(38.0, 48.0), L1, L2, WALNUT_LIGHT, fill=L1 - 1.6, lights=t["glow"])
++    hbox(h, 48.0, 54.0, L2 - 1.6, L2, *z(24.0, 60.0), BRASS_DARK, studs=True, material="metal")
++    # rails: the landing's edges, the gallery's
++    hbox(h, 14.0, 14.6, L1, L1 + 2.6, *z(33.0, 60.0), BRASS, material="metal")
++    hbox(h, 25.4, 26.0, L1, L1 + 2.6, *z(33.6, 37.4), BRASS, material="metal")
++    hbox(h, 26.0, 34.0, L1, L1 + 2.6, *z(32.4, 33.0), BRASS, material="metal")
++    hbox(h, 33.4, 34.0, L1, L1 + 2.6, *z(24.0, 32.4), BRASS, material="metal")
++    hbox(h, 48.0, 48.6, L2, L2 + 2.4, *z(24.0, 37.4), BRASS, material="metal")
++    hbox(h, 48.0, 48.6, L2, L2 + 2.4, *z(48.6, 60.0), BRASS, material="metal")
++    # posts that carry the landing
++    for x, zz in ((15.2, 35.0), (15.2, 58.6), (24.8, 35.0)):
++        hbox(h, x - 0.9, x + 0.9, 0.0, L1 - 1.6, *z(zz - 0.9, zz + 0.9), BRASS, material="metal")
++    # a workbench and a rack of mainsprings: something to duck behind
++    hbox(h, 28.0, 36.0, 0.0, 2.8, *z(36.6, 39.0), WALNUT, studs=True)
++    hbox(h, 27.6, 36.4, 2.8, 3.2, *z(36.2, 39.4), WALNUT_LIGHT)
++    hbox(h, 1.6, 6.0, 0.0, 2.6, *z(35.0, 38.0), t["wood"], studs=True)
++    hbox(h, 29.0, 33.0, L1, L1 + 3.0, *z(4.0, 8.0), WALNUT, studs=True)
++    hbox(h, 44.0, 48.0, L1, L1 + 3.0, *z(3.0, 9.0), t["wood"], studs=True)
++
++
++def _porch(b: kit.RelayArea, h: Half) -> None:
++    """The collar's porch into the bulb: three arches through it, the
++    terrace on top, a grand stair up each end of it."""
++    t = tone(h)
++    x0, x1 = NECK_X, PORCH_X
++    for lo, hi in ((7.0, 34.0), (46.0, NECK_Z)):
++        for sz in (-1, 1):
++            hbox(h, x0, x1, 0.0, 13.4, *sorted((sz * lo, sz * hi)), WALNUT)
++    for lo, hi in ((-7.0, 7.0), (34.0, 46.0), (-46.0, -34.0)):
++        hbox(h, x0, x1, 10.0, 13.4, lo, hi, WALNUT_LIGHT)
++        # an arch of brass round each way through
++        hpanel(h, x1, 11.6, (lo + hi) / 2.0, hi - lo + 3.0, 2.6, "x+", BRASS, d=0.5)
++        for z in (lo - 0.9, hi + 0.9):
++            hbox(h, x1, x1 + 0.9, 0.0, 10.3, z - 0.9, z + 0.9, BRASS, material="metal")
++    hbox(h, x0, x1, 13.4, L1, -NECK_Z, NECK_Z, t["tile"], studs=True)
++    hbox(h, x1 - 1.0, x1, L1, L1 + 1.9, -46.0, 46.0, BRASS, material="metal")
++    for z in (-46.0, -23.0, 0.0, 23.0, 46.0):
++        hbox(h, x1 - 1.5, x1 + 0.5, L1, L1 + 3.4, z - 1.0, z + 1.0, BRASS_DARK, material="metal")
++        h.sphere(x1 - 0.5, L1 + 4.4, z, 2.2, 2.2, 2.2, t["glow"], collide=False, material="neon")
++    for sz in (-1, 1):
++        h.flight_x(98.0, x1, *sorted((sz * 48.0, sz * 60.0)), 0.0, L1, t["stone"], fill=0.0)
++        hbox(h, x1, 98.0, 0.0, 1.6, *sorted((sz * 47.0, sz * 48.0)), t["stone2"])
++        # the team's banner either side of the middle arch
++        hpanel(h, x1, 6.6, sz * 20.5, 9.0, 11.0, "x+", h.colour, decal="banner_%s" % h.team, d=0.3)
++        hpanel(h, x1, 6.4, sz * 54.0, 12.0, 11.0, "x+", BRASS_DARK, decal="hourglass_engrave", d=0.3)
++    hpanel(h, x1, 14.2, 0.0, 22.0, 1.5, "x+", WALNUT_DARK, d=0.3,
++           decal=sign("MIND THE GAP BETWEEN THEN AND NOW", WALNUT_DARK, "#f4cd6a", 22.0, 1.5))
++
++
++def _undercroft(b: kit.RelayArea, hh: Sequence[Half]) -> None:
++    """Under the neck: a tall hall on the glass floor where everybody's own
++    hourglass stands on the shelves, running, and the Lost Hours start."""
++    slab(b, rect(-NECK_X, NECK_X, -33.0, 33.0), DEEP, 1.0, GLASS_FLOOR, material="glass", alpha=0.55)
++    for sz in (-1, 1):
++        box(b, -NECK_X, NECK_X, DEEP - 1.0, -6.0, *sorted((sz * 33.0, sz * 35.0)), WALNUT)
++    for h in hh:
++        t = tone(h)
++        holed_wall(b, "z", h.x(57.0), 2.0, -33.0, 33.0, DEEP, -6.0, WALNUT_DARK,
++                   holes=[(-HALL_Z, HALL_Z, DEEP - 1.0, DEEP + 13.0)])
++        for sz in (-1, 1):
++            # pillars with lamps on them
++            hbox(h, 17.0, 20.0, DEEP, -6.0, *sorted((sz * 14.0, sz * 17.0)), BRASS, material="metal")
++            hbox(h, 16.4, 20.6, DEEP, DEEP + 1.6, *sorted((sz * 13.4, sz * 17.6)), BRASS_DARK,
++                 material="metal")
++            hbox(h, 16.7, 20.3, DEEP + 11.0, DEEP + 12.6, *sorted((sz * 13.7, sz * 17.3)), t["glow"],
++                 material="neon", collide=False)
++            # the shelves of running hourglasses along the wall, the case of
++            # spare ones on the floor
++            zz = sz * 33.0
++            face = "z-" if sz > 0 else "z+"
++            hpanel(h, 5.2, DEEP + 9.0, zz, 9.6, 15.0, face, WALNUT_LIGHT, decal="hourglass_shelf", d=0.3)
++            hbox(h, 26.0, 36.0, DEEP, DEEP + 3.0, *sorted((sz * 12.0, sz * 16.0)), WALNUT_LIGHT,
++                 studs=True)
++            hpanel(h, 31.0, DEEP + 1.6, sz * 12.0, 8.0, 2.0, "z-" if sz > 0 else "z+", CREAM,
++                   decal=sign("SPARE TIME", CREAM, "#7a2432", 8.0, 2.0))
++            for dx in (-3.0, 0.0, 3.0):
++                b.rig("hourglass_timer", h.x(31.0 + dx), DEEP + 3.0, sz * 14.0, s=1.0,
++                      seed=dx + h.sx * 2 + sz, c=t["s3"])
++        strip_light(b, h.x(30.0), 0.0, -6.0, 36.0, "x", t["glow"])
++        hpanel(h, 56.0, DEEP + 15.0, 0.0, 20.0, 3.0, "x-", WALNUT_DARK, d=0.3,
++               decal=sign("THE LOST HOURS", WALNUT_DARK, t["glow"], 20.0, 3.0))
++
++
++# =============================================================== lost hours
++def _hours(b: kit.RelayArea, h: Half) -> None:
++    """The Lost Hours: a tall gallery on the glass floor from the undercroft
++    to the bottom of the tower, a room either side for every hour anybody
++    ever lost, and a door from each room to the next."""
++    t = tone(h)
++    x_end = TOWER[0]
++    y0, y1 = DEEP, HALL_C
++    # the gallery's floor is the glass itself; what lies under it, lost
++    slab(b, h.r(NECK_X, TOWER[0], -HALL_Z, HALL_Z), y0, 1.0, GLASS_FLOOR, material="glass", alpha=0.5)
++    slab(b, h.r(NECK_X, x_end, -ROOM_Z - 1.6, ROOM_Z + 1.6), y1 + 2.0, 2.0, t["soil"])
++    # the walls between the gallery and the rooms, a wide way into each
++    ways = [((a + c) / 2.0 - 6.0, (a + c) / 2.0 + 6.0, y0 - 1.0, y0 + 11.0) for a, c in ROOMS]
++    for sz in (-1, 1):
++        lo, hi = h.xs(NECK_X, x_end)
++        holes = [tuple(sorted((h.x(p), h.x(q)))) + (r, s) for p, q, r, s in ways]
++        holed_wall(b, "x", sz * (HALL_Z + 0.75), 1.5, lo, hi, y0 - 1.0, y1, t["plaster"], holes=holes)
++        # the back walls, with the way up out of the last room
++        holes = []
++        if sz > 0:
++            holes = [tuple(sorted((h.x(190.0), h.x(199.0)))) + (y0 - 1.0, y0 + 9.0)]
++        else:
++            holes = [tuple(sorted((h.x(182.0), h.x(190.0)))) + (y0 - 1.0, y0 + 9.0)]
++        holed_wall(b, "x", sz * (ROOM_Z + 0.8), 1.6, lo, hi, y0 - 1.0, y1, t["plaster"], holes=holes)
++        zlo, zhi = sorted((sz * (HALL_Z + 1.5), sz * ROOM_Z))
++        hbox(h, NECK_X, ROOMS[0][0], y0 - 1.0, y1, zlo, zhi, t["plaster"])
++        for a, c in zip(ROOMS, ROOMS[1:]):
++            door = tuple(sorted((sz * 17.0, sz * 25.0))) + (y0 - 1.0, y0 + 9.0)
++            holed_wall(b, "z", h.x((a[1] + c[0]) / 2.0), c[0] - a[1], zlo, zhi, y0 - 1.0, y1,
++                       t["plaster"], holes=[door])
++        hbox(h, ROOMS[-1][1], x_end, y0 - 1.0, y1, zlo, zhi, t["plaster"])
++        # a dado and a picture rail down the gallery
++        for a, c, yy, col in ((NECK_X, 71.0, 3.0, 0), (83.0, 107.0, 3.0, 0), (119.0, 143.0, 3.0, 0),
++                              (155.0, 179.0, 3.0, 0), (191.0, x_end, 3.0, 0)):
++            hbox(h, a, c, y0, y0 + yy, *sorted((sz * (HALL_Z - 0.25), sz * HALL_Z)), WALNUT)
++            hbox(h, a, c, y0 + yy, y0 + yy + 0.4, *sorted((sz * (HALL_Z - 0.4), sz * HALL_Z)), BRASS,
++                 material="metal")
++    for x in range(66, 214, 12):
++        strip_light(b, h.x(float(x)), 0.0, y1, 6.0, "z", t["glow"])
++    # brass hoops round the gallery, where the glass is clamped
++    for x in (95.0, 131.0, 167.0, 203.0):
++        for sz in (-1, 1):
++            hbox(h, x - 0.8, x + 0.8, y0, y1, *sorted((sz * (HALL_Z - 1.0), sz * (HALL_Z - 0.4))), BRASS,
++                 material="metal")
++        hbox(h, x - 0.8, x + 0.8, y1 - 1.0, y1, -HALL_Z + 0.4, HALL_Z - 0.4, BRASS, material="metal")
++    names = (("3 A.M.", "THE BIRTHDAY YOU FORGOT"), ("BEDTIME", "THE WAITING ROOM"),
++             ("HAPPY HOUR", "RUSH HOUR"), ("DAYLIGHT SAVINGS", "THE WITCHING HOUR"))
++    inks = (("#ff5aa8", "#ffb03a"), ("#8ab8ff", "#7ad8c0"), ("#ffd23a", "#ff6a3a"),
++            ("#ffe88a", "#b07aff"))
++    for (x0, x1), pair, ink in zip(ROOMS, names, inks):
++        for k, sz in enumerate((1, -1)):
++            xc = (x0 + x1) / 2.0
++            hpanel(h, xc, y0 + 12.8, sz * HALL_Z, 13.0, 2.4, "z-" if sz > 0 else "z+", INK, d=0.3,
++                   decal=sign(pair[k], INK, ink[k], 13.0, 2.4))
++            zlo, zhi = sorted((sz * (HALL_Z + 1.5), sz * ROOM_Z))
++            strip_light(b, h.x(xc), sz * 14.0, y1, 20.0, "x", ink[k])
++            strip_light(b, h.x(xc), sz * 27.0, y1, 20.0, "x", ink[k])
++    _hour_rooms(b, h)
++    # the way up out of the last room to Station Road: a subway stair
++    sx0, sx1, z0, z1 = SUBWAY
++    h.flight_x(sx0, sx1, z0, z1, 0.0, y0, t["stone"], fill=y0, lights=t["glow"])
++    hbox(h, sx1, 199.0, y0 - 1.0, y0, ROOM_Z + 1.6, z1, t["tile"])
++    for zz, za, zb in ((z0, z0 - 1.2, z0), (z1, z1, z1 + 1.2)):
++        hbox(h, sx0, sx1, y0 - 1.0, -6.0, za, zb, TILE_A)
++    hbox(h, sx1, 199.0, y0 - 1.0, y1, z1, z1 + 1.2, TILE_A)
++    hbox(h, 199.0, 200.2, y0 - 1.0, y1, ROOM_Z + 1.6, z1 + 1.2, TILE_A)
++    hbox(h, sx1 - 1.2, sx1, y0 - 1.0, y1, ROOM_Z + 1.6, z0 - 1.2, TILE_A)
++    hbox(h, SUBWAY_HOLE, 200.2, -8.0, -6.0, ROOM_Z + 1.6, z1 + 1.2, TILE_B)
++    strip_light(b, h.x(186.0), (z0 + z1) / 2.0, -8.0, 18.0, "x", t["glow"])
++    # ...and from the witches' room to the floor of the Runaway
++    rx0, rx1, rz0, rz1 = RUN_DOWN
++    h.flight_x(rx0, rx1, rz0, rz1, RUN_Y, y0, t["rock2"], fill=y0, lights=t["glow"])
++    hbox(h, rx1, 190.0, y0 - 1.0, y0, rz0, -ROOM_Z - 1.6, t["tile"])
++    hbox(h, rx0, 190.0, y0 - 1.0, RUN_Y - 3.0, rz0 - 1.4, rz0, t["rock"])
++    hbox(h, rx0, rx1, y0 - 1.0, RUN_Y - 3.0, rz1, rz1 + 1.4, t["rock"])
++    hbox(h, 190.0, 191.4, y0 - 1.0, RUN_Y - 3.0, rz0 - 1.4, -ROOM_Z - 1.6, t["rock"])
++    hbox(h, rx1 - 1.4, rx1, y0 - 1.0, RUN_Y - 3.0, rz1 + 1.4, -ROOM_Z - 1.6, t["rock"])
++    slab(b, h.r(rx1 - 1.4, 191.4, RUN_Z[1], -ROOM_Z - 1.6), -6.0, 7.0, t["rock3"])
++    strip_light(b, h.x(186.0), -40.0, RUN_Y - 3.0, 8.0, "z", t["glow"])
++
++
++def _hour_rooms(b: kit.RelayArea, h: Half) -> None:
++    """What is in the eight rooms (the solid things the same on both halves,
++    their colours and what moves in them each half's own)."""
++    t = tone(h)
++    y = DEEP
++
++    def floor(k, sz, colour, decal=""):
++        x0, x1 = ROOMS[k]
++        zlo, zhi = sorted((sz * (HALL_Z + 1.5), sz * ROOM_Z))
++        # (the doors' thresholds are floored with it)
++        hbox(h, x0 - (2.0 if k else 0.0), x1, y - 1.0, y, zlo, zhi, colour, studs=not decal)
++        xc = (x0 + x1) / 2.0
++        hbox(h, xc - 6.0, xc + 6.0, y - 1.0, y, *sorted((sz * HALL_Z, sz * (HALL_Z + 1.5))), colour)
++        if decal:
++            for i in range(3):
++                a, c = x0 + (x1 - x0) * i / 3.0, x0 + (x1 - x0) * (i + 1) / 3.0
++                wrapped(hbox(h, a + 0.1, c - 0.1, y, y + 0.06, zlo + 0.2, zhi - 0.2, colour,
++                             collide=False, decal=decal))
++
++    def wall_paper(k, sz, colour, decal=""):
++        x0, x1 = ROOMS[k]
++        gap = (190.0, 199.0) if sz > 0 else (182.0, 190.0)
++        spans = [(x0, x1)] if k < 3 else [(x0, gap[0]), (gap[1], x1)]
++        for a, c in spans:
++            n = max(1, int(round((c - a) / 11.0)))
++            for i in range(n):
++                xa, xc = a + (c - a) * i / n, a + (c - a) * (i + 1) / n
++                hpanel(h, (xa + xc) / 2.0, y + 8.0, sz * ROOM_Z, xc - xa - 0.05, 15.9,
++                       "z-" if sz > 0 else "z+", colour, decal=decal, d=0.2)
++
++    def b_(x0, x1, y0, y1, z0, z1, c, sz=1, **kw):
++        return hbox(h, x0, x1, y + y0, y + y1, *sorted((sz * z0, sz * z1)), c, **kw)
++
++    # ---- 3 A.M.: a diner that never shut
++    floor(0, 1, "#e8e4dc", "hourglass_checker")
++    wall_paper(0, 1, "#3a2a4a")
++    b_(66.0, 88.0, 0.0, 3.4, 25.0, 28.0, "#c8d0d8", material="metal")
++    b_(65.6, 88.4, 3.4, 3.9, 24.6, 28.4, "#e8486a")
++    for x in (68.0, 72.6, 77.2, 81.8, 86.4):
++        h.cyl(x, y + 1.3, 22.4, 1.8, 2.6, 1.8, "#c8d0d8", material="metal")
++        h.cyl(x, y + 2.8, 22.4, 2.4, 0.5, 2.4, "#e8486a", collide=False)
++    b_(61.0, 64.0, 0.0, 3.0, 11.0, 13.6, "#e8486a", studs=True)
++    b_(89.6, 93.6, 0.0, 5.6, 27.0, 31.4, "#ff9a3a")          # the jukebox
++    hpanel(h, 91.6, y + 3.2, 27.0, 3.4, 4.0, "z-", "#ffd23a", d=0.2, material="neon")
++    hpanel(h, 77.0, y + 12.0, 31.8, 12.0, 3.0, "z-", INK, d=0.3,
++           decal=sign("OPEN ALL NIGHT", INK, "#ff5aa8", 12.0, 3.0))
++    hpanel(h, 77.0, y + 7.6, 31.8, 14.0, 3.6, "z-", CREAM, d=0.3,
++           decal=sign("COFFEE 5c   PIE 10c   REGRETS free", CREAM, "#8a2040", 14.0, 3.6))
++    b.rig("hourglass_diner", h.x(77.0), y, 25.0, seed=h.sx)
++
++    # ---- the birthday nobody came to
++    floor(0, -1, "#d8a86a", "planks")
++    wall_paper(0, -1, "#ffd9e8", "hourglass_party")
++    b_(68.0, 86.0, 0.0, 2.6, 17.0, 23.0, "#ffffff", -1)
++    b_(67.6, 86.4, 2.6, 3.0, 16.6, 23.4, "#ff8ab8", -1)
++    for x in (70.0, 77.0, 84.0):
++        b_(x - 1.2, x + 1.2, 0.0, 1.6, 13.4, 15.4, "#3a8ad8", -1)
++        b_(x - 1.2, x + 1.2, 0.0, 1.6, 25.0, 27.0, "#ffc83a", -1)
++    h.cyl(77.0, y + 4.0, -20.0, 5.0, 2.0, 5.0, "#fff2d8")
++    h.cyl(77.0, y + 5.6, -20.0, 3.4, 1.4, 3.4, "#ff8ab8")
++    for x, z, s, c in ((90.0, 29.0, 3.4, "#3a8ad8"), (91.0, 25.4, 2.4, "#ffc83a"),
++                       (62.6, 29.4, 3.0, "#5ac86a")):
++        b_(x - s / 2, x + s / 2, 0.0, s, z - s / 2, z + s / 2, c, -1, studs=True)
++        b_(x - 0.3, x + 0.3, 0.0, s + 0.06, z - s / 2 - 0.05, z + s / 2 + 0.05, "#ffffff", -1,
++           collide=False)
++    hpanel(h, 77.0, y + 11.6, -31.8, 20.0, 3.0, "z+", "#ffffff", d=0.3,
++           decal=sign("HAPPY BELATED BIRTHDAY", "#ffffff", "#e8486a", 20.0, 3.0))
++    b.rig("hourglass_party", h.x(77.0), y, -20.0, seed=h.sx)
++
++    # ---- bedtime
++    floor(1, 1, "#3a4a7a", "")
++    wall_paper(1, 1, "#26356e", "hourglass_stars")
++    b_(102.0, 114.0, 0.0, 2.2, 20.0, 31.0, "#8a5a34")
++    b_(102.4, 113.6, 2.2, 3.4, 20.4, 30.6, "#f4f0ff", studs=True)
++    b_(102.2, 113.8, 3.4, 4.0, 20.2, 26.6, t["cloth"])
++    b_(101.4, 114.6, 0.0, 7.4, 31.0, 31.8, "#8a5a34")
++    b_(103.6, 112.4, 3.4, 4.4, 27.6, 30.2, "#ffffff")
++    b_(119.0, 126.0, 0.0, 3.0, 27.0, 31.0, "#e86a5a", studs=True)      # the toy box
++    for x, z, c in ((121.0, 21.0, "#ffd23a"), (123.2, 21.8, "#3ac8a0"), (121.8, 23.4, "#e8486a")):
++        b_(x - 1.0, x + 1.0, 0.0, 2.0, z - 1.0, z + 1.0, c)
++    b.rig("hourglass_bedtime", h.x(108.0), y, 25.0, seed=h.sx, lamp_p=[h.x(122.5), y + 3.0, 29.0])
++
++    # ---- the waiting room: you have been here longer than an hour
++    floor(1, -1, "#a8c8b8", "")
++    wall_paper(1, -1, "#cfe4d8")
++    for x in (100.0, 104.4, 108.8, 117.6, 122.0, 126.4):
++        b_(x - 1.7, x + 1.7, 0.0, 1.8, 28.0, 31.0, "#4a9a8a", -1)
++        b_(x - 1.7, x + 1.7, 1.8, 4.6, 30.6, 31.6, "#4a9a8a", -1)
++    b_(108.0, 118.0, 0.0, 1.6, 18.0, 22.6, "#c89a5a", -1, studs=True)
++    b_(98.0, 103.0, 0.0, 6.0, 11.0, 13.4, "#5a6a7a", -1)
++    b_(98.3, 102.7, 2.6, 5.6, 13.4, 13.5, "#6ad8f0", -1, collide=False, material="neon")
++    hpanel(h, 113.0, y + 10.4, -31.8, 18.0, 3.4, "z+", "#ffffff", d=0.3,
++           decal=sign("THE DENTIST WILL BE WITH YOU SHORTLY", "#ffffff", "#2a6a5a", 18.0, 3.4))
++    b.rig("hourglass_waiting", h.x(113.0), y, -29.6, seed=h.sx, tank_p=[h.x(100.5), y + 4.1, -13.6])
++
++    # ---- happy hour
++    floor(2, 1, "#4a2a5a", "")
++    wall_paper(2, 1, "#5a2a6a")
++    for i in range(3):
++        for j in range(3):
++            x, z = 144.0 + i * 5.0, 14.0 + j * 5.0
++            b_(x - 2.4, x + 2.4, 0.0, 0.06, z - 2.4, z + 2.4,
++               ("#ff5aa8", "#ffd23a", "#3ad8c8", "#8a6aff")[(i * 2 + j) % 4], collide=False,
++               material="neon")
++    b_(135.0, 139.0, 0.0, 3.6, 13.0, 29.0, "#8a5a34")
++    b_(134.6, 139.4, 3.6, 4.1, 12.6, 29.4, "#ffd23a")
++    for z in (16.0, 21.0, 26.0):
++        h.cyl(141.4, y + 1.4, z, 1.8, 2.8, 1.8, "#c8a05a")
++    b_(161.0, 165.0, 0.0, 4.4, 26.0, 31.0, "#2a2230")
++    b_(161.0, 165.0, 0.0, 4.4, 11.0, 14.6, "#2a2230")
++    hpanel(h, 149.0, y + 11.4, 31.8, 16.0, 3.0, "z-", INK, d=0.3,
++           decal=sign("2 FOR 1 ON SECOND CHANCES", INK, "#ffd23a", 16.0, 3.0))
++    b.rig("hourglass_disco", h.x(149.0), HALL_C, 19.0, floor=y, seed=h.sx)
++
++    # ---- rush hour, all of it, in here
++    floor(2, -1, "#4a5058", "")
++    wall_paper(2, -1, "#8a94a0")
++    for x, z, c in ((140.0, 14.5, "#e8483a"), (150.5, 14.5, "#ffc83a"), (145.0, 27.0, "#3a8ad8"),
++                    (156.6, 27.0, "#5ac86a")):
++        kit.sedan(b, h.x(x), -z, along="x", colour=c, y=y, flip=h.sx, length=9.0)
++    for x in (138.0, 144.0, 150.0, 156.0, 162.0):
++        b_(x - 1.4, x + 1.4, 0.0, 0.07, 20.4, 21.0, "#ffffff", -1, collide=False)
++    b_(163.0, 164.0, 0.0, 9.0, 20.0, 21.0, IRON, -1)
++    for yy, c in ((8.2, "#ff3a2a"), (6.8, "#5a4a1a"), (5.4, "#1a4a2a")):
++        b_(162.8, 163.0, yy - 0.6, yy + 0.6, 20.0, 21.0, c, -1, collide=False, material="neon")
++    hpanel(h, 149.0, y + 11.2, -31.8, 16.0, 3.2, "z+", "#1a6a3a", d=0.3,
++           decal=sign("EXPECT DELAYS UNTIL 1997", "#1a6a3a", "#ffffff", 16.0, 3.2))
++    b.rig("hourglass_jam", h.x(149.0), y, -21.0, seed=h.sx)
++
++    # ---- the Daylight Savings Bank
++    floor(3, 1, "#e8dcc0", "")
++    wall_paper(3, 1, "#c8b88a")
++    b_(172.0, 186.0, 0.0, 3.8, 21.0, 24.0, "#f4ead0", studs=True)
++    b_(172.0, 186.0, 3.8, 9.0, 22.2, 22.6, BRASS, material="metal")
++    for x in (170.6, 187.4):
++        b_(x - 1.2, x + 1.2, 0.0, 12.0, 21.2, 23.8, "#fff4d8")
++    for x, z in ((174.0, 29.0), (179.0, 29.4), (184.0, 29.0)):
++        b_(x - 2.0, x + 2.0, 0.0, 2.6, z - 1.6, z + 1.6, WALNUT_LIGHT)
++    hpanel(h, 179.0, y + 11.0, 31.8, 20.0, 3.0, "z-", "#fff4d8", d=0.3,
++           decal=sign("DAYLIGHT SAVINGS BANK", "#fff4d8", "#b8862a", 20.0, 3.0))
++    b.rig("hourglass_daylight", h.x(179.0), y + 2.6, 29.2, seed=h.sx)
++
++    # ---- the witching hour
++    floor(3, -1, "#3a2a56", "")
++    wall_paper(3, -1, "#2a1c44")
++    h.cyl(176.0, y + 1.9, -21.0, 6.0, 3.8, 6.0, "#2a2a30")
++    h.cyl(176.0, y + 3.75, -21.0, 5.2, 0.2, 5.2, "#8aff6a", collide=False, material="neon")
++    b_(194.0, 200.0, 0.0, 11.0, 28.0, 31.4, WALNUT_DARK, -1)
++    b_(168.8, 171.0, 0.0, 7.0, 26.0, 31.0, "#4a3a2a", -1)
++    b_(196.0, 200.6, 0.0, 2.8, 12.0, 17.0, "#4a3a2a", -1, studs=True)
++    b.rig("hourglass_dial", h.x(197.0), y + 8.2, -27.9, yaw=0.0, r=1.5, back=0, real=0)
++    b.rig("hourglass_witching", h.x(176.0), y + 3.8, -21.0, seed=h.sx)
++
++
++# ==================================================================== tower
++def _tower(b: kit.RelayArea, h: Half) -> None:
++    """The Last Minute (and blue's the First): a clocktower sunk in the sand
++    to its bell chamber.  In by the arches at the top and down the stairs
++    round the inside; or by the Runaway half-way down one side, or the sock
++    drawer half-way down the other; or along the glass floor at the bottom,
++    where the flag stands under the lit backs of the clock's own faces."""
++    t = tone(h)
++    x0, x1, zz = TOWER
++    y = DEEP
++    wall_c = t["wall"]
++    top = TERRACE_Y - 1.6
++    # the shaft and, on top of it at the level of the sand, the arcade
++    holed_wall(b, "z", h.x(x0 + 1.5), 3.0, -zz, zz, y - 1.0, top, wall_c,
++               holes=[(-HALL_Z, HALL_Z, y - 2.0, y + 11.0), (-9.0, 9.0, 0.0, 11.0)])
++    holed_wall(b, "z", h.x(x1 - 1.5), 3.0, -zz, zz, y - 1.0, top, wall_c,
++               holes=[(-9.0, 9.0, 0.0, 11.0), (-22.0, -14.0, 3.0, 11.0), (14.0, 22.0, 3.0, 11.0)])
++    lo, hi = h.xs(x0 + 3.0, x1 - 3.0)
++    for sz in (-1, 1):
++        holes = [tuple(sorted((h.x(LINK_X[0]), h.x(LINK_X[1])))) + (RUN_Y, -1.6)]
++        for a, c in ((223.0, 233.0), (240.0, 252.0), (259.0, 269.0)):
++            holes.append(tuple(sorted((h.x(a), h.x(c)))) + (3.0, 11.0))
++        _windows_wall(b, "x", sz * (zz - 1.5), 3.0, lo, hi, y - 1.0, top, wall_c, holes)
++    # the bottom, and the two landings at the level of the arches
++    slab(b, h.r(x0 + 3.0, x1 - 3.0, -zz + 3.0, zz - 3.0), y, 1.0, t["stone"], studs=True)
++    slab(b, h.r(x0 + 3.0, 228.0, -zz + 3.0, zz - 3.0), 0.0, 1.6, t["stone2"], studs=True)
++    slab(b, h.r(265.0, x1 - 3.0, -zz + 3.0, zz - 3.0), 0.0, 1.6, t["stone2"], studs=True)
++    for lo_, hi_ in ((-17.0, -4.0), (4.0, 17.0)):
++        hbox(h, 227.2, 228.0, 0.0, 2.2, lo_, hi_, BRASS, material="metal")
++        hbox(h, 265.0, 265.8, 0.0, 2.2, lo_, hi_, BRASS, material="metal")
++    for sz in (-1, 1):
++        zlo, zhi = sorted((sz * 17.0, sz * (zz - 3.0)))
++        h.flight_x(228.0, LINK_X[0], zlo, zhi, 0.0, RUN_Y, t["stone2"], fill=y, lights=t["glow"])
++        hbox(h, LINK_X[0], LINK_X[1], y, RUN_Y, zlo, zhi, t["stone2"], studs=True)
++        h.flight_x(LINK_X[1], 270.0, zlo, zhi, RUN_Y, y, t["stone2"], fill=y, lights=t["glow"])
++        # a brass handrail down the open side
++        for a, c, ya, yc in ((228.0, 240.0, 0.0, RUN_Y), (240.0, 250.0, RUN_Y, RUN_Y),
++                             (250.0, 270.0, RUN_Y, y)):
++            hrod(h, (a, ya + 3.2, sz * 17.2), (c, yc + 3.2, sz * 17.2), 0.35, BRASS, material="metal")
++        for x, yy in ((228.0, 0.0), (240.0, RUN_Y), (250.0, RUN_Y), (260.0, -18.0), (270.0, y)):
++            hbox(h, x - 0.25, x + 0.25, yy - (1.7 if x in (240.0, 260.0) else 0.0), yy + 3.4,
++                 *sorted((sz * 17.05, sz * 17.4)), BRASS, material="metal")
++    # the flag
++    flag_top = kit.pedestal(b, h.x(FLAG_X), 0.0, y, h.colour, h.neon, base=BRASS_DARK, wide=20.0,
++                            top_w=12.0)
++    b.flag(h.team, h.x(FLAG_X), flag_top, 0.0)
++    for k in range(12):
++        a = k * math.pi / 6.0
++        h.b.box([h.x(FLAG_X) + math.sin(a) * 14.2, y + 0.04, math.cos(a) * 14.2],
++                [1.0 if k % 3 else 1.8, 0.08, 3.0], BRASS, r=[0.0, a, 0.0], collide=False,
++                material="metal")
++    # four faces of the clock, lit from behind: the big one opposite the way in
++    turn = -h.sx
++    b.rig("hourglass_dial", h.x(x1 - 3.0), y + 13.0, 0.0, yaw=turn * math.pi / 2.0, r=10.0,
++          back=1, c=t["glow"], run=h.sx)
++    b.rig("hourglass_clockwork", h.x(FLAG_X), top, 0.0, floor=y, c=t["glow"], run=h.sx)
++    # the bell chamber's roof, which is the terrace on top
++    slab(b, h.r(x0, x1, -zz, zz), TERRACE_Y, 1.6, t["stone"], studs=True)
++    p = TERRACE_Y
++    hbox(h, x0, x0 + 1.4, p, p + 2.4, -zz, zz, t["stone2"])
++    for lo_, hi_ in ((-zz, -20.0), (-8.0, 8.0), (20.0, zz)):
++        hbox(h, x1 - 1.4, x1, p, p + 2.4, lo_, hi_, t["stone2"])
++    for sz in (-1, 1):
++        hbox(h, x0 + 1.4, x1 - 1.4, p, p + 2.4, *sorted((sz * (zz - 1.4), sz * zz)), t["stone2"])
++        for x in (x0 + 2.0, x1 - 2.0):
++            hbox(h, x - 2.4, x + 2.4, p, p + 6.0, *sorted((sz * (zz - 4.4), sz * (zz + 0.4))), wall_c)
++            hbox(h, x - 2.8, x + 2.8, p + 6.0, p + 7.2, *sorted((sz * (zz - 4.8), sz * (zz + 0.8))),
++                 t["stone"])
++            h.cone(x, p + 10.6, sz * (zz - 2.0), 4.6, 6.8, 4.6, t["roof"], collide=False)
++    # the stage with its four dials, and the spire
++    hbox(h, 231.0, 261.0, p, 42.0, -15.0, 15.0, wall_c)
++    hbox(h, 229.6, 262.4, 42.0, 44.0, -16.4, 16.4, t["stone"], studs=True)
++    hbox(h, 230.4, 261.6, p, p + 2.0, -15.6, 15.6, t["stone2"])
++    for sx, x in ((-1, 231.0), (1, 261.0)):
++        for z in (-14.0, 14.0):
++            hbox(h, x - (0.7 if sx < 0 else 0.0), x + (0.0 if sx < 0 else 0.7), p + 2.0, 42.0, z - 1.4,
++                 z + 1.4, t["stone"])
++    for x, z, yaw in ((230.95, 0.0, h.yaw_in), (261.05, 0.0, h.yaw_out), (246.0, 15.05, 0.0),
++                      (246.0, -15.05, math.pi)):
++        b.rig("hourglass_dial", h.x(x), 31.0, z, yaw=yaw, r=9.4, back=0, run=h.sx, c=t["glow"])
++    for k in range(6):
++        w = 13.4 - 2.2 * k
++        hbox(h, FLAG_X - w, FLAG_X + w, 44.0 + 5.0 * k, 49.0 + 5.0 * k, -w, w,
++             t["roof"] if k % 2 == 0 else t["wall3"])
++    b.rig("hourglass_finial", h.x(FLAG_X), 74.0, 0.0, c=t["s3"])
++    # what it is called, over the way in
++    name = "THE LAST MINUTE" if h.sx < 0 else "THE FIRST MINUTE"
++    hpanel(h, x0, 13.6, 0.0, 26.0, 3.4, "x-", WALNUT_DARK, d=0.4,
++           decal=sign(name, WALNUT_DARK, "#ffe08a" if h.sx < 0 else "#c8f0ff", 26.0, 3.4))
++    for z in (-10.0, 10.0):
++        hbox(h, x0 - 0.8, x0, 0.0, 11.0, z - 1.0, z + 1.0, t["stone"])
++
++
++def _windows_wall(b, axis, at, thick, lo, hi, y0, y1, colour, holes) -> None:
++    """A wall whose openings may stand one over another (a holed_wall takes
++    one opening to a stretch)."""
++    ys = sorted({y0, y1} | {min(max(v, y0), y1) for hole in holes for v in hole[2:]})
++    for a, c in zip(ys, ys[1:]):
++        mid = (a + c) / 2.0
++        at_ = lo
++        for hole in sorted(hole for hole in holes if hole[2] < mid < hole[3]):
++            if hole[0] > at_ + 1e-6:
++                _wall_piece(b, axis, at, thick, at_, hole[0], a, c, colour)
++            at_ = max(at_, hole[1])
++        if hi > at_ + 1e-6:
++            _wall_piece(b, axis, at, thick, at_, hi, a, c, colour)
++
++
++def _wall_piece(b, axis, at, thick, lo, hi, y0, y1, colour) -> None:
++    if axis == "x":
++        box(b, lo, hi, y0, y1, at - thick / 2.0, at + thick / 2.0, colour)
++    else:
++        box(b, at - thick / 2.0, at + thick / 2.0, y0, y1, lo, hi, colour)
++
++
++# ===================================================================== life
++def _rigs(b: kit.RelayArea, hh: Sequence[Half]) -> None:
++    """Everything that moves (static/js/worlds/blackout_relay/hourglass.js)."""
++    prof = [[x, round(_hermite(x, 1), 2), round(_hermite(x, 2), 2)]
++            for x in [NECK_X + 4.0 * i for i in range(61)] if x <= END_X] + [[END_X, 88.0, 82.0]]
++    holes = [{"x0": CRACK[0], "x1": CRACK[1], "top": 14.0, "side": 1, "how": "crack"},
++             {"x0": PORT[0], "x1": PORT[1], "top": 14.0, "side": -1, "how": "port"}]
++    b.rig("hourglass_world", 0.0, 0.0, 0.0)
++    b.rig("hourglass_glass", 0.0, 0.0, 0.0, prof=prof, axis=AXIS_Y, holes=holes,
++          vault=[54.0, 45.0, 60.0, 61.0])
++    b.rig("hourglass_river", 0.0, AXIS_Y, 0.0, tube=TUBE_R, mouth=NECK_X, reach=112.0, land=STREET_Y)
++    b.rig("hourglass_eye", 0.0, 0.0, 0.0)
++    for h in hh:
++        b.rig("hourglass_ring", h.x(61.0), AXIS_Y, 0.0, yaw=h.yaw_in, c=BRASS_LIGHT)
++
++
++def _landmarks(b: kit.RelayArea) -> None:
++    b.landmark(0.0, 0.0, "the Neck")
++    b.landmark(0.0, 138.0, "the watch tray")
++    b.landmark(0.0, -140.0, "the candle's edge")
++    for sx, team, name in ((-1, "red", "the Last Minute"), (1, "blue", "the First Minute")):
++        b.landmark(sx * FLAG_X, 0.0, name)
++        for x, z, what in ((112.0, 0.0, "the square"), (150.0, 0.0, "the aqueduct"),
++                           (154.0, 72.0, "Evernear Junction"), (152.0, -92.0, "the picture house"),
++                           (236.0, -112.0, "the ship"), (240.0, 104.0, "the carousel"),
++                           (216.0, 158.0, "sock mountain"), (98.0, 84.0, "the school hill"),
++                           (98.0, -84.0, "the alarm clocks"), (168.0, -51.0, "the Runaway"),
++                           (107.0, 126.0, "the crack"), (107.0, -126.0, "the port")):
++            b.landmark(sx * x, z, "%s (%s side)" % (what, team))
++    b.camera(-150.0, 62.0, 96.0, -20.0, 22.0, -10.0)
++    b.camera(186.0, 58.0, -120.0, 246.0, 4.0, 10.0)
++    b.camera(0.0, 74.0, 200.0, 0.0, 20.0, 0.0)
+diff --git a/app/models/areas/blackout_relay/hourglass.py b/app/models/areas/blackout_relay/hourglass.py
+new file mode 100644
+index 0000000..2796e5e
+--- /dev/null
++++ b/app/models/areas/blackout_relay/hourglass.py
+@@ -0,0 +1,10 @@
++"""The Hourglass, as the website and the world's texts know it (see app/models/areas)."""
++from __future__ import annotations
++
++AREA = {
++    "name": "The Hourglass",
++    "blurb": "You are inside an hourglass that somebody has laid on its side. Red holds the bulb "
++             "where the day is ending, blue the one where it is about to begin, and between them is "
++             "the neck, where the sand pours past. The flags are down in the sunken clocktowers; the "
++             "Lost Hours run under the dunes. Now and then a hand turns the glass over.",
++}

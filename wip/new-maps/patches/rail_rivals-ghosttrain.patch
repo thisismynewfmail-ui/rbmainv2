@@ -1,0 +1,549 @@
+diff --git a/app/game/maps/events/rail_rivals/ghosttrain.py b/app/game/maps/events/rail_rivals/ghosttrain.py
+new file mode 100644
+index 0000000..c24c680
+--- /dev/null
++++ b/app/game/maps/events/rail_rivals/ghosttrain.py
+@@ -0,0 +1,526 @@
++"""Wraithwood Halt -- a haunted forest branch line at moonlit midnight, where
++it is always 3:33 and a train that crashed a hundred years ago still runs.
++
++A hundred years ago tonight the 3:33 went through the middle viaduct into
++the tarn.  Nobody told the 3:33.  When the bells toll it comes again, out of
++the bricked-up tunnel at one end of a line and down the whole of it, and
++whatever is not standing in one of the lych-gates goes with it.
++
++Layout (north is -z; the moon hangs in the east, over the tarn)::
++
++    z -250  the dead carriages' yard  TERMINAL REST, the cemetery hill   MUSHROOM GLEN   the north shore   the SIGNALMAN'S TOWER
++            PLATFORM 3 1/2 (lane a)   the Avenue: carriage mausoleums     (the ghosts' ball)               OWL'S END (lane b ends)
++                                \\                      ___ compline      VESPERS ____ the north viaduct ___ /
++            WRAITHWOOD HALT       the WRAITHWOOD: the    \\   halt        /    /                             the TOLL HOUSE
++    z    0  the 3:33 clock tower,  hollow, the lantern    THE ABBEY ROUNDHOUSE    the MIRROR TARN, the wreck  and its bell,
++            waiting room, lost     trees, tree houses     (below it THE LAST STOP)  glowing in it, the islet  the moondial
++            property               and their bridges     /   vespers     \\    \\____ the south viaduct ___
++            PLATFORM 13 (lane b)  LITTLE HOBBLING, its  /     halt        COMPLINE                          \\ PUMPKIN END (lane a ends)
++    z +250  the engine shed        crooked High Street    the LEFT LUGGAGE heap   the south shore   the WITCH'S KITCHEN GARDEN
++
++Levels, from the bottom: the tarn (8) and the crypt line (10) that runs
++from a gothic portal in the hollow, under the abbey, to the landing stage;
++the hollow's floor (10); the Halt (12); the High Street climbing (10 to 18);
++the abbey's terrace and the viaducts (28); the tree houses and the bridges
++that cross over both lines (30); the cemetery's summit (46).
++
++The twist (``ghosttrain``): see app/game/worlds/area_rules/rail_rivals/
++ghosttrain.py.  What it needs from the place is in ``extra["ghost"]``: the
++shelters on each lane (where a cart is safe and which side the ghost line
++swings round it), the seance bell in the roundhouse, and The Last Stop,
++where the people it sweeps up are put off.
++"""
++from __future__ import annotations
++
++import math
++import random
++from typing import Dict, List, Optional, Sequence, Tuple
++
++from ..kit import (WARM, ArenaArea, building, flight, gable, ground, lantern, letters, plate, carve, rect,
++                   sign_decal, slab, threshold, wall_sign)
++from . import common, rails
++from .land import Land, cumulative, densify, height_at, world_lane
++from .newlines import blocked_by, lay_piece, levers_at, off_lines, rim, scatter, smooth, start_yard, terminus
++from .rails import fillet, mirror
++
++Point = Tuple[float, float]
++Rect = Tuple[float, float, float, float]
++
++HALF = (400.0, 250.0)
++MOON = (0.86, 0.50, 0.02)       # where the moon hangs: low in the east, over the tarn
++SKY = {"top": "#141b52", "horizon": "#4467b4", "sun": list(MOON), "clouds": 0.42, "tint": "#a9b8ee"}
++AMBIENT = "#7f86c8"
++GROUND = "#2f7f68"
++FOG = 900.0
++
++# --------------------------------------------------------------- palette
++MOSS = "#3a9c7c"                # the forest's floor by moonlight
++MOSS_DEEP = "#2b7c78"           # ... down in the hollows
++MOSS_HIGH = "#55b48c"           # ... up on the ridges
++LAWN = "#4aa86a"
++HEATH = "#7a5fa8"
++LEAF_ORANGE = "#d8702a"
++LEAF_RED = "#b83a52"
++LEAF_GOLD = "#e8b03a"
++LEAF_PLUM = "#7a3f9a"
++PATH = "#7d74a6"
++PATH_DARK = "#665d90"
++COBBLE = "#6d6a94"
++COBBLE_DARK = "#5b5882"
++GLOW_WARM = "#c98a4e"           # ground in a lamp's light
++SHINGLE = "#565a86"
++FLAG = "#8f8bb4"                # the abbey's flagstones
++FLAG_DARK = "#7672a0"
++STONE = "#8a88ac"
++STONE_DARK = "#67658c"
++STONE_PALE = "#b4b2d0"
++SLATE = "#3a3f6e"
++SLATE_DARK = "#2a2e56"
++BARK = "#5a4058"
++BARK_DARK = "#43304a"
++BARK_PALE = "#75566a"
++TIMBER = "#5f3f34"
++TIMBER_DARK = "#3f2a2c"
++PLANK = "#8d6248"
++PLASTER = "#e8dcc0"
++IRON = "#2c2c40"
++BRASS = "#d8a23a"
++CREAM = "#f2e8d0"
++INK = "#1c1830"
++PUMPKIN = "#f07a1e"
++PUMPKIN_DARK = "#cf5a14"
++VINE = "#3f8a3a"
++SPECTRE = "#7dffc4"             # everything that is dead and lit
++SPECTRE_BLUE = "#7ac8ff"
++LAMPLIGHT = "#ffb84a"
++GLASS_WARM = "#ffcf6a"
++WATER = "#0b1638"
++BRICK = "#8a4a56"
++CRIMSON = "#a8263e"
++MIDNIGHT = "#2a3a8a"
++
++# ----------------------------------------------------------------- lanes
++WAY = [(-376.0, -150.0), (-304.0, -150.0), (-262.0, -108.0), (-150.0, -108.0), (-96.0, -62.0), (0.0, 0.0),
++       (96.0, 62.0), (142.0, 104.0), (292.0, 104.0), (328.0, 150.0), (382.0, 150.0)]
++HALT_Y = 12.0
++HOLLOW_Y = 10.0
++TOP_Y = 28.0                    # the abbey's terrace, and the viaducts
++END_Y = 22.0
++PROFILE_X = [(-400.0, HALT_Y), (-318.0, HALT_Y), (-286.0, 11.0), (-256.0, HOLLOW_Y), (-214.0, HOLLOW_Y),
++             (-150.0, 17.0), (-98.0, 23.5), (-74.0, 25.0), (-34.0, TOP_Y), (292.0, TOP_Y), (330.0, END_Y),
++             (400.0, END_Y)]
++
++
++def _profile(x: float) -> float:
++    for (x0, y0), (x1, y1) in zip(PROFILE_X, PROFILE_X[1:]):
++        if x <= x1:
++            k = 0.0 if x1 <= x0 else max(0.0, (x - x0) / (x1 - x0))
++            return y0 + (y1 - y0) * k
++    return PROFILE_X[-1][1]
++
++
++LANE_A = [(round(x, 4), round(z, 4)) for x, z in densify(fillet(WAY, radius=46.0, step=4.0), 6.0)]
++YS = [round(_profile(x), 3) for x, _z in LANE_A]
++LANE_B = mirror(LANE_A)
++LANES = (LANE_A, LANE_B)
++LANE_OF = {"a": LANE_A, "b": LANE_B}
++TOTAL = rails.length(LANE_A)
++SIDE_OF = {"a": 1.0, "b": -1.0}  # lane b is lane a in a mirror: every side swaps over
++
++# ------------------------------------------------------------ the shelters
++# (where along the line its middle is, which side of lane a the ghost line
++# swings round it -- always the side toward the middle -- and its name)
++SHELTER_HALF = 14.0             # a lych-gate covers this much track either way
++LOOP_OFF = 11.0                 # how far aside the ghost line swings
++LOOP_EASE = 20.0                # over how much track it swings out, and back
++SHELTERS = ((0.186, -1.0), (0.386, -1.0), (0.636, 1.0), (0.852, 1.0))
++SHELTER_NAMES = {"a": ("the Mourners' Gate", "Compline Gate", "Nones Gate", "the Garden Gate"),
++                 "b": ("the Village Gate", "Vespers Gate", "Matins Gate", "the Tower Gate")}
++
++
++def ghost_offset(d: float) -> float:
++    """How far to lane a's right the ghost line runs, ``d`` along it."""
++    for f, side in SHELTERS:
++        away = abs(d - f * TOTAL) - SHELTER_HALF
++        if away < LOOP_EASE:
++            return side * LOOP_OFF * (1.0 - smooth(max(0.0, away) / LOOP_EASE))
++    return 0.0
++
++
++def _ghost_path() -> List[Tuple[float, float, float]]:
++    """Lane a's ghost line as [(x, z, y)]: the track itself, swung out round
++    every shelter, carried on straight into the rock at both ends."""
++    out = []
++    d = 0.0
++    while d <= TOTAL + 1e-6:
++        x, z, _yaw = rails.beside(LANE_A, d, ghost_offset(d))
++        out.append((x, z, height_at(LANE_A, YS, d)))
++        d += 3.0
++    x0, z0, y0 = out[0]
++    x1, z1, y1 = out[-1]
++    return [(x0 - 44.0, z0, y0)] + out + [(x1 + 38.0, z1, y1)]
++
++
++GHOST_A = _ghost_path()
++GHOST_LINES = ([(x, z) for x, z, _y in GHOST_A], [(x, -z) for x, z, _y in GHOST_A])
++
++# -------------------------------------------------------------- the tarn
++TARN_X, TARN_HALF, TARN_END = 189.0, 48.0, 186.0
++WATER_TOP = 8.0
++DROWN_Y = 2.6
++DEEP_Y = -72.0
++SHORE_Y = 10.0
++VIA = (138.0, 240.0)            # the viaducts' decks, west to east
++ABUT = (143.0, 235.0)           # ... and the faces of their abutments
++
++
++def tarn(x: float, z: float) -> float:
++    """Under 1 in the tarn, over 1 on land: a long oval with a wandering
++    shore."""
++    w = TARN_HALF + 3.0 * math.sin(z / 19.0) + 2.0 * math.sin(z / 7.3 + 1.0)
++    u, v = abs(x - TARN_X) / w, abs(z + 4.0 * math.sin(x / 15.0)) / TARN_END
++    return (u ** 3 + v ** 3) ** (1.0 / 3.0)
++
++
++# ------------------------------------------------------------ the crypt line
++CRYPT_Y = 10.0                  # its floor (the platforms stand 1.2 above it)
++CRYPT_TOP = 26.0                # the rock over it starts here
++TUNNEL = rect(-112.0, 112.0, -8.0, 8.0)
++CAVERN = rect(-48.0, 48.0, -24.0, 24.0)
++SHAFTS = (rect(-8.0, 8.0, -64.0, -24.0), rect(-8.0, 8.0, 24.0, 64.0))
++SHAFT_OPEN = 32.0               # the shafts are open to the sky from here out
++
++# ------------------------------------------------------------ the places
++SPURS = (rect(-112.0, -56.0, -28.0, 28.0), rect(56.0, 112.0, -28.0, 28.0))
++HOLLOW = (-192.0, 0.0, 100.0, 70.0)          # the Wraithwood: middle, and half its size
++REST = (-196.0, -214.0)                      # the cemetery's summit
++GLEN = (22.0, -170.0)                        # the mushroom glen
++HEAP = (26.0, 172.0)                         # the left luggage
++RIDGE = (334.0, 0.0)                         # the toll house
++TOWER = (296.0, -220.0)                      # the signalman's
++GARDEN = (300.0, 214.0)                      # the witch's
++
++DEPOTS = (("a", 0.386, 1.0, "COMPLINE HALT", 1, CRIMSON),
++          ("a", 0.636, -1.0, "NONES HALT", 2, MIDNIGHT),
++          ("a", 0.852, -1.0, "GARDEN HALT", 3, CRIMSON),
++          ("b", 0.386, -1.0, "VESPERS HALT", 1, MIDNIGHT),
++          ("b", 0.636, 1.0, "MATINS HALT", 2, CRIMSON),
++          ("b", 0.852, 1.0, "TOWER HALT", 3, MIDNIGHT))
++LEVER_SPOTS = {"a": ((0.285, 1.0), (0.560, -1.0), (0.925, 1.0)), "b": ((0.285, -1.0), (0.560, 1.0), (0.925, -1.0))}
++COAL = ((-286.0, -74.0), (-286.0, 74.0), (-132.0, -44.0), (-132.0, 44.0), (92.0, -34.0), (92.0, 34.0),
++        (262.0, -64.0), (262.0, 64.0))
++
++KEEP: list = []
++BASES: dict = {}
++RIGS: dict = {}
++PADS: dict = {}
++LAMPS: list = []
++
++
++def build(b: ArenaArea) -> None:
++    rng = random.Random(0x333)
++    del KEEP[:], LAMPS[:]
++    for table in (BASES, RIGS, PADS):
++        table.clear()
++    land = _land()
++    ghost = {lane: [b.at(x, y, z * SIDE_OF[lane]) for x, z, y in GHOST_A] for lane in ("a", "b")}
++    b.extra.update({
++        "accent": SPECTRE, "twist": "ghosttrain",
++        "lanes": {"a": world_lane(b, LANE_A, YS), "b": world_lane(b, LANE_B, YS)},
++        "names": {"a": "the Churchyard line", "b": "the Crooked line"},
++        "ghost": {"path": ghost, "lead": 44.0,
++                  "shelters": {lane: [{"d": round(f * TOTAL, 2), "half": SHELTER_HALF - 1.0, "name": name,
++                                       "side": side * SIDE_OF[lane]}
++                                      for (f, side), name in zip(SHELTERS, SHELTER_NAMES[lane])]
++                               for lane in ("a", "b")},
++                  "bell": b.at(BELL[0], TOP_Y + 1.2, BELL[1]),
++                  "stops": [b.at(x, CRYPT_Y + 1.2, z) for x in (-30.0, -14.0, 2.0, 18.0, 34.0) for z in (-15.5, 15.5)]},
++        "drown_y": DROWN_Y, "drown_what": "the tarn",
++    })
++    ground(b, GROUND, soil="#2a2440", holes=[_tarn_rect()])
++    land.build(b, MOSS)
++    _tarn_water(b)
++    for lane, path in (("a", LANE_A), ("b", LANE_B)):
++        lay_piece(b, path, YS, rise=0.0 if lane == "a" else 0.006, ballast="#4f4a6a", sleeper="#4a3440")
++    for section in SECTIONS:
++        section(b, rng, land)
++    for x, z, name in LANDMARKS:
++        b.landmark(float(x), float(z), name)
++    b.camera(-60.0, 60.0, 120.0, 0.0, 26.0, 0.0)
++
++
++def _keep(x0: float, x1: float, z0: float, z1: float) -> None:
++    KEEP.append(rect(min(x0, x1), max(x0, x1), min(z0, z1), max(z0, z1)))
++
++
++def _blocked(x: float, z: float, pad: float = 2.0) -> bool:
++    return blocked_by(KEEP, x, z, pad) or tarn(x, z) < 1.04
++
++
++# ============================================================= the tools
++def _mix(a: str, c: str, k: float) -> str:
++    """Colour ``a`` taken ``k`` of the way to ``c``."""
++    pa = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
++    pc = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
++    return "#%02x%02x%02x" % tuple(int(round(u + (v - u) * k)) for u, v in zip(pa, pc))
++
++
++def _turn(rx: float, ry: float, rz: float) -> List[float]:
++    """The renderer's rotation (yaw, then pitch, then roll), row by row."""
++    cx, sx, cy, sy, cz, sz = (math.cos(rx), math.sin(rx), math.cos(ry), math.sin(ry), math.cos(rz), math.sin(rz))
++    return [cy * cz + sy * sx * sz, -cy * sz + sy * sx * cz, sy * cx, cx * sz, cx * cz, -sx,
++            -sy * cz + cy * sx * sz, sy * sz + cy * sx * cz, cy * cx]
++
++
++class Turned:
++    """Parts laid out in a frame of their own, turned any way at all: what
++    leans in this place leans through one of these.  Nothing drawn in one
++    collides -- only square things do -- so whatever a body can reach has a
++    straight core of its own inside it."""
++
++    def __init__(self, b: ArenaArea, x: float, y: float, z: float, rx: float = 0.0, ry: float = 0.0, rz: float = 0.0):
++        self.b, self.o, self.r = b, (x, y, z), _turn(rx, ry, rz)
++
++    def at(self, u: float, v: float, w: float) -> Tuple[float, float, float]:
++        r, (x, y, z) = self.r, self.o
++        return (x + r[0] * u + r[1] * v + r[2] * w, y + r[3] * u + r[4] * v + r[5] * w,
++                z + r[6] * u + r[7] * v + r[8] * w)
++
++    def part(self, kind: str, p: Sequence[float], s: Sequence[float], c: str, rx: float = 0.0, ry: float = 0.0,
++             rz: float = 0.0, **kw):
++        a, q = self.r, _turn(rx, ry, rz)
++        m = [sum(a[3 * i + k] * q[3 * k + j] for k in range(3)) for i in range(3) for j in range(3)]
++        ex = math.asin(max(-1.0, min(1.0, -m[5])))
++        if abs(math.cos(ex)) < 1e-6:
++            e = [ex, math.atan2(-m[6], m[0]), 0.0]
++        else:
++            e = [ex, math.atan2(m[2], m[8]), math.atan2(m[3], m[4])]
++        kw.setdefault("collide", False)
++        return self.b.add(kind, self.at(*p), s, c, r=e, **kw)
++
++    def box(self, p, s, c, **kw):
++        return self.part("box", p, s, c, **kw)
++
++
++def _limb(b: ArenaArea, p: Sequence[float], yaw: float, pitch: float, length: float, w: float, colour: str
++          ) -> Tuple[float, float, float]:
++    """A bough from ``p``, ``length`` long: out along ``yaw``, up by
++    ``pitch``.  Returns where it ends."""
++    d = (math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch))
++    b.box([p[0] + d[0] * length / 2.0, p[1] + d[1] * length / 2.0, p[2] + d[2] * length / 2.0],
++          [w, w, length + w * 0.6], colour, r=[-pitch, yaw, 0.0003], collide=False)
++    return (p[0] + d[0] * length, p[1] + d[1] * length, p[2] + d[2] * length)
++
++
++def _rod(b: ArenaArea, p: Sequence[float], q: Sequence[float], w: float, colour: str, **kw) -> None:
++    """A thin straight thing from ``p`` to ``q`` (a rope, a stay)."""
++    dx, dy, dz = q[0] - p[0], q[1] - p[1], q[2] - p[2]
++    run = math.hypot(dx, dz)
++    b.box([(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0, (p[2] + q[2]) / 2.0], [w, w, math.hypot(run, dy)], colour,
++          r=[-math.atan2(dy, run), math.atan2(dx, dz), 0.0003], collide=False, **kw)
++
++
++def _lamp(b: ArenaArea, x: float, z: float, y: float, h: float = 9.5, arm: Tuple[float, float] = (0.0, 0.0),
++          post: str = IRON) -> None:
++    """A gas lamp: a foot, a crooked iron post, the lantern at its top (its
++    flame is the client's: it burns blue when the ghost train is coming)."""
++    b.box([x, y + 0.4, z], [1.6, 0.8, 1.6], post, material="metal")
++    b.box([x, y + h / 2.0, z], [0.6, h, 0.6], post, material="metal")
++    ax, az = arm
++    lx, lz = x + ax * 2.2, z + az * 2.2
++    if ax or az:
++        b.box([x + ax * 1.2, y + h + 0.15, z + az * 1.2], [0.4 + abs(ax) * 2.6, 0.4, 0.4 + abs(az) * 2.6], post,
++              material="metal")
++        ly = y + h - 1.6
++    else:
++        ly = y + h + 0.95
++    b.box([lx, ly + 1.0, lz], [1.9, 0.35, 1.9], post, material="metal", collide=False)
++    b.box([lx, ly + 1.35, lz], [1.0, 0.4, 1.0], post, material="metal", collide=False)
++    b.box([lx, ly - 0.95, lz], [1.5, 0.25, 1.5], post, material="metal", collide=False)
++    for sx in (-0.72, 0.72):
++        for sz in (-0.72, 0.72):
++            b.box([lx + sx, ly, lz + sz], [0.14, 1.8, 0.14], post, material="metal", collide=False)
++    RIGS.setdefault("lamps", []).append((lx, ly, lz))
++
++
++def _hung(x: float, y: float, z: float, drop: float, colour: str = LAMPLIGHT, kind: int = 0) -> None:
++    """A lantern on a rope from (x, y, z), swinging (the client's): 0 a
++    lantern, 1 a hollowed pumpkin, 2 a bottle of something that glows."""
++    RIGS.setdefault("hung", []).append((x, y, z, drop, colour, kind))
++
++
++def _sign(b: ArenaArea, x: float, y: float, z: float, w: float, h: float, text: str, facing: str,
++          bg: str = CREAM, fg: str = INK) -> None:
++    wall_sign(b, x, y, z, w, h, sign_decal(text, bg, fg, w / h), facing, bg)
++
++
++def _decal(b: ArenaArea, x: float, y: float, z: float, w: float, h: float, name: str, facing: str, back: str = INK,
++           t: float = 0.3, collide: bool = False, material: str = "") -> None:
++    """A painted panel flat on a wall, its back on the wall's face."""
++    turn = {"z+": 0.0, "z-": math.pi, "x+": math.pi / 2.0, "x-": -math.pi / 2.0}[facing]
++    ox, oz = {"z+": (0.0, 1.0), "z-": (0.0, -1.0), "x+": (1.0, 0.0), "x-": (-1.0, 0.0)}[facing]
++    b.box([x + ox * t / 2.0, y, z + oz * t / 2.0], [w, h, t], back, r=[0.0, turn, 0.0], decal=name, collide=collide,
++          material=material)
++
++
++def _low(land: Land, area: Rect) -> float:
++    return min(land.top(i, j) for i, j, _x, _z in land.cells(area))
++
++
++def _tarn_rect() -> Rect:
++    return rect(TARN_X - 56.0, TARN_X + 55.0, -190.0, 190.0)
++
++
++# ==================================================================== land
++class Ground(Land):
++    """The land, with room under it: a cell may have a ``bottom`` -- the
++    roof of the crypt line -- instead of standing on the ground."""
++
++    def __init__(self, area: Rect, cell: float = 4.0, step: float = 1.0):
++        super().__init__(area, cell=cell, step=step)
++        self.bottom = [[0.0] * self.nx for _ in range(self.nz)]
++
++    def undermine(self, area: Rect, y: float) -> None:
++        for i, j, _x, _z in self.cells(area):
++            self.bottom[j][i] = y
++
++    def build(self, b: ArenaArea, default: str, studs: bool = True, material: str = "") -> int:
++        done = [[False] * self.nx for _ in range(self.nz)]
++        keys = [[None if self.hole[j][i] else (self.top(i, j), self.paint[j][i], self.bottom[j][i])
++                 for i in range(self.nx)] for j in range(self.nz)]
++        count = 0
++        for j in range(self.nz):
++            for i in range(self.nx):
++                key = keys[j][i]
++                if done[j][i] or key is None or key[0] - key[2] <= 0.01:
++                    continue
++                i1 = i
++                while i1 + 1 < self.nx and not done[j][i1 + 1] and keys[j][i1 + 1] == key:
++                    i1 += 1
++                j1 = j
++                while j1 + 1 < self.nz and all(not done[j1 + 1][k] and keys[j1 + 1][k] == key
++                                               for k in range(i, i1 + 1)):
++                    j1 += 1
++                for jj in range(j, j1 + 1):
++                    for ii in range(i, i1 + 1):
++                        done[jj][ii] = True
++                top, paint, bottom = key
++                x0, x1 = self.x0 + i * self.cell, self.x0 + (i1 + 1) * self.cell
++                z0, z1 = self.z0 + j * self.cell, self.z0 + (j1 + 1) * self.cell
++                b.box([(x0 + x1) / 2.0, (top + bottom) / 2.0, (z0 + z1) / 2.0], [x1 - x0, top - bottom, z1 - z0],
++                      paint or default, studs=studs, material=material)
++                count += 1
++        return count
++
++
++def _bowl(x: float, z: float, cx: float, cz: float, rx: float, rz: float) -> float:
++    """1 at the middle of an oval, 0 at its rim and beyond."""
++    return smooth(1.0 - math.hypot((x - cx) / rx, (z - cz) / rz))
++
++
++def _dish(x: float, z: float, cx: float, cz: float, rx: float, rz: float, flat_part: float = 0.6) -> float:
++    """1 over the flat middle of an oval, easing to 0 at its rim."""
++    d = math.hypot((x - cx) / rx, (z - cz) / rz)
++    return smooth((1.0 - d) / (1.0 - flat_part))
++
++
++def _height(x: float, z: float) -> float:
++    az = abs(z)
++    h = _profile(x) + 1.0
++    # everywhere a little restless
++    h += 1.3 * math.sin(x / 31.0 + z / 43.0 + 0.4) + 0.9 * math.sin(z / 19.0 - x / 57.0 + 1.3)
++    # away from the lines, longer swells
++    out = smooth((az - 118.0) / 40.0)
++    h += out * 2.6 * math.sin(x / 47.0 + 1.1) * math.sin(z / 37.0 + x / 90.0)
++    # the hollow the Wraithwood stands in
++    k = _dish(x, z, HOLLOW[0], HOLLOW[1], HOLLOW[2], HOLLOW[3], 0.62)
++    floor = HOLLOW_Y + 0.8 + 1.0 * math.sin(x / 17.0) * math.sin(z / 13.0 + 0.7)
++    h = h * (1.0 - k) + floor * k
++    # the cemetery hill in the north-west
++    h += 44.0 * _bowl(x, z, REST[0], REST[1], 118.0, 86.0)
++    # the village: a green in its dip, and the chapel's knoll above the street
++    h -= 3.5 * _bowl(x, z, -226.0, 192.0, 52.0, 40.0)
++    h += 17.0 * _bowl(x, z, -104.0, 210.0, 60.0, 54.0)
++    # the mushroom glen, sunk between the abbey and the north wall
++    k = _dish(x, z, GLEN[0], GLEN[1], 74.0, 66.0, 0.5)
++    h = h * (1.0 - k) + (17.0 + 0.9 * math.sin(x / 11.0 + z / 14.0)) * k
++    # the left luggage stands in a dell of its own
++    k = _dish(x, z, HEAP[0], HEAP[1], 78.0, 64.0, 0.62)
++    h = h * (1.0 - k) + (22.0 + 0.8 * math.sin(x / 12.0 - z / 15.0)) * k
++    # the toll ridge between the termini, the signalman's hill, the garden's knoll
++    h += 17.0 * _bowl(x, z, RIDGE[0], RIDGE[1], 80.0, 94.0)
++    h += 20.0 * _bowl(x, z, TOWER[0], TOWER[1], 68.0, 50.0)
++    h += 5.0 * _bowl(x, z, 262.0, 226.0, 50.0, 44.0)
++    # down to the tarn's shore, all the way round it
++    r = tarn(x, z)
++    k = smooth((r - 1.16) / (0.62 if az < 150.0 else 0.30))
++    shore = SHORE_Y + 0.8 * smooth((r - 1.0) / 0.2)
++    return h * k + shore * (1.0 - k)
++
++
++def _pad(key: str, area: Rect, y: Optional[float], blend: float, land: Land) -> float:
++    if y is None:
++        y = float(round(land.height((area[0] + area[1]) / 2.0, (area[2] + area[3]) / 2.0)))
++    land.flatten(area, y, blend)
++    PADS[key] = y
++    return y
++
++
++def _land() -> Ground:
++    hx, hz = HALF
++    land = Ground(rect(-hx, hx, -hz, hz), cell=4.0, step=1.0)
++    land.add(_height)
++    # the Halt: one level place from yard to yard
++    land.flatten(rect(-400.0, -312.0, -196.0, 196.0), HALT_Y, 18.0)
++    # the abbey's terrace over the crypt line, and its two spurs
++    land.flatten(rect(-60.0, 60.0, -80.0, 80.0), TOP_Y, 14.0)
++    for spur in SPURS:
++        land.flatten(spur, TOP_Y, 8.0)
++    # where the crypt line comes out: the hollow's floor to the west portal,
++    # the landing stage to the east one
++    land.flatten(rect(-164.0, -112.0, -14.0, 14.0), CRYPT_Y)
++    land.flatten(rect(112.0, 144.0, -16.0, 16.0), CRYPT_Y)
++    common.plan_depots(land, DEPOTS, LANE_OF, YS, BASES)
++    common.plan_coal(land, COAL, BASES)
++    for path in LANES:
++        land.pin_path(path, YS, half=7.5, blend=12.0)
++    for line in GHOST_A, [(x, -z, y) for x, z, y in GHOST_A]:
++        land.pin_path([(x, z) for x, z, _y in line], [y for _x, _z, y in line], half=5.0, blend=8.0)
++    for sz in (1.0, -1.0):
++        land.flatten(rect(324.0, 396.0, sz * 150.0 - 7.0, sz * 150.0 + 7.0), END_Y)
++        land.flatten(rect(328.0, 396.0, min(sz * 157.0, sz * 196.0), max(sz * 157.0, sz * 196.0)), END_Y, 8.0)
++    # the crypt line's void, and the tarn's
++    for area in (TUNNEL, CAVERN) + SHAFTS:
++        land.undermine(area, CRYPT_TOP)
++    for x0, x1, z0, z1 in SHAFTS:
++        s = 1.0 if z0 > 0 else -1.0
++        land.cut(rect(x0, x1, min(s * SHAFT_OPEN, s * 64.0), max(s * SHAFT_OPEN, s * 64.0)))
++    for i, j, x, z in land.cells(_tarn_rect()):
++        if tarn(x, z) < 1.0:
++            land.hole[j][i] = True
++    for z in (-104.0, 104.0):
++        land.cut(rect(VIA[0] + 2.0, VIA[1] - 4.0, z - 12.0, z + 12.0))
++    land.colour(_paint)
++    return land
++
++
++def _paint(x: float, z: float, h: float) -> Optional[str]:
++    n = math.sin(x / 23.0 + math.sin(z / 31.0) * 1.4) * math.sin(z / 21.0 + math.sin(x / 37.0) * 1.4)
++    if tarn(x, z) < 1.12:
++        return SHINGLE
++    if h < 12.5:
++        return MOSS_DEEP
++    if h > 33.0:
++        return MOSS_HIGH if n < 0.5 else HEATH
++    if n > 0.62:
++        return HEATH
++    return None
++
++
++# ==================================================================== tarn
++def _tarn_water(b: ArenaArea) -> None:
++    """The mirror tarn: black water over a bed nobody has seen."""
++    r = _tarn_rect()
++    slab(b, r, DEEP_Y, 1.0, "#05060f")
++    b.box([(r[0] + r[1]) / 2.0, WATER_TOP - 0.4, 0.0], [r[1] - r[0], 0.8, r[3] - r[2]], WATER, collide=False,
++          material="glass", alpha=0.72)
+diff --git a/app/models/areas/rail_rivals/ghosttrain.py b/app/models/areas/rail_rivals/ghosttrain.py
+new file mode 100644
+index 0000000..e551d17
+--- /dev/null
++++ b/app/models/areas/rail_rivals/ghosttrain.py
+@@ -0,0 +1,4 @@
++"""Wraithwood Halt (Rail Rivals): what the website and the bots know about it."""
++from __future__ import annotations
++
++AREA = {"name": "Wraithwood Halt", "blurb": "A haunted branch line at midnight."}
+diff --git a/static/js/worlds/rail_rivals/ghosttrain.js b/static/js/worlds/rail_rivals/ghosttrain.js
+new file mode 100644
+index 0000000..c370a91
+--- /dev/null
++++ b/static/js/worlds/rail_rivals/ghosttrain.js
+@@ -0,0 +1 @@
++(function (global) { 'use strict'; })(window);

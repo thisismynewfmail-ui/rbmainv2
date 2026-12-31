@@ -1,0 +1,346 @@
+diff --git a/app/game/maps/events/sky_sprint/constellations.py b/app/game/maps/events/sky_sprint/constellations.py
+new file mode 100644
+index 0000000..6b97cf6
+--- /dev/null
++++ b/app/game/maps/events/sky_sprint/constellations.py
+@@ -0,0 +1,38 @@
++from __future__ import annotations
++
++import math
++import random
++
++from ..kit import ArenaArea
++from .common import DECK_T, JUMP, PAD, WALK, Course
++
++HALF = (210.0, 170.0)
++SKY = {"top": "#050720", "horizon": "#1b1150", "sun": [-0.42, 0.62, 0.38], "clouds": 0.0, "tint": "#dfe6ff"}
++AMBIENT = "#8a90d8"
++GROUND = "#1b1150"
++FOG = 2400.0
++
++THEME = {
++    "deck": "#3a4ec8", "trim": "#ffd86a", "trim_m": "neon", "under": "#1c2270", "post": "#141a5a",
++    "stone_a": "#4a5ae0", "stone_b": "#6a4ad8", "rail": "#ffd86a", "arch": "#2a1a78",
++    "finish": "#e8b83a", "glow": "#bfe8ff", "pad": "#ffd86a", "boost": "#38f0dc",
++    "belt": "#2a3aa8", "roller": "#c8a040", "hub": "#c8a040", "start": "#e8e4f4",
++    "gate": "#8ad8ff", "look": "stars", "ring": "#ffd86a", "grate": "#c8a040",
++}
++
++
++def build(b: ArenaArea) -> None:
++    b.void = True
++    b.kill_y = -200.0
++    c = Course(b, THEME)
++    b.rig("cn_sky", 0.0, 60.0, 0.0)
++    b.rig("cn_galaxy", 0.0, -150.0, 0.0, r=460.0)
++    b.rig("cn_needle", 0.0, -140.0, 0.0, top=130.0)
++    c.start(-163.0, 20.0, 110.0, math.pi / 2.0, width=30.0, depth=20.0)
++    c.node(-157.0, 20.0, 110.0)
++    c.deck(-153.0, -100.0, 95.0, 125.0, 20.0)
++    c.node(-120.0, 20.0, 110.0)
++    c.checkpoint(-110.0, 20.0, 110.0, "x", yaw=math.pi / 2.0, finish=True)
++    c.node(-110.0, 20.0, 110.0)
++    c.deck(-14.0, 14.0, -14.0, 14.0, 130.0)
++    c.done(fall_y=-10.0, twist="crescendo")
+diff --git a/app/models/areas/sky_sprint/constellations.py b/app/models/areas/sky_sprint/constellations.py
+new file mode 100644
+index 0000000..99de2d8
+--- /dev/null
++++ b/app/models/areas/sky_sprint/constellations.py
+@@ -0,0 +1,7 @@
++"""The Constellation Walk: what the website and the bots' chat know of it."""
++from __future__ import annotations
++
++AREA = {
++    "name": "The Constellation Walk",
++    "blurb": "At night the constellations come down as animals of light, and there is a path between the stars.",
++}
+diff --git a/static/js/worlds/sky_sprint/constellations.js b/static/js/worlds/sky_sprint/constellations.js
+new file mode 100644
+index 0000000..83b9afb
+--- /dev/null
++++ b/static/js/worlds/sky_sprint/constellations.js
+@@ -0,0 +1,283 @@
++/* The Constellation Walk (app/game/maps/events/sky_sprint/constellations.py) */
++(function (global) {
++  'use strict';
++  var TAU = Math.PI * 2, HALF = Math.PI / 2;
++  var GOLD = '#ffd86a', WHITE = '#fffdf2', PINK = '#ff5ac8', TEAL = '#38f0dc', VIOLET = '#8a5aff', BLUE = '#5a8aff';
++
++  // ============================================================= painters
++  /* Everything soft in the sky -- the galaxy, the milky way, the nebulae --
++     is a sticker (a part with a negative alpha: only its picture is drawn,
++     at the picture's own opacity), so each is painted once, small, with a
++     clear edge all round. */
++  var T = global.Textures;
++  function scatter(seed) {
++    var s = seed * 9973 + 17;
++    return function () { s = (s * 16807 + 11) % 2147483647; return (s & 0xffffff) / 0x1000000; };
++  }
++  function blob(ctx, x, y, r, rgb, a) {
++    var g = ctx.createRadialGradient(x, y, 0, x, y, r);
++    g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')');
++    g.addColorStop(0.45, 'rgba(' + rgb + ',' + (a * 0.42) + ')');
++    g.addColorStop(1, 'rgba(' + rgb + ',0)');
++    ctx.fillStyle = g;
++    ctx.fillRect(x - r, y - r, r * 2, r * 2);
++  }
++  /* Whatever has been painted, faded out to nothing at the cell's rim. */
++  function feather(ctx, inner) {
++    ctx.globalCompositeOperation = 'destination-in';
++    var g = ctx.createRadialGradient(64, 64, inner, 64, 64, 63);
++    g.addColorStop(0, 'rgba(0,0,0,1)');
++    g.addColorStop(1, 'rgba(0,0,0,0)');
++    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
++    ctx.globalCompositeOperation = 'source-over';
++  }
++  if (T && T.registerPainter) {
++    // a puff of glowing dust, in the sky's colours
++    var PUFFS = { pink: ['255,90,200', '255,190,240'], teal: ['40,220,220', '190,255,250'], violet: ['130,80,255', '210,180,255'],
++                  gold: ['255,190,90', '255,244,210'], blue: ['70,120,255', '190,215,255'] };
++    Object.keys(PUFFS).forEach(function (name, i) {
++      T.registerPainter('cn_puff_' + name, function (ctx) {
++        var r = scatter(i + 3), c = PUFFS[name];
++        blob(ctx, 64, 64, 62, c[0], 0.55);
++        for (var k = 0; k < 26; k++) {
++          var a = r() * TAU, d = r() * 40;
++          blob(ctx, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 8 + r() * 16, k % 3 ? c[0] : c[1], 0.22 + r() * 0.2);
++        }
++        feather(ctx, 26);
++      });
++    });
++    // nebulae: billows of two colours, a lit rim, dark lanes, a few new stars
++    var NEB = [['255,70,190', '120,60,255', '255,220,250'], ['40,210,220', '60,90,255', '220,255,250'],
++               ['255,140,90', '255,60,170', '255,240,210'], ['120,90,255', '40,200,230', '235,225,255']];
++    NEB.forEach(function (c, i) {
++      T.registerPainter('cn_nebula_' + i, function (ctx) {
++        var r = scatter(31 + i * 7), k, x, y, a;
++        for (k = 0; k < 60; k++) {
++          a = r() * TAU; var d = Math.pow(r(), 0.7) * 46;
++          blob(ctx, 64 + Math.cos(a) * d * 1.1, 64 + Math.sin(a) * d * 0.8, 10 + r() * 18, k % 2 ? c[0] : c[1], 0.16 + r() * 0.16);
++        }
++        x = 30; y = 40 + r() * 30; a = r() * 0.6;
++        for (k = 0; k < 40; k++) {                    // the lit rim, wandering through
++          blob(ctx, x, y, 4 + r() * 6, c[2], 0.32);
++          a += (r() - 0.5) * 0.9; x += Math.cos(a) * 2.6; y += Math.sin(a) * 2.6;
++        }
++        ctx.globalCompositeOperation = 'destination-out';
++        for (k = 0; k < 16; k++) blob(ctx, 24 + r() * 80, 24 + r() * 80, 5 + r() * 12, '0,0,0', 0.5);
++        ctx.globalCompositeOperation = 'source-over';
++        for (k = 0; k < 9; k++) blob(ctx, 24 + r() * 80, 24 + r() * 80, 2.5 + r() * 2, '255,255,255', 0.95);
++        feather(ctx, 30);
++      });
++    });
++    // the milky way: a length of the band, rifted down its middle
++    [0, 1, 2].forEach(function (i) {
++      T.registerPainter('cn_milky_' + i, function (ctx) {
++        var r = scatter(77 + i * 13), k;
++        for (k = 0; k < 90; k++) {
++          var x = 14 + r() * 100, y = 64 + (r() + r() + r() - 1.5) * 34;
++          blob(ctx, x, y, 8 + r() * 14, k % 5 === 0 ? '255,214,170' : (k % 3 === 0 ? '214,170,255' : '170,196,255'), 0.13 + r() * 0.1);
++        }
++        for (k = 0; k < 26; k++) blob(ctx, 12 + r() * 104, 64 + (r() - 0.5) * 20, 5 + r() * 8, '255,244,226', 0.26);
++        ctx.globalCompositeOperation = 'destination-out';
++        var yy = 58 + r() * 12;
++        for (k = 0; k < 34; k++) { yy += (r() - 0.5) * 6; blob(ctx, 6 + k * 3.5, yy, 4 + r() * 7, '0,0,0', 0.55); }
++        ctx.globalCompositeOperation = 'source-over';
++        for (k = 0; k < 130; k++) {
++          ctx.fillStyle = 'rgba(255,255,255,' + (0.3 + r() * 0.7) + ')';
++          var s = r() < 0.12 ? 1.6 : 0.9;
++          ctx.fillRect(6 + r() * 116, 64 + (r() + r() - 1) * 50, s, s);
++        }
++        // clear at every edge: the lengths of it are laid half over each other
++        ctx.globalCompositeOperation = 'destination-in';
++        var g = ctx.createLinearGradient(0, 0, 128, 0);
++        g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
++        ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
++        g = ctx.createLinearGradient(0, 0, 0, 128);
++        g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.3, 'rgba(0,0,0,1)'); g.addColorStop(0.7, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
++        ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
++        ctx.globalCompositeOperation = 'source-over';
++      });
++    });
++    // fields of small stars
++    [0, 1, 2].forEach(function (i) {
++      T.registerPainter('cn_stars_' + i, function (ctx) {
++        var r = scatter(140 + i * 5), tint = ['255,255,255', '200,220,255', '255,232,200', '255,214,240'];
++        for (var k = 0; k < 74; k++) {
++          var x = 3 + r() * 122, y = 3 + r() * 122, big = r() < 0.14, c = tint[Math.floor(r() * 4)];
++          if (big) blob(ctx, x, y, 3.4, c, 0.8);
++          ctx.fillStyle = 'rgba(' + c + ',' + (big ? 1 : 0.35 + r() * 0.6) + ')';
++          var s = big ? 1.8 : 0.9;
++          ctx.fillRect(x - s / 2, y - s / 2, s, s);
++        }
++      });
++    });
++  }
++  function slot(name) { return T && T.decal ? T.decal(name) : null; }
++
++  // ================================================================= rigs
++  var Rigs = global.Rigs;
++  if (Rigs) {
++    var frame = Rigs.frame, child = Rigs.child, hash = Rigs.hash, point = Rigs.point;
++    var WHITE_RGB = [1, 1, 1];
++
++    /* How far off the sky hangs: past everything on the course, and near
++       enough that the far plane never cuts it nor the haze swallows it. */
++    var farOf = function (pen) { return (pen.r && pen.r.far) || 900; };
++
++    /* A picture on the sky: at ``p``, facing the eye in the middle of it. */
++    var hang = function (pen, eye, yaw, s, R, name, a) {
++      // s = [direction x, y, z, width, height, roll] (sizes for a sky of radius 1)
++      var c = Math.cos(yaw), sn = Math.sin(yaw);
++      var dx = s[0] * c + s[2] * sn, dz = -s[0] * sn + s[2] * c, dy = s[1];
++      pen.r.pushRaw('box', eye[0] + dx * R, eye[1] + dy * R, eye[2] + dz * R, Math.asin(dy), Math.atan2(-dx, -dz), s[5] || 0,
++                    s[3] * R, s[4] * R, 0.05, WHITE_RGB, -1, 0, 2, 0, slot(name));
++    };
++
++    /* The night itself, hung round whoever is looking: the small stars, the
++       milky way and the nebulae as pictures, the bright stars one by one,
++       twinkling, and now and then one that falls.  The whole of it turns,
++       very slowly, about the Pole. */
++    Rigs.register('cn_sky', function (spec) {
++      var fields = [], band = [], nebs = [], stars = [], i;
++      // the small stars: evenly round the ball (a Fibonacci spiral)
++      var N = 74;
++      for (i = 0; i < N; i++) {
++        var y = 1 - (i + 0.5) / N * 1.55, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996;
++        fields.push([Math.cos(a) * r, y, Math.sin(a) * r, 0.62, 0.62, hash(i) * TAU, 'cn_stars_' + (i % 3)]);
++      }
++      // the milky way: a great circle, leaning over
++      var tilt = 1.02, turn = 0.5, M = 30;
++      for (i = 0; i < M; i++) {
++        var u = i / M * TAU, cx = Math.cos(u), cz = Math.sin(u);
++        // the circle in its own plane, leaned over about x, turned about y
++        var px = cx, py = cz * Math.sin(tilt), pz = cz * Math.cos(tilt);
++        var tx = -Math.sin(u), ty = Math.cos(u) * Math.sin(tilt), tz = Math.cos(u) * Math.cos(tilt);
++        var ct = Math.cos(turn), st = Math.sin(turn);
++        var d = [px * ct + pz * st, py, -px * st + pz * ct], tg = [tx * ct + tz * st, ty, -tx * st + tz * ct];
++        // the roll that lays the picture's x along the band
++        var ry = Math.atan2(-d[0], -d[2]), rx = Math.asin(d[1]);
++        var right = [Math.cos(ry), 0, -Math.sin(ry)];
++        var up = [Math.sin(ry) * Math.sin(rx), Math.cos(rx), Math.cos(ry) * Math.sin(rx)];
++        var roll = Math.atan2(tg[0] * up[0] + tg[1] * up[1] + tg[2] * up[2], tg[0] * right[0] + tg[2] * right[2]);
++        band.push([d[0], d[1], d[2], 0.46, 0.5 + 0.12 * Math.sin(u * 2 + 1), roll, 'cn_milky_' + (i % 3)]);
++      }
++      // the nebulae
++      var NEBS = [[0.9, 0.34, 0.8, 0], [2.5, 0.2, 0.66, 1], [3.7, 0.5, 0.74, 3], [5.2, 0.16, 0.86, 2], [0.1, 0.72, 0.5, 1],
++                  [4.4, -0.12, 0.7, 0], [1.7, -0.2, 0.8, 3], [5.9, 0.5, 0.44, 0], [3.1, -0.3, 0.9, 1]];
++      NEBS.forEach(function (n, k) {
++        var ce = Math.cos(n[1]);
++        nebs.push([Math.cos(n[0]) * ce, Math.sin(n[1]), Math.sin(n[0]) * ce, n[2], n[2] * 0.8, k * 1.3, 'cn_nebula_' + n[3]]);
++      });
++      // the bright stars
++      for (i = 0; i < 110; i++) {
++        var yy = -0.35 + hash(i * 3.3) * 1.3, rr = Math.sqrt(Math.max(0, 1 - yy * yy)), aa = hash(i * 7.1) * TAU;
++        if (yy > 1) continue;
++        stars.push([Math.cos(aa) * rr, yy, Math.sin(aa) * rr, 0.004 + Math.pow(hash(i * 1.9), 3) * 0.011, hash(i) * TAU,
++                    i % 7 === 0 ? '#ffd8a0' : (i % 5 === 0 ? '#a8c8ff' : '#ffffff')]);
++      }
++      return {
++        radius: 4000,
++        draw: function (pen, t) {
++          var eye = pen.eye || spec.p, R = farOf(pen) * 0.62, yaw = t * 0.004, k, s;
++          for (k = 0; k < nebs.length; k++) hang(pen, eye, yaw, nebs[k], R, nebs[k][6]);
++          for (k = 0; k < fields.length; k++) hang(pen, eye, yaw, fields[k], R, fields[k][6]);
++          for (k = 0; k < band.length; k++) hang(pen, eye, yaw, band[k], R * 0.99, band[k][6]);
++          var c = Math.cos(yaw), sn = Math.sin(yaw);
++          for (k = 0; k < stars.length; k++) {
++            s = stars[k];
++            var tw = 0.62 + 0.38 * Math.sin(t * (1.2 + (k % 7) * 0.4) + s[4] * 5), w = s[3] * R * (0.7 + 0.5 * tw);
++            var x = eye[0] + (s[0] * c + s[2] * sn) * R * 0.98, y = eye[1] + s[1] * R * 0.98, z = eye[2] + (-s[0] * sn + s[2] * c) * R * 0.98;
++            var ry = Math.atan2(eye[0] - x, eye[2] - z), rx = Math.asin(s[1]), col = Rigs.rgb(s[5]);
++            pen.r.pushRaw('sparkle', x, y, z, rx, ry, 0, w * 2.6, w * 2.6, 0.4, col, tw, 0, 2, 0, null);
++          }
++          // the falling ones: one of three lanes at a time, each gone in a breath
++          for (k = 0; k < 3; k++) {
++            var per = 5.3 + k * 2.1, n = Math.floor(t / per + k * 0.37), f = (t / per + k * 0.37) % 1;
++            if (f > 0.16) continue;
++            var u = f / 0.16, h0 = hash(n * 3.1 + k) * TAU, el = 0.35 + hash(n * 5.7 + k) * 0.6, dir = hash(n + k) > 0.5 ? 1 : -1;
++            for (var j = 0; j < 9; j++) {
++              var v = u - j * 0.028;
++              if (v < 0) continue;
++              var az = h0 + dir * v * 0.55, e2 = el - v * 0.34, ce = Math.cos(e2);
++              var q = [eye[0] + Math.cos(az) * ce * R * 0.96, eye[1] + Math.sin(e2) * R * 0.96, eye[2] + Math.sin(az) * ce * R * 0.96];
++              var sz = R * 0.006 * (1 - j / 10);
++              pen.r.pushRaw('box', q[0], q[1], q[2], 0.6, az, 0.6, sz, sz, sz, WHITE_RGB, (1 - j / 9) * Math.sin(Math.min(1, u * 1.1) * Math.PI), 0, 2, 0, null);
++            }
++          }
++        }
++      };
++    });
++
++    /* The galaxy under the course, wheeling round the hole at its middle:
++       four arms of dust and stars wound out of the bright ring, everything
++       at the same slow turn but the ring, which races.  Out of the hole
++       stands the needle of light the Pole Star sits on. */
++    Rigs.register('cn_galaxy', function (spec) {
++      var R = spec.r || 460, puffs = [], specks = [], i, k;
++      var tints = ['gold', 'pink', 'violet', 'blue', 'teal', 'violet', 'blue', 'teal'];
++      for (var arm = 0; arm < 4; arm++) {
++        var major = arm % 2 === 0;
++        for (i = 0; i < (major ? 19 : 14); i++) {
++          var f = i / 19, rr = 52 + (R - 60) * Math.pow(f, 1.12), a = arm / 4 * TAU + f * 5.0;
++          var sz = (62 + rr * 0.42) * (major ? 1 : 0.74);
++          puffs.push([Math.cos(a) * rr + (hash(i * 3 + arm) - 0.5) * 26, (hash(i * 7 + arm) - 0.5) * 16, Math.sin(a) * rr + (hash(i * 5 + arm) - 0.5) * 26,
++                      sz * 1.25, sz, -a, 'cn_puff_' + tints[Math.min(7, Math.floor(f * 6.4) + (arm % 3 === 0 ? 1 : 0))]]);
++          for (k = 0; k < 6; k++) {
++            var ra = a + (hash(i * 11 + k * 3 + arm) - 0.5) * 0.5, r2 = rr + (hash(i * 13 + k * 7 + arm) - 0.5) * 50;
++            specks.push([Math.cos(ra) * r2, (hash(i + k * 17) - 0.3) * 22, Math.sin(ra) * r2, 0.9 + hash(k * 9 + i) * 1.8, k % 3 ? '#ffffff' : (k % 2 ? '#ffd8a8' : '#a8d8ff')]);
++          }
++        }
++      }
++      return {
++        radius: R + 2000,
++        draw: function (pen, t) {
++          var o = spec.p, yaw = t * 0.022, c = Math.cos(yaw), s = Math.sin(yaw), p, x, z;
++          for (i = 0; i < puffs.length; i++) {
++            p = puffs[i]; x = p[0] * c + p[2] * s; z = -p[0] * s + p[2] * c;
++            pen.r.pushRaw('box', o[0] + x, o[1] + p[1], o[2] + z, -HALF, yaw + p[5], 0, p[3], p[4], 0.05, WHITE_RGB, -1, 0, 2, 0, slot(p[6]));
++          }
++          for (i = 0; i < specks.length; i++) {
++            p = specks[i]; x = p[0] * c + p[2] * s; z = -p[0] * s + p[2] * c;
++            var tw = 0.6 + 0.4 * Math.sin(t * 1.7 + i);
++            pen.r.pushRaw('box', o[0] + x, o[1] + p[1] + 4, o[2] + z, 0.8, i, 0.6, p[3] * tw, p[3] * tw, p[3] * tw, Rigs.rgb(p[4]), 1, 0, 2, 0, null);
++          }
++          // the hole, the ring round it, dust pouring in
++          var f = frame(o, t * 0.5, 1);
++          for (i = 0; i < 3; i++) {
++            pen.part(f, 'box', [0, 5 + i * 1.5, 0], [150 - i * 24, 150 - i * 24, 0.05], WHITE,
++                     { a: -1, m: 'neon', dec: i === 1 ? 'cn_puff_pink' : 'cn_puff_gold', rx: -HALF, rz: i * 1.1 });
++          }
++          pen.part(f, 'sph', [0, 8, 0], [44, 44, 44], '#04020c');
++          for (i = 0; i < 26; i++) {
++            var ph = (t * 0.16 + hash(i * 3.7)) % 1, ra2 = i * 2.4 + ph * 5.5, rd = 92 - ph * 68, sz2 = 2.6 * (1 - ph * 0.5);
++            pen.part(f, 'box', [Math.cos(ra2) * rd, 7 + ph * 2, Math.sin(ra2) * rd], [sz2 * 3.4, sz2 * 0.5, sz2], i % 3 ? '#ffd8a0' : '#ff9ad8',
++                     { m: 'neon', ry: -ra2 - HALF, a: 0.9 * Math.sin(ph * Math.PI) });
++          }
++          for (i = 0; i < 34; i++) {
++            var ar = i / 34 * TAU;
++            pen.part(f, 'box', [Math.cos(ar) * 25, 8, Math.sin(ar) * 25], [1.8, 1.4, 5.4], i % 2 ? '#fff4d8' : '#ffcf7a', { m: 'neon', ry: -ar });
++          }
++        }
++      };
++    });
++
++    /* The needle of light: a thread of white in a sheath of blue, sparks
++       climbing it, all the way up to the Star. */
++    Rigs.register('cn_needle', function (spec) {
++      var top = spec.top || 120, h = top - spec.p[1];
++      return {
++        radius: h + 400,
++        at: [spec.p[0], (top + spec.p[1]) / 2, spec.p[2]],
++        draw: function (pen, t) {
++          var f = frame(spec.p, t * 0.4, 1), br = 1 + 0.12 * Math.sin(t * 2.2);
++          pen.part(f, 'cyl', [0, h / 2, 0], [0.9 * br, h, 0.9 * br], '#ffffff', { m: 'neon' });
++          pen.part(f, 'cyl', [0, h / 2, 0], [2.6 * br, h, 2.6 * br], '#9ad8ff', { m: 'neon', a: 0.3 });
++          pen.part(f, 'cyl', [0, h / 2, 0], [6.4 * br, h, 6.4 * br], '#5a8aff', { m: 'neon', a: 0.1 });
++          for (var i = 0; i < 40; i++) {
++            var u = (t * (0.05 + hash(i) * 0.05) + hash(i * 3.3)) % 1, a = u * 26 + i * 2.4, r = 2.4 + hash(i * 7) * 3.4;
++            pen.part(f, 'box', [Math.cos(a) * r, u * h, Math.sin(a) * r], [0.5, 1.4, 0.5], i % 3 ? '#e8f4ff' : GOLD, { m: 'neon', a: Math.sin(u * Math.PI) });
++          }
++        }
++      };
++    });
++  }
++})(window);

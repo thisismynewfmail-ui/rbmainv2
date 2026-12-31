@@ -1,0 +1,2 @@
+t=1336.80 bot504 red phase=active pos=(-70.00,10.00,-61.47) was=[32.13, 10.0, -61.52] air=False vy=0.0 doing=searching the stage door in=[([-70.0, 0.0, -72.0], [-68.8, 28.0, -56.3])]
+done 1 times 9 rounds {'found': 60, 'disguised': 67, 'taunts': 14, 'decoys': 6, 'cat': 0, 'dark': 0, 'sale': 0, 'alarm': 0, 'wrong': 164, 'sniffs': 172, 'glitter': 107, 'transfig': 0, 'inspector': 0, 'engine': 0, 'gravity': 0, 'cosmic': 0, 'cuckoo': 0, 'scene': 12, 'twister': 0}

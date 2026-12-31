@@ -1,0 +1,11 @@
+# lamps -- Hundred Lamps Key
+**Hook**: wreckers' island: a key covered in lighthouses. Whoever has the most lamps lit when the merchantman comes by decides on whose side she runs aground -- with a hold full of gold.
+**Island**: true night, starry, warm wind; the island is a jumble of a hundred lamps and thirteen lighthouses of every kind: a striped one, a leaning one, one inside a windmill, one on a whale skeleton, one that is a teapot, a tiny one for shrimps, the ruined Pharos in the middle (colossal, stepped
+terraces, idol altar on its fire platform with four ways up); the keepers' village joined by stairs and lens-cutters' galleries (the lens house: giant fresnel lenses as glass mazes: prisms in rainbow), the oil works, moth gardens, wreckers' beach with false lights, a cliff funicular, foghorn chapel. 6+
+levels. Under: the oil cisterns and smugglers' lamp-store: glittering hall of stored lanterns, 12 high.
+**Twist (merchantman)**: every ~60 s bells: the merchantman "Prudence" is sighted (she sails in slowly from the horizon, drawn and server-timed). There are 9 lamps (marks) in play for 30 s: hold E at one ~1.2 s to light it your crew's colour or take it over. As she arrives she steers to the side with more
+lamps, strikes the reef off that half and spills cargo: chests and bars washed on THAT side's beach (feat treasure), tie: she sails safely by, dipping her ensign, and nobody gets anything. Late steals swing it. Bots split: lamp-runners and guards. HUD: 5-4 and her distance.
+**Moving**: sweeping beams (light cones) from all the lighthouses in different rhythms, lens rainbows moving over the ground, moths round every lamp, the merchantman, buoys with bells, surf glowing with plankton, windmill, funicular, keepers climbing stairs with cans, foghorn puffs, shooting stars,
+a cat (boxes) chasing beam spots, fish jumping, washing line of signal flags.
+**Eggs**: a lighthouse keeper afraid of the dark with a night light; a lamp with a genie's "out to lunch"; the shrimp lighthouse has a shrimp keeper; morse from one lamp spells a joke.
+**Arrival**: pitch dark sea and a small voice counting lamps: one... two... each lights a lighthouse, faster, a hundred beams criss-cross and in them a huge ship's bow comes straight at you. **Mood**: midnight blue and hot gold, red/green lamp glass, rainbow glints.

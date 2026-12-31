@@ -1,0 +1,1769 @@
+diff --git a/app/game/maps/relay/totora.py b/app/game/maps/relay/totora.py
+new file mode 100644
+index 0000000..1bf3c14
+--- /dev/null
++++ b/app/game/maps/relay/totora.py
+@@ -0,0 +1,1329 @@
++"""Lago Totora -- villages that float, on a lake four thousand metres up.
++
++The people here weave the ground they stand on.  Two villages of golden
++totora reed, layer laid across layer, ride on a sapphire lake with the snow
++peaks standing all round it, and each is built about one great bird: a
++condor of reeds with its wings spread, the houses in under its feathers and
++the flag on the altar between its shoulders.  In the middle is the Isla del
++Mercado, the only rock for miles, its terraces of fitted stone hung with
++awnings; in its yard the boat-builders have two giant puma boats rearing
++nose to nose, and the teams muster in the boat halls either side.  And
++under all of it lies the temple the lake came up over: its causeway still
++breaks the surface to the north, its pyramid stands out of the water, and
++its processional way runs dry beneath the lake bed from end to end, lit
++through panes of old glass -- with the frogs looking in.
++
++Layout (red to the west; mirrored about x = 0; heights in brackets)::
++
++    z +212 ~~~~~~~~~~~~~~~ totora beds, the far shore, the storm ~~~~~~~~~~~~~~~
++    z +144 the MOON POOL   GATE  frog court (3.6) ==== THE TEMPLE (14) ==== ...
++    z  +98 north gate === WATER GATE (outpost) ==+         | spur
++    z  +56 FISH TOWER ~~~ rope bridge ~~~ WIND TOWER ~~~ [T3 14.2]
++    z  +30                                                [T1 8] canyon street
++    z    0 CONDOR (deck 19, flag 23)   llama islet (6.8)   BOAT HALLS / plaza (5.2)
++    z  -44                             crystal pool  HERON  PUMA BOATS, yard (3.6)
++    z -108 south dock === FISH HOUSE (outpost) = pens = potato gardens = pontoon
++    z -204 flamingo lagoon, the woven spaceship       the stand, the floating pitch
++    under   temple well === crystal hall === the processional way === NAVE (-18)
++
++Ways across: the causeway (stone, walls to the waist, two gates to force);
++the boat road (decks, pens and gardens, a hop apart); the rope bridges
++fourteen up, straight onto the condor's wing; the temple's way underneath,
++up through the well in the bird's belly; or straight through the shallows,
++knee deep, the quickest and the wettest.
++"""
++from __future__ import annotations
++
++import math
++import random
++from contextlib import contextmanager
++
++from . import kit
++from .kit import Half, Surfaces, carve, halves, holed_wall, rect, slab
++
++HALF = (300.0, 212.0)
++SKY = {"top": "#3472e2", "horizon": "#d2ecff", "sun": [-0.28, 0.76, -0.52],
++       "clouds": 0.3, "tint": "#fff4dc"}
++AMBIENT = "#ffe6c4"
++GROUND = "#1238a6"
++FOG = 1100.0
++BAND = 780.0     # far scenery keeps within this of the centre along z (the next map is 1600 off)
++
++# ------------------------------------------------------------------ palette
++GOLD = "#ffbd2e"             # dry totora
++GOLD_LIGHT = "#ffd25c"
++GOLD_PALE = "#ffe59a"
++GOLD_DEEP = "#e8981e"
++STRAW = "#c47f1e"
++SOAKED = "#8a6a24"           # what has been under water a season
++GREEN = "#96c832"            # this week's cutting
++GREEN_LIGHT = "#b8dc48"
++GREEN_DARK = "#4f8f30"
++ROCK = "#d9bc8e"             # the isle's stone, warm in the sun
++ROCK_LIGHT = "#ecd6ac"
++ROCK_PALE = "#fbeccb"
++ROCK_DARK = "#a8794e"
++EARTH = "#e08a55"            # its terracotta ground
++EARTH_DARK = "#c26d40"
++BED_NEAR = "#b4ffd4"         # the lake bed close in, and further out
++BED_MID = "#3fc6dc"
++TEMPLE = "#6fa398"           # the drowned temple's, green with the lake
++TEMPLE_LIGHT = "#93c4b2"
++TEMPLE_PALE = "#bfe0cf"
++TEMPLE_DARK = "#3f7470"
++TEMPLE_DEEP = "#24504f"
++JADE = "#1fc28a"
++TURF = "#7fae46"
++ICHU = "#d9c25a"             # the puna's straw-coloured grass
++SAPPHIRE = "#1a84dc"
++LAKE = "#1559c8"             # out where it is deep
++TURQ_WATER = "#2aa6dc"
++WOOD = "#8f5c34"
++WOOD_DARK = "#5d3a20"
++WOOD_LIGHT = "#b98350"
++ADOBE = "#d98a55"
++WHITE = "#f8f4e8"
++PINK = "#ff2f8f"
++ORANGE = "#ff7d1c"
++TURQ = "#12c2bd"
++PURPLE = "#8332d8"
++YELLOW = "#ffd21f"
++LIME = "#9ade2c"
++CRIMSON = "#d8203a"
++AQUA = "#6ff2e4"             # the temple's lights
++LAMP = "#ffe2a0"
++CLOTH = (PINK, ORANGE, TURQ, YELLOW, PURPLE, LIME, CRIMSON)
++
++# ------------------------------------------------------------------ levels
++WATER = 1.5                  # the lake, over a bed at 0
++SHORE = 2.0                  # what stands just clear of it: one step up
++YARD = 3.6
++VIL = 4.8                    # the villages' own ground
++PLAZA = 5.2
++T1, T2, T3 = 8.2, 11.2, 14.2
++DECK = 19.0                  # the altar deck, between the condor's wings
++TF = -18.0                   # the temple's floor
++CEIL = -6.0                  # and its ceiling: the underside of the lake bed
++
++# ------------------------------------------------------------------ layout
++HALL = (28.0, 62.0, 16.0)            # a boat hall: x0, x1, half its width
++SLOT = (5.0, 28.0, 5.0)              # the stair down out of the plaza
++SLOT_CUT = 34.5                      # ...and how far the rock is cut back over it
++STAIR_X = 40.0                       # where it lands
++WAY = 7.0                            # the processional way's half width
++SKY_PANES = ((76.0, 84.0), (88.0, 96.0), (146.0, 154.0), (160.0, 168.0))
++CRYSTAL = (98.0, 138.0, -28.0, 20.0)       # the hall of frogs
++POOL = (98.0, 138.0, -60.0, -30.0)         # the pool behind its glass
++ISLET_STAIR = (102.0, 134.0, 13.0, 20.0)   # up from it to the islet
++WELL_ROOM = (172.0, 198.0, 16.0)
++WELL_X = (198.0, 232.0)
++WELL_CUT = 204.0
++BODY = (212.0, 262.0, 18.0)          # the condor's body
++FLAG_X = 244.0
++ROW = 5.6                            # a row of its feathers
++RISE = 1.42
++TEMPLE_Z = 144.0
++CHAMBER = (14.0, 126.0, 162.0)
++TEMPLE_STAIR = (118.0, 148.0)
++OUT_N = (134.0, 162.0, 84.0, 112.0)  # the water gate
++OUT_S = (134.0, 164.0, -124.0, -96.0)  # the fish house
++WIND = (118.0, 56.0)                 # the towers
++FISH = (185.0, 56.0)
++HERON = (84.0, -52.0)
++
++TURN = {"z+": 0.0, "z-": math.pi, "x+": math.pi / 2.0, "x-": -math.pi / 2.0}
++OUT = {"z+": (0.0, 1.0), "z-": (0.0, -1.0), "x+": (1.0, 0.0), "x-": (-1.0, 0.0)}
++
++
++# ================================================================== helpers
++def box(b, x0, x1, y0, y1, z0, z1, c, **kw):
++    """A box by its extents."""
++    return b.box([(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0],
++                 [x1 - x0, y1 - y0, z1 - z0], c, **kw)
++
++
++def hbox(h: Half, x0, x1, y0, y1, z0, z1, c, **kw):
++    """A box on ``h``'s half, x given as distances from the middle."""
++    lo, hi = h.xs(x0, x1)
++    return box(h.b, lo, hi, y0, y1, z0, z1, c, **kw)
++
++
++def coat(part, decal):
++    """Print ``decal`` over every face of a part (weave goes all round)."""
++    part["dec"] = decal
++    part["dw"] = 1
++    return part
++
++
++@contextmanager
++def coated(b, decal):
++    """Every plain box built inside is printed all over with ``decal``."""
++    start = len(b.parts)
++    yield
++    for part in b.parts[start:]:
++        if part["t"] == "box" and "dec" not in part:
++            coat(part, decal)
++
++
++def reed(h, x0, x1, y0, y1, z0, z1, c=GOLD, decal="totora_reed", **kw):
++    """A slab of laid reeds."""
++    kw.setdefault("studs", True)
++    return coat(hbox(h, x0, x1, y0, y1, z0, z1, c, **kw), decal)
++
++
++def creed(b, x0, x1, y0, y1, z0, z1, c=GOLD, decal="totora_reed", **kw):
++    """The same across the middle, in the map's own x."""
++    kw.setdefault("studs", True)
++    return coat(box(b, x0, x1, y0, y1, z0, z1, c, **kw), decal)
++
++
++def facing_of(h: Half, side: str) -> str:
++    """"in" and "out" as the world's x: towards the middle, towards the end."""
++    return {"in": h.inward, "out": h.outward}.get(side, side)
++
++
++def panel(b, x, y, z, w, hgt, facing, colour, decal="", d=0.12, **kw):
++    """A flat panel standing proud of a wall face at (x, z) facing out."""
++    ox, oz = OUT[facing]
++    kw.setdefault("collide", False)
++    return b.box([x + ox * d / 2.0, y, z + oz * d / 2.0], [w, hgt, d], colour,
++                 r=[0.0, TURN[facing], 0.0], decal=decal, **kw)
++
++
++def hpanel(h: Half, x, y, z, w, hgt, side, colour, decal="", **kw):
++    return panel(h.b, h.x(x), y, z, w, hgt, facing_of(h, side), colour, decal, **kw)
++
++
++def stair(b, axis, a, c, lo, hi, ya, yc, colour, rise=1.6, fill=None, lights="", **kw):
++    """Steps between two floors that are both already there: from ``a`` (at
++    height ``ya``) to ``c`` (at ``yc``), ``lo``..``hi`` across, in the map's
++    own coordinates.  Only the treads between are built, so nothing doubles
++    up with a landing."""
++    n = max(2, int(math.ceil(abs(yc - ya) / rise - 1e-6)))
++    dy = (yc - ya) / n
++    run = (c - a) / (n - 1)
++    base = min(ya, yc) if fill is None else fill
++    for i in range(n - 1):
++        u0, u1 = sorted((a + run * i, a + run * (i + 1)))
++        top = ya + dy * (i + 1)
++        if axis == "x":
++            box(b, u0, u1, base, top, lo, hi, colour, **kw)
++        else:
++            box(b, lo, hi, base, top, u0, u1, colour, **kw)
++        if lights and i % 2 == 0:
++            # a strip along the nosing, a hair proud of the tread's edge
++            edge = (u0 if run < 0 else u1) if dy < 0 else (u1 if run < 0 else u0)
++            sgn = (1.0 if edge == u1 else -1.0)
++            e0, e1 = sorted((edge - sgn * 0.35, edge + sgn * 0.06))
++            if axis == "x":
++                box(b, e0, e1, top - 0.3, top + 0.05, lo + 1.0, hi - 1.0, lights, material="neon",
++                    collide=False)
++            else:
++                box(b, lo + 1.0, hi - 1.0, top - 0.3, top + 0.05, e0, e1, lights, material="neon",
++                    collide=False)
++
++
++def hstair_x(h: Half, a, c, z0, z1, ya, yc, colour, **kw):
++    stair(h.b, "x", h.x(a), h.x(c), z0, z1, ya, yc, colour, **kw)
++
++
++def hstair_z(h: Half, a, c, x0, x1, ya, yc, colour, **kw):
++    lo, hi = h.xs(x0, x1)
++    stair(h.b, "z", a, c, lo, hi, ya, yc, colour, **kw)
++
++
++GREYS = (ROCK, ROCK_LIGHT, "#cdb792", "#bea57e")
++JADES = (TEMPLE, TEMPLE_LIGHT, "#7fb2a4", "#86b8a6")
++
++
++def ashlar(h, x0, x1, y0, y1, z0, z1, sides, tones=GREYS, tile=8.0, course=3.4, skip=()):
++    """Fitted masonry on the faces of a solid box: panels of many-cornered
++    stones, no two courses the same, a hair proud of the wall.  ``skip``:
++    (side, lo, hi) stretches left bare (a stair stands there)."""
++    b = h.b
++    for side in sides:
++        along_z = side in ("in", "out")
++        lo, hi = (z0, z1) if along_z else (x0, x1)
++        spans = [(lo, hi)]
++        for s, a, c in skip:
++            if s != side:
++                continue
++            spans = [p for sp in spans for p in ((sp[0], min(sp[1], a)), (max(sp[0], c), sp[1]))
++                     if p[1] - p[0] > 0.6]
++        rows = max(1, int(round((y1 - y0) / course)))
++        for a, c in spans:
++            n = max(1, int(round((c - a) / tile)))
++            for j in range(rows):
++                ya = y0 + (y1 - y0) * j / rows
++                yb = y0 + (y1 - y0) * (j + 1) / rows
++                for i in range(n):
++                    u0 = a + (c - a) * i / n
++                    u1 = a + (c - a) * (i + 1) / n
++                    k = (i * 5 + j * 3 + int(abs(lo)) + len(side)) % 4
++                    decal = "totora_stone%d" % (1 + (i + 2 * j + int(abs(hi))) % 3)
++                    at = (u0 + u1) / 2.0
++                    if along_z:
++                        x = x0 if side == "in" else x1
++                        hpanel(h, x, (ya + yb) / 2.0, at, u1 - u0, yb - ya, side, tones[k], decal)
++                    else:
++                        z = z0 if side == "z-" else z1
++                        hpanel(h, at, (ya + yb) / 2.0, z, u1 - u0, yb - ya, side, tones[k], decal)
++
++
++def masonry(h, x0, x1, y0, y1, z0, z1, c=ROCK, sides=("in", "out", "z-", "z+"), tones=GREYS,
++            studs=True, **kw):
++    """A solid block of the isle's rock, faced with fitted stone."""
++    hbox(h, x0, x1, y0, y1, z0, z1, c, studs=studs)
++    ashlar(h, x0, x1, y0, y1, z0, z1, sides, tones=tones, **kw)
++
++
++def rail(h, x0, x1, z0, z1, y, hgt, c, **kw):
++    """A low solid wall: cover to the waist."""
++    return hbox(h, x0, x1, y, y + hgt, z0, z1, c, **kw)
++
++
++def pole(h, x, y0, y1, z, w=0.6, c=WOOD_DARK, **kw):
++    return h.box(x, (y0 + y1) / 2.0, z, w, y1 - y0, w, c, **kw)
++
++
++def blade(h, x, y, z, length, c, lean=(0.0, 0.0), w=0.34, seed=False):
++    """One tall reed (never solid; the bed it grows from is)."""
++    rx, rz = lean
++    h.box(x, y + length / 2.0, z, w, length, w, c, r=[rx or 0.013, 0.31, rz or 0.011],
++          collide=False)
++    if seed:
++        h.box(x - math.sin(rz) * length * 0.5, y + length + 0.2, z + math.sin(rx) * length * 0.5,
++              w * 1.9, 1.5, w * 1.9, "#8a4f22", r=[rx or 0.013, 0.31, rz or 0.011], collide=False)
++
++
++def totora(h, x0, x1, z0, z1, hgt, rng, y=0.0, fringe=1.0):
++    """A stand of growing totora: a thicket too dense to push through, its
++    top all blades and seed heads."""
++    c = rng.choice((GREEN, "#78a834", "#6b9c36"))
++    coat(hbox(h, x0, x1, y, y + hgt, z0, z1, c), "totora_bed")
++    n = int(max(2, (x1 - x0) * (z1 - z0) / 9.0) * fringe)
++    for k in range(n):
++        x = rng.uniform(x0 + 0.3, x1 - 0.3)
++        z = rng.uniform(z0 + 0.3, z1 - 0.3)
++        blade(h, x, y + hgt - 1.6, z, rng.uniform(2.6, 5.0),
++              rng.choice((GREEN, GREEN_LIGHT, GREEN_DARK, "#9cc848", ICHU)),
++              (rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2)), seed=rng.random() < 0.34)
++
++
++# ==================================================================== props
++def oriented(h: Half, x, z, side):
++    """A little frame facing ``side``: put(forward, right, y, deep, wide,
++    tall, colour) builds a box in it, y being the box's foot."""
++    fx, fz = {"in": (-1.0, 0.0), "out": (1.0, 0.0), "z+": (0.0, 1.0), "z-": (0.0, -1.0)}[side]
++    rx, rz = fz, -fx
++
++    def put(f, r, y, deep, wide, tall, c, **kw):
++        cx, cz = x + fx * f + rx * r, z + fz * f + rz * r
++        sx, sz = (deep, wide) if fx else (wide, deep)
++        return hbox(h, cx - sx / 2.0, cx + sx / 2.0, y, y + tall, cz - sz / 2.0, cz + sz / 2.0, c, **kw)
++    return put
++
++
++AGUAYO = ("totora_aguayo1", "totora_aguayo2", "totora_aguayo3")
++
++
++def cloth(h, x, y, z, w, hgt, side, k=0):
++    """A woven cloth hung flat on a wall."""
++    base = (PINK, ORANGE, TURQ, PURPLE, YELLOW, CRIMSON)[k % 6]
++    return hpanel(h, x, y, z, w, hgt, side, base, AGUAYO[k % 3])
++
++
++def awning(h, x0, x1, z0, z1, y, c, fall="z-", drop=0.45):
++    """A striped awning, falling a little towards ``fall`` in three leaves."""
++    for i in range(3):
++        if fall in ("z-", "z+"):
++            a = z0 + (z1 - z0) * i / 3.0
++            d = z0 + (z1 - z0) * (i + 1) / 3.0
++            up = i if fall == "z-" else 2 - i
++            coat(hbox(h, x0, x1, y + drop * up, y + drop * up + 0.35, a, d, c), "totora_awning")
++        else:
++            a = x0 + (x1 - x0) * i / 3.0
++            d = x0 + (x1 - x0) * (i + 1) / 3.0
++            up = i if fall == "in" else 2 - i
++            coat(hbox(h, a, d, y + drop * up, y + drop * up + 0.35, z0, z1, c), "totora_awning")
++
++
++def stall(h, x, z, y, c, goods, w=8.0, side="z-", name=""):
++    """A market stall facing ``side``: counter, poles, awning, and on it
++    what is for sale."""
++    put = oriented(h, x, z, side)
++    put(1.2, 0.0, y, 2.4, w, 2.6, WOOD, studs=True)
++    for r in (-w / 2.0 + 0.3, w / 2.0 - 0.3):
++        put(2.2, r, y, 0.5, 0.5, 8.4, WOOD_DARK)
++        put(-2.2, r, y, 0.5, 0.5, 9.3, WOOD_DARK)
++    for i in range(3):
++        f = -2.0 + 2.0 * i
++        coat(put(f, 0.0, y + 9.3 - 0.45 * i, 2.0, w + 1.4, 0.35, c), "totora_awning")
++    n = max(3, int(w // 2))
++    for i in range(n):
++        r = -w / 2.0 + w * (i + 0.5) / n
++        if goods == "cloth":
++            for j in range(3):
++                put(1.2, r, y + 2.6 + 0.45 * j, 1.8, w / n - 0.4, 0.45, CLOTH[(i * 2 + j) % 7])
++        elif goods == "potato":
++            put(1.2, r, y + 2.6, 1.9, w / n - 0.3, 0.9, "#b98a54")
++            put(1.2, r, y + 3.5, 1.5, w / n - 0.7, 0.4,
++                ("#6a2a8a", "#ffcf4a", "#c8362e", "#3a2a5a", "#e8a86a")[i % 5])
++        elif goods == "hats":
++            put(1.2, r, y + 2.6, 1.7, 1.5, 0.3, CLOTH[(i + 2) % 7])
++            put(1.2, r, y + 2.9, 1.0, 1.0, 0.8, CLOTH[(i + 2) % 7])
++        elif goods == "fish":
++            put(1.2, r, y + 2.6, 2.0, w / n - 0.3, 0.3, "#d8f2ff")
++            put(1.2, r, y + 2.9, 1.5, 0.6, 0.4, ("#ff9a6a", "#a8c8d8")[i % 2])
++        elif goods == "pipes":
++            for j in range(4):
++                put(1.2, r - 0.6 + 0.4 * j, y + 2.6, 0.4, 0.32, 2.4 - 0.4 * j, GOLD_LIGHT)
++        else:                                                       # little reed boats
++            put(1.2, r, y + 2.6, 1.8, 0.7, 0.5, GOLD)
++            put(0.5, r, y + 3.1, 0.4, 0.6, 0.6, GOLD_LIGHT)
++            put(1.9, r, y + 3.1, 0.4, 0.6, 0.9, GOLD_LIGHT)
++    if name:
++        s = {"z-": (x, z - 2.55), "z+": (x, z + 2.55), "in": (x - 2.55, z), "out": (x + 2.55, z)}[side]
++        hpanel(h, s[0], y + 7.7, s[1], w - 1.2, 1.5, side, "#fff4d8",
++               kit.sign_decal(name, "#fff4d8", "#b3203a", (w - 1.2) / 1.5), d=0.16)
++
++
++def solar_lamp(h, x, z, y, side="z-"):
++    """A street lamp with a panel on its head: there is no shortage of sun."""
++    hbox(h, x - 0.35, x + 0.35, y, y + 10.6, z - 0.35, z + 0.35, "#3f5a78", material="metal")
++    put = oriented(h, x, z, side)
++    put(1.3, 0.0, y + 9.4, 2.4, 0.4, 0.4, "#3f5a78", collide=False)
++    put(2.4, 0.0, y + 8.95, 1.6, 1.1, 0.45, LAMP, material="neon", collide=False)
++    h.box(x, y + 11.1, z, 3.0, 0.2, 2.2, "#17357a", collide=False, r=[-0.42, 0.0, 0.0], decal="totora_solar")
++    h.box(x, y + 10.8, z, 0.5, 0.6, 0.5, "#3f5a78", collide=False)
++
++
++def ichu(h, x, z, y, s=1.0, k=0):
++    """A tussock of puna grass."""
++    for i in range(5):
++        a = i * 1.256 + k * 0.7
++        h.box(x + math.cos(a) * 0.5 * s, y + 1.1 * s, z + math.sin(a) * 0.5 * s, 0.34 * s, 2.5 * s, 0.34 * s,
++              (ICHU, "#f2dc78", "#c4a844")[(i + k) % 3], collide=False,
++              r=[math.sin(a) * 0.5, 0.2, -math.cos(a) * 0.5])
++
++
++def puya(h, x, z, y, s=1.0):
++    """The queen of the puna: a ball of blades, and once in a hundred years
++    a flower spike taller than a house."""
++    h.box(x, y + 1.6 * s, z, 2.4 * s, 3.2 * s, 2.4 * s, "#8a9a52")
++    for i in range(10):
++        a = i * 0.628
++        for up, tilt, ln in ((1.8, 1.15, 5.4), (2.8, 0.7, 5.0)):
++            h.box(x + math.cos(a + up) * 1.7 * s, y + up * s, z + math.sin(a + up) * 1.7 * s, 0.5 * s, ln * s,
++                  0.2 * s, ("#9fc24a", "#86ae3e", "#b8d464")[i % 3], collide=False,
++                  r=[math.sin(a + up) * tilt, 0.1, -math.cos(a + up) * tilt])
++    h.box(x, y + 9.4 * s, z, 1.5 * s, 12.4 * s, 1.5 * s, "#c9cf72")
++    for j in range(5):
++        for i in range(4):
++            a = i * math.pi / 2.0 + j * 0.8
++            h.box(x + math.cos(a) * 1.0 * s, y + (5.0 + 2.2 * j) * s, z + math.sin(a) * 1.0 * s, 0.8 * s, 0.9 * s,
++                  0.8 * s, ("#fff3a8", "#ffe15a", WHITE)[(i + j) % 3], collide=False, r=[0.2, a, 0.3])
++
++
++def quenua(h, x, z, y, s=1.0, k=0):
++    """A queñua: the tree that grows higher than any other, red bark
++    peeling off it like paper."""
++    h.box(x, y + 2.6 * s, z, 1.5 * s, 5.2 * s, 1.5 * s, "#b5532e")
++    h.box(x + 1.0 * s, y + 5.4 * s, z, 1.0 * s, 3.4 * s, 1.0 * s, "#c8663a", collide=False, r=[0.0, 0.0, -0.6])
++    h.box(x - 1.1 * s, y + 5.6 * s, z + 0.4 * s, 0.9 * s, 3.4 * s, 0.9 * s, "#a84a28", collide=False,
++          r=[0.3, 0.0, 0.6])
++    for i, (dx, dy, dz, w) in enumerate(((0.0, 8.2, 0.0, 6.4), (2.4, 6.8, 0.6, 4.6), (-2.6, 7.0, 0.8, 4.4),
++                                         (0.4, 9.8, -0.6, 4.0))):
++        h.box(x + dx * s, y + dy * s, z + dz * s, w * s, 1.7 * s, w * 0.86 * s,
++              ("#5f9a3e", "#74b048", "#4f8a3a", "#8cc458")[(i + k) % 4], collide=False, studs=True,
++              r=[0.0, 0.3 * i + 0.2, 0.0])
++
++
++def stook(h, x, z, y, s=1.0):
++    """Cut reeds stood up to dry."""
++    h.cyl(x, y + 2.2 * s, z, 3.4 * s, 4.4 * s, 3.4 * s, GOLD)
++    h.cyl(x, y + 2.4 * s, z, 3.62 * s, 0.5 * s, 3.62 * s, PINK, collide=False)
++    for i in range(6):
++        a = i * 1.047
++        h.box(x + math.cos(a) * 0.9 * s, y + 5.0 * s, z + math.sin(a) * 0.9 * s, 0.7 * s, 2.6 * s, 0.7 * s,
++              (GOLD_LIGHT, GREEN_LIGHT, GOLD_PALE)[i % 3], collide=False,
++              r=[math.sin(a) * 0.32, 0.1, -math.cos(a) * 0.32])
++
++
++def bundles(h, x, z, y, along="x", rows=(3, 2, 1), length=9.0):
++    """Bundles of cut reeds, stacked."""
++    for j, n in enumerate(rows):
++        for i in range(n):
++            u = (i - (n - 1) / 2.0) * 2.5
++            c = (GOLD, GREEN_LIGHT, GOLD_LIGHT, GREEN)[(i + j * 2) % 4]
++            if along == "x":
++                reed(h, x - length / 2.0, x + length / 2.0, y + 2.1 * j, y + 2.1 * j + 2.1, z + u - 1.2,
++                     z + u + 1.2, c, studs=False)
++            else:
++                reed(h, x + u - 1.2, x + u + 1.2, y + 2.1 * j, y + 2.1 * j + 2.1, z - length / 2.0,
++                     z + length / 2.0, c, studs=False)
++
++
++def frog(h, x, z, y, s, side, c=JADE, eyes="#ffd21f"):
++    """A stone frog, sat up, looking ``side``."""
++    put = oriented(h, x, z, side)
++    dark = {JADE: "#129a70"}.get(c, TEMPLE_DARK)
++    put(-0.6 * s, 0.0, y, 4.6 * s, 4.4 * s, 2.2 * s, c, studs=True)
++    put(0.4 * s, 0.0, y + 2.2 * s, 3.8 * s, 3.8 * s, 1.5 * s, c)
++    put(0.9 * s, 0.0, y + 3.7 * s, 3.6 * s, 4.4 * s, 1.0 * s, c, studs=True)
++    put(2.74 * s, 0.0, y + 3.6 * s, 0.16, 3.4 * s, 0.35 * s, dark, collide=False)
++    for r in (-1.35 * s, 1.35 * s):
++        put(0.9 * s, r, y + 4.7 * s, 1.5 * s, 1.3 * s, 1.2 * s, c)
++        put(1.7 * s, r, y + 4.95 * s, 0.18, 0.8 * s, 0.7 * s, eyes, material="neon", collide=False)
++        put(2.1 * s, r * 1.1, y, 1.8 * s, 1.1 * s, 0.7 * s, dark)
++        put(-0.9 * s, r * 1.85, y, 3.4 * s, 1.0 * s, 1.5 * s, dark)
++
++
++def stump(h, x, z, hgt, y=0.0, w=3.6, c=TEMPLE, cap=True):
++    """What is left of a pillar of the drowned city: cover, and a step."""
++    hbox(h, x - w / 2.0 - 0.6, x + w / 2.0 + 0.6, y, y + 1.0, z - w / 2.0 - 0.6, z + w / 2.0 + 0.6, TEMPLE_DARK,
++         studs=True)
++    hbox(h, x - w / 2.0, x + w / 2.0, y + 1.0, y + hgt, z - w / 2.0, z + w / 2.0, c, studs=True)
++    ashlar(h, x - w / 2.0, x + w / 2.0, y + 1.0, y + hgt, z - w / 2.0, z + w / 2.0, ("in", "out", "z-", "z+"),
++           tones=JADES, course=2.6)
++    if cap:
++        hbox(h, x - w / 2.0 - 0.4, x + w / 2.0 + 0.4, y + hgt, y + hgt + 0.8, z - w / 2.0 - 0.4,
++             z + w / 2.0 + 0.4, TEMPLE_PALE, studs=True)
++
++
++def crate(h, x, z, y, s=3.0, c=WOOD_LIGHT):
++    hbox(h, x - s / 2.0, x + s / 2.0, y, y + s, z - s / 2.0, z + s / 2.0, c, studs=True)
++
++
++def basket(h, x, z, y, c, s=2.6):
++    """A basket heaped with something bright."""
++    h.cyl(x, y + 0.9, z, s, 1.8, s, "#d99a4a")
++    h.box(x, y + 2.0, z, s * 0.62, 0.5, s * 0.62, c, collide=False, r=[0.0, 0.5, 0.0])
++
++
++def house(h, x0, x1, z0, z1, y, side, k=0, high=8.4, solar=True):
++    """A reed house you cannot go in: matting walls, a bright door cloth, a
++    thatch roof in steps -- and a panel on it, for the television."""
++    coat(hbox(h, x0, x1, y, y + high, z0, z1, (GOLD_LIGHT, GOLD_PALE)[k % 2]), "totora_mat")
++    along_x = side in ("z-", "z+")
++    xc, zc = (x0 + x1) / 2.0, (z0 + z1) / 2.0
++    fx, fz = {"in": (x0, zc), "out": (x1, zc), "z-": (xc, z0), "z+": (xc, z1)}[side]
++    hpanel(h, fx, y + 3.3, fz, 3.8, 6.6, side, CLOTH[k % 7], AGUAYO[k % 3])
++    hpanel(h, fx, y + 6.9, fz, 5.0, 0.7, side, WOOD_DARK, d=0.18)
++    span = (x1 - x0) if along_x else (z1 - z0)
++    if span > 11.0:
++        for s in (-1, 1):
++            u = s * (span / 2.0 - 2.6)
++            wx, wz = (fx + u, fz) if along_x else (fx, fz + u)
++            hpanel(h, wx, y + 4.8, wz, 2.4, 2.4, side, "#203a5c", "totora_window")
++    tiers = 4
++    for i in range(tiers):
++        f = 1.0 - (i + 0.0) / (tiers + 0.35)
++        if along_x:
++            hw = ((z1 - z0) / 2.0 + 1.2) * f
++            a = (x0 - 1.0, x1 + 1.0, zc - hw, zc + hw)
++        else:
++            hw = ((x1 - x0) / 2.0 + 1.2) * f
++            a = (xc - hw, xc + hw, z0 - 1.0, z1 + 1.0)
++        reed(h, a[0], a[1], y + high + 1.3 * i, y + high + 1.3 * (i + 1), a[2], a[3],
++             (STRAW, GOLD_DEEP, GOLD, GOLD_LIGHT)[i], decal="totora_thatch")
++    if solar:
++        top = y + high + 1.3 * tiers
++        h.box(xc, top + 0.9, zc, 4.4, 0.24, 3.0, "#17357a", collide=False, r=[-0.5, 0.0, 0.0],
++              decal="totora_solar")
++        h.box(xc, top + 0.45, zc, 0.5, 0.9, 0.5, "#c8d2dc", collide=False)
++
++
++# ==================================================================== build
++def _placed(b, r):
++    """A rectangle given to a rig in the world's coordinates."""
++    return [r[0] + b.ox, r[1] + b.ox, r[2] + b.oz, r[3] + b.oz]
++
++
++def build(b: kit.RelayArea) -> None:
++    b.relay("the Isla del Mercado", 74.0)
++    b.intro = ["Lago Totora -- two villages woven out of reeds, afloat four thousand metres up.",
++               "Muster in the boat halls; the flags are on the altar decks between the wings of "
++               "the two great reed condors. Walk up a wing, the tail, or out of the bird's belly.",
++               "The drowned temple's way runs dry under the lake from the market to the well "
++               "inside each condor. Mind the frogs -- they are only looking."]
++    b.extra.update({"accent": "#ffc93c", "weather": "pollen"})
++    _lake(b)
++    _isle(b)
++    _temple(b)
++    _pontoon(b)
++    for h in halves(b):
++        _hall(b, h)
++        _terraces(b, h)
++        _yard(b, h)
++        _causeway(b, h)
++        _water_gate(b, h)
++        _boat_road(b, h)
++        _fish_house(b, h)
++        _islet(b, h)
++        _highline(b, h)
++        _under(b, h)
++        _village(b, h)
++        _condor(b, h)
++    _nave(b)
++    _edge(b)
++    _rigs(b)
++    _landmarks(b)
++
++
++# ===================================================================== life
++def _rigs(b: kit.RelayArea) -> None:
++    """Everything that moves."""
++    b.rig("totora_peaks", 0.0, 0.0, 0.0)
++    b.rig("totora_storm", 0.0, 0.0, 0.0)
++    b.rig("totora_glints", 0.0, WATER, 0.0, hx=HALF[0], hz=HALF[1])
++
++
++def _landmarks(b: kit.RelayArea) -> None:
++    for x, z, name in ((0, 0, "the plaza"), (0, 40, "the canyon street"), (0, 144, "the drowned temple"),
++                       (0, -44, "the boat yard"), (0, -200, "the football stand")):
++        b.landmark(float(x), float(z), name)
++    for sx, team in ((-1, "red"), (1, "blue")):
++        b.landmark(sx * FLAG_X, 0.0, "the %s condor" % team)
++        for x, z, name in ((148, 98, "the water gate"), (149, -110, "the fish house"),
++                           (118, 4, "the llama islet"), (118, 56, "the wind tower"),
++                           (185, 56, "the fish tower"), (118, -45, "the crystal pool"),
++                           (109, 144, "the frog court"), (84, -52, "the heron's nest"),
++                           (28, -114, "the potato gardens"), (45, 0, "the boat hall")):
++            b.landmark(sx * float(x), float(z), "%s (%s side)" % (name, team))
++    b.camera(-150.0, 62.0, -150.0, -30.0, 8.0, 20.0)
++    b.camera(140.0, 44.0, 90.0, 244.0, 16.0, 0.0)
++    b.camera(0.0, 60.0, -150.0, 0.0, 10.0, 60.0)
++    b.camera(-96.0, 12.0, 120.0, 20.0, 14.0, 150.0)
++
++
++# ===================================================================== lake
++def _deep(b):
++    """Every shaft that goes down through the lake bed: the stairs, and the
++    panes the temple is lit by."""
++    out = []
++    for h in halves(b):
++        out += [h.r(SLOT[0], SLOT_CUT, -SLOT[2], SLOT[2]), h.r(WELL_CUT, WELL_X[1], -5.0, 5.0),
++                h.r(107.0, ISLET_STAIR[1], ISLET_STAIR[2], ISLET_STAIR[3]), h.r(*POOL)]
++        out += [h.r(a, c, -4.0, 4.0) for a, c in SKY_PANES]
++    out.append(rect(-5.0, 5.0, 134.0, 158.0))
++    return out
++
++
++def _lake(b: kit.RelayArea) -> None:
++    """The bed, the water over it, the glass let into it."""
++    hx, hz, m = HALF[0], HALF[1], b.margin
++    kit.ground(b, GROUND, soil=TEMPLE_DARK, holes=_deep(b), material="")
++    dry = []
++    for h in halves(b):
++        dry += [h.r(SLOT[0], SLOT_CUT, -SLOT[2], SLOT[2]), h.r(WELL_CUT, WELL_X[1], -5.0, 5.0),
++                h.r(110.0, ISLET_STAIR[1], ISLET_STAIR[2], ISLET_STAIR[3]), h.r(*POOL)]
++    dry.append(rect(-5.0, 5.0, 128.0, 160.0))
++    for piece in carve(rect(-hx - m, hx + m, -hz - m, hz + m), dry):
++        _sheet(b, piece, SAPPHIRE, 0.5)
++    s = Surfaces(b)
++    for hole in _deep(b):
++        s.reserve((hole[0] - 1.0, hole[1] + 1.0, hole[2] - 1.0, hole[3] + 1.0))
++    _shallows(b, s)
++    for h in halves(b):
++        _sheet(b, h.r(*POOL), TURQ_WATER, 0.34)
++        for a, c in SKY_PANES:
++            _pane(h, a, c, -4.0, 4.0)
++        # the crystal pool: old glass in bronze, ten to a pane
++        x0, x1, z0, z1 = POOL
++        for i in range(4):
++            for j in range(3):
++                _pane(h, x0 + 10.0 * i + 0.5, x0 + 10.0 * i + 9.5, z0 + 10.0 * j + 0.5,
++                      z0 + 10.0 * j + 9.5, ring=False)
++        for i in range(5):
++            xx = x0 + 10.0 * i
++            a, c = max(x0, xx - 0.5), min(x1, xx + 0.5)
++            hbox(h, a, c, -1.2, 0.12, z0, z1, "#8a6a2c", material="metal")
++        for j in range(4):
++            zz = z0 + 10.0 * j
++            for i in range(4):
++                hbox(h, x0 + 10.0 * i + 0.5, x0 + 10.0 * i + 9.5, -1.2, 0.12, max(z0, zz - 0.5),
++                     min(z1, zz + 0.5), "#8a6a2c", material="metal")
++
++
++def _sheet(b, area, colour, alpha):
++    """The lake's surface: as thin as it can be, so that where two sheets
++    meet there is no seam to see."""
++    x0, x1, z0, z1 = area
++    b.box([(x0 + x1) / 2.0, WATER - 0.01, (z0 + z1) / 2.0], [x1 - x0, 0.02, z1 - z0], colour,
++          collide=False, material="glass", alpha=alpha)
++
++
++def _shallows(b, s: Surfaces) -> None:
++    """How deep the lake looks is how pale its bed is: sand close round
++    everything that stands in it, then green, then the blue."""
++    near, far = [], []
++    for z0, z1, hx in SHORE_BANDS:
++        near.append(rect(-hx - 7.0, hx + 7.0, z0 - 5.0, z1 + 5.0))
++        far.append(rect(-hx - 17.0, hx + 17.0, z0 - 13.0, z1 + 13.0))
++    hx, hz, _top = _tier(0)
++    near.append(rect(-hx - 7.0, hx + 7.0, TEMPLE_Z - hz - 5.0, TEMPLE_Z + hz + 6.0))
++    far.append(rect(-hx - 16.0, hx + 16.0, TEMPLE_Z - hz - 12.0, TEMPLE_Z + hz + 14.0))
++    for h in halves(b):
++        for z0, z1, x0, x1 in RIM_BANDS:
++            near.append(h.r(x0 - 6.0, x1 + 4.0, z0 - 5.0, z1 + 5.0))
++            far.append(h.r(x0 - 15.0, x1 + 4.0, z0 - 13.0, z1 + 13.0))
++        for r in ((104.0, 200.0, 88.0, 108.0), (54.0, 128.0, 130.0, 158.0), (100.0, 122.0, 100.0, 130.0),
++                  (126.0, 170.0, 76.0, 120.0), (97.0, 145.0, -17.0, 29.0), (109.0, 127.0, 47.0, 65.0)):
++            near.append(h.r(r[0] - 3.0, r[1] + 3.0, r[2] - 3.0, r[3] + 3.0))
++            far.append(h.r(r[0] - 11.0, r[1] + 11.0, r[2] - 11.0, r[3] + 11.0))
++        for r in ((10.0, 44.0, -130.0, -98.0), (80.0, 131.0, -130.0, -92.0), (127.0, 171.0, -131.0, -89.0),
++                  (75.0, 93.0, -82.0, -38.0), (44.0, 80.0, -118.0, -106.0), (166.0, 226.0, -118.0, -92.0)):
++            far.append(h.r(r[0] - 5.0, r[1] + 5.0, r[2] - 5.0, r[3] + 5.0))
++    far.append(rect(-12.0, 12.0, -196.0, -80.0))
++    for r in near:
++        s.lay(r, 0.5, BED_NEAR, studs=True)
++    for r in far:
++        s.lay(r, 0.3, BED_MID, studs=True)
++
++
++def _pane(h, x0, x1, z0, z1, ring=True):
++    """A pane of old glass let into the lake bed: solid underfoot, clear as
++    air, the temple lit up below it."""
++    hbox(h, x0, x1, -0.6, 0.0, z0, z1, "#c8fff4", material="glass", alpha=0.22)
++    if ring:
++        for a, c, e, f in ((x0 - 0.8, x1 + 0.8, z0 - 0.8, z0), (x0 - 0.8, x1 + 0.8, z1, z1 + 0.8),
++                           (x0 - 0.8, x0, z0, z1), (x1, x1 + 0.8, z0, z1)):
++            hbox(h, a, c, 0.0, 0.14, e, f, AQUA, material="neon", collide=False)
++
++
++# ===================================================================== isle
++SHORE_BANDS = ((-80.0, -72.0, 34.0), (-72.0, -60.0, 50.0), (-60.0, -26.0, 64.0), (-26.0, 24.0, 72.0),
++               (24.0, 50.0, 66.0), (50.0, 66.0, 56.0), (66.0, 76.0, 30.0))
++YARD_BANDS = ((-74.0, -66.0, 26.0), (-66.0, -24.0, 58.0), (-24.0, 22.0, 67.0), (22.0, 48.0, 61.0),
++              (48.0, 63.0, 51.0), (63.0, 71.0, 22.0))
++PLAZA_BANDS = ((-20.0, 22.0, 62.0), (22.0, 46.0, 57.0), (46.0, 62.0, 47.0))
++
++
++def _isle(b: kit.RelayArea) -> None:
++    """The Isla del Mercado: the rock itself, stepping up out of the lake,
++    and the plaza on it with the two stairs down to the temple."""
++    cut = [h.r(SLOT[0], SLOT_CUT, -SLOT[2], SLOT[2]) for h in halves(b)]
++    top = [h.r(SLOT[0], SLOT[1], -SLOT[2], SLOT[2]) for h in halves(b)]
++    for bands, y0, y1, c, holes in ((SHORE_BANDS, 0.0, SHORE, ROCK_DARK, cut),
++                                    (YARD_BANDS, SHORE, YARD, EARTH, cut),
++                                    (PLAZA_BANDS, YARD, PLAZA, ROCK_PALE, top)):
++        for z0, z1, hx in bands:
++            for piece in carve(rect(-hx, hx, z0, z1), holes):
++                slab(b, piece, y1, y1 - y0, c, studs=True)
++    for h in halves(b):
++        # the stair down: from either side of the sun stone, out and under
++        # the hall to the temple's floor
++        hstair_x(h, SLOT[0], STAIR_X, -SLOT[2], SLOT[2], PLAZA, TF, TEMPLE, fill=TF, lights=AQUA,
++                 rise=1.56)
++        for sz in (-1, 1):
++            zlo, zhi = sorted((sz * SLOT[2], sz * (SLOT[2] + 1.2)))
++            rail(h, SLOT[0], SLOT[1], zlo, zhi, PLAZA, 2.4, ROCK_PALE)
++            rail(h, SLOT[0] - 0.4, SLOT[1], zlo - 0.2, zhi + 0.2, PLAZA + 2.4, 0.5, ROCK_LIGHT)
++            # the walls of the shaft, below the rock
++            hbox(h, SLOT[0], STAIR_X, TF, CEIL, *sorted((sz * SLOT[2], sz * (SLOT[2] + 1.0))),
++                 TEMPLE_DARK)
++    # the sun stone between the two stairs
++    b.cyl([0.0, PLAZA + 0.05, 0.0], [9.0, 0.1, 9.0], "#e8b23a", collide=False)
++    coat(b.box([0.0, PLAZA + 0.13, 0.0], [6.0, 0.06, 6.0], "#f6d36a", collide=False), "totora_sun")
++
++
++def _terraces(b, h: Half) -> None:
++    """The market's terraces, one on another behind the plaza, split by the
++    canyon street that runs through to the temple's causeway."""
++    x = 7.0
++    masonry(h, x, 56.0, PLAZA, T1, 24.0, 46.0, ROCK, sides=("z-", "out", "in", "z+"),
++            skip=(("z-", 12.0, 22.0), ("out", 27.0, 35.0), ("z+", x, 46.0)))
++    masonry(h, x, 46.0, PLAZA, T1, 46.0, 61.0, ROCK, sides=("out", "in", "z+"))
++    masonry(h, x, 50.0, T1, T2, 38.0, 46.0, ROCK_LIGHT, sides=("z-", "out", "in", "z+"),
++            skip=(("z-", 30.0, 40.0), ("z+", x, 42.0)))
++    masonry(h, x, 42.0, T1, T2, 46.0, 60.0, ROCK_LIGHT, sides=("out", "in", "z+"))
++    masonry(h, x, 40.0, T2, T3, 48.0, 59.0, ROCK, sides=("z-", "out", "in", "z+"),
++            skip=(("z-", 12.0, 22.0),))
++    hstair_z(h, 19.2, 24.0, 12.0, 22.0, PLAZA, T1, ROCK_PALE, rise=1.05, studs=True)
++    hstair_z(h, 33.2, 38.0, 30.0, 40.0, T1, T2, ROCK_PALE, rise=1.05, studs=True)
++    hstair_z(h, 43.2, 48.0, 12.0, 22.0, T2, T3, ROCK_PALE, rise=1.05, studs=True)
++    hstair_x(h, 56.0, 66.0, 27.0, 35.0, T1, SHORE, ROCK_PALE, studs=True)
++
++
++def _hall(b, h: Half) -> None:
++    """A boat hall: timber and matting under a great vault of thatch, a new
++    boat hung in the rafters, the slipway down into the team's own water."""
++    x0, x1, hz = HALL
++    y0, top = PLAZA, 17.2
++    with coated(b, "totora_mat"):
++        holed_wall(b, "z", h.x(x1 - 1.0), 2.0, -hz, hz, y0, top, GOLD_LIGHT,
++                   holes=[(-8.0, 8.0, y0 - 1.0, 16.0)])
++        holed_wall(b, "z", h.x(x0 + 1.0), 2.0, -hz, hz, y0, top, GOLD_LIGHT,
++                   holes=[(7.5, 13.5, y0 - 1.0, 14.4), (-13.5, -7.5, y0 - 1.0, 14.4)])
++        lo, hi = h.xs(x0 + 2.0, x1 - 2.0)
++        d0, d1 = h.xs(46.0, 54.0)
++        e0, e1 = h.xs(34.0, 42.0)
++        holed_wall(b, "x", hz - 1.0, 2.0, lo, hi, y0, top, GOLD_LIGHT, holes=[(d0, d1, y0 - 1.0, 14.4)])
++        holed_wall(b, "x", -hz + 1.0, 2.0, lo, hi, y0, top, GOLD_LIGHT, holes=[(e0, e1, y0 - 1.0, 14.4)])
++    # the vault: five courses of thatch stepping in to a flat ridge
++    arc = ((18.4, 17.2), (17.0, 19.0), (14.4, 20.8), (10.8, 22.5), (6.6, 24.0))
++    tones = (STRAW, GOLD_DEEP, GOLD, GOLD_LIGHT, GOLD)
++    ridge = 25.4
++    for k, (w, y) in enumerate(arc):
++        yb = arc[k + 1][1] if k + 1 < len(arc) else ridge
++        xa, xb = x0 - 1.4, x1 + 3.0
++        if k + 1 < len(arc):
++            inner = arc[k + 1][0] - 0.8
++            for sz in (-1, 1):
++                reed(h, xa, xb, y, yb, *sorted((sz * inner, sz * w)), tones[k], decal="totora_thatch")
++            for a, c in ((x0, x0 + 2.0), (x1 - 2.0, x1)):
++                coat(hbox(h, a, c, y, yb, -inner, inner, GOLD_LIGHT), "totora_mat")
++        else:
++            reed(h, xa, xb, y, yb, -w, w, tones[k], decal="totora_thatch")
++    # posts and tie beams, and the boat they carry
++    for x in (x0 + 2.6, 45.0, x1 - 2.6):
++        for sz in (-1, 1):
++            pole(h, x, y0, top, sz * (hz - 2.7), 1.2, WOOD)
++        hbox(h, x - 0.5, x + 0.5, top - 0.2, top + 0.9, -hz + 2.0, hz - 2.0, WOOD)
++    for i in range(4):
++        for j in (-1, 1):
++            b.muster(h.team, h.x(33.5 + 7.6 * i), y0, j * 8.4, h.yaw_out, size=6.4)
++    h.sign(x1 - 2.36, 15.0 + 1.4, 0.0, 12.0, 3.0, "sign_%s" % h.team, "x+" if h.sx < 0 else "x+")
++    # the slipway
++    for sz in (-1, 1):
++        rail(h, 62.0, 71.0, *sorted((sz * 9.6, sz * 10.8)), SHORE, 3.4, WOOD)
++    hbox(h, 62.0, 67.0, YARD, YARD + 0.12, -9.4, 9.4, WOOD_LIGHT, collide=False, decal="planks")
++
++
++# ===================================================================== yard
++def _yard(b, h: Half) -> None:
++    """The boat-builders' yard, and the two giant puma boats on the stocks,
++    rearing up nose to nose over the way through."""
++    zc = -44.0
++    # the hull: bundle on bundle, the prow and the stern turned up
++    segs = ((52.0, 56.0, 12.4, 4.4), (46.0, 52.0, 11.0, 6.0), (26.0, 46.0, 9.6, 7.0),
++            (21.0, 26.0, 11.0, 6.4), (16.0, 21.0, 12.4, 5.4))
++    for x0, x1, top, w in segs:
++        reed(h, x0, x1, 7.4, top, zc - w, zc + w, GOLD)
++        reed(h, x0, x1, 5.2, 7.4, zc - w + 1.6, zc + w - 1.6, GOLD_DEEP)
++        for sz in (-1, 1):
++            a, c = sorted((zc + sz * w, zc + sz * (w - 1.3)))
++            if x0 == 26.0:
++                gap = (38.0, 45.0) if sz > 0 else (29.0, 36.0)
++                for u, v in ((x0, gap[0]), (gap[1], x1)):
++                    reed(h, u, v, top, top + 1.9, a, c, GOLD_LIGHT)
++            else:
++                reed(h, x0, x1, top, top + 1.9, a, c, GOLD_LIGHT)
++    # the neck, rearing
++    for x0, x1, y0, y1, w in ((9.0, 16.0, 5.2, 14.0, 4.6), (7.6, 14.0, 14.0, 19.0, 4.2),
++                              (6.4, 12.0, 19.0, 23.0, 3.8)):
++        reed(h, x0, x1, y0, y1, zc - w, zc + w, GOLD, studs=False)
++    b.rig("totora_pumahead", h.x(7.6), 26.0, zc, yaw=h.yaw_in, team=h.team)
++    # the stocks under it
++    for x in (24.0, 34.0, 44.0):
++        hbox(h, x - 1.0, x + 1.0, YARD, 5.2, zc - 6.5, zc + 6.5, WOOD)
++    hbox(h, 10.0, 15.0, YARD, 5.2, zc - 3.6, zc + 3.6, WOOD)
++    # gangways up to her deck, one from either aisle
++    hstair_z(h, -28.4, -37.0, 38.0, 45.0, YARD, 9.6, WOOD_LIGHT, fill=YARD, rise=1.25)
++    hstair_z(h, -59.6, -51.0, 29.0, 36.0, YARD, 9.6, WOOD_LIGHT, fill=YARD, rise=1.25)
++
++
++# =================================================================== temple
++def _tier(k):
++    """Tier ``k`` of the pyramid: half its width, half its depth, its top."""
++    return 53.0 - 5.5 * k, 48.0 - 5.0 * k, 2.0 * (k + 1)
++
++
++def _temple(b: kit.RelayArea) -> None:
++    """The drowned temple: seven tiers out of the lake, cleft down the front
++    to a chamber in its heart, and the stair in there going down."""
++    cw, cz0, cz1 = 15.0, 128.0, 160.0
++    room = rect(-cw, cw, cz0, cz1)
++    ups = [h.r(9.5, 14.5, 142.0, 155.0) for h in halves(b)]
++    for k in range(7):
++        hx, hz, top = _tier(k)
++        area = rect(-hx, hx, TEMPLE_Z - hz, TEMPLE_Z + hz)
++        if k == 0:
++            holes = [rect(-5.0, 5.0, 134.0, 150.0)]
++        elif k < 6:
++            holes = [room, rect(-5.0, 5.0, TEMPLE_Z - hz, cz0)]
++        else:
++            holes = ups
++        c = (TEMPLE_DARK, TEMPLE, TEMPLE_LIGHT, TEMPLE, TEMPLE_LIGHT, TEMPLE, TEMPLE_PALE)[k]
++        for piece in carve(area, holes):
++            slab(b, piece, top, 2.0, c, studs=True)
++        for h in halves(b):
++            z0, z1 = TEMPLE_Z - hz, TEMPLE_Z + hz
++            skip = (("z-", 0.0, 14.0),) if k else ()
++            ashlar(h, 0.0, hx, top - 2.0, top, z0, z1, ("z-", "z+"), tones=JADES, course=2.0,
++                   skip=skip)
++            ashlar(h, 0.0, hx, top - 2.0, top, z0, z1, ("out",), tones=JADES, course=2.0,
++                   skip=(("out", 136.0, 152.0),) if k else ())
++    for h in halves(b):
++        for k in range(1, 7):
++            hx, hz, top = _tier(k)
++            z = TEMPLE_Z - hz
++            hbox(h, 6.4, 13.6, top - 2.0, top - 1.0, z - 2.4, z, TEMPLE_PALE, studs=True)
++            hbox(h, hx, hx + 2.6, top - 2.0, top - 1.0, 137.0, 151.0, TEMPLE_PALE, studs=True)
++        # up out of the chamber to the top
++        hstair_z(h, 139.0, 155.0, 9.5, 14.5, 2.0, 14.0, TEMPLE_PALE, rise=1.5)
++    # and down out of it to the crypt
++    stair(b, "z", 134.0, 164.0, -5.0, 5.0, 2.0, TF, TEMPLE, fill=TF, lights=AQUA)
++    # the shrine on top: four pillars, a roof, the sun
++    y = 14.0
++    for h in halves(b):
++        for z in (136.0, 152.0):
++            h.box(6.6, y + 5.0, z, 2.4, 10.0, 2.4, TEMPLE_PALE)
++    box(b, -9.0, 9.0, y + 10.0, y + 11.6, 133.6, 154.4, TEMPLE_LIGHT, studs=True)
++    box(b, -7.0, 7.0, y + 11.6, y + 13.0, 136.0, 152.0, "#e8b23a", studs=True)
++    # the spur of the causeway from the market
++    box(b, -8.0, 8.0, 0.0, SHORE, 76.0, 96.0, TEMPLE, studs=True)
++
++
++def _nave(b: kit.RelayArea) -> None:
++    """Under the isle: the nave the two stairs come down beside, the gallery
++    north under the causeway, and the crypt below the pyramid."""
++    # the nave
++    box(b, -56.0, 56.0, TF - 1.0, TF, 8.5, 34.0, TEMPLE_LIGHT, studs=True)
++    for h in halves(b):
++        hbox(h, 0.0, 42.0, TF, CEIL, 7.5, 8.5, TEMPLE_DARK)
++        hbox(h, 54.0, 56.0, TF, CEIL, 7.5, 8.5, TEMPLE_DARK)
++        hbox(h, 56.0, 57.0, TF, CEIL, 7.5, 35.0, TEMPLE_DARK)
++        hbox(h, 6.0, 56.0, TF, CEIL, 34.0, 35.0, TEMPLE_DARK)
++        # the gallery north
++        hbox(h, 6.0, 7.0, TF, CEIL, 35.0, 120.0, TEMPLE_DARK)
++        hbox(h, 7.0, 13.0, TF, CEIL, 119.0, 120.0, TEMPLE_DARK)
++        hbox(h, 13.0, 14.0, TF, CEIL, 119.0, 173.0, TEMPLE_DARK)
++    box(b, -6.0, 6.0, TF - 1.0, TF, 34.0, 120.0, TEMPLE, studs=True)
++    box(b, -13.0, 13.0, TF - 1.0, TF, 120.0, 172.0, TEMPLE_LIGHT, studs=True)
++    box(b, -13.0, 13.0, TF, CEIL, 172.0, 173.0, TEMPLE_DARK)
++
++
++def _under(b, h: Half) -> None:
++    """The processional way under the lake: from the foot of the plaza's
++    stair by the crystal hall to the temple well beneath the village."""
++    c0, c1, cz0, cz1 = CRYSTAL
++    # floors
++    h.slab(STAIR_X, c0, -WAY, WAY, TF, 1.0, TEMPLE, studs=True)
++    h.slab(42.0, 54.0, WAY, 8.5, TF, 1.0, TEMPLE_LIGHT, studs=True)
++    h.slab(c0, c1, cz0, cz1, TF, 1.0, TEMPLE_LIGHT, studs=True)
++    h.slab(c1, WELL_ROOM[0], -WAY, WAY, TF, 1.0, TEMPLE, studs=True)
++    h.slab(WELL_ROOM[0], WELL_ROOM[1], -WELL_ROOM[2], WELL_ROOM[2], TF, 1.0, TEMPLE_LIGHT, studs=True)
++    # walls of the way
++    for sz in (-1, 1):
++        zlo, zhi = sorted((sz * WAY, sz * (WAY + 1.0)))
++        if sz > 0:
++            hbox(h, STAIR_X, 42.0, TF, CEIL, zlo, zhi - 0.5, TEMPLE_DARK)
++            hbox(h, 54.0, c0, TF, CEIL, zlo, zhi - (0.5 if sz > 0 else 0.0), TEMPLE_DARK)
++        else:
++            hbox(h, STAIR_X, c0, TF, CEIL, zlo, zhi, TEMPLE_DARK)
++        hbox(h, c1, WELL_ROOM[0], TF, CEIL, zlo, zhi, TEMPLE_DARK)
++        # the ends of the hall and of the well room, either side of the way
++        for x0, x1, za, zb in ((c0 - 1.0, c0, WAY + (0.5 if sz > 0 else 1.0), cz1 if sz > 0 else -cz0),
++                               (c1, c1 + 1.0, WAY + 1.0, cz1 if sz > 0 else -cz0),
++                               (WELL_ROOM[0] - 1.0, WELL_ROOM[0], WAY + 1.0, WELL_ROOM[2]),
++                               (WELL_ROOM[1], WELL_ROOM[1] + 1.0, 6.0, WELL_ROOM[2])):
++            hbox(h, x0, x1, TF, CEIL, *sorted((sz * za, sz * zb)), TEMPLE_DARK)
++        hbox(h, WELL_ROOM[0] - 1.0, WELL_ROOM[1] + 1.0, TF, CEIL,
++             *sorted((sz * WELL_ROOM[2], sz * (WELL_ROOM[2] + 1.0))), TEMPLE_DARK)
++        hbox(h, WELL_X[0], WELL_X[1], TF, CEIL, *sorted((sz * 5.0, sz * 6.0)), TEMPLE_DARK)
++    hbox(h, c0 - 1.0, c1 + 1.0, TF, CEIL, cz1, cz1 + 1.0, TEMPLE_DARK)
++    # the crystal hall's great window on the pool
++    hbox(h, c0 - 1.0, c1 + 1.0, TF, TF + 1.0, cz0 - 1.0, cz0, TEMPLE_PALE)
++    hbox(h, c0 - 1.0, c1 + 1.0, CEIL - 0.8, CEIL, cz0 - 1.0, cz0, TEMPLE_PALE)
++    for i in range(6):
++        xx = c0 + i * (c1 - c0) / 5.0
++        hbox(h, xx - 0.6, xx + 0.6, TF + 1.0, CEIL - 0.8, cz0 - 1.0, cz0, TEMPLE_PALE)
++    for i in range(5):
++        xa = c0 + i * (c1 - c0) / 5.0 + 0.6
++        xb = c0 + (i + 1) * (c1 - c0) / 5.0 - 0.6
++        hbox(h, xa, xb, TF + 1.0, CEIL - 0.8, cz0 - 0.7, cz0 - 0.3, "#a8fff0", material="glass", alpha=0.14)
++    # the pool beyond it
++    px0, px1, pz0, pz1 = 93.0, 143.0, -65.0, cz0 - 1.0
++    hbox(h, px0, px1, TF - 2.0, TF - 1.0, pz0, pz1, "#d9cf9a", studs=True)
++    hbox(h, px0, px1, TF - 1.0, CEIL, pz0 - 1.0, pz0, "#1f8fae")
++    for a, c in ((px0 - 1.0, px0), (px1, px1 + 1.0)):
++        hbox(h, a, c, TF - 1.0, CEIL, pz0 - 1.0, pz1, "#1f8fae")
++    for a, c in ((px0, c0 - 1.0), (c1 + 1.0, px1)):
++        hbox(h, a, c, TF - 1.0, CEIL, pz1 - 1.0, pz1, "#1f8fae")
++    # the stair up to the islet, and the well stair up into the condor
++    x0, x1, z0, z1 = ISLET_STAIR
++    hstair_x(h, x0, x1, z0, z1, TF, PLAZA, TEMPLE, fill=TF, lights=AQUA)
++    hstair_x(h, WELL_X[0], WELL_X[1], -5.0, 5.0, TF, VIL, TEMPLE, fill=TF, lights=AQUA)
++    # light: strips along the ceiling, ribs between
++    for x in list(range(44, 98, 9)) + list(range(142, 172, 9)):
++        if any(a - 3.0 < x < c + 3.0 for a, c in SKY_PANES):
++            continue
++        kit.strip_light(b, h.x(float(x)), 0.0, CEIL, 8.0, "z", AQUA)
++
++
++# ================================================================= causeway
++def _causeway(b, h: Half) -> None:
++    """The temple's causeway: worn slabs just clear of the water, waist
++    walls, a gate, the court of the frogs, and round to the village."""
++    T, L = TEMPLE, TEMPLE_LIGHT
++    # out of the temple's side, broken half way along
++    hbox(h, 53.0, 69.0, 0.0, SHORE, 137.0, 151.0, T, studs=True)
++    hbox(h, 70.4, 75.0, 0.0, 1.1, 139.0, 144.0, TEMPLE_DARK, studs=True)
++    hbox(h, 71.0, 75.4, 0.0, 1.5, 146.0, 150.0, TEMPLE_DARK, studs=True)
++    hbox(h, 76.4, 92.0, 0.0, SHORE, 137.0, 151.0, T, studs=True)
++    for x0, x1 in ((54.0, 60.0), (63.0, 68.6), (77.0, 84.0)):
++        for za, zb in ((137.0, 138.4), (149.6, 151.0)):
++            hbox(h, x0, x1, SHORE, SHORE + 2.6, za, zb, L)
++            hbox(h, x0 - 0.3, x1 + 0.3, SHORE + 2.6, SHORE + 3.2, za - 0.3, zb + 0.3, TEMPLE_PALE)
++    # the gate into the court
++    for za, zb in ((133.0, 138.6), (149.4, 155.0)):
++        hbox(h, 88.0, 93.0, 0.0, 12.0, za, zb, T, studs=True)
++        ashlar(h, 88.0, 93.0, SHORE, 12.0, za, zb, ("in", "out", "z-", "z+"), tones=JADES, course=2.6)
++    hbox(h, 87.4, 93.6, 12.0, 15.0, 131.6, 156.4, L, studs=True)
++    hbox(h, 88.4, 92.6, 15.0, 16.8, 136.0, 152.0, TEMPLE_PALE, studs=True)
++    hpanel(h, 87.4, 13.5, 144.0, 20.0, 2.6, "in", TEMPLE_PALE, "totora_frieze")
++    hpanel(h, 93.6, 13.5, 144.0, 20.0, 2.6, "out", TEMPLE_PALE, "totora_frieze")
++    # the frog court
++    for piece in ((93.0, 126.0, 126.0, 162.0),):
++        hbox(h, *piece[:2], 0.0, SHORE, *piece[2:], TEMPLE_DARK, studs=True)
++    hbox(h, 95.0, 124.0, SHORE, YARD, 128.0, 160.0, L, studs=True)
++    # south, and round to the water gate
++    hbox(h, 104.0, 118.0, 0.0, SHORE, 104.0, 126.0, T, studs=True)
++    hbox(h, 104.0, 130.0, 0.0, SHORE, 92.0, 104.0, T, studs=True)
++    hbox(h, 166.0, 200.0, 0.0, SHORE, 92.0, 104.0, T, studs=True)
++    for x0, x1, z0, z1 in ((104.0, 105.4, 106.0, 118.0), (116.6, 118.0, 108.0, 124.0),
++                           (104.0, 105.4, 92.0, 101.0), (108.0, 122.0, 92.0, 93.4),
++                           (120.0, 128.0, 102.6, 104.0), (168.0, 178.0, 92.0, 93.4),
++                           (174.0, 188.0, 102.6, 104.0), (186.0, 196.0, 92.0, 93.4)):
++        hbox(h, x0, x1, SHORE, SHORE + 2.8, z0, z1, L)
++        hbox(h, x0 - 0.25, x1 + 0.25, SHORE + 2.8, SHORE + 3.3, z0 - 0.25, z1 + 0.25, TEMPLE_PALE)
++
++
++def _water_gate(b, h: Half) -> None:
++    """The water gate: the temple's old gatehouse astride the causeway --
++    where a team falls back to on its north side."""
++    x0, x1, z0, z1 = OUT_N
++    y, top = YARD, 14.4
++    hbox(h, x0 - 4.0, x1 + 4.0, 0.0, SHORE, z0 - 4.0, z1 + 4.0, TEMPLE_DARK, studs=True)
++    hbox(h, x0, x1, SHORE, y, z0, z1, TEMPLE_LIGHT, studs=True)
++    a, c = h.xs(x0 + 1.5, x1 - 1.5)
++    del a, c
++    zc = (z0 + z1) / 2.0
++    door = [(zc - 6.0, zc + 6.0, y - 1.0, y + 9.2)]
++    holed_wall(b, "z", h.x(x0 + 1.5), 3.0, z0, z1, y, top, TEMPLE, holes=door)
++    holed_wall(b, "z", h.x(x1 - 1.5), 3.0, z0, z1, y, top, TEMPLE, holes=door)
++    lo, hi = h.xs(x0 + 3.0, x1 - 3.0)
++    wa, wc = h.xs(143.0, 153.0)
++    for zz in (z0 + 1.5, z1 - 1.5):
++        holed_wall(b, "x", zz, 3.0, lo, hi, y, top, TEMPLE, holes=[(wa, wc, y + 2.6, y + 8.4)])
++    hbox(h, x0 - 0.8, x1 + 0.8, top, top + 1.4, z0 - 0.8, z1 + 0.8, TEMPLE_PALE, studs=True)
++    for sx_, x in ((-1, 141.0), (1, 155.0)):
++        for zz in (z0 + 5.8, z1 - 5.8):
++            b.outpost(h.team, h.x(x), y, zz, h.yaw_in, size=5.4)
++        del sx_
++
++
++# ================================================================ boat road
++def raft(h, x0, x1, z0, z1, top=2.4, c=GOLD, skirt=1.6, rim=True, decal="totora_reed"):
++    """A raft of laid reeds: the soaked layers under the water, the dry ones
++    on top, this week's green bundles lashed round the edge."""
++    reed(h, x0 - skirt, x1 + skirt, 0.0, 1.0, z0 - skirt, z1 + skirt, SOAKED)
++    reed(h, x0, x1, 1.0, top, z0, z1, c, decal=decal)
++    if rim:
++        w, y = 1.1, top + 0.4
++        for a, d, e, f in ((x0, x1, z0, z0 + w), (x0, x1, z1 - w, z1), (x0, x0 + w, z0 + w, z1 - w),
++                           (x1 - w, x1, z0 + w, z1 - w)):
++            reed(h, a, d, top, y, e, f, GREEN_LIGHT)
++
++
++def boat_x(h, xc, zc, length, y=1.0, w=4.4, colour=GOLD, head=1, trim=PINK):
++    """A reed boat moored along x, low enough to climb onto: two great
++    bundles and a deck, both ends turned up, the prow (``head`` = 1 outward,
++    -1 inward) a puma's head."""
++    L = length / 2.0
++
++    def seg(a, c, y0, y1, hw, col, **kw):
++        lo, hi = sorted((xc + head * a, xc + head * c))
++        return reed(h, lo, hi, y0, y1, zc - hw, zc + hw, col, **kw)
++    seg(-L + 7.0, L - 7.0, 0.0, y, w - 0.8, SOAKED)
++    seg(-L + 5.0, L - 5.0, y, y + 1.7, w, colour)
++    for sz in (-1, 1):
++        lo, hi = sorted((xc - L + 5.0, xc + L - 5.0))
++        reed(h, lo, hi, y + 1.7, y + 2.9, *sorted((zc + sz * w, zc + sz * (w - 1.2))), GOLD_LIGHT)
++    for s in (-1, 1):
++        seg(s * (L - 5.0), s * (L - 2.6), y + 0.7, y + 3.4, w - 1.0, colour)
++        seg(s * (L - 2.6), s * (L - 0.4), y + 1.8, y + 5.2, w - 1.8, GOLD_LIGHT)
++        seg(s * (L - 0.4), s * (L + 1.2), y + 3.4, y + 7.0, w - 2.5, GOLD_PALE)
++    for a in (-L + 9.0, 0.0, L - 9.0):
++        lo, hi = sorted((xc + head * (a - 0.35), xc + head * (a + 0.35)))
++        for sz in (-1, 1):
++            hbox(h, lo, hi, y + 0.1, y + 2.95, *sorted((zc + sz * w, zc + sz * (w + 0.14))), trim,
++                 collide=False)
++    return y + 1.7
++
++
++def _boat_road(b, h: Half) -> None:
++    """The boat road: gardens, boats and pens moored end to end across the
++    south, from the pontoon to the village's dock."""
++    # potato gardens afloat
++    raft(h, 12.0, 42.0, -128.0, -100.0, top=2.2)
++    # the first boat
++    boat_x(h, 62.0, -112.0, 34.0, trim=PINK)
++    # the fish pens: a walk all round, the net down the middle
++    for x0, x1, z0, z1 in ((82.0, 104.0, -128.0, -100.0), (107.0, 129.0, -122.0, -94.0)):
++        w = 5.4
++        for a, c, e, f in ((x0, x1, z0, z0 + w), (x0, x1, z1 - w, z1), (x0, x0 + w, z0 + w, z1 - w),
++                           (x1 - w, x1, z0 + w, z1 - w)):
++            reed(h, a, c, 0.0, 2.2, e, f, GOLD)
++    # the second boat, and the village's dock
++    boat_x(h, 184.0, -106.0, 34.0, trim=TURQ)
++    hbox(h, 206.0, 222.0, 0.0, SHORE, -116.0, -94.0, WOOD_LIGHT, studs=True, decal="planks")
++
++
++def _fish_house(b, h: Half) -> None:
++    """The fish house: a floating house on the boat road -- where a team
++    falls back to on its south side."""
++    x0, x1, z0, z1 = OUT_S
++    raft(h, x0 - 5.0, x1 + 5.0, z0 - 5.0, z1 + 5.0, top=2.2)
++    y, top = 3.4, 14.0
++    reed(h, x0, x1, 2.2, y, z0, z1, GOLD_LIGHT)
++    zc = (z0 + z1) / 2.0
++    door = [(zc - 5.0, zc + 5.0, y - 1.0, y + 9.0)]
++    with coated(b, "totora_mat"):
++        for x in (x0 + 1.0, x1 - 1.0):
++            holed_wall(b, "z", h.x(x), 2.0, z0, z1, y, top, GOLD_LIGHT, holes=door)
++        lo, hi = h.xs(x0 + 2.0, x1 - 2.0)
++        da, dc = h.xs(145.0, 153.0)
++        holed_wall(b, "x", z1 - 1.0, 2.0, lo, hi, y, top, GOLD_LIGHT, holes=[(da, dc, y - 1.0, y + 9.0)])
++        holed_wall(b, "x", z0 + 1.0, 2.0, lo, hi, y, top, GOLD_LIGHT, holes=[(da, dc, y + 2.8, y + 7.6)])
++    for k, (w, yb) in enumerate(((16.0, top), (13.0, top + 1.8), (9.4, top + 3.6), (5.0, top + 5.4))):
++        reed(h, x0 - 2.0, x1 + 2.0, yb, yb + 1.8, zc - w, zc + w, (STRAW, GOLD_DEEP, GOLD, GOLD_LIGHT)[k],
++             decal="totora_thatch")
++    for x in (141.0, 157.0):
++        for zz in (zc - 8.4, zc + 8.4):
++            b.outpost(h.team, h.x(x), y, zz, h.yaw_in, size=5.4)
++
++
++def _pontoon(b: kit.RelayArea) -> None:
++    """The long pontoon south from the yard, and the stand at its end."""
++    box(b, -6.0, 6.0, 0.0, SHORE, -190.0, -80.0, WOOD_LIGHT, studs=True)
++    for h in halves(b):
++        hbox(h, 6.0, 12.0, 0.0, SHORE, -118.0, -110.0, WOOD, studs=True)
++
++
++# ==================================================================== islet
++def _islet(b, h: Half) -> None:
++    """The llama islet: a scrap of puna in the lake, a stair in it down to
++    the crystal hall."""
++    x0, x1, z0, z1 = ISLET_STAIR
++    cut = h.r(110.0, x1, z0, z1)
++    tiers = (((100.0, 142.0, -14.0, 26.0),), 0.0, SHORE, ROCK_DARK), \
++            (((102.0, 140.0, -11.0, 24.0),), SHORE, YARD, ROCK), \
++            (((104.0, 138.5, -8.0, 22.6),), YARD, PLAZA, TURF), \
++            (((106.0, 128.0, -5.0, 9.0),), PLAZA, 6.8, "#93b850")
++    for rects, ya, yb, c in tiers:
++        for r in rects:
++            for piece in carve(h.r(*r), [cut]):
++                slab(b, piece, yb, yb - ya, c, studs=True)
++
++
++# ================================================================ high line
++def rope_bridge(h, xa, xb, z0, z1, ya, yb, sag, n=0, plank=(WOOD_LIGHT, WOOD)):
++    """A rope bridge along x: planks hung in a curve, a rope either side to
++    keep you on, posts where the rope is tied."""
++    n = n or max(3, int(round(abs(xb - xa) / 6.0)))
++    w = 0.5
++    for i in range(n):
++        u0, u1 = i / float(n), (i + 1) / float(n)
++        um = (u0 + u1) / 2.0
++        y = ya + (yb - ya) * um - sag * 4.0 * um * (1.0 - um)
++        a, c = sorted((xa + (xb - xa) * u0, xa + (xb - xa) * u1))
++        hbox(h, a, c, y - 0.6, y, z0, z1, plank[i % 2], studs=True)
++        for za, zb in ((z0, z0 + w), (z1 - w, z1)):
++            hbox(h, a, c, y + 2.1, y + 2.5, za, zb, "#e9d6a0")
++            hbox(h, a, a + w, y, y + 2.1, za, zb, WOOD_DARK)
++    return n
++
++
++def _tower(h, xc, zc, y, legs=GOLD_DEEP, half=7.0, base=0.0):
++    """A watchtower's body: a woven shaft with a platform on top."""
++    reed(h, xc - half + 1.6, xc + half - 1.6, base, y - 1.2, zc - half + 1.6, zc + half - 1.6, legs,
++         studs=False)
++    reed(h, xc - half, xc + half, y - 1.2, y, zc - half, zc + half, GOLD_LIGHT)
++
++
++def _highline(b, h: Half) -> None:
++    """The high line: rope bridges fourteen up from the market's top terrace
++    by the wind tower and the fish tower onto the condor's wing; and a short
++    one from the puma boat's stern to the heron's nest."""
++    wx, wz = WIND
++    fx, fz = FISH
++    y = T3
++    rope_bridge(h, 40.0, wx - 7.0, wz - 4.0, wz + 4.0, y, y, 3.4)
++    _tower(h, wx, wz, y)
++    rope_bridge(h, wx + 7.0, fx - 7.0, wz - 4.0, wz + 4.0, y, y, 2.6)
++    _tower(h, fx, fz, y, base=SHORE)
++    rope_bridge(h, fx + 7.0, FACE[1], fz - 4.0, fz + 4.0, y, 9.4, 0.4)
++    # the heron's nest
++    hx_, hz_ = HERON
++    ny = 12.4
++    rope_bridge(h, 56.0, hx_ - 7.0, -48.0, -41.0, ny, ny, 1.4)
++    _tower(h, hx_, -47.0, ny)
++    hstair_z(h, -72.0, -54.0, hx_ - 3.5, hx_ + 3.5, SHORE, ny, WOOD_LIGHT, fill=0.0, rise=1.3)
++    raft(h, hx_ - 6.0, hx_ + 6.0, -80.0, -72.0, top=SHORE, rim=False)
++
++
++# ================================================================== village
++RIM_BANDS = ((-94.0, -82.0, 200.0, 280.0), (-82.0, -64.0, 184.0, 292.0), (-64.0, 64.0, 174.0, 296.0),
++             (64.0, 82.0, 184.0, 292.0), (82.0, 94.0, 200.0, 280.0))
++MID_BANDS = ((-88.0, -78.0, 204.0, 276.0), (-78.0, -60.0, 188.0, 288.0), (-60.0, 60.0, 178.0, 292.0),
++             (60.0, 78.0, 188.0, 288.0), (78.0, 88.0, 204.0, 276.0))
++TOP_BANDS = ((-82.0, -74.0, 208.0, 272.0), (-74.0, -56.0, 192.0, 284.0), (-56.0, 56.0, 182.0, 288.0),
++             (56.0, 74.0, 192.0, 284.0), (74.0, 82.0, 208.0, 272.0))
++
++
++def _village(b, h: Half) -> None:
++    """The island itself: soaked reeds under the lake, the green rim, two
++    more seasons laid on top."""
++    shaft = h.r(WELL_CUT, WELL_X[1], -5.0, 5.0)
++    mouth = h.r(216.0, WELL_X[1], -5.0, 5.0)
++    for bands, ya, yb, c, cut in ((RIM_BANDS, 0.0, SHORE, GREEN, shaft),
++                                  (MID_BANDS, SHORE, 3.4, GOLD_DEEP, shaft),
++                                  (TOP_BANDS, 3.4, VIL, GOLD, mouth)):
++        for z0, z1, x0, x1 in bands:
++            for piece in carve(h.r(x0, x1, z0, z1), [cut]):
++                coat(slab(b, piece, yb, yb - ya, c, studs=True), "totora_reed")
++
++
++# =================================================================== condor
++ARM = ((12.0, 23.0), (20.0, 25.4), (30.0, 28.0), (42.0, 29.2), (52.0, 28.0), (61.0, 24.4),
++       (69.0, 18.6), (75.0, 13.0), (81.0, 8.4))
++FACE = (213.4, 216.4)                 # the wings' leading edge
++
++
++def _arm(z):
++    """How high the wing's arm is carried, ``z`` out from the bird's spine."""
++    for (za, ya), (zb, yb) in zip(ARM, ARM[1:]):
++        if z <= zb:
++            return ya + (yb - ya) * (z - za) / (zb - za)
++    return ARM[-1][1]
++
++
++def _wing_row(k):
++    """Row ``k`` (1 is at the shoulder) of a wing: x0, x1, z0, z1, top."""
++    return FACE[1], 255.0 - 1.2 * k, 18.0 + ROW * (k - 1), 18.0 + ROW * k, DECK - RISE * k
++
++
++BLACKS = ("#7a4a1c", "#5c3512", "#6a3f16")
++
++
++def _condor(b, h: Half) -> None:
++    """The great condor: a hall for a body, wings you walk up a row of
++    feathers at a time, a fan of a tail down the back, the neck rearing at
++    the front with the ruff round it -- and the flag between the wings."""
++    x0, x1, hz = BODY
++    roof = DECK - 1.4
++    # ---- the body: matting walls, bundles lashed round the outside
++    doors_in = [(6.5, 13.5, VIL - 1.0, VIL + 9.2), (-13.5, -6.5, VIL - 1.0, VIL + 9.2)]
++    door_out = [(-5.0, 5.0, VIL - 1.0, VIL + 9.2)]
++    lo, hi = h.xs(x0 + 2.0, x1 - 2.0)
++    d0, d1 = h.xs(238.0, 248.0)
++    with coated(b, "totora_mat"):
++        holed_wall(b, "z", h.x(x0 + 1.0), 2.0, -hz, hz, VIL, roof, GOLD_LIGHT, holes=doors_in)
++        holed_wall(b, "z", h.x(x1 - 1.0), 2.0, -hz, hz, VIL, roof, GOLD_LIGHT, holes=door_out)
++        for sz in (-1, 1):
++            holed_wall(b, "x", sz * (hz - 1.0), 2.0, lo, hi, VIL, roof, GOLD_LIGHT,
++                       holes=[(d0, d1, VIL - 1.0, VIL + 9.2)])
++    # ---- the altar deck, and the hatch in it
++    hatch = h.r(238.0, 252.0, -16.0, -10.0)
++    for piece in carve(h.r(x0, x1, -hz, hz), [hatch]):
++        coat(slab(b, piece, DECK, 1.4, GOLD_PALE, studs=True), "totora_reed")
++    hstair_x(h, 258.0, 238.0, -16.0, -10.0, VIL, DECK, WOOD_LIGHT, fill=VIL)
++    rail(h, 238.0, 252.0, -10.0, -9.4, DECK, 2.4, STRAW)
++    rail(h, 252.0, 252.6, -16.0, -9.4, DECK, 2.4, STRAW)
++    top = kit.pedestal(b, h.x(FLAG_X), 0.0, DECK, h.colour, h.neon, base=GOLD_DEEP, wide=18.0, top_w=12.0)
++    b.flag(h.team, h.x(FLAG_X), top, 0.0)
++    for sz in (-1, 1):
++        _wing(h, sz)
++    # ---- the tail, fanned down the back
++    for i in range(9):
++        a = x1 + 2.6 * i
++        ytop = DECK - 14.2 * (i + 1) / 10.0
++        w = 7.0 + 0.7 * i
++        for j in range(5):
++            z0 = -w + 2 * w * j / 5.0
++            z1 = -w + 2 * w * (j + 1) / 5.0
++            col = ((GOLD, GOLD_LIGHT)[(i + j) % 2] if i < 5 else BLACKS[(i + j) % 3])
++            reed(h, a, a + 2.6, VIL, ytop, z0, z1, col, decal="totora_feather")
++    # ---- the chest and the neck
++    for xa, xb, ya, yb, w in ((205.0, 212.0, VIL, 9.0, 5.4), (203.4, 212.0, 9.0, 17.0, 6.4),
++                              (203.0, 212.6, 17.0, 24.0, 5.4), (200.0, 209.4, 24.0, 30.0, 4.6)):
++        reed(h, xa, xb, ya, yb, -w, w, BLACKS[int(ya) % 3], studs=False)
++    for k in range(3):
++        # the ruff, as white as they come
++        for j in range(5):
++            z = -6.0 + 3.0 * j
++            h.box(198.6 + 4.4 * k, 30.6 + 0.5 * ((k + j) % 2), z, 4.6, 3.4, 3.2, WHITE, collide=False)
++    b.rig("totora_condorhead", h.x(201.0), 32.0, 0.0, yaw=h.yaw_in, team=h.team)
++
++
++def _wing(h: Half, sz) -> None:
++    """One wing: rows of feathers to walk up at the back, and at the front
++    the long feathers hanging from the arm to the ground, open near the body
++    (there is a street in under it) and where the rope bridge comes in."""
++    b = h.b
++    for k in range(1, 10):
++        a, c, za, zb, ytop = _wing_row(k)
++        n = 8 if k < 5 else 7
++        for i in range(n):
++            u0 = a + (c - a) * i / n
++            u1 = a + (c - a) * (i + 1) / n
++            tip = 0.0 if k == 9 else (0.5, 1.3)[i % 2]
++            col = ((WHITE, "#f4e6c2")[i % 2] if k <= 3 else BLACKS[(i + k) % 3] if k >= 7
++                   else (GOLD, GOLD_LIGHT, GOLD_DEEP)[(i + k) % 3])
++            y0 = max(VIL, ytop - 1.4)
++            reed(h, u0, u1, y0, ytop, *sorted((sz * za, sz * (zb + tip))), col, decal="totora_feather")
++        if k >= 4 and ytop - 1.4 > VIL + 0.1:
++            reed(h, a, c - 0.5, VIL, ytop - 1.4, *sorted((sz * za, sz * zb)), STRAW, studs=False)
++    n, z0, w = 17, 18.0, 63.0 / 17
++    for i in range(n):
++        za, zb = z0 + w * i, z0 + w * (i + 1)
++        zc = (za + zb) / 2.0
++        top = _arm(zc)
++        lo, hi = sorted((sz * za, sz * zb))
++        # the arm: a bundle as thick as a boat, bound in cloth
++        reed(h, FACE[0] - 1.2, FACE[1] + 0.8, top - 3.6, top, lo, hi, (GOLD_DEEP, GOLD)[i % 2])
++        x0 = FACE[0] + (0.0, 0.5)[i % 2]
++        foot = VIL
++        if zc < 34.8:
++            foot = 14.4 + (0.0, 0.9)[i % 2]
++        elif 50.6 < zc < 61.4:
++            foot = 18.4 + (0.0, 0.9)[i % 2]
++        y3 = top - 3.6
++        y2 = max(foot, y3 - 5.0)
++        y1 = max(foot, y2 - 5.6)
++        if y3 - y2 > 0.1:
++            reed(h, x0, FACE[1], y2, y3, lo, hi, (GOLD_LIGHT, GOLD)[i % 2], decal="totora_feather", studs=False)
++        if y2 - y1 > 0.1:
++            reed(h, x0, FACE[1], y1, y2, lo, hi, (WHITE, "#f4e6c2")[i % 2], decal="totora_feather", studs=False)
++        if y1 - foot > 0.1:
++            reed(h, x0, FACE[1], foot, y1, lo, hi, BLACKS[i % 3], decal="totora_feather", studs=False)
++
++
++# ===================================================================== edge
++def _edge(b: kit.RelayArea) -> None:
++    """The edge of the shallows: totora all round, too thick to push
++    through, and past it the lake, going down."""
++    hx, hz, m = HALF[0], HALF[1], b.margin
++    rng = random.Random(0x7070)
++    head = 60.0
++    for h in halves(b):
++        hbox(h, hx, hx + m, 9.0, head, -hz - m, hz + m, "#ffffff", alpha=0.0)
++        n = 18
++        for i in range(n):
++            z0 = -hz - m + (2 * (hz + m)) * i / n
++            z1 = -hz - m + (2 * (hz + m)) * (i + 1) / n
++            totora(h, hx, hx + m, z0, z1, 9.0, rng)
++        for sz in (-1, 1):
++            n = 12
++            for i in range(n):
++                x0, x1 = hx * i / n, hx * (i + 1) / n
++                totora(h, x0, x1, *sorted((sz * hz, sz * (hz + m))), 9.0, rng)
++    for sz in (-1, 1):
++        box(b, -hx, hx, 9.0, head, *sorted((sz * hz, sz * (hz + m))), "#ffffff", alpha=0.0)
++    far = 1400.0
++    for x0, x1, z0, z1 in ((-far, far, hz + m, BAND), (-far, far, -BAND, -hz - m),
++                           (-far, -hx - m, -hz - m, hz + m), (hx + m, far, -hz - m, hz + m)):
++        box(b, x0, x1, WATER - 0.4, WATER, z0, z1, LAKE, collide=False, material="glass")
+diff --git a/app/models/areas/blackout_relay/totora.py b/app/models/areas/blackout_relay/totora.py
+new file mode 100644
+index 0000000..29d20a9
+--- /dev/null
++++ b/app/models/areas/blackout_relay/totora.py
+@@ -0,0 +1,9 @@
++"""Lago Totora: what the website and the bots' chat know about it."""
++
++AREA = {
++    "name": "Lago Totora",
++    "blurb": "Two villages woven out of golden reeds, afloat on a sapphire lake four thousand "
++             "metres up. Muster in the boat halls under two rearing puma boats, run the drowned "
++             "causeway, the boat road or the rope bridges, and climb a great reed condor for the "
++             "flag -- or take the temple tunnel, where giant frogs watch through the glass.",
++}
+diff --git a/static/js/worlds/blackout_relay/totora.js b/static/js/worlds/blackout_relay/totora.js
+new file mode 100644
+index 0000000..ef0c0ea
+--- /dev/null
++++ b/static/js/worlds/blackout_relay/totora.js
+@@ -0,0 +1,413 @@
++/* Lago Totora: its painted reeds, stone and cloth. */
++(function (global) {
++  'use strict';
++  var TAU = Math.PI * 2;
++
++  // ================================================================ decals
++  var T = global.Textures;
++  function seeded(seed) {
++    var s = seed % 2147483647;
++    if (s <= 0) s += 2147483646;
++    return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
++  }
++  if (T && T.registerPainter) {
++    var S = T.CELL || 128;
++
++    // laid totora: long stalks side by side, a joint here and there, bound
++    T.registerPainter('totora_reed', function (c) {
++      var r = seeded(11);
++      c.clearRect(0, 0, S, S);
++      for (var y = 0; y < S; y += 4) {
++        var k = r();
++        c.fillStyle = k < 0.45 ? 'rgba(112,70,10,' + (0.10 + r() * 0.2).toFixed(2) + ')' :
++          'rgba(255,240,180,' + (0.06 + r() * 0.2).toFixed(2) + ')';
++        c.fillRect(0, y, S, 3);
++        c.fillStyle = 'rgba(80,46,6,0.34)';
++        c.fillRect(0, y + 3, S, 1);
++        for (var j = 0; j < 3; j++) {
++          c.fillStyle = 'rgba(96,58,12,0.3)';
++          c.fillRect(r() * S, y, 2, 3);
++        }
++      }
++    });
++    // matting for walls: reeds plaited over and under, a dark line at each turn
++    T.registerPainter('totora_mat', function (c) {
++      c.clearRect(0, 0, S, S);
++      var n = 8, w = S / n;
++      for (var i = 0; i < n; i++) {
++        for (var j = 0; j < n; j++) {
++          var over = (i + j) % 2 === 0, x = i * w, y = j * w;
++          for (var k = 0; k < 4; k++) {
++            c.fillStyle = k % 2 ? 'rgba(255,238,170,0.20)' : 'rgba(120,76,14,0.22)';
++            if (over) c.fillRect(x, y + k * w / 4, w, w / 4 - 0.8);
++            else c.fillRect(x + k * w / 4, y, w / 4 - 0.8, w);
++          }
++          c.fillStyle = 'rgba(84,48,8,0.42)';
++          if (over) { c.fillRect(x, y, 1.6, w); c.fillRect(x + w - 1.6, y, 1.6, w); }
++          else { c.fillRect(x, y, w, 1.6); c.fillRect(x, y + w - 1.6, w, 1.6); }
++        }
++      }
++    });
++    // thatch: strands hanging down, the ends of each course ragged
++    T.registerPainter('totora_thatch', function (c) {
++      var r = seeded(23);
++      c.clearRect(0, 0, S, S);
++      for (var x = 0; x < S; x += 3) {
++        var d = r();
++        c.fillStyle = d < 0.5 ? 'rgba(104,64,10,' + (0.12 + r() * 0.24).toFixed(2) + ')' :
++          'rgba(255,236,168,' + (0.08 + r() * 0.22).toFixed(2) + ')';
++        c.fillRect(x, 0, 2.4, S);
++      }
++      for (var row = 1; row <= 4; row++) {
++        for (x = 0; x < S; x += 3) {
++          c.fillStyle = 'rgba(74,42,6,0.5)';
++          c.fillRect(x, row * S / 4 - 3 - r() * 7, 2, 3 + r() * 5);
++        }
++      }
++    });
++    // a feather of reeds: a shaft and the barbs either side of it
++    T.registerPainter('totora_feather', function (c) {
++      c.clearRect(0, 0, S, S);
++      for (var y = -S; y < S * 2; y += 6) {
++        c.strokeStyle = 'rgba(70,40,6,0.26)'; c.lineWidth = 2;
++        c.beginPath(); c.moveTo(64, y); c.lineTo(0, y + 44); c.stroke();
++        c.beginPath(); c.moveTo(64, y); c.lineTo(S, y + 44); c.stroke();
++        c.strokeStyle = 'rgba(255,244,200,0.22)'; c.lineWidth = 1.4;
++        c.beginPath(); c.moveTo(64, y + 3); c.lineTo(0, y + 47); c.stroke();
++        c.beginPath(); c.moveTo(64, y + 3); c.lineTo(S, y + 47); c.stroke();
++      }
++      c.fillStyle = 'rgba(255,248,220,0.55)'; c.fillRect(61, 0, 6, S);
++      c.fillStyle = 'rgba(60,34,6,0.4)'; c.fillRect(0, 0, 3, S); c.fillRect(S - 3, 0, 3, S);
++    });
++    // a thicket of growing totora from the side
++    T.registerPainter('totora_bed', function (c) {
++      var r = seeded(37);
++      c.clearRect(0, 0, S, S);
++      c.fillStyle = 'rgba(16,44,14,0.42)'; c.fillRect(0, 0, S, S);
++      for (var i = 0; i < 74; i++) {
++        var x = r() * S, w = 1.6 + r() * 2.6, top = r() * r() * 46;
++        var col = ['120,172,58', '148,196,74', '92,146,48', '172,206,92', '204,190,96'][Math.floor(r() * 5)];
++        c.fillStyle = 'rgba(' + col + ',0.92)';
++        c.save(); c.translate(x, S); c.rotate((r() - 0.5) * 0.12); c.fillRect(0, -S + top, w, S - top + 4); c.restore();
++        if (r() < 0.24) { c.fillStyle = '#7e451c'; c.fillRect(x - 1.5, top - 2, 5, 13); }
++      }
++      var g = c.createLinearGradient(0, 64, 0, S);
++      g.addColorStop(0, 'rgba(8,30,20,0)'); g.addColorStop(1, 'rgba(8,30,20,0.55)');
++      c.fillStyle = g; c.fillRect(0, 0, S, S);
++    });
++    // fitted stones: courses that wander, joints you could not get a knife in
++    var stones = function (seed, cols, rows) {
++      return function (c) {
++        var r = seeded(seed), i, j;
++        c.clearRect(0, 0, S, S);
++        var X = [], Y = [];
++        for (j = 0; j <= rows; j++) {
++          X.push([]); Y.push([]);
++          for (i = 0; i <= cols; i++) {
++            var edgeX = i === 0 || i === cols, edgeY = j === 0 || j === rows;
++            X[j].push((i + (edgeX ? 0 : (r() - 0.5) * 0.5 + (j % 2 ? 0.24 : -0.24))) * S / cols);
++            Y[j].push((j + (edgeY ? 0 : (r() - 0.5) * 0.36)) * S / rows);
++          }
++        }
++        for (j = 0; j < rows; j++) {
++          for (i = 0; i < cols; i++) {
++            var p = [[X[j][i], Y[j][i]], [X[j][i + 1], Y[j][i + 1]], [X[j + 1][i + 1], Y[j + 1][i + 1]],
++                     [X[j + 1][i], Y[j + 1][i]]];
++            var d = r();
++            c.beginPath();
++            p.forEach(function (q, k) { if (k) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); });
++            c.closePath();
++            c.fillStyle = d < 0.5 ? 'rgba(20,28,40,' + (d * 0.36).toFixed(2) + ')' :
++              'rgba(255,255,255,' + ((d - 0.5) * 0.46).toFixed(2) + ')';
++            c.fill();
++            c.save(); c.clip();
++            // the pillow of each stone: lit along the top, dark underneath
++            c.lineWidth = 7; c.strokeStyle = 'rgba(255,255,255,0.26)';
++            c.beginPath(); c.moveTo(p[0][0], p[0][1] + 2); c.lineTo(p[1][0], p[1][1] + 2); c.stroke();
++            c.strokeStyle = 'rgba(0,0,0,0.24)';
++            c.beginPath(); c.moveTo(p[3][0], p[3][1] - 1); c.lineTo(p[2][0], p[2][1] - 1); c.stroke();
++            c.restore();
++            c.lineWidth = 2.6; c.strokeStyle = 'rgba(24,34,44,0.72)'; c.stroke();
++          }
++        }
++      };
++    };
++    T.registerPainter('totora_stone1', stones(5, 3, 2));
++    T.registerPainter('totora_stone2', stones(17, 4, 2));
++    T.registerPainter('totora_stone3', stones(43, 3, 3));
++    // the sun, in inlay
++    T.registerPainter('totora_sun', function (c) {
++      c.fillStyle = '#f0b52a'; c.fillRect(0, 0, S, S);
++      c.save(); c.translate(64, 64);
++      for (var i = 0; i < 16; i++) {
++        c.rotate(TAU / 16);
++        c.fillStyle = i % 2 ? '#d8472a' : '#fff0b0';
++        c.beginPath(); c.moveTo(-7, -34); c.lineTo(0, -62); c.lineTo(7, -34); c.fill();
++      }
++      c.restore();
++      c.fillStyle = '#ffdf6a'; c.fillRect(32, 32, 64, 64);
++      c.fillStyle = '#7a3a12';
++      c.fillRect(44, 50, 14, 10); c.fillRect(70, 50, 14, 10); c.fillRect(60, 56, 8, 18);
++      c.fillRect(46, 80, 36, 7); c.fillRect(46, 76, 6, 5); c.fillRect(76, 76, 6, 5);
++    });
++    // a carved frieze: frog, wave, frog, stepped along
++    T.registerPainter('totora_frieze', function (c) {
++      c.clearRect(0, 0, S, S);
++      c.fillStyle = 'rgba(16,60,60,0.55)';
++      for (var k = 0; k < 4; k++) {
++        var x = k * 32;
++        c.fillRect(x + 2, 88, 28, 10); c.fillRect(x + 2, 62, 8, 30); c.fillRect(x + 2, 62, 20, 8);
++        c.fillRect(x + 15, 62, 8, 18); c.fillRect(x + 12, 74, 10, 7);
++        c.fillRect(x + 6, 24, 20, 20); c.fillRect(x + 2, 18, 8, 8); c.fillRect(x + 22, 18, 8, 8);
++        c.fillRect(x + 1, 40, 7, 10); c.fillRect(x + 24, 40, 7, 10);
++      }
++      c.fillRect(0, 4, S, 6); c.fillRect(0, 110, S, 8);
++    });
++  }
++
++  // ================================================================== rigs
++  var Rigs = global.Rigs;
++  if (Rigs) {
++    var child = Rigs.child, point = Rigs.point, clamp = Rigs.clamp, hash = Rigs.hash;
++    var wander = Rigs.wander, approach = Rigs.approach, approachAngle = Rigs.approachAngle;
++    var dist = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
++    var REED = { dec: 'totora_reed', dw: 1 };
++
++    // somebody running with a flag, the nearest to ``at`` within ``range``
++    var carrierNear = function (ctx, at, range) {
++      var best = null, bd = range;
++      (ctx.flagSpots ? ctx.flagSpots() : []).forEach(function (f) {
++        if (f.state === 'carried' && f.pos) {
++          var d = dist(f.pos, at);
++          if (d < bd) { bd = d; best = f; }
++        }
++      });
++      return best;
++    };
++
++    /* A head that follows things: the yaw and pitch (from its own rest) that
++       look at a world point, held to what a neck can do. */
++    var lookAt = function (from, yaw0, target, maxYaw, maxPitch) {
++      var dx = target[0] - from[0], dy = target[1] - from[1], dz = target[2] - from[2];
++      var a = Math.atan2(dx, dz) - yaw0;
++      while (a > Math.PI) a -= TAU;
++      while (a < -Math.PI) a += TAU;
++      return [clamp(a, -maxYaw, maxYaw), clamp(-Math.atan2(dy, Math.hypot(dx, dz)), -maxPitch, maxPitch)];
++    };
++
++    // ------------------------------------------------- the snows all round
++    /* Peaks far enough off that walking never brings them nearer: the ring
++       is drawn round whoever is looking, at the edge of what they can see. */
++    var ROCKS = ['#8a7fa0', '#7d86ac', '#94829a', '#7a7a9c'], FOOT = ['#b98a5c', '#a87f5e', '#8f9a5a', '#c29a62', '#9c8a58'];
++    Rigs.register('totora_peaks', function (spec) {
++      var list = [], i;
++      for (i = 0; i < 24; i++) {
++        var big = i % 3 === 0;
++        list.push({ a: i / 24 * TAU + (hash(i * 3.1) - 0.5) * 0.14, h: (big ? 175 : 100) + hash(i * 7.7) * (big ? 90 : 60),
++                    w: (big ? 230 : 160) + hash(i * 5.3) * 70, r: big ? 1 : 0.92, c: ROCKS[i % 4],
++                    t: (hash(i * 9.1) - 0.5) * 0.7, s: hash(i * 2.3) });
++      }
++      var feet = [];
++      for (i = 0; i < 34; i++) feet.push({ a: (i + 0.5) / 34 * TAU, h: 16 + hash(i * 4.7) * 26, w: 130 + hash(i * 8.3) * 50, c: FOOT[i % 5], t: (hash(i * 6.1) - 0.5) * 0.4 });
++      var me = { radius: 1e6, at: spec.p, kind: 'totora_peaks' };
++      me.draw = function (pen) {
++        var eye = pen.eye || [0, 0, 0], far = (pen.r && pen.r.far) || 900;
++        var R = Math.min(far * 0.8, 800), k = R / 720;
++        for (var i = 0; i < list.length; i++) {
++          var m = list[i], d = R * m.r;
++          var f = Rigs.frame([spec.p[0] + (eye[0] - spec.p[0]) + Math.sin(m.a) * d, -30, eye[2] + Math.cos(m.a) * d], m.a + m.t, k * m.r);
++          var y = 0, tiers = 7;
++          for (var j = 0; j < tiers; j++) {
++            var u = j / tiers, hh = m.h / tiers * (1.35 - u * 0.7), w = m.w * Math.pow(1 - u, 1.15) + 14;
++            var snow = u > 0.42 - m.s * 0.12;
++            var off = (hash(m.a * 40 + j) - 0.5) * m.w * 0.12;
++            pen.part(f, 'box', [off, y + hh / 2, (hash(m.a * 17 + j) - 0.5) * 16], [w, hh, w * 0.7], snow ? (j % 2 ? '#ffffff' : '#eef6ff') : m.c, { ry: (hash(m.a * 23 + j) - 0.5) * 0.5 });
++            if (!snow && j > 0) {
++              // snow lying in the gullies below the line
++              pen.part(f, 'box', [off + w * 0.22, y + hh * 0.62, -w * 0.3], [w * 0.2, hh * 0.8, 12], '#f4f8ff', { ry: 0.3 });
++              pen.part(f, 'box', [off - w * 0.28, y + hh * 0.7, -w * 0.3], [w * 0.13, hh * 0.6, 14], '#f4f8ff', { ry: -0.2 });
++            }
++            y += hh;
++          }
++        }
++        for (i = 0; i < feet.length; i++) {
++          var g = feet[i], q = R * 0.84;
++          pen.part(Rigs.frame([eye[0] + Math.sin(g.a) * q, -30, eye[2] + Math.cos(g.a) * q], g.a + g.t, k), 'box', [0, g.h / 2, 0], [g.w, g.h + 30, 60], g.c);
++        }
++      };
++      return me;
++    });
++
++    // ------------------------------------------- the storm over the snows
++    Rigs.register('totora_storm', function (spec, ctx) {
++      var me = { radius: 1e6, at: spec.p, kind: 'totora_storm', last: -1, near: 0 };
++      var puffs = [], i;
++      for (i = 0; i < 30; i++) {
++        var u = hash(i * 3.7), v = hash(i * 7.1);
++        var top = v > 0.62;
++        puffs.push({ x: (u - 0.5) * (top ? 330 : 210), y: top ? 150 + hash(i * 1.9) * 34 : 40 + v * 160, z: (hash(i * 5.9) - 0.5) * 70,
++                     s: (top ? 70 : 62) + hash(i * 2.9) * 46, top: top });
++      }
++      function strike(t) {
++        var slot = Math.floor(t / 4.6), at = hash(slot * 1.3) * 2.6, age = t - slot * 4.6 - at;
++        return { on: hash(slot * 7.9) < 0.78 && age >= 0 && age < 0.42, age: age, slot: slot };
++      }
++      me.update = function (dt, t) {
++        var st = ctx.round ? ctx.round() : null;
++        me.near = approach(me.near, st && (st.overtime || st.sudden) ? 1 : 0, 0.25, dt);
++        var s = strike(t);
++        if (s.on && s.slot !== me.last) {
++          me.last = s.slot;
++          var v = ctx.viewer ? ctx.viewer() : null;
++          if (v && ctx.sound) ctx.sound('br_totora_thunder', v.eye, 0.3 + me.near * 0.5);
++        }
++      };
++      me.draw = function (pen, t) {
++        var eye = pen.eye || [0, 0, 0], far = (pen.r && pen.r.far) || 900;
++        var R = Math.min(far * 0.74, 720) * (1 - me.near * 0.42), k = Math.min(far * 0.74, 720) / 700 * (1 + me.near * 0.25);
++        var a = 0.62 + Math.sin(t * 0.004) * 0.12;
++        var f = Rigs.frame([eye[0] + Math.sin(a) * R, 46, eye[2] + Math.cos(a) * R], a + Math.PI, k);
++        var s = strike(t), lit = s.on ? (Math.sin(s.age * 60) > -0.3 ? 1 : 0.3) : 0, i;
++        for (i = 0; i < puffs.length; i++) {
++          var p = puffs[i], b = lit && hash(i + s.slot) < 0.4;
++          var c = b ? '#f4f4ff' : (p.top ? (i % 2 ? '#f2f4fb' : '#dfe4f2') : (p.y < 90 ? (i % 2 ? '#3b4468' : '#48527a') : '#7d88ae'));
++          pen.part(f, 'sph', [p.x + Math.sin(t * 0.03 + i) * 4, p.y, p.z], [p.s * 1.5, p.s * (p.top ? 0.62 : 0.95), p.s * 1.1], c, b ? { m: 'neon' } : null);
++        }
++        // the rain under it, in curtains
++        for (i = 0; i < 7; i++) {
++          pen.part(f, 'box', [-84 + i * 28 + Math.sin(t * 0.3 + i) * 3, 0, 6 + (i % 2) * 8], [27, 110, 5], '#46517c', { a: 0.34, rz: 0.12 });
++        }
++        if (lit) {
++          var x = (hash(s.slot * 3.3) - 0.5) * 150, y = 60, from = point(f, [x, y, -30]);
++          for (i = 0; i < 7; i++) {
++            x += (hash(s.slot * 5.1 + i) - 0.5) * 34; y -= 17;
++            var to = point(f, [x, y, -30]);
++            pen.rod(from, to, 2.6 * k, '#ffffff', { m: 'neon' }, 'box');
++            if (i === 3) pen.rod(to, point(f, [x + 26, y - 34, -30]), 1.6 * k, '#e8ecff', { m: 'neon' }, 'box');
++            from = to;
++          }
++        }
++      };
++      return me;
++    });
++
++    // ----------------------------------------------- the sun on the water
++    Rigs.register('totora_glints', function (spec) {
++      var me = { radius: 1e6, at: spec.p, kind: 'totora_glints' };
++      var cx = spec.p[0], cz = spec.p[2], hx = spec.hx, hz = spec.hz, STEP = 13;
++      me.draw = function (pen, t) {
++        var eye = pen.eye || [cx, 10, cz];
++        if (eye[1] < spec.p[1]) return;
++        // a lattice of places fixed on the lake; each lights and goes out in its turn
++        var i0 = Math.round((eye[0] - cx) / STEP), j0 = Math.round((eye[2] - cz) / STEP);
++        for (var i = i0 - 9; i <= i0 + 9; i++) {
++          for (var j = j0 - 9; j <= j0 + 9; j++) {
++            var n = i * 57.3 + j * 131.7, sp = 0.35 + hash(n) * 0.3, ph = t * sp + hash(n * 1.7) * 9;
++            var slot = Math.floor(ph), u = ph - slot;
++            var x = (i + hash(n + slot * 3.1) - 0.5) * STEP, z = (j + hash(n * 2.3 + slot) - 0.5) * STEP;
++            if (Math.abs(x) > hx + 14 || Math.abs(z) > hz + 14) continue;
++            var s = Math.sin(u * Math.PI), L = 1.4 + hash(n * 0.7) * 3.4;
++            pen.part(Rigs.frame([cx + x, spec.p[1] + 0.03, cz + z], 0.35 + (hash(n * 3.9) - 0.5) * 0.5, 1), 'box', [0, 0, 0],
++                     [L * s, 0.02, 0.22], hash(n * 4.3) < 0.3 ? '#fff6cc' : '#dff6ff', { m: 'neon', a: 0.72 * s });
++          }
++        }
++      };
++      return me;
++    });
++
++    // ------------------------------------------------- the condors' heads
++    Rigs.register('totora_condorhead', function (spec, ctx) {
++      var yaw0 = spec.yaw || 0, me = { radius: 60, at: spec.p, kind: 'totora_condorhead', y: 0, p: 0, open: 0,
++                                       cry: -100, blinkAt: 0 };
++      me.update = function (dt, t) {
++        var c = carrierNear(ctx, spec.p, 330), a;
++        if (c) a = lookAt(spec.p, yaw0, c.pos, 1.5, 0.7);
++        else a = [Math.sin(t * 0.21 + yaw0) * 0.7, 0.12 + Math.sin(t * 0.33) * 0.1];
++        me.watching = !!c;
++        me.y = approachAngle(me.y, a[0], c ? 3 : 1, dt);
++        me.p = approach(me.p, a[1], 2.4, dt);
++        me.open = approach(me.open, t - me.cry < 1.6 ? 1 : 0, 9, dt);
++      };
++      me.event = function (kind, msg) {
++        if (kind === 'flag_take' && msg && msg.team === spec.team) {
++          me.cry = Rigs.clock();
++          if (ctx.sound) ctx.sound('br_totora_cry', spec.p, 3);
++        }
++      };
++      me.draw = function (pen, t) {
++        var f = Rigs.frame(spec.p, yaw0 + me.y, 1);
++        var h = child(f, [0, 1.6, 0.6], me.p, 0, 0);
++        var SKIN = '#e07a5c', DARK = '#7c3a30', IVORY = '#ffeeb8';
++        // the bare head, the comb along it, the beak and its hook
++        pen.part(f, 'box', [0, -0.4, 0], [5.6, 4.0, 5.4], SKIN);
++        pen.part(h, 'box', [0, 1.4, 1.4], [6.2, 5.0, 7.4], SKIN);
++        pen.part(h, 'box', [0, 4.5, 2.4], [1.5, 1.9, 6.0], '#b8302c');
++        pen.part(h, 'box', [0, 5.3, 4.2], [1.3, 1.6, 2.4], '#d8423a');
++        pen.part(h, 'box', [0, 1.7, 5.4], [4.2, 3.4, 1.8], DARK);
++        pen.part(h, 'box', [0, 1.8, 7.8], [3.2, 2.6, 4.0], IVORY);
++        pen.part(h, 'box', [0, 0.6, 10.2], [2.6, 3.8, 1.8], IVORY);
++        pen.part(h, 'box', [0, -1.7, 10.4], [1.7, 1.6, 1.2], '#ffd98a');
++        var jaw = child(h, [0, 0.1, 5.0], me.open * 0.5, 0, 0);
++        pen.part(jaw, 'box', [0, -0.5, 2.0], [2.8, 1.1, 4.2], '#f0d08c');
++        if (me.open > 0.1) pen.part(jaw, 'box', [0, 0.15, 1.7], [1.8, 0.3, 3.4], '#d83a4a');
++        var blink = (t * 0.27 + yaw0) % 1 > 0.97 ? 0.15 : 1;
++        for (var s = -1; s <= 1; s += 2) {
++          pen.part(h, 'box', [s * 3.15, 2.4, 3.0], [0.3, 2.0, 2.2], '#2a1a14');
++          pen.part(h, 'box', [s * 3.34, 2.4, 3.1], [0.2, 1.4 * blink, 1.5], me.watching ? '#ff4a1a' : '#ffb81f', { m: 'neon' });
++          pen.part(h, 'box', [s * 3.46, 2.4, 3.3], [0.14, 1.0 * blink, 0.7], '#1a0f0a');
++          pen.part(h, 'box', [s * 3.2, 3.8, 2.9], [0.8, 0.6, 3.0], DARK);
++          pen.part(h, 'box', [s * 2.2, -1.6, 2.2], [1.5, 1.9, 2.6], '#c85a48');
++        }
++      };
++      return me;
++    });
++
++    // ----------------------------------------- the puma boats' figureheads
++    Rigs.register('totora_pumahead', function (spec, ctx) {
++      var yaw0 = spec.yaw || 0, me = { radius: 60, at: spec.p, kind: 'totora_pumahead', y: 0, p: 0, open: 0.25, roar: -100 };
++      me.update = function (dt, t) {
++        var c = carrierNear(ctx, spec.p, 260), a;
++        if (c) a = lookAt(spec.p, yaw0, c.pos, 1.3, 0.8);
++        else a = [Math.sin(t * 0.17) * 0.22, 0.1 + Math.sin(t * 0.4) * 0.06];
++        me.watching = !!c;
++        me.y = approachAngle(me.y, a[0], c ? 2.4 : 1, dt);
++        me.p = approach(me.p, a[1], 2, dt);
++        me.open = approach(me.open, t - me.roar < 2.2 ? 1 : 0.28, 6, dt);
++      };
++      me.event = function (kind, msg) {
++        if (kind === 'flag_capture' && msg && msg.team === spec.team) {
++          me.roar = Rigs.clock();
++          if (ctx.sound) ctx.sound('br_totora_roar', spec.p, 3);
++        }
++      };
++      me.draw = function (pen, t) {
++        var f = Rigs.frame(spec.p, yaw0 + me.y, 1);
++        var h = child(f, [0, 0, 0], me.p, 0, 0), k;
++        var G = '#ffbd2e', L = '#ffd96a', D = '#d8881a', W = '#fff4d2';
++        pen.part(h, 'box', [0, 0.6, -1.4], [8.6, 7.6, 6.0], G, REED);
++        pen.part(h, 'box', [0, 1.4, 2.2], [7.8, 6.2, 3.6], L, REED);
++        pen.part(h, 'box', [0, -0.6, 5.0], [5.2, 3.0, 3.4], W, REED);
++        pen.part(h, 'box', [0, 1.0, 5.6], [2.4, 1.2, 2.8], '#d84a3a');
++        var jaw = child(h, [0, -2.2, 1.6], me.open * 0.62, 0, 0);
++        pen.part(jaw, 'box', [0, -0.7, 2.2], [4.8, 1.4, 5.2], L, REED);
++        pen.part(jaw, 'box', [0, 0.1, 2.2], [3.6, 0.4, 4.4], '#c8283a');
++        for (k = -1; k <= 1; k += 2) {
++          pen.part(h, 'box', [k * 1.8, -2.6, 6.0], [0.8, 1.9, 0.8], '#fffbe8');
++          pen.part(jaw, 'box', [k * 1.7, 0.7, 4.2], [0.7, 1.5, 0.7], '#fffbe8');
++          pen.part(h, 'box', [k * 3.4, 5.0, -1.6], [2.6, 2.6, 1.6], D, REED);
++          pen.part(h, 'box', [k * 3.4, 4.9, -0.7], [1.5, 1.5, 0.4], '#ff8ab0');
++          pen.part(h, 'box', [k * 2.3, 2.6, 4.1], [2.4, 1.9, 0.5], '#2a1608');
++          pen.part(h, 'box', [k * 2.3, 2.6, 4.4], [1.9, 1.4, 0.3], me.watching ? '#ff5a1a' : '#7dff5a', { m: 'neon' });
++          pen.part(h, 'box', [k * 2.3 + me.y * 0.4, 2.6, 4.6], [0.6, 1.3, 0.2], '#140a04');
++          pen.part(h, 'box', [k * 2.4, 4.0, 4.1], [2.8, 0.7, 0.8], D);
++          for (var w = 0; w < 3; w++) {
++            pen.part(h, 'box', [k * 4.4, -0.4 - w * 0.7, 5.2], [4.2, 0.16, 0.16], '#fff6dc', { rz: k * (0.12 - w * 0.12), ry: -k * 0.35 });
++          }
++          for (w = 0; w < 3; w++) pen.part(h, 'box', [k * 4.36, 2.2 - w * 1.9, -1.6], [0.2, 0.7, 3.6], '#a8601a');
++        }
++        pen.part(h, 'box', [0, 4.7, 0.4], [3.4, 0.7, 5.2], D);
++      };
++      return me;
++    });
++  }
++})(window);

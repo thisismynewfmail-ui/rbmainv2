@@ -1,0 +1,1312 @@
+diff --git a/app/game/maps/relay/mosaic.py b/app/game/maps/relay/mosaic.py
+new file mode 100644
+index 0000000..d7e12fa
+--- /dev/null
++++ b/app/game/maps/relay/mosaic.py
+@@ -0,0 +1,808 @@
++"""Parc del Drac -- a hillside park in broken tile, by an architect who hated
++straight lines.
++
++The city gave Mestre Rodo a bare hill over the sea and asked for a park.  He
++gave them back a hall with a hundred columns (ninety-six; the other four are
++on the roof, holding up the sky), a plaza on top of it with a serpent for a
++bench, streets that lean, and two dragons.  Everything a hand can reach is
++trencadis -- old plates smashed and laid again as suns, fish and lizards --
++and at sunset, when the light comes in low off the sea, the dragons' scales
++ripple.  Each has its jaws open at the end of a grand stair, a tongue to walk
++up and a flag in its mouth.
++
++The hill climbs from the sea (south, +z) to the top of the park (north, -z)
++in four great steps, each one's edge a leaning colonnade with a way along the
++top and another in the shade underneath.  Layout (red to the west; mirrored
++about x = 0)::
++
++    z -214 ......... the hill goes on up: pines, the funicular, the summit ..........
++           y 36   almond terraces   . THE UNFINISHED TOWER .   almond terraces
++    z -150 ===nest viaduct======================================nest viaduct===
++           y 24   high   dovecote  cactus  aviary   |theatre|  ...              ||
++                  viaduct (outpost) garden          | steps |                 (the
++    z  -74 ===the wave===============================|       |====the wave== high via-
++           y 12  gill    lily garden   | PLAZA (30), serpent bench, the Eye | duct, to
++    z    0 DRAGON'S HEAD = palm avenue = HALL OF A HUNDRED COLUMNS (14) === the nape)
++           stair & tongue  chimney garden | CISTERN (-8) under it |
++    z  +84 ===potters' arcade, the kilns behind it=====water stair====...
++           y  0  tail pond  sugar lodge   tile street   gate court, two giants
++    z +214 .... the wavy balustrade; the city and the sea, far below ................
++
++Down the hillside at u = 165 on either side runs the stair street, the only
++straight line in the park.  The town hall insisted.  There is a sign.
++
++Under it all: from the cistern a tunnel runs out level with the street,
++beneath the avenue, past the back door of the kilns, to the dragon's belly;
++the belly climbs inside the neck to the throat, behind the flag.  Over it all:
++the dragon's back is a walk between its spines, from the tip of the tail in
++the tail pond to the crown, where the high viaduct joins it.
++"""
++from __future__ import annotations
++
++import math
++import random
++from typing import List, Sequence, Tuple
++
++from . import kit
++from .kit import Half, carve, flight, halves, holed_wall, rect, slab
++
++HALF = (316.0, 214.0)
++SKY = {"top": "#3f8fd0", "horizon": "#ffc18e", "sun": [-0.34, 0.34, 0.86],
++       "clouds": 0.34, "tint": "#ffe0b4"}
++AMBIENT = "#ffd8b4"
++GROUND = "#dcae70"
++FOG = 960.0
++
++# ------------------------------------------------------------------ palette
++GROUT = "#fbf3e2"
++EARTH = "#e0b070"            # the park's raked golden earth
++EARTH_DARK = "#cc9656"
++SOIL = "#a87646"
++STONE = "#e6bc7c"            # honey stone
++STONE_DARK = "#cf9c5a"
++STONE_LIGHT = "#f2d6a2"
++PLASTER = "#fbf1dc"
++GRASS = "#8fbe3e"
++GRASS_DARK = "#5f9a36"
++LEAF = "#3a8f3e"
++PINE = "#2c6e44"
++TURQ = "#21c2b4"
++TEAL = "#128c8c"
++COBALT = "#1560c4"
++NAVY = "#0d3a86"
++SKYBLUE = "#4ab4ec"
++LEMON = "#ffd23a"
++ORANGE = "#ff8420"
++VERMILION = "#e0401e"
++CRIMSON = "#b81e1e"
++MAGENTA = "#e8307a"
++VIOLET = "#7a48c4"
++TERRA = "#cc6638"
++WATER = "#2ac0cc"
++IRON = "#2c3038"
++WOOD = "#8a5a32"
++WOOD_DARK = "#5e3c22"
++LAMP = "#ffe2a0"
++OCULUS = "#9fe8ff"
++
++# each side's dragon: fire in the west, the sea in the east
++SKIN = {"red": VERMILION, "blue": COBALT}
++SKIN_DARK = {"red": CRIMSON, "blue": NAVY}
++SKIN_LIGHT = {"red": ORANGE, "blue": SKYBLUE}
++BELLY = {"red": LEMON, "blue": TURQ}
++SPINE = {"red": TURQ, "blue": ORANGE}
++MIX = {"red": "mosaic_fire", "blue": "mosaic_sea"}
++WAVES = {"red": "mosaic_ember", "blue": "mosaic_wave"}
++RISER = {"red": "mosaic_riserf", "blue": "mosaic_risers"}
++
++# ------------------------------------------------------------------ heights
++L1, L2, L3 = 12.0, 24.0, 36.0
++HALL_Y = 14.0
++PLAZA = 30.0
++CIST = -8.0
++WATER_Y = -6.6
++MOUTH = 20.0                 # the floor of the dragon's mouth
++CROWN = 46.0
++
++# ------------------------------------------------------------------- layout
++PITCH = 11.5
++ROWS = [PITCH * (i - 4.5) for i in range(10)]        # the hall's column lines
++HX = 58.0                    # the hall
++EYE = [(-10.0, 10.0, -6.5, 6.5), (-6.5, 6.5, -10.0, -6.5), (-6.5, 6.5, 6.5, 10.0)]
++TUN = (29.0, 40.0)           # the tunnel, z
++WELL = (8.0, 30.0, -49.5, -42.5)       # the stair from the hall up to the plaza
++STREET = (158.0, 172.0)      # the stair street, u
++LILY = (96.0, 140.0, -54.0, -26.0)
++KILNS = (88.0, 146.0, 42.0, 68.0)
++TRENCH = (66.0, 98.0, 19.0, 27.0)
++BELLY_U = (268.0, 291.0)
++BELLY_Z = (28.0, 138.0)
++BODY_U = (262.0, 298.0)
++
++# the terraces' edges wander: (u0, u1, z) for each stretch, from the middle out
++E1 = ((62, 74, 84), (74, 86, 86), (86, 98, 88), (98, 110, 88), (110, 122, 86), (122, 134, 84),
++      (134, 146, 82), (146, 158, 82), (158, 172, 84), (172, 184, 84), (184, 196, 82), (196, 208, 80))
++E2 = ((78, 90, -68), (90, 102, -70), (102, 114, -72), (114, 126, -74), (126, 138, -75),
++      (138, 150, -74), (150, 158, -73), (158, 172, -74), (172, 184, -72), (184, 196, -70),
++      (196, 208, -69), (208, 220, -69), (220, 234, -70), (234, 248, -72), (248, 262, -74),
++      (262, 276, -74), (276, 298, -74))
++E3 = ((0, 16, -150), (16, 32, -149), (32, 48, -147), (48, 62, -146), (62, 78, -146), (78, 90, -145),
++      (90, 102, -146), (102, 114, -148), (114, 126, -150), (126, 138, -152), (138, 150, -153),
++      (150, 158, -152), (158, 172, -150), (172, 184, -148), (184, 196, -146), (196, 208, -145),
++      (208, 220, -146), (220, 234, -148), (234, 248, -150), (248, 262, -151), (262, 276, -150),
++      (276, 298, -150))
++DECK = 12.0                  # how deep a viaduct is
++BACK = 10.4                  # from its edge to the rock at its back
++
++# the tail: (u, z, width along x, along z, top), from the body to the tip
++TAIL = ((280, 146, 32, 10, 18.6), (279, 156, 28, 14, 17.2), (275, 167, 26, 14, 15.8), (267, 177, 25, 15, 14.4),
++        (256, 185, 23, 15, 13.0), (244, 190, 20, 14, 11.6), (231, 191, 19, 13, 10.2), (219, 188, 17, 14, 8.8),
++        (210, 180, 15, 15, 7.4), (205, 168, 13, 15, 6.0), (203, 156, 12, 14, 4.6), (204, 145, 11, 13, 3.2),
++        (207, 135, 9, 11, 1.8))
++POND = (236.0, 160.0, 21.0, 19.0)
++
++
++# ================================================================== helpers
++TURN = {"z+": 0.0, "z-": math.pi, "x+": math.pi / 2.0, "x-": -math.pi / 2.0}
++OUT = {"z+": (0.0, 1.0), "z-": (0.0, -1.0), "x+": (1.0, 0.0), "x-": (-1.0, 0.0)}
++
++
++def box(b, x0, x1, y0, y1, z0, z1, c, **kw):
++    """A box by its extents."""
++    return b.box([(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0],
++                 [abs(x1 - x0), y1 - y0, abs(z1 - z0)], c, **kw)
++
++
++def hbox(h: Half, u0, u1, y0, y1, z0, z1, c, **kw):
++    """A box on ``h``'s half, u being the distance from the middle line."""
++    lo, hi = h.xs(u0, u1)
++    return box(h.b, lo, hi, y0, y1, min(z0, z1), max(z0, z1), c, **kw)
++
++
++def tiled(part, decal):
++    """The decal printed all over a part, not only on its front."""
++    part["dec"] = decal
++    part["dw"] = 1
++    return part
++
++
++def shape(b, kind, x, y, z, w, hgt, d, c, yaw=0.0, dec="", m="", a=1.0, rx=0.0, rz=0.0):
++    """One of the park's sculpted shapes (or any other), to look at: what
++    there is to bump into is put behind it separately."""
++    part = b.add(kind, [x, y, z], [w, hgt, d], c, r=[rx, yaw, rz], collide=False, material=m, alpha=a)
++    return tiled(part, dec) if dec else part
++
++
++def ghost(b, x0, x1, y0, y1, z0, z1):
++    """Something solid nobody sees: the block behind a curved shape."""
++    return box(b, min(x0, x1), max(x0, x1), y0, y1, min(z0, z1), max(z0, z1), STONE, alpha=0.0)
++
++
++def hghost(h: Half, u0, u1, y0, y1, z0, z1):
++    lo, hi = h.xs(u0, u1)
++    return ghost(h.b, lo, hi, y0, y1, z0, z1)
++
++
++def pick(value, k):
++    return value if isinstance(value, str) else value[k % len(value)]
++
++
++def skin(b, facing, at, a0, a1, y0, y1, colour, decal, cell=8.0, tall=0.0, d=0.16):
++    """A wall's face laid in tile: panels about ``cell`` across, flat on the
++    plane at ``at`` facing ``facing``, from a0 to a1 along it.  ``colour`` and
++    ``decal`` may be lists to go through."""
++    n = max(1, int(round(abs(a1 - a0) / cell)))
++    m = max(1, int(round((y1 - y0) / (tall or cell))))
++    ox, oz = OUT[facing]
++    lo, step = min(a0, a1), abs(a1 - a0) / n
++    hgt = (y1 - y0) / m
++    for j in range(m):
++        for i in range(n):
++            u = lo + step * (i + 0.5)
++            x, z = (at + ox * d / 2.0, u) if ox else (u, at + oz * d / 2.0)
++            k = i + j * 2
++            b.box([x, y0 + hgt * (j + 0.5), z], [step, hgt, d], pick(colour, k),
++                  r=[0.0, TURN[facing], 0.0], collide=False, decal=pick(decal, k))
++
++
++def hskin(h: Half, facing, at, a0, a1, y0, y1, colour, decal, **kw):
++    """The same on a half: ``facing`` is "out" (away from the middle line) or
++    "in" with ``at`` a distance out, or "z+"/"z-" with the run given so."""
++    if facing in ("in", "out"):
++        skin(h.b, h.outward if facing == "out" else h.inward, h.x(at), a0, a1, y0, y1, colour, decal, **kw)
++    else:
++        lo, hi = h.xs(a0, a1)
++        skin(h.b, facing, at, lo, hi, y0, y1, colour, decal, **kw)
++
++
++def paint(b, x0, x1, z0, z1, y, colour, decal, cell=8.0, d=0.1):
++    """Tile laid on a floor at ``y``: squares about ``cell`` across."""
++    nx = max(1, int(round(abs(x1 - x0) / cell)))
++    nz = max(1, int(round(abs(z1 - z0) / cell)))
++    lo, sx = min(x0, x1), abs(x1 - x0) / nx
++    lz, sz = min(z0, z1), abs(z1 - z0) / nz
++    for i in range(nx):
++        for j in range(nz):
++            tiled(b.box([lo + sx * (i + 0.5), y + d / 2.0, lz + sz * (j + 0.5)], [sx, d, sz],
++                        pick(colour, i + j), collide=False), pick(decal, i + j))
++
++
++def hpaint(h: Half, u0, u1, z0, z1, y, colour, decal, **kw):
++    lo, hi = h.xs(u0, u1)
++    paint(h.b, lo, hi, z0, z1, y, colour, decal, **kw)
++
++
++def cover(b, area, y, rise, colour, holes=(), **kw):
++    """A low solid layer over a floor (a lawn, a bed) round what is in it."""
++    for piece in carve(area, list(holes)):
++        slab(b, piece, y + rise, rise, colour, **kw)
++
++
++def stairs(b, axis, low, high, lo, hi, y0, y1, colour, fill, riser="mosaic_riserm", rise=1.34,
++           face=GROUT, studs=False):
++    """A flight from ``low`` (at y0) up to ``high`` (at y1), its risers laid
++    in broken tile."""
++    lo, hi = min(lo, hi), max(lo, hi)
++    n = max(1, int(math.ceil((y1 - y0) / rise - 1e-6)))
++    flight(b, axis, low, high, lo, hi, y0, y1, colour, fill=fill, rise=(y1 - y0) / n + 1e-6, studs=studs)
++    if not riser:
++        return
++    run, dy = (high - low) / n, (y1 - y0) / n
++    facing = axis + ("-" if high > low else "+")
++    m = max(1, int(round((hi - lo) / 7.0)))
++    for i in range(n):
++        skin(b, facing, low + run * i, lo, hi, y0 + dy * i, y0 + dy * (i + 1), face, riser,
++             cell=(hi - lo) / m, tall=dy, d=0.1)
++
++
++def hstairs(h: Half, axis, low, high, lo, hi, y0, y1, colour, fill, **kw):
++    """``stairs`` on a half: along "x", low and high are distances out."""
++    if axis == "x":
++        stairs(h.b, "x", h.x(low), h.x(high), lo, hi, y0, y1, colour, fill, **kw)
++    else:
++        a, c = h.xs(lo, hi)
++        stairs(h.b, "z", low, high, a, c, y0, y1, colour, fill, **kw)
++
++
++def arch(b, axis, at, thick, lo, hi, y0, y1, colour, dec=""):
++    """The curve of an arch set into a square opening in a wall running
++    along ``axis`` at ``at``, lo..hi wide and y0..y1 high."""
++    mid, w = (lo + hi) / 2.0, abs(hi - lo)
++    x, z, yaw = (mid, at, 0.0) if axis == "x" else (at, mid, math.pi / 2.0)
++    shape(b, "mosaic_arch", x, (y0 + y1) / 2.0, z, w, y1 - y0, thick, colour, yaw=yaw, dec=dec)
++
++
++# ----------------------------------------------------------- the serpent
++WL, WA, WH, WD = 18.0, 3.1, 4.0, 10.0       # as static/js/worlds/blackout_relay/mosaic.js draws it
++QUARTER = WL / 4.0
++
++
++def bench(b, run, at, start, n, back, y, decals, sgn=1, first=0):
++    """The serpent bench: ``n`` quarter waves of it from ``start`` along
++    ``run`` ("x" or "z"), its middle line at ``at`` and its back towards
++    ``back`` (+1/-1).  ``sgn`` is the way the run goes (a half's own side);
++    ``first`` the quarter of the wave it starts on.  The curve is drawn; the
++    seat and the back are stepped blocks behind it."""
++    if run == "x":
++        yaw, fwd = (0.0, 1) if back > 0 else (math.pi, -1)
++    else:
++        yaw, fwd = (math.pi / 2.0, -1) if back > 0 else (-math.pi / 2.0, 1)
++
++    def put(s0, s1, d0, d1, y0, y1):
++        a, c = sorted((sgn * s0, sgn * s1))
++        e, f = sorted((at + back * d0, at + back * d1))
++        if run == "x":
++            ghost(b, a, c, y0, y1, e, f)
++        else:
++            ghost(b, e, f, y0, y1, a, c)
++
++    for i in range(n):
++        q = (first + i) % 4
++        s = start + i * QUARTER
++        mid = sgn * (s + QUARTER / 2.0)
++        mesh = q if fwd == sgn else (1 - q) % 4
++        x, z = (mid, at) if run == "x" else (at, mid)
++        shape(b, "mosaic_bench%d" % mesh, x, y + WH / 2.0, z, QUARTER, WH, WD, "#ffffff", yaw=yaw,
++              dec=pick(decals, first + i))
++        for half in (0, 1):
++            t0, t1 = (q + half * 0.5) / 4.0, (q + half * 0.5 + 0.5) / 4.0
++            d0, d1 = (WA * math.sin(t * 2.0 * math.pi) for t in (t0, t1))
++            s0 = s + half * QUARTER / 2.0
++            put(s0, s0 + QUARTER / 2.0, min(d0, d1) - 0.1, max(d0, d1) + 1.2, y, y + WH - 0.1)
++            put(s0, s0 + QUARTER / 2.0, min(d0, d1) - 1.7, min(d0, d1) - 0.1, y, y + 1.55)
++
++
++# ===================================================================== build
++def build(b: kit.RelayArea) -> None:
++    b.relay("the Hall of a Hundred Columns", 66.0)
++    b.intro = ["Parc del Drac -- the architect hated straight lines, and the dragons are awake.",
++               "Muster in the Hall of a Hundred Columns; the flags stand in the dragons' open jaws, "
++               "up the tongue at either end of the park.",
++               "From the cistern under the hall a tunnel runs to each dragon's belly, and the stair "
++               "in its neck comes up behind the flag."]
++    b.extra.update({"accent": "#21c2b4", "weather": "pollen"})
++    holes = [rect(-54, 54, -48, 48)]
++    for h in halves(b):
++        holes += _pond_rects(h)
++    kit.ground(b, EARTH, soil=SOIL, holes=holes, material="")
++    _cistern(b)
++    _hall(b)
++    _plaza(b)
++    _water_stair(b)
++    _gate_court(b)
++    _tower(b)
++    for h in halves(b):
++        _terraces(b, h)
++        _viaducts(b, h)
++        _tunnel(b, h)
++        _kilns(b, h)
++        _avenue(b, h)
++        _stair_street(b, h)
++        _head(b, h)
++        _neck(b, h)
++        _belly(b, h)
++        _back(b, h)
++        _tail(b, h)
++        _high_viaduct(b, h)
++        _bank(b, h)
++        _lily_garden(b, h)
++        _upper_garden(b, h)
++        _tile_street(b, h)
++        _top_terrace(b, h)
++        _outposts(b, h)
++    _edge(b)
++    _backdrop(b)
++    _landmarks(b)
++
++
++def _pond_rects(h: Half) -> List[Tuple[float, float, float, float]]:
++    cx, cz, rx, rz = POND
++    return kit.ellipse_rects(h.x(cx), cz, rx, rz, band=4.75, quant=1.0)
++
++
++# =================================================================== terraces
++def _terraces(b, h: Half) -> None:
++    """The hill itself: blocks of it, round the places inside it."""
++    top = EARTH
++    # the first step, from the hall out to the dragon's neck
++    voids = [h.r(0, 54, -48, 48), h.r(54, 262, *TUN), h.r(7.5, 15.5, 48, 70), h.r(*TRENCH),
++             h.r(89, 97, 27, 29), h.r(*KILNS), h.r(113, 121, 40, 42), h.r(*LILY),
++             h.r(0, 78, -62, -58)]
++    for piece in carve(h.r(0, 262, -62, 70), voids):
++        slab(b, piece, L1, L1, top, studs=True)
++    for piece in carve(h.r(0, 62, 70, 72), [h.r(7.5, 15.5, 70, 72)]):
++        slab(b, piece, L1, L1, top, studs=True)
++    slab(b, h.r(62, 78, -60, -58), L1, L1, top, studs=True)
++    slab(b, h.r(*LILY), 8.0, 8.0, STONE, studs=True)
++    # the second, behind the wave; the third, behind the nests
++    slab(b, h.r(0, 78, -156.4, -60), L2, L2, top, studs=True)
++    slab(b, h.r(0, 58, -60, -58), L2, L2, top, studs=True)
++    for u0, u1, ze in E2:
++        slab(b, h.r(u0, u1, ze - BACK, -62), L1, L1, top, studs=True)
++        slab(b, h.r(u0, u1, -156.4, ze - BACK), L2, L2, top, studs=True)
++    for u0, u1, ze in E3:
++        if ze - BACK > -156.4:
++            slab(b, h.r(u0, u1, -214, ze - BACK), L3, L3 - L2, top, studs=True)
++        else:
++            slab(b, h.r(u0, u1, ze - BACK, -156.4), L2, L2, top, studs=True)
++            slab(b, h.r(u0, u1, -214, ze - BACK), L3, L3 - L2, top, studs=True)
++    slab(b, h.r(0, 298, -214, -156.4), L2, L2, SOIL)
++    # the dragon's garden, north of its head; the bank down to the tail pond
++    slab(b, h.r(262, 298, -62, -20), L1, L1, top, studs=True)
++    for u0, u1, z0, z1, y in ((208, 262, 70, 78, 12.0), (208, 262, 78, 84, 8.0), (208, 262, 84, 90, 4.0)):
++        slab(b, h.r(u0, u1, z0, z1), y, y, GRASS, studs=True, material="grass")
++
++
++def _viaduct(b, h: Half, u0, u1, ze, y, wall, trim, gap=False, back=BACK) -> None:
++    """One bay of a leaning viaduct: the deck, the curl of its underside, the
++    rock at its back faced in dry stone, and the wavy parapet."""
++    slab(b, h.r(u0, u1, ze - back, ze), y, 2.0, STONE, studs=True)
++    hbox(h, u0, u1, y - 3.4, y - 2.0, ze - 1.4, ze, STONE_LIGHT)
++    xm, w = h.x((u0 + u1) / 2.0), u1 - u0
++    depth = back + 1.6
++    shape(b, "mosaic_curl", xm, y - 7.0, ze - depth / 2.0, w, 10.0, depth, wall, dec="mosaic_stone")
++    hskin(h, "z+", ze - back, u0, u1, y - 12.0, y - 5.0, wall, "mosaic_stone", cell=9.0, tall=7.0)
++    if gap:
++        return
++    n = max(1, int(round(w / 6.0)))
++    hbox(h, u0, u1, y, y + 1.6, ze - 1.3, ze - 0.1, STONE_LIGHT)
++    for i in range(n):
++        shape(b, "mosaic_wave", h.x(u0 + w * (i + 0.5) / n), y + 2.3, ze - 0.7, w / n, 1.6, 1.2, trim, dec="mosaic_tile")
++
++
++def _prop(b, h: Half, u, ze, y, c=STONE, dec="mosaic_stone", lean=3.2, tall=10.0) -> None:
++    """One of the leaning columns: its foot out in the open, its head under
++    the edge of the deck at ``y``."""
++    x = h.x(u)
++    top = y - 2.0
++    shape(b, "mosaic_lean", x, top - tall / 2.0, ze + 0.2, lean * 2.0, tall, lean, c, yaw=math.pi / 2.0, dec=dec)
++    ghost(b, x - 1.25, x + 1.25, top - tall, top - tall + 6.6, ze + 0.2, ze + 3.0)
++    ghost(b, x - 1.25, x + 1.25, top - tall + 6.6, top, ze - 2.6, ze + 0.6)
++
++
++def _viaducts(b, h: Half) -> None:
++    """The three leaning colonnades, one along the edge of each step."""
++    trims = (TURQ, LEMON, h.colour, ORANGE, COBALT)
++    for k, (u0, u1, ze) in enumerate(E1):
++        # (the potters' arcade is deeper: the rock behind it is a straight wall)
++        _viaduct(b, h, u0, u1, ze, L1, STONE, trims[k % 5], gap=(u0 == STREET[0]), back=ze - 70.0)
++        if u0 != STREET[0]:
++            _prop(b, h, u0 + 0.9 if u0 == 62 else u0, ze, L1)
++    _prop(b, h, 207.0, 80.0, L1)
++    for k, (u0, u1, ze) in enumerate(E2):
++        if u0 >= 276:
++            slab(b, h.r(u0, u1, ze - BACK, ze), L2, 2.0, STONE, studs=True)
++            continue
++        _viaduct(b, h, u0, u1, ze, L2, STONE_DARK, trims[(k + 2) % 5], gap=(u0 == STREET[0]))
++        if u0 not in (78, STREET[0], 172):
++            _prop(b, h, u0, ze, L2)
++    for k, (u0, u1, ze) in enumerate(E3):
++        _viaduct(b, h, u0, u1, ze, L3, STONE, trims[(k + 4) % 5], gap=(u0 in (STREET[0], 262)))
++        if u0 not in (0, STREET[0], 172, 262, 276):
++            _prop(b, h, u0, ze, L3)
++
++
++# ===================================================================== cistern
++def _cistern(b: kit.RelayArea) -> None:
++    """The park's rain water, under the hall: a drowned forest of columns,
++    lit through glass eyes in the floor above."""
++    wall_c = "#2a9aa0"
++    doors = [(30.5, 38.5, 0.0, 9.6)]
++    for sx in (-1, 1):
++        holed_wall(b, "z", sx * 53.0, 2.0, -48.0, 48.0, CIST - 1.0, L1, wall_c, holes=doors)
++        arch(b, "z", sx * 53.0, 2.0, 30.5, 38.5, 0.0, 9.6, wall_c, dec="mosaic_tile")
++    holed_wall(b, "x", -47.0, 2.0, -52.0, 52.0, CIST - 1.0, L1, wall_c)
++    holed_wall(b, "x", 47.0, 2.0, -52.0, 52.0, CIST - 1.0, L1, wall_c,
++               holes=[(-15.5, -7.5, 0.0, 9.6), (7.5, 15.5, 0.0, 9.6)])
++    slab(b, rect(-52, 52, -46, 46), CIST, 1.0, "#1f7f8c", studs=True)
++    kit.water_sheet(b, rect(-52, 52, -46, 46), WATER_Y, "#2fd0d8", alpha=0.5)
++    lines = [r for r in ROWS if abs(r) < 46.0]
++    for x in lines:
++        for z in lines:
++            if abs(x) < 6.0 and abs(z) < 6.0:
++                continue
++            shape(b, "mosaic_column", x, 0.0, z, 3.6, 16.0, 3.6, "#d8f0ea", dec="mosaic_tile")
++            ghost(b, x - 1.45, x + 1.45, CIST, 8.0, z - 1.45, z + 1.45)
++            box(b, x - 1.7, x + 1.7, 8.0, L1, z - 1.7, z + 1.7, "#bfe6e0")
++    for i, a in enumerate(lines):
++        for c0, c1 in zip(lines, lines[1:]):
++            if abs(c0 + c1) < 0.1 and abs(a) < 6.0:
++                continue
++            arch(b, "x", a, 1.6, c0 + 1.7, c1 - 1.7, 6.4, L1, "#a8dcd8", dec="mosaic_tileb")
++            arch(b, "z", a, 1.6, c0 + 1.7, c1 - 1.7, 6.4, L1, "#a8dcd8", dec="mosaic_tileb")
++    for h in halves(b):
++        # up to the tunnel, and up to the grotto behind the waterfall
++        hstairs(h, "x", 36.0, 52.0, 30.5, 38.5, CIST, 0.0, "#e8f4ec", CIST, riser="mosaic_risers")
++        hstairs(h, "z", 28.0, 46.0, 7.5, 15.5, CIST, 0.0, "#e8f4ec", CIST, riser="mosaic_risers")
++        for u in (54.0,):
++            hbox(h, 52.0, u, -0.6, 0.0, 30.5, 38.5, "#e8f4ec")
++        hbox(h, 7.5, 15.5, -0.6, 0.0, 46.0, 48.0, "#e8f4ec")
++
++
++# ======================================================================== hall
++def _hall(b: kit.RelayArea) -> None:
++    """The Hall of a Hundred Columns: ten rows of ten, less the four over the
++    Eye; dished ceilings with a sun in each; a porch down each side behind a
++    wavy screen, where the teams come in."""
++    floor = carve(rect(-HX, HX, -HX, HX), list(EYE))
++    for piece in floor:
++        slab(b, piece, HALL_Y, 2.0, "#f0dcb4", studs=True)
++    suns = ("mosaic_sun1", "mosaic_sun2", "mosaic_sun4", "mosaic_sun3")
++    for i, x in enumerate(ROWS):
++        for j, z in enumerate(ROWS):
++            if abs(x) < 6.0 and abs(z) < 6.0:
++                continue
++            team = "red" if x < 0 else "blue"
++            shape(b, "mosaic_column", x, HALL_Y + 5.75, z, 4.7, 11.5, 4.7, PLASTER)
++            ghost(b, x - 1.9, x + 1.9, HALL_Y, HALL_Y + 11.5, z - 1.9, z + 1.9)
++            tiled(b.cyl([x, HALL_Y + 1.9, z], [4.8, 3.8, 4.8], "#ffffff"),
++                  MIX[team] if (i + j) % 3 == 0 else "mosaic_plate")
++    wells = [h.r(*WELL) for h in halves(b)]
++    for i in range(9):
++        for j in range(9):
++            x, z = PITCH * (i - 4), PITCH * (j - 4)
++            if i == 4 and j == 4:
++                continue
++            if any(w[0] - 4 < x < w[1] + 4 and w[2] < z < w[3] for w in wells):
++                continue
++            shape(b, "mosaic_dish", x, PLAZA - 3.3, z, PITCH, 2.4, PITCH, PLASTER,
++                  dec=suns[(abs(i - 4) + abs(j - 4) * 2 + (i * j) % 2) % 4])
++    # the roof is the plaza; its rim is a frieze of waves
++    for piece in carve(rect(-60, 60, -60, 60), list(EYE) + wells):
++        slab(b, piece, PLAZA, 2.0, "#ecca94", studs=True)
++    for sx in (-1, 1):
++        box(b, *sorted((sx * 55.5, sx * 58.5)), 25.4, 28.0, -58.5, 58.5, PLASTER)
++        skin(b, "x+" if sx > 0 else "x-", sx * 58.5, -58.5, 58.5, 25.4, 30.0, GROUT,
++             ["mosaic_wave", "mosaic_wave"] if sx > 0 else ["mosaic_ember", "mosaic_ember"], cell=5.2)
++    box(b, -55.5, 55.5, 25.4, 28.0, 55.5, 58.5, PLASTER)
++    box(b, -55.5, 55.5, 24.0, 28.0, -58.5, -55.5, PLASTER)
++    for h in halves(b):
++        hskin(h, "z+", 58.5, 0.0, 58.5, 25.4, 30.0, GROUT, WAVES[h.team], cell=5.2)
++        _porch(b, h)
++        # up to the plaza
++        hstairs(h, "x", 34.0, 8.0, WELL[2], WELL[3], HALL_Y, PLAZA, "#f6e6c4", HALL_Y, riser=RISER[h.team])
++    # the rock at the back of the hall, in tile
++    skin(b, "z+", -58.0, -57.5, 57.5, HALL_Y, 25.0, GROUT,
++         ["mosaic_plate", "mosaic_fish", "mosaic_plate", "mosaic_lizard", "mosaic_plate", "mosaic_flower"], cell=5.5)
++
++
++def _porch(b, h: Half) -> None:
++    for z0, z1 in ((-58.0, -51.75), (-51.75, -40.25), (-40.25, -28.75), (-17.25, -5.75), (5.75, 17.25), (28.75, 40.25), (40.25, 51.75), (51.75, 58.0)):
++        hbox(h, 39.4, 41.1, HALL_Y, HALL_Y + 7.0, z0, z1, PLASTER)
++        for facing, at in (("out", 41.1), ("in", 39.4)):
++            hskin(h, facing, at, z0, z1, HALL_Y, HALL_Y + 7.0, GROUT, MIX[h.team] if facing == "out" else "mosaic_plate",
++                  cell=5.8, tall=7.0)
++        shape(b, "mosaic_wave", h.x(40.25), HALL_Y + 8.3, (z0 + z1) / 2.0, z1 - z0, 2.6, 1.7, GROUT,
++              yaw=math.pi / 2.0, dec="mosaic_plate")
++    for z in (-46.0, -34.5, -23.0, -11.5, 11.5, 23.0, 34.5, 46.0):
++        b.muster(h.team, h.x(46.0), HALL_Y, z, h.yaw_out, size=6.5)
++    # two steps down to the avenue, the whole width of the porch
++    hbox(h, HX, 61.0, L1, 13.0, -46.0, 46.0, STONE_LIGHT, studs=True)
++    hskin(h, "out", 61.0, -46.0, 46.0, L1, 13.0, GROUT, RISER[h.team], cell=7.0, tall=1.0)
++    hskin(h, "out", 58.0, -46.0, 46.0, 13.0, 14.0, GROUT, RISER[h.team], cell=7.0, tall=1.0)
++
++
++# ======================================================================= plaza
++SERP = ("mosaic_sea", "mosaic_candy", "mosaic_fire", "mosaic_leaf", "mosaic_candy")
++
++
++def _plaza(b: kit.RelayArea) -> None:
++    for h in halves(b):
++        # the bench along the west (east) rim, a gap in the middle to go over
++        bench(b, "z", h.x(54.4), -54.0, 10, h.sx, PLAZA, SERP)
++        bench(b, "z", h.x(54.4), 9.0, 10, h.sx, PLAZA, SERP, first=2)
++        # and along the front, over the sea
++        bench(b, "x", 54.4, 4.5, 11, 1, PLAZA, SERP, sgn=h.sx, first=1)
++        # the stairwell's rail
++        hbox(h, 8.0, 31.0, PLAZA, PLAZA + 2.4, WELL[3], WELL[3] + 1.0, PLASTER)
++        hbox(h, 8.0, 31.0, PLAZA, PLAZA + 2.4, WELL[2] - 1.0, WELL[2], PLASTER)
++        hbox(h, 30.0, 31.0, PLAZA, PLAZA + 2.4, WELL[2], WELL[3], PLASTER)
++        hskin(h, "z+", WELL[3] + 1.0, 8.0, 31.0, PLAZA, PLAZA + 2.4, GROUT, RISER[h.team], cell=7.6, tall=2.4)
++    # down to the second step at the back
++    stairs(b, "z", -72.0, -60.0, -40.0, 40.0, L2, PLAZA, STONE_LIGHT, L2)
++    # the Eye: a well through plaza and hall to the water
++    for y in (PLAZA, HALL_Y):
++        for x0, x1, z0, z1 in ((-12.0, -10.0, -6.5, -2.6), (-12.0, -10.0, 2.6, 6.5), (10.0, 12.0, -6.5, -2.6), (10.0, 12.0, 2.6, 6.5),
++                               (-10.0, -6.5, -8.5, -6.5), (6.5, 10.0, -8.5, -6.5), (-10.0, -6.5, 6.5, 8.5), (6.5, 10.0, 6.5, 8.5),
++                               (-6.5, 6.5, -12.0, -10.0), (-6.5, 6.5, 10.0, 12.0)):
++            tiled(box(b, x0, x1, y, y + 2.0, z0, z1, GROUT), "mosaic_candy")
++
++
++# ================================================================= water stair
++def _water_stair(b: kit.RelayArea) -> None:
++    """South of the hall the hill drops to the gate in a double stair, a
++    cascade down the middle of it, two grottoes behind the falling water."""
++    for z0, z1, y in ((72.0, 78.0, 9.6), (78.0, 84.0, 6.6), (84.0, 90.0, 3.6)):
++        tiled(box(b, -6.0, 6.0, 0.0, y, z0, z1, GROUT), "mosaic_sea")
++    for h in halves(b):
++        slab(b, h.r(7.5, 15.5, 46.0, 72.0), L1, 2.0, STONE, studs=True)
++        arch(b, "x", 71.0, 2.0, *h.xs(7.5, 15.5), 0.0, 10.0, STONE, dec="mosaic_stone")
++        hstairs(h, "z", 100.0, 72.0, 18.0, 32.0, 0.0, L1, STONE_LIGHT, 0.0, riser=RISER[h.team])
++        hskin(h, "z+", 72.0, 32.0, 62.0, 0.0, L1, STONE, "mosaic_stone", cell=9.0, tall=6.0)
++
++
++def _gate_court(b: kit.RelayArea) -> None:
++    pass
++
++
++def _tower(b: kit.RelayArea) -> None:
++    pass
++
++
++# ==================================================================== tunnel
++def _tunnel(b, h: Half) -> None:
++    """Under the avenue, level with the street: from the cistern's door to
++    the dragon's belly, with a stair down from the porch and the back door of
++    the kilns opening off it."""
++    slab(b, h.r(54, 262, *TUN), L1, 2.0, EARTH, studs=True)
++    slab(b, h.r(92, 98, 19, 29), L1, 2.0, EARTH, studs=True)
++    slab(b, h.r(113, 121, 40, 42), L1, 2.6, EARTH, studs=True)
++    hstairs(h, "x", 88.0, 66.0, 19.0, 27.0, 0.0, L1, STONE_LIGHT, 0.0, riser=RISER[h.team])
++
++
++def _kilns(b, h: Half) -> None:
++    u0, u1, z0, z1 = KILNS
++    holed_wall(b, "x", 69.0, 2.0, *h.xs(u0, u1), 0.0, 15.0, TERRA,
++               holes=[(*h.xs(a, a + 8.0), -1.0, 9.0) for a in (94.0, 113.0, 132.0)])
++    third = (u1 - u0) / 3.0
++    for k, y in enumerate((16.0, 18.0, 16.0)):
++        slab(b, h.r(u0 + third * k, u0 + third * (k + 1), z0, 70.0), y, 1.6, TERRA, studs=True)
++    for zz in (z0, ):
++        hbox(h, u0, u1, L1, 14.4, zz, zz + 1.5, TERRA)
++    for uu in (u0, u1 - 1.5):
++        hbox(h, uu, uu + 1.5, L1, 14.4, z0 + 1.5, 68.0, TERRA)
++    hstairs(h, "z", 32.0, 42.0, 110.0, 124.0, L1, 18.0, STONE_LIGHT, L1)
++    hstairs(h, "z", 76.0, 70.0, 94.0, 104.0, L1, 16.0, STONE_LIGHT, L1)
++
++
++def _avenue(b, h: Half) -> None:
++    hpaint(h, 64.0, 176.0, -5.0, 5.0, L1, GROUT, WAVES[h.team], cell=10.0)
++    for side in (-1, 1):
++        bench(b, "x", side * 18.0, 100.0 if side > 0 else 82.0, 10, side, L1, SERP, sgn=h.sx)
++
++
++def _stair_street(b, h: Half) -> None:
++    a, c = STREET
++    hstairs(h, "z", 108.0, 84.0, a, c, 0.0, L1, STONE_LIGHT, 0.0)
++    hstairs(h, "z", -50.0, -74.0, a, c, L1, L2, STONE_LIGHT, L1)
++    hstairs(h, "z", -126.0, -150.0, a, c, L2, L3, STONE_LIGHT, L2)
++    hstairs(h, "z", -36.0, -60.0, 64.0, 76.0, L1, L2, STONE_LIGHT, L1)
++
++
++# =================================================================== the dragon
++def back_top(z: float) -> float:
++    """How high the dragon's back is at z (a tread at a time)."""
++    if z < 20.0:
++        return CROWN
++    if z < 62.0:
++        return CROWN - 1.3333 * (math.floor((z - 20.0) / 4.6667 + 1e-6) + 1)
++    return 34.0 - 1.3333 * (math.floor((z - 62.0) / 7.3333 + 1e-6) + 1)
++
++
++def back_treads() -> List[Tuple[float, float, float]]:
++    out = []
++    for k in range(9):
++        out.append((20.0 + k * 42.0 / 9.0, 20.0 + (k + 1) * 42.0 / 9.0, CROWN - (k + 1) * 12.0 / 9.0))
++    for k in range(12):
++        z0 = 62.0 + k * 88.0 / 12.0
++        if z0 >= 141.0:
++            break
++        out.append((z0, min(141.0, z0 + 88.0 / 12.0), 34.0 - (k + 1) * 16.0 / 12.0))
++    return out
++
++
++def _head(b, h: Half) -> None:
++    """The jaws: the grand stair and the tongue up into them, the flag on its
++    dish, teeth, the skull over it, a door in each gill and one in the
++    throat."""
++    s, sd, sl = SKIN[h.team], SKIN_DARK[h.team], SKIN_LIGHT[h.team]
++    # the lower jaw
++    hbox(h, 206.0, 250.0, L1, MOUTH, -20.0, 20.0, s, studs=True)
++    for side in (-1, 1):
++        lo, hi = sorted((side * 7.0, side * 18.0))
++        hstairs(h, "x", 182.0, 206.0, lo, hi, L1, MOUTH, STONE_LIGHT, L1, riser=RISER[h.team])
++    hstairs(h, "x", 180.0, 206.0, -5.6, 5.6, L1, MOUTH, "#f46a9a", L1, riser="mosaic_tongue")
++    # the cheeks, with the gills in them
++    for side in (-1, 1):
++        at = side * 18.3
++        holed_wall(b, "x", at, 3.4, *h.xs(228.0, 250.0), MOUTH, 36.0, s, holes=[(*h.xs(236.0, 244.0), MOUTH - 1, 30.0)])
++        z0, z1 = sorted((side * 20.0, side * 29.0))
++        hstairs(h, "x", 214.0, 236.0, z0, z1, L1, MOUTH, STONE_LIGHT, L1, riser=RISER[h.team])
++        hbox(h, 236.0, 250.0, L1, MOUTH, z0, z1, STONE_LIGHT, studs=True)
++    holed_wall(b, "z", h.x(249.0), 2.0, -16.6, 16.6, MOUTH, 36.0, s, holes=[(-5.0, 5.0, MOUTH - 1, 31.0)])
++    # the upper jaw and the skull
++    hole = h.r(238.0, 246.0, -4.0, 4.0)
++    for piece in carve(h.r(226.0, 262.0, -20.0, 20.0), [hole]):
++        slab(b, piece, CROWN, 10.0, s, studs=True)
++    hbox(h, 214.0, 226.0, 36.0, 44.0, -18.0, 18.0, s, studs=True)
++    hbox(h, 204.0, 214.0, 36.0, 42.0, -15.0, 15.0, s, studs=True)
++    hbox(h, 198.0, 204.0, 35.0, 41.0, -12.0, 12.0, s, studs=True)
++    top = kit.pedestal(b, h.x(230.0), 0.0, MOUTH, h.colour, h.neon, base=PLASTER, wide=18.0, top_w=12.0)
++    b.flag(h.team, h.x(230.0), top, 0.0)
++    del sd, sl
++
++
++def _neck(b, h: Half) -> None:
++    """Down inside the neck: the throat, a landing, the stair to the belly."""
++    s = SKIN[h.team]
++    # either side of the throat
++    for z0, z1 in ((-20.0, -5.0), (5.0, 20.0)):
++        hbox(h, 250.0, 262.0, L1, 36.0, z0, z1, s)
++    hbox(h, 250.0, 262.0, 32.0, 36.0, -5.0, 5.0, s)
++    # the block of the neck itself, round the landing and the stair
++    hbox(h, 262.0, 298.0, 0.0, CROWN, -20.0, -8.0, s, studs=True)
++    hbox(h, 289.0, 298.0, 0.0, CROWN, -8.0, 20.0, s, studs=True)
++    hbox(h, 289.0, 298.0, 0.0, 30.0, 20.0, 28.0, s)
++    hbox(h, 262.0, 271.0, 0.0, 32.0, 5.0, 20.0, s)
++    hbox(h, 262.0, 271.0, 0.0, 30.0, 20.0, 28.0, s)
++    hbox(h, 262.0, 271.0, 0.0, 32.0, -8.0, -5.0, s)
++    hbox(h, 262.0, 271.0, 0.0, L1, -5.0, 5.0, s)
++    hbox(h, 271.0, 289.0, 0.0, L1, -8.0, 8.0, STONE_LIGHT, studs=True)
++    hbox(h, 262.0, 289.0, 32.0, CROWN, -8.0, 20.0, s, studs=True)
++    hstairs(h, "x", 271.0, 250.0, -5.0, 5.0, L1, MOUTH, STONE_LIGHT, L1, riser=RISER[h.team])
++    hstairs(h, "z", 28.0, 8.0, 271.0, 289.0, 0.0, L1, STONE_LIGHT, 0.0, riser=RISER[h.team])
++
++
++def _belly(b, h: Half) -> None:
++    """The gallery in the belly."""
++    s = SKIN[h.team]
++    z0, z1 = BELLY_Z
++    # the inner flank: the tunnel's door, windows where it stands clear of the
++    # hill, a door out to the pond
++    holed_wall(b, "z", h.x(265.0), 6.0, z0, z1, 0.0, 16.0, s,
++               holes=[(TUN[0], TUN[1], -1.0, 10.0), (88.0, 95.0, 2.8, 9.0), (100.0, 107.0, 2.8, 9.0),
++                      (113.0, 122.0, -1.0, 9.6), (127.0, 134.0, 2.8, 9.0)])
++    hbox(h, 291.0, 298.0, 0.0, 16.0, z0, z1, s)
++    hbox(h, 268.0, 271.0, 0.0, 16.0, z0 - 0.0, z0 + 0.6, s)
++    hbox(h, 262.0, 298.0, 0.0, 16.0, z1, 141.0, s)
++
++
++def _back(b, h: Half) -> None:
++    """The back: a stair a stride deep all the way from the nape to the tail,
++    spines down both sides of it, the flanks falling away in tiers."""
++    s, sl = SKIN[h.team], SKIN_LIGHT[h.team]
++    for k, (z0, z1, y) in enumerate(back_treads()):
++        under = 30.0 if z0 < 27.9 else 16.0
++        if z0 < 28.0 < z1:
++            hbox(h, 270.0, 290.0, 30.0, y, z0, 28.0, s, studs=True)
++            hbox(h, 270.0, 290.0, 16.0, y, 28.0, z1, s, studs=True)
++        else:
++            hbox(h, 270.0, 290.0, under, y, z0, z1, s, studs=True)
++        s1, s2 = max(y - 5.0, 17.4), max(y - 11.0, 16.0)
++        for a, c, t in ((266.0, 270.0, s1), (290.0, 294.0, s1), (262.0, 266.0, s2), (294.0, 298.0, s2)):
++            base = 30.0 if z0 < 27.9 else 16.0
++            if t > base + 0.01:
++                hbox(h, a, c, base, t, z0, z1, sl if t == s1 else s, studs=True)
++
++
++def _tail(b, h: Half) -> None:
++    s = SKIN[h.team]
++    for u, z, w, d, y in TAIL:
++        hbox(h, u - w / 2.0, u + w / 2.0, 0.0, y, z - d / 2.0, z + d / 2.0, s, studs=True)
++    for piece in _pond_rects(h):
++        slab(b, piece, -1.8, 1.0, TEAL, studs=True)
++        kit.water_sheet(b, piece, -0.35, WATER, alpha=0.6)
++
++
++def _high_viaduct(b, h: Half) -> None:
++    n = 8
++    for k in range(n):
++        z0, z1 = -150.0 + 130.0 * k / n, -150.0 + 130.0 * (k + 1) / n
++        y = L3 + 10.0 * (k + 1) / n
++        slab(b, h.r(262, 274, z0, z1), y, 2.0, STONE_LIGHT, studs=True)
++
++
++def _bank(b, h: Half) -> None:
++    """The hill behind the dragon and down each side of the park."""
++    rng = random.Random(0xD2AC)
++    for z0 in range(-150, 214, 14):
++        z1 = min(214, z0 + 14)
++        foot = L2 if z1 <= -74 else (L1 if z1 <= -18 else (28.0 if z0 < 60 else max(8.0, 24.0 - (z0 - 60) * 0.12)))
++        a = rng.uniform(-1.5, 1.5)
++        for u0, u1, rise in ((298.0, 306.0 + a, 5.0), (306.0 + a, 332.0, 11.0)):
++            hbox(h, u0, u1, 0.0, foot + rise + rng.uniform(-1.0, 1.0), float(z0), float(z1), GRASS_DARK, studs=True)
++
++
++def _lily_garden(b, h: Half) -> None:
++    u0, u1, z0, z1 = LILY
++    hstairs(h, "z", z1 - 7.0, z1, u0 + 14.0, u0 + 26.0, 8.0, L1, STONE_LIGHT, 8.0)
++    hstairs(h, "z", z0 + 7.0, z0, u0 + 14.0, u0 + 26.0, 8.0, L1, STONE_LIGHT, 8.0)
++
++
++def _upper_garden(b, h: Half) -> None:
++    pass
++
++
++def _tile_street(b, h: Half) -> None:
++    pass
++
++
++def _top_terrace(b, h: Half) -> None:
++    pass
++
++
++def _outposts(b, h: Half) -> None:
++    for z in (-4.5, 4.5):
++        b.outpost(h.team, h.x(188.0), 0.0, 118.0 + z, h.yaw_in)
++        b.outpost(h.team, h.x(188.0), L2, -112.0 + z, h.yaw_in)
++    b.outpost(h.team, h.x(196.0), 0.0, 118.0, h.yaw_in)
++    b.outpost(h.team, h.x(196.0), L2, -112.0, h.yaw_in)
++
++
++# ======================================================================== edge
++def _edge(b: kit.RelayArea) -> None:
++    hx, hz, m = HALF[0], HALF[1], b.margin
++    for sx in (-1, 1):
++        ghost(b, sx * hx, sx * (hx + 2.0), 0.0, 120.0, -hz - m, hz + m)
++    for sz in (-1, 1):
++        ghost(b, -hx, hx, 0.0, 120.0, sz * hz, sz * (hz + 2.0))
++
++
++def _backdrop(b: kit.RelayArea) -> None:
++    pass
++
++
++def _landmarks(b: kit.RelayArea) -> None:
++    b.landmark(0.0, 0.0, "the Hall of a Hundred Columns")
++    b.camera(-150.0, 46.0, 60.0, -250.0, 30.0, 0.0)
++    b.camera(0.0, 80.0, 190.0, 0.0, 20.0, 0.0)
+diff --git a/app/models/areas/blackout_relay/mosaic.py b/app/models/areas/blackout_relay/mosaic.py
+new file mode 100644
+index 0000000..8389b66
+--- /dev/null
++++ b/app/models/areas/blackout_relay/mosaic.py
+@@ -0,0 +1,10 @@
++"""Parc del Drac: what the website and the join shuffle know about it."""
++from __future__ import annotations
++
++AREA = {
++    "name": "Parc del Drac",
++    "blurb": "A hillside park by an architect who could not abide a straight line, every inch of it "
++             "broken tile. Muster in the Hall of a Hundred Columns (count them), under the plaza and "
++             "its serpent bench, and take the flags out of the jaws of two mosaic dragons -- up the "
++             "tongue, along the spines, or up from the cistern through the belly.",
++}
+diff --git a/static/js/worlds/blackout_relay/mosaic.js b/static/js/worlds/blackout_relay/mosaic.js
+new file mode 100644
+index 0000000..7f7e2c0
+--- /dev/null
++++ b/static/js/worlds/blackout_relay/mosaic.js
+@@ -0,0 +1,476 @@
++/* Parc del Drac -- the sculpted shapes, the broken-tile painters, the sounds,
++   the moving scenery, the arrival scene and the world-page picture of the
++   Blackout Relay's mosaic park (app/game/maps/relay/mosaic.py). */
++(function (global) {
++  'use strict';
++  var TAU = Math.PI * 2;
++
++  // ================================================================ shapes
++  /* The park's architect could not abide a straight line, and a box is all
++     straight lines, so what curves here is modelled: leaning columns, arches,
++     vaults, dished ceilings, the serpent bench.  Every one is baked once into
++     the unit cube, like the engine's own shapes (static/js/engine/shapes.js),
++     and drawn instanced by name; the map puts plain blocks behind them for
++     anybody to bump into. */
++  var G = global.Geometry;
++  function Mesh() { this.p = []; this.n = []; this.u = []; this.i = []; }
++  Mesh.prototype.v = function (p, n, u) {
++    this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.u.push(u[0], u[1]);
++    return this.p.length / 3 - 1;
++  };
++  Mesh.prototype.quad = function (a, b, c, d) { this.i.push(a, b, c, a, c, d); };
++  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
++  function unit(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
++  /* A surface given point by point: at(u, v) for u, v in 0..1.  ``out`` is a
++     point the surface faces away from (or, with ``inward``, towards). */
++  Mesh.prototype.sheet = function (nu, nv, at, uv, faces) {
++    var base = this.p.length / 3, e = 1e-3, r, s;
++    for (r = 0; r <= nv; r++) {
++      for (s = 0; s <= nu; s++) {
++        var u = s / nu, v = r / nv;
++        var u0 = Math.max(0, u - e), u1 = Math.min(1, u + e), v0 = Math.max(0, v - e), v1 = Math.min(1, v + e);
++        var a = at(u0, v), b = at(u1, v), c = at(u, v0), d = at(u, v1), p = at(u, v);
++        var n = unit(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - c[0], d[1] - c[1], d[2] - c[2]]));
++        var f = faces(p, u, v);
++        if (n[0] * f[0] + n[1] * f[1] + n[2] * f[2] < 0) n = [-n[0], -n[1], -n[2]];
++        this.v(p, n, uv ? uv(u, v, p) : [u, v]);
++      }
++    }
++    for (r = 0; r < nv; r++) {
++      for (s = 0; s < nu; s++) {
++        var q = base + r * (nu + 1) + s;
++        this.quad(q, q + 1, q + nu + 2, q + nu + 1);
++      }
++    }
++    return this;
++  };
++  Mesh.prototype.done = function (name) {
++    var p = this.p, n = this.n, x = this.i;
++    for (var t = 0; t < x.length; t += 3) {
++      var a = x[t] * 3, b = x[t + 1] * 3, c = x[t + 2] * 3;
++      var f = cross([p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]],
++                    [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]]);
++      if (f[0] * (n[a] + n[b] + n[c]) + f[1] * (n[a + 1] + n[b + 1] + n[c + 1]) + f[2] * (n[a + 2] + n[b + 2] + n[c + 2]) < 0) {
++        var s = x[t + 1]; x[t + 1] = x[t + 2]; x[t + 2] = s;
++      }
++    }
++    if (G && G.register) {
++      G.register(name, { positions: new Float32Array(p), normals: new Float32Array(n),
++                         uvs: new Float32Array(this.u), indices: new Uint16Array(x) });
++    }
++    return this;
++  };
++  function smooth(k) { k = k < 0 ? 0 : (k > 1 ? 1 : k); return k * k * (3 - 2 * k); }
++  function ramp(t, list) {
++    // a profile given as [t, value] pairs, eased between them
++    for (var i = 1; i < list.length; i++) {
++      if (t <= list[i][0]) {
++        var k = (t - list[i - 1][0]) / (list[i][0] - list[i - 1][0] || 1);
++        return list[i - 1][1] + (list[i][1] - list[i - 1][1]) * smooth(k);
++      }
++    }
++    return list[list.length - 1][1];
++  }
++
++  if (G && G.register) {
++    /* A leaning column: twice as wide as it is thick, its foot at -x and its
++       head at +x, fluted in a slow twist, the head flaring to carry. */
++    var LEAN = [[0, 0.98], [0.035, 0.98], [0.075, 0.74], [0.5, 0.66], [0.82, 0.68], [0.93, 0.86], [1, 1.0]];
++    new Mesh().sheet(24, 16, function (u, v) {
++      var a = u * TAU, r = ramp(v, LEAN) * (1 + 0.045 * Math.cos(8 * a + v * 5) * (v > 0.07 && v < 0.9 ? 1 : 0));
++      var c = -0.25 + 0.5 * (0.45 * smooth(v) + 0.55 * v);
++      return [c + Math.cos(a) * 0.25 * r, v - 0.5, Math.sin(a) * 0.5 * r];
++    }, null, function (p, u) { return [Math.cos(u * TAU), 0, Math.sin(u * TAU)]; }).done('mosaic_lean');
++
++    /* The same, upright: the hall's fat columns (the solid part is a plain
++       cylinder inside it). */
++    var STAND = [[0, 1.0], [0.05, 1.0], [0.08, 0.86], [0.3, 0.84], [0.72, 0.76], [0.84, 0.78], [0.94, 0.95], [1, 1.0]];
++    new Mesh().sheet(28, 16, function (u, v) {
++      var a = u * TAU, fl = v > 0.31 && v < 0.82 ? 1 : 0;
++      var r = 0.5 * ramp(v, STAND) * (1 - 0.035 * fl * (0.5 + 0.5 * Math.cos(16 * a)));
++      return [Math.cos(a) * r, v - 0.5, Math.sin(a) * r];
++    }, null, function (p, u) { return [Math.cos(u * TAU), 0, Math.sin(u * TAU)]; }).done('mosaic_column');
++
++    /* An arched opening: the square corners filled in down to the curve, so
++       a plain doorway between blocks reads as an arch.  Set it in the hole,
++       as deep as the wall. */
++    (function () {
++      var m = new Mesh(), n = 22;
++      var curve = function (x) { return -0.5 + 0.95 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * x), 3)), 0.5); };
++      [1, -1].forEach(function (side) {
++        m.sheet(n, 1, function (u, v) {
++          var x = -0.5 * Math.cos(u * Math.PI), y = curve(x);
++          return [x, y + (0.5 - y) * v, side * 0.5];
++        }, function (u, v, p) { return [p[0] * side + 0.5, p[1] + 0.5]; }, function () { return [0, 0, side]; });
++      });
++      m.sheet(n, 1, function (u, v) {
++        var x = -0.5 * Math.cos(u * Math.PI);
++        return [x, curve(x), v - 0.5];
++      }, null, function (p) { return [-p[0], -1, 0]; });
++      m.done('mosaic_arch');
++    })();
++
++    /* A barrel vault's underside, running along z: its springing at the
++       bottom of the box and its crown at the top. */
++    new Mesh().sheet(16, 1, function (u, v) {
++      var a = u * Math.PI, x = -0.5 * Math.cos(a);
++      return [x, -0.5 + Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * x), 2.3)), 0.5), v - 0.5];
++    }, null, function (p) { return [-p[0], -1, 0]; }).done('mosaic_vault');
++
++    /* The inside of a breaking wave: the wall at the back (-z) curling over
++       to the ceiling in front (+z). */
++    new Mesh().sheet(1, 12, function (u, v) {
++      var a = v * Math.PI / 2;
++      return [u - 0.5, -0.5 + Math.sin(a), -0.5 + (1 - Math.cos(a))];
++    }, null, function () { return [0, -1, 1]; }).done('mosaic_curl');
++
++    /* One bay of the hall's ceiling: a square plate with a dish sunk up into
++       it, all facing down, its picture printed right across. */
++    (function () {
++      var m = new Mesh(), R = 0.455;
++      var flat = function (u, v, p) { return [p[0] + 0.5, p[2] + 0.5]; };
++      m.sheet(32, 1, function (u, v) {
++        var a = u * TAU, c = Math.cos(a), s = Math.sin(a), k = 0.5 / Math.max(Math.abs(c), Math.abs(s));
++        var r = R + (k - R) * v;
++        return [c * r, -0.5, s * r];
++      }, flat, function () { return [0, -1, 0]; });
++      m.sheet(32, 7, function (u, v) {
++        var a = u * TAU, b = v * Math.PI / 2 * 0.985, r = R * Math.cos(b);
++        return [Math.cos(a) * r, -0.5 + Math.sin(b), Math.sin(a) * r];
++      }, flat, function (p) { return [-p[0], -0.4, -p[2]]; });
++      m.done('mosaic_dish');
++    })();
++
++    /* The serpent bench: a seat and its back following a wave, cut into the
++       four quarters of the wave (each its own cell of tiles, or the shards
++       would smear).  The wave is WL long and swings WA either side; the back
++       is on the +z side.  The box a quarter is drawn in is WL/4 by 4 by WD. */
++    (function () {
++      var WL = 18, WA = 3.1, WH = 4.0, WD = 10.0;
++      var PROF = [[-1.7, 0], [-1.7, 1.35], [-1.55, 1.6], [-0.15, 1.52], [0.05, 1.9], [0.3, 3.45], [0.5, 3.86],
++                  [0.82, 4.0], [1.1, 3.8], [1.2, 3.3], [1.2, 0]];
++      var len = [0], i;
++      for (i = 1; i < PROF.length; i++) len.push(len[i - 1] + Math.hypot(PROF[i][0] - PROF[i - 1][0], PROF[i][1] - PROF[i - 1][1]));
++      var total = len[len.length - 1];
++      for (var q = 0; q < 4; q++) {
++        (function (q) {
++          var m = new Mesh(), x0 = q * WL / 4, mid = x0 + WL / 8;
++          var place = function (u, k) {
++            var x = x0 + u * WL / 4, a = x / WL * TAU, z = WA * Math.sin(a), sl = WA * TAU / WL * Math.cos(a);
++            var nl = Math.hypot(sl, 1), nx = -sl / nl, nz = 1 / nl;
++            return [(x + nx * PROF[k][0] - mid) / (WL / 4), PROF[k][1] / WH - 0.5, (z + nz * PROF[k][0]) / WD];
++          };
++          for (var k = 0; k < PROF.length - 1; k++) {
++            (function (k) {
++              m.sheet(8, 1, function (u, v) {
++                var a = place(u, k), b = place(u, k + 1);
++                return [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v, a[2] + (b[2] - a[2]) * v];
++              }, function (u, v) { return [u, (len[k] + (len[k + 1] - len[k]) * v) / total]; },
++              function () {
++                var dn = PROF[k + 1][0] - PROF[k][0], dy = PROF[k + 1][1] - PROF[k][1];
++                return [0, dn, -dy];
++              });
++            })(k);
++          }
++          m.done('mosaic_bench' + q);
++        })(q);
++      }
++    })();
++
++    /* A twisted chimney: six flutes going one and a quarter times round. */
++    var CHIM = [[0, 0.98], [0.06, 0.98], [0.12, 0.74], [0.45, 0.62], [0.74, 0.8], [0.84, 0.98], [0.93, 0.86], [1, 0.05]];
++    new Mesh().sheet(36, 22, function (u, v) {
++      var a = u * TAU, tw = v * TAU * 1.25;
++      var r = 0.5 * ramp(v, CHIM) * (v > 0.05 && v < 0.97 ? 1 - 0.13 * (0.5 + 0.5 * Math.cos(6 * a + tw)) : 1);
++      return [Math.cos(a) * r, v - 0.5, Math.sin(a) * r];
++    }, null, function (p, u, v) { return [Math.cos(u * TAU), v > 0.93 ? 1.5 : 0, Math.sin(u * TAU)]; }).done('mosaic_chimney');
++
++    /* A mushroom of a cap: for chimneys, kiosks and the lodges' towers. */
++    var CAP = [[0, 0.36], [0.1, 0.42], [0.22, 0.86], [0.36, 1.0], [0.55, 0.93], [0.78, 0.66], [0.92, 0.36], [1, 0.03]];
++    new Mesh().sheet(28, 16, function (u, v) {
++      var a = u * TAU, r = 0.5 * ramp(v, CAP);
++      return [Math.cos(a) * r, v - 0.5, Math.sin(a) * r];
++    }, null, function (p, u, v) { return [Math.cos(u * TAU), v < 0.25 ? -0.6 : 0.8, Math.sin(u * TAU)]; }).done('mosaic_cap');
++
++    /* A spine of the dragon's back: a swept fin in the x-y plane, its tip
++       laid back toward -x, a little thicker at the root. */
++    (function () {
++      var m = new Mesh();
++      var bez = function (a, b, c, t) { var s = 1 - t; return [s * s * a[0] + 2 * s * t * b[0] + t * t * c[0], s * s * a[1] + 2 * s * t * b[1] + t * t * c[1]]; };
++      var lead = function (t) { return bez([0.5, -0.5], [0.34, 0.28], [-0.46, 0.5], t); };
++      var trail = function (t) { return bez([-0.38, -0.5], [-0.02, -0.12], [-0.46, 0.5], t); };
++      [1, -1].forEach(function (side) {
++        m.sheet(6, 10, function (u, v) {
++          var a = lead(v), b = trail(v), th = (1 - v * 0.75) * 0.5 * Math.pow(Math.sin(Math.min(1, u * 1.0) * Math.PI), 0.35);
++          return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, side * th * (u <= 0 || u >= 1 ? 0 : 1)];
++        }, function (u, v, p) { return [p[0] * side + 0.5, p[1] + 0.5]; }, function () { return [0, 0, side]; });
++      });
++      m.done('mosaic_fin');
++    })();
++
++    /* A palm frond: root at -z, arching over and down to its tip at +z,
++       leaflets cut into both edges; drawn on both faces. */
++    (function () {
++      var m = new Mesh(), n = 14;
++      var mid = function (t) { return [0, -0.5 + Math.sin(Math.min(1, t * 1.02) * Math.PI * 0.78) * 1.0, t - 0.5]; };
++      [1, -1].forEach(function (face) {
++        [1, -1].forEach(function (side) {
++          for (var k = 0; k < n; k++) {
++            var t0 = k / n, t1 = (k + 1) / n;
++            var w = 0.5 * Math.pow(Math.sin(Math.min(1, 0.08 + t0 * 0.95) * Math.PI), 0.6);
++            var a = mid(t0), b = mid(t1), lift = face * 0.004;
++            var tipZ = t1 - 0.5 + 0.09, drop = 0.16 + 0.1 * t0;
++            var n1 = unit([side * 0.35 * face, face, -0.25 * face]);
++            var i0 = m.v([a[0], a[1] + lift, a[2]], n1, [0.5, t0]);
++            var i1 = m.v([b[0], b[1] + lift, b[2]], n1, [0.5, t1]);
++            var i2 = m.v([side * w, b[1] - drop + lift, Math.min(0.5, tipZ)], n1, [0.5 + side * 0.5, t1]);
++            m.i.push(i0, i1, i2);
++          }
++        });
++      });
++      m.done('mosaic_frond');
++    })();
++
++    /* A snail's shell, seen from its side: a tube coiled two and a half
++       times round into its middle, the mouth at the bottom. */
++    (function () {
++      var m = new Mesh(), TURNS = 2.6;
++      var spine = function (t) {
++        var a = -Math.PI / 2 - t * TURNS * TAU, R = 0.315 * Math.pow(1 - t, 1.15);
++        return { a: a, R: R, r: 0.185 * Math.pow(1 - t, 0.85) + 0.012 };
++      };
++      for (var k = 0; k < 8; k++) {
++        (function (k) {
++          m.sheet(12, 10, function (u, w) {
++            var v = (k + w) / 8, s = spine(v), b = u * TAU, rr = s.R + Math.cos(b) * s.r;
++            // the coils stand out more toward the middle, as a shell's do
++            var bulge = 0.5 * (0.62 + 0.38 * Math.sin(Math.min(1, v * 1.3) * Math.PI / 2));
++            return [Math.cos(s.a) * rr, Math.sin(s.a) * rr, Math.sin(b) * (s.r / 0.2) * bulge * 0.62];
++          }, function (u, w) { return [w, u]; }, function (p, u, w) {
++            var s = spine((k + w) / 8), b = u * TAU;
++            return [Math.cos(s.a) * Math.cos(b), Math.sin(s.a) * Math.cos(b), Math.sin(b)];
++          });
++        })(k);
++      }
++      m.done('mosaic_shell');
++    })();
++
++    /* A wavy edge: a plate whose top is one long wave (a parapet, an eave, a
++       row of icing when it is hung upside down). */
++    (function () {
++      var m = new Mesh(), n = 14;
++      var top = function (x) { return 0.5 - 0.27 * (1 - Math.cos((x + 0.5) * TAU)); };
++      [1, -1].forEach(function (side) {
++        m.sheet(n, 1, function (u, v) { return [u - 0.5, -0.5 + (top(u - 0.5) + 0.5) * v, side * 0.5]; },
++                function (u, v, p) { return [p[0] * side + 0.5, p[1] + 0.5]; }, function () { return [0, 0, side]; });
++      });
++      m.sheet(n, 1, function (u, v) { return [u - 0.5, top(u - 0.5), v - 0.5]; }, null, function () { return [0, 1, 0]; });
++      [1, -1].forEach(function (side) {
++        m.sheet(1, 1, function (u, v) { return [side * 0.5, -0.5 + (top(side * 0.5) + 0.5) * v, u - 0.5]; }, null,
++                function () { return [side, 0, 0]; });
++      });
++      m.sheet(1, 1, function (u, v) { return [u - 0.5, -0.5, v - 0.5]; }, null, function () { return [0, -1, 0]; });
++      m.done('mosaic_wave');
++    })();
++  }
++
++  // =============================================================== painters
++  /* Trencadis: pictures laid in broken tile.  ``shards`` cuts a cell into
++     irregular pieces (the nearest of a jittered grid of seeds, wrapped round
++     so one cell joins the next), gives each piece a colour out of the region
++     of the picture it lies in, tilts it a little so no two catch the light
++     alike, and runs grout along every edge -- between pieces, and round the
++     picture's own shapes, the way a tiler cuts to a line.
++
++       n       pieces across the cell            w      half the grout, pixels
++       pic     (x, y) -> the region there, x and y in 0..1, y down
++       regions a palette (list of colours) for each region; null leaves the
++               part's own colour showing through, toned piece by piece
++       tone    how much the pieces vary          grout  its colour */
++  var T = global.Textures;
++  function rgbOf(h) { var n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
++  function rnd(a, b) { var x = Math.sin(a * 127.1 + b * 311.7 + 74.7) * 43758.5453; return x - Math.floor(x); }
++  var GROUT = '#fbf3e2';
++  function shards(ctx, o) {
++    var S = 128, n = o.n || 8, w = o.w === undefined ? 1.15 : o.w, seed = o.seed || 1, jit = o.jitter === undefined ? 0.8 : o.jitter;
++    var c = document.createElement('canvas'); c.width = c.height = S;
++    var g = c.getContext('2d'), im = g.createImageData(S, S), D = im.data;
++    var sx = [], sy = [], tone = [], pick = [], tx = [], ty = [], i, j, cell = S / n;
++    for (j = 0; j < n; j++) for (i = 0; i < n; i++) {
++      var id = seed * 57 + j * n + i;
++      sx.push((i + 0.5 + (rnd(id, 1) - 0.5) * jit) * cell); sy.push((j + 0.5 + (rnd(id, 2) - 0.5) * jit) * cell);
++      tone.push(rnd(id, 3) * 2 - 1); pick.push(rnd(id, 4));
++      tx.push((rnd(id, 5) - 0.5) * 2); ty.push((rnd(id, 6) - 0.5) * 2);
++    }
++    var pal = (o.regions || [null]).map(function (r) { return r && r.map(rgbOf); });
++    var amp = o.tone === undefined ? 0.13 : o.tone, gr = rgbOf(o.grout || GROUT), ga = o.groutA === undefined ? 1 : o.groutA;
++    var pic = o.pic || function () { return 0; };
++    for (var y = 0; y < S; y++) {
++      for (var x = 0; x < S; x++) {
++        var gi = Math.floor(x / cell), gj = Math.floor(y / cell), d1 = 1e9, d2 = 1e9, k1 = 0, ax = 0, ay = 0, bx = 0, by = 0;
++        for (var dj = -2; dj <= 2; dj++) for (var di = -2; di <= 2; di++) {
++          var ii = gi + di, jj = gj + dj, wi = ((ii % n) + n) % n, wj = ((jj % n) + n) % n, k = wj * n + wi;
++          var px = sx[k] + (ii - wi) / n * S, py = sy[k] + (jj - wj) / n * S;
++          var dd = (px - x) * (px - x) + (py - y) * (py - y);
++          if (dd < d1) { d2 = d1; bx = ax; by = ay; d1 = dd; k1 = k; ax = px; ay = py; }
++          else if (dd < d2) { d2 = dd; bx = px; by = py; }
++        }
++        var ex = bx - ax, ey = by - ay, el = Math.sqrt(ex * ex + ey * ey) || 1;
++        var edge = ((ax + bx) / 2 - x) * ex / el + ((ay + by) / 2 - y) * ey / el;
++        var r = pic((x + 0.5) / S, (y + 0.5) / S);
++        var line = edge < w - 0.6 ? 1 : (edge > w + 0.6 ? 0 : (w + 0.6 - edge) / 1.2);
++        if (o.pic && line < 1) {
++          var q = o.cut === undefined ? 1.4 : o.cut;
++          if (q && (pic((x + 0.5 + q) / S, (y + 0.5) / S) !== r || pic((x + 0.5 - q) / S, (y + 0.5) / S) !== r ||
++              pic((x + 0.5) / S, (y + 0.5 + q) / S) !== r || pic((x + 0.5) / S, (y + 0.5 - q) / S) !== r)) line = Math.max(line, 0.85);
++        }
++        var at = (y * S + x) * 4, P = pal[r < 0 ? 0 : r];
++        var lit = tone[k1] * amp + ((x - ax) * tx[k1] + (y - ay) * ty[k1]) / cell * amp * 0.9;
++        var cr, cg, cb, ca;
++        if (r < 0) { cr = cg = cb = 0; ca = 0; }
++        else if (P) {
++          var col = P[Math.floor(pick[k1] * P.length * 0.9999)];
++          var f = 1 + lit;
++          cr = Math.min(255, col[0] * f + Math.max(0, lit) * 60); cg = Math.min(255, col[1] * f + Math.max(0, lit) * 60);
++          cb = Math.min(255, col[2] * f + Math.max(0, lit) * 60); ca = 1;
++        } else { cr = cg = cb = lit > 0 ? 255 : 0; ca = Math.min(0.6, Math.abs(lit) * 1.5); }
++        var la = r < 0 ? 0 : line * ga, oa = la + ca * (1 - la);
++        if (oa > 0) {
++          D[at] = (gr[0] * la + cr * ca * (1 - la)) / oa; D[at + 1] = (gr[1] * la + cg * ca * (1 - la)) / oa;
++          D[at + 2] = (gr[2] * la + cb * ca * (1 - la)) / oa; D[at + 3] = oa * 255;
++        }
++      }
++    }
++    g.putImageData(im, 0, 0);
++    ctx.drawImage(c, 0, 0);
++  }
++  var SEA = ['#0d47a1', '#1560c4', '#1f86dc', '#1aa6c4', '#21c2b4', '#6fdcd2', '#0f3a86'];
++  var FIRE = ['#b81e1e', '#d8321c', '#ee5a1c', '#ff8420', '#ffae22', '#ffd23a', '#9a1430'];
++  var LEAF = ['#1c7a3c', '#2f9a48', '#58b63c', '#98cc2e', '#d4dc46', '#149084'];
++  var CREAM = ['#fbf4e4', '#f6ead2', '#fffaf0', '#eef2ee', '#f8efdc'];
++  var GOLD = ['#ffd23a', '#ffbe28', '#ffe46a', '#f8a820'];
++  var ORANGE = ['#ff8420', '#f46a1c', '#ffa030', '#e8501a'];
++  var COBALT = ['#0d47a1', '#1560c4', '#0f3a86', '#2a78d8'];
++  var TURQ = ['#21c2b4', '#18a89c', '#58d8cc', '#12948e'];
++  var VIOLET = ['#6a3ab8', '#8a5ad4', '#5a2a9a', '#b48ae8'];
++  var PINK = ['#e83a7a', '#f46a9a', '#c8246a', '#ff9abc'];
++  var CANDY = FIRE.slice(0, 6).concat(SEA.slice(0, 5), LEAF.slice(1, 4), ['#fbf4e4', '#fbf4e4', '#8a5ad4', '#f46a9a']);
++  var polar = function (x, y, cx, cy) { var dx = x - (cx === undefined ? 0.5 : cx), dy = y - (cy === undefined ? 0.5 : cy); return [Math.hypot(dx, dy), Math.atan2(dy, dx)]; };
++  // how near (x, y) is to a line of points
++  var near = function (x, y, pts) {
++    var best = 9;
++    for (var i = 1; i < pts.length; i++) {
++      var ax = pts[i - 1][0], ay = pts[i - 1][1], bx = pts[i][0] - ax, by = pts[i][1] - ay;
++      var k = ((x - ax) * bx + (y - ay) * by) / (bx * bx + by * by || 1);
++      k = k < 0 ? 0 : (k > 1 ? 1 : k);
++      best = Math.min(best, Math.hypot(ax + bx * k - x, ay + by * k - y));
++    }
++    return best;
++  };
++
++  if (T && T.registerPainter) {
++    var mosaic = function (name, o) { T.registerPainter('mosaic_' + name, function (ctx) { shards(ctx, o); }); };
++    // plain broken tile in whatever colour the part is, small and large
++    mosaic('tile', { n: 8, seed: 3, regions: [null], tone: 0.2 });
++    mosaic('tileb', { n: 5, seed: 8, regions: [null], tone: 0.2, w: 1.3 });
++    // the mixed fields
++    mosaic('sea', { n: 8, seed: 11, regions: [SEA.concat(['#fbf4e4'])] });
++    mosaic('fire', { n: 8, seed: 14, regions: [FIRE.concat(['#fbf4e4'])] });
++    mosaic('leaf', { n: 8, seed: 17, regions: [LEAF.concat(['#fbf4e4'])] });
++    mosaic('candy', { n: 8, seed: 21, regions: [CANDY] });
++    mosaic('plate', { n: 8, seed: 23, regions: [CREAM.concat(CREAM, ['#1f86dc', '#ff8420', '#21c2b4'])], grout: '#d8ccb4' });
++    // the dragon's hide: overlapping scales, each of a few pieces
++    mosaic('scale', { n: 9, seed: 31, w: 0.7, groutA: 0.55, regions: [null, null, null], tone: 0.2, cut: 1.7, pic: function (x, y) {
++      var R = 4, ry = y * R, r = Math.floor(ry), fy = ry - r, off = (((r % 2) + 2) % 2) * 0.5;
++      var cx = Math.floor(x * R + off), fx = x * R + off - cx - 0.5;
++      if (fx * fx + fy * fy > 0.33) { r += 1; off = 0.5 - off; cx = Math.floor(x * R + off) + 7; }
++      return (((r % R) + R) * 5 + cx * 3) % 3;
++    } });
++    // the ceiling's suns
++    mosaic('sun1', { n: 11, seed: 41, regions: [CREAM, GOLD, ORANGE, COBALT, TURQ], pic: function (x, y) {
++      var p = polar(x, y), r = p[0], a = p[1];
++      if (r < 0.13) return 1;
++      if (r < 0.165) return 2;
++      if (r < 0.165 + 0.2 * (0.55 + 0.45 * Math.cos(12 * a))) return (Math.floor((a + Math.PI) / TAU * 12 + 0.5) % 2) ? 1 : 2;
++      if (r < 0.40) return 3;
++      return r < 0.45 ? 4 : 0;
++    } });
++    mosaic('sun2', { n: 11, seed: 43, regions: [CREAM, COBALT, TURQ, GOLD, ORANGE], pic: function (x, y) {
++      var p = polar(x, y), r = p[0], a = p[1];
++      if (r > 0.44) return 0;
++      if (r < 0.07) return 4;
++      return 1 + ((Math.floor((a / TAU + 1) * 8 + r * 11) % 4) + 4) % 4;
++    } });
++    mosaic('sun3', { n: 11, seed: 47, regions: [CREAM, LEAF, GOLD, PINK, VIOLET], pic: function (x, y) {
++      var p = polar(x, y), r = p[0], a = p[1];
++      if (r < 0.1) return 2;
++      if (r < 0.1 + 0.2 * Math.abs(Math.cos(4 * a))) return 3;
++      if (r < 0.32) return 1;
++      return r < 0.44 && Math.cos(16 * a) > 0 ? 4 : 0;
++    } });
++    mosaic('sun4', { n: 11, seed: 53, regions: [CREAM, COBALT, GOLD, TURQ, ORANGE], pic: function (x, y) {
++      // a moon in a ring of little waves
++      var p = polar(x, y), r = p[0], a = p[1];
++      if (r < 0.24) return polar(x, y, 0.6, 0.44)[0] < 0.19 ? 1 : 2;
++      if (r < 0.29) return 1;
++      if (r < 0.36 + 0.05 * Math.cos(10 * a)) return 3;
++      return r < 0.45 ? 1 : 0;
++    } });
++    // creatures
++    mosaic('fish', { n: 11, seed: 61, regions: [SEA, ORANGE, GOLD, CREAM, ['#1a1a2a']], pic: function (x, y) {
++      var bx = (x - 0.45) / 0.3, by = (y - 0.5) / 0.19, e = bx * bx + by * by;
++      if (polar(x, y, 0.27, 0.46)[0] < 0.028) return 4;
++      if (e < 1) return x < 0.33 ? 2 : (Math.sin(x * 58) > 0.2 ? 2 : 1);
++      if (x > 0.68 && x < 0.9 && Math.abs(y - 0.5) < (x - 0.66) * 0.95 && Math.abs(y - 0.5) > (x - 0.8) * 1.3) return 1;
++      if (Math.abs(x - 0.47) < 0.1 && y < 0.36 && y > 0.36 - (x - 0.35) * 0.7) return 1;
++      return Math.abs(((y * 6 + Math.sin(x * TAU * 2) * 0.22) % 1) - 0.5) < 0.12 ? 3 : 0;
++    } });
++    mosaic('lizard', { n: 12, seed: 67, regions: [CREAM, LEAF, ORANGE, COBALT, GOLD], pic: function (x, y) {
++      var spine = [[0.2, 0.2], [0.3, 0.3], [0.44, 0.36], [0.54, 0.48], [0.56, 0.62], [0.66, 0.74], [0.8, 0.76], [0.88, 0.66], [0.84, 0.56]];
++      var d = near(x, y, spine), along = (x + y) / 2;
++      var wide = along < 0.27 ? 0.085 : (along < 0.6 ? 0.085 : Math.max(0.02, 0.085 - (along - 0.6) * 0.34));
++      if (d < wide) return d < wide * 0.42 ? (Math.sin((x + y) * 34) > 0 ? 4 : 2) : 1;
++      var legs = [[[0.34, 0.32], [0.46, 0.18], [0.56, 0.2]], [[0.34, 0.34], [0.22, 0.46], [0.24, 0.56]],
++                  [[0.56, 0.56], [0.72, 0.46], [0.76, 0.36]], [[0.56, 0.6], [0.4, 0.7], [0.38, 0.8]]];
++      for (var i = 0; i < 4; i++) if (near(x, y, legs[i]) < 0.03) return 1;
++      return Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) > 0.455 ? 3 : 0;
++    } });
++    mosaic('wave', { n: 9, seed: 71, regions: [COBALT, TURQ, CREAM, GOLD], pic: function (x, y) {
++      var v = y * 3 + 0.32 * Math.sin(x * TAU), f = v - Math.floor(v);
++      return f < 0.34 ? 0 : (f < 0.5 ? 2 : (f < 0.84 ? 1 : 3));
++    } });
++    mosaic('ember', { n: 9, seed: 73, regions: [['#b81e1e', '#d8321c', '#9a1430'], ORANGE, CREAM, GOLD], pic: function (x, y) {
++      var v = y * 3 + 0.32 * Math.sin(x * TAU), f = v - Math.floor(v);
++      return f < 0.34 ? 0 : (f < 0.5 ? 2 : (f < 0.84 ? 1 : 3));
++    } });
++    mosaic('flower', { n: 10, seed: 79, regions: [CREAM, PINK, GOLD, LEAF, COBALT], pic: function (x, y) {
++      var p = polar(x, y), r = p[0], a = p[1];
++      if (r < 0.09) return 2;
++      if (r < 0.12 + 0.2 * Math.abs(Math.cos(2.5 * a))) return 1;
++      if (r > 0.34 && r < 0.42) return 3;
++      return Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) > 0.46 ? 4 : 0;
++    } });
++    mosaic('bird', { n: 11, seed: 83, regions: [['#ffcf8a', '#ffb870', '#ffe0a8'], LEAF, GOLD, ['#d8321c', '#ee5a1c'], ['#1a1a2a'], CREAM], pic: function (x, y) {
++      if (polar(x, y, 0.41, 0.25)[0] < 0.024) return 4;
++      if (polar(x, y, 0.42, 0.27)[0] < 0.125) return 2;
++      if (x < 0.33 && x > 0.21 && Math.abs(y - 0.29) < (x - 0.2) * 0.5) return 3;
++      var bx = (x - 0.52) / 0.17, by = (y - 0.5) / 0.23;
++      if (bx * bx + by * by < 1) return near(x, y, [[0.46, 0.4], [0.64, 0.66]]) < 0.07 ? 3 : 1;
++      if (near(x, y, [[0.6, 0.62], [0.76, 0.93]]) < 0.045) return 1;
++      return near(x, y, [[0.1, 0.74], [0.46, 0.72], [0.92, 0.78]]) < 0.026 ? 5 : 0;
++    } });
++    mosaic('snail', { n: 11, seed: 89, regions: [TURQ, ORANGE, GOLD, CREAM, ['#1a1a2a']], pic: function (x, y) {
++      var p = polar(x, y, 0.44, 0.44), r = p[0], a = p[1];
++      if (r < 0.28) return ((r * 13 - a / TAU + 4) % 1) < 0.5 ? 1 : 2;
++      if (y > 0.68 && y < 0.82 && x > 0.14 && x < 0.9) return 3;
++      if (near(x, y, [[0.8, 0.76], [0.84, 0.5]]) < 0.06) return 3;
++      if (near(x, y, [[0.82, 0.5], [0.76, 0.32]]) < 0.02 || near(x, y, [[0.86, 0.5], [0.92, 0.32]]) < 0.02) return 3;
++      return 0;
++    } });
++    // stone: rubble laid dry, the joints dark; the lodges' biscuit walls
++    mosaic('stone', { n: 6, seed: 97, regions: [null], tone: 0.24, grout: '#5a3c22', groutA: 0.55, w: 1.5, jitter: 0.95 });
++    mosaic('biscuit', { n: 7, seed: 101, regions: [['#d89a54', '#c8863e', '#e2ac68', '#b87634', '#d8a468']], grout: '#f4e2bc', w: 1.6, tone: 0.16, jitter: 0.95 });
++    // the tongue
++    mosaic('tongue', { n: 8, seed: 103, regions: [PINK.concat(['#ff7a5a', '#ff9a7a'])] });
++  }
++})(window);

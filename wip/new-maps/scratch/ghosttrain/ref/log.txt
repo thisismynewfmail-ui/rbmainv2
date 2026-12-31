@@ -1,0 +1,8 @@
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/nightmarket,highland,bayou_spec0.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/nightmarket,highland,bayou_spec1.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/nightmarket,highland,bayou_spec2.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/nightmarket,highland,bayou_spec3.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/nightmarket,highland,bayou_over0.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/nightmarket,highland,bayou_over1.png
+/tmp/claude-0/s/292981544626/scratchpad/work/ghosttrain/ref/nightmarket,highland,bayou_over2.png
+done
