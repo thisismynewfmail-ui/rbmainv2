@@ -1481,6 +1481,32 @@ area's picture, so the page fetches only the pictures it shows. The tests
 (`relaytests`, `lltests`, `eventtests`) and `tools/shots.py` read them the same
 way.
 
+**A map in files of its own.** The newest maps of every world bring *everything*
+with them, in up to five files named after the map, and no shared file has to
+change to add one but its line in `ORDER` (`app/models/areas/__init__.py`):
+
+| File | Holds |
+| --- | --- |
+| `app/models/areas/<world>/<map>.py` | what the website and the bots' chat know: its name and blurb, its twist in words, its badges, its speech events and their stock lines |
+| `app/game/maps/relay/`, `lastlight/` or `events/<world>/<map>.py` | the place itself |
+| `app/game/worlds/area_rules/<world>/<map>.py` | the rules it brings: its twist, its obstacles, its creatures, and how bots play them |
+| `static/js/worlds/<world>/<map>.js` | its moving scenery, sounds, arrival scene and world-page picture, and its twist as the Game View draws it |
+| `tools/thumbstudio/sets/<world>/<map>.js` | its set for the thumbnail studio |
+
+A map listed there whose files exist is in its world's rotation, its join shuffle,
+its world page, its "won on every map" badge, its bots' talk and its tests; one
+whose files are missing is simply not there yet. The twists plug into a registry
+per world (`rail_twists.py`, `prop_twists.py`, `whodunit_twists.py`,
+`sky_machines.py`, `plunder_twists.py`), each with a base class whose hooks do
+nothing until a map overrides them. `howto_readmes/event_worlds.txt` has the
+checklist.
+
+**One map at a time.** `BLOCKHAVEN_ONLY_AREAS=<map>` builds only the maps it names,
+standing where they stand on the whole map; `mapcheck.py --area`, `shots.py
+<world> <map>` and the `--solo` modes of `relaytests.py`, `lltests.py` and
+`eventtests.py` use it, so a map is checked in seconds rather than with its whole
+world.
+
 ### Joining a server: the map shuffle
 
 Load on a world card, Load and the instance Joins on a world page, the Joins
@@ -3636,6 +3662,11 @@ tools/gametests.py survival             # Last Light: the area map, a wave, shoo
 tools/mapcheck.py                       # geometry QA for every map
 tools/mapcheck.py ironvale              # ...or just one
 tools/mapcheck.py lastlight             # each Last Light area on its own, routes from its safe room
+tools/mapcheck.py plunder_bay --area shoals   # ...one map of a world, built alone (seconds)
+tools/relaytests.py --solo stepwells    # Blackout Relay: one map, catalogue to bots
+tools/lltests.py --solo tvstation       # Last Light: one place
+tools/eventtests.py whodunit --solo riad   # an event world: one area
+tools/shots.py last_light tvstation     # pictures of a map (--cam, --intros, --thumbs)
 tools/tlstests.py                       # certificate discovery and chain tests
 tools/install_cert.py                   # with no arguments: check what is installed
 tools/pettests.py                       # pets: shop rules, Edit Pet, the descriptor, Pet Zone care (no server)
@@ -3769,7 +3800,9 @@ Ironvale is held to all of them; the older maps are reported, not fixed.
 
 Everything lives in `data/blockhaven.sqlite3` (WAL mode). Delete it, or run
 with `--reset`, to start over. Bots add `data/bots/` (one folder of logs per
-bot and the director's snapshot) and `data/navcache/` (nav grids, rebuilt
-whenever a map changes). `data/secret.key` holds the HMAC secret used for
+bot and the director's snapshot), `data/navcache/` (nav grids, rebuilt
+whenever a map changes) and `data/mapcache/` (each world's built map, so that a
+restart reads it back instead of building it: `app/game/maps/cache.py`; rebuilt
+whenever the game's code changes, and safe to delete). `data/secret.key` holds the HMAC secret used for
 sessions and join tickets. `data/billing.json` holds the Stripe settings and
 keys (owner-only permissions), written by the admin dashboard's Payments tab.
