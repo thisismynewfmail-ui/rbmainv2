@@ -89,7 +89,7 @@
 
     // 2. the survivors, holding the line
     var guns = ['use_shotgun', 'use_rifle', 'use_smg', 'use_sniper', 'use_pistol'];
-    var gi = Math.floor(S.r() * guns.length), sword = false, rocket = false, medic = false;
+    var gi = Math.floor(S.r() * guns.length), sword = false, rocket = D.rocket === false, medic = false;
     function arm(at, i, total) {
       var n = nearestZombie(at);
       var role = { at: at, look: S.dress('survivors'), team: 'survivors', petSet: 'action',
@@ -135,7 +135,7 @@
     S.people.slice().forEach(function (p) { if (p.key && !S.visible(p)) S.drop(p.owner); });
 
     // 3. more survivors, back to back with the ones there
-    var want = card ? 6 : 5;
+    var want = D.count || (card ? 6 : 5);
     var count = function () { return S.people.filter(function (p) { return p.key && p.r > 1.4; }).length; };
     for (var k = 0; k < 12 && count() < want; k++) {
       var z0 = zombies.length ? zombies[0].z.pos : R.add(hero.centre, [0, 0, 20]);
@@ -160,8 +160,8 @@
     if (rocketShot) {
       S.add(FX.rocket(rocketShot.from, rocketShot.to, { at: 0.45, seed: 3 }));
       var bp = S.blastSpot(rocketShot.to, 0, 7, 3, { keyOnly: true, gap: 0.16 });
-      if (bp) S.add(FX.explosion(R.add(bp, [0, 1.7, 0]), { radius: 3, seed: 7, ground: bp[1] }));
-    } else if (zombies.length > 2) {
+      if (bp && D.blast !== false) S.add(FX.explosion(R.add(bp, [0, 1.7, 0]), { radius: 3, seed: 7, ground: bp[1] }));
+    } else if (zombies.length > 2 && D.blast !== false) {
       var mid = zombies[Math.min(zombies.length - 1, 2)].z.pos;
       var bp2 = S.blastSpot(mid, 0, 8, 2.8, { keyOnly: true, gap: 0.16 });
       if (bp2) S.add(FX.explosion(R.add(bp2, [0, 1.6, 0]), { radius: 2.8, seed: 9, ground: bp2[1] }));

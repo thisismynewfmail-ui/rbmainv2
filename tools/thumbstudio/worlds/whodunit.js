@@ -66,7 +66,7 @@
     people.forEach(cast);
     S.frameShot(D.camera || { elev: 30, fit: true, swing: 12 });
     S.people.slice().forEach(function (p) { if (p.key && !S.visible(p)) S.drop(p.owner); });
-    var want = card ? 6 : 5;
+    var want = D.count || (card ? 6 : 5);
     var count = function () { return S.people.filter(function (p) { return p.key && p.r > 1.4; }).length; };
     for (var k = 0; k < 14 && count() < want; k++) {
       var at = S.spot(hero.centre, 3, 10, { margin: 0.08, dy: 3 });

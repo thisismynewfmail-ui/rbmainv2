@@ -1470,9 +1470,10 @@ its `_rigs.js` and `_thumbs.js`) hold the areas it opened with. An area built
 since brings everything the client needs for it in one script of its own,
 `static/js/worlds/<world>/<area>.js`, named by the area's `script` in the world's
 registry entry: its moving scenery (`Rigs.register`, every kind prefixed with the
-area's id so two areas never clash), its arrival scene (`AreaIntro.register`) and
-its picture for the world page (`Thumbs.registerWorld`), each section guarded so
-the script loads anywhere. The Game View loads every area's script after the
+area's id so two areas never clash), its arrival scene (`AreaIntro.register`),
+its picture for the world page (`Thumbs.registerWorld`) and, in Last Light, what
+its infected wear (`Zombies.wardrobe`), each section guarded so the script loads
+anywhere. The Game View loads every area's script after the
 world's own (`area_scripts()` in `app/models/worlds.py` adds them to
 `game_scripts`, for Blackout Relay, Last Light and every event world alike); the
 world page's locations gallery asks for an area's own script when it draws that

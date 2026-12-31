@@ -20,6 +20,11 @@
 <script src="/static/js/engine/zombies.js"></script>
 <script src="/static/js/engine/particles.js"></script>
 <script src="/static/js/ui/thumbs.js"></script>
+<!-- What the maps' moving scenery and their people are drawn with, so a set
+     can show them (Scene.rig, Scene.pen in director.js). -->
+<script src="/static/js/game/rigs.js"></script>
+<script src="/static/js/game/fauna.js"></script>
+<script src="/static/js/game/mannequin.js"></script>
 <!-- The catalogue and the world list (export_items.py). -->
 <script src="/tools/thumbstudio/build/items.js"></script>
 <script src="/tools/thumbstudio/build/worlds.js"></script>
@@ -34,6 +39,8 @@
 <script src="/tools/thumbstudio/sets/kit_towns.js"></script>
 <script src="/tools/thumbstudio/sets/kit_more.js"></script>
 <script src="/tools/thumbstudio/sets/expand.js"></script>
+<!-- A map with a set of its own (sets/<world>/<map>.js) is not listed here:
+     the director loads it when that map is shot (loadScripts). -->
 <script src="/tools/thumbstudio/sets/rail_rivals.js"></script>
 <script src="/tools/thumbstudio/sets/last_light.js"></script>
 <script src="/tools/thumbstudio/sets/blackout_relay.js"></script>

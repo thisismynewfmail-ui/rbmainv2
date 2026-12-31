@@ -3,6 +3,8 @@
 
     python3 tools/thumbstudio/sheet.py rail_rivals            # every shot of a world
     python3 tools/thumbstudio/sheet.py rail_rivals:card,last_light:town --out /tmp/x.png
+
+Each shot shows as it was last rendered, a preview or the final picture.
 """
 import argparse
 import os
@@ -12,6 +14,13 @@ from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out")
+
+
+def rendered(world, shot):
+    """The latest render of a shot, or ""."""
+    found = [p for p in (os.path.join(OUT, world, shot + end) for end in (".png", ".preview.png"))
+             if os.path.exists(p)]
+    return max(found, key=os.path.getmtime) if found else ""
 
 
 def main():
@@ -25,13 +34,13 @@ def main():
     for part in args.which.split(","):
         if ":" in part:
             world, shot = part.split(":", 1)
-            files.append((part, os.path.join(OUT, world, shot + ".png")))
+            files.append((part, rendered(world, shot)))
         else:
             folder = os.path.join(OUT, part)
-            for name in sorted(os.listdir(folder)):
-                if name.endswith(".png"):
-                    files.append((part + ":" + name[:-4], os.path.join(folder, name)))
-    files = [f for f in files if os.path.exists(f[1])]
+            names = os.listdir(folder) if os.path.isdir(folder) else []
+            for shot in sorted({name.split(".")[0] for name in names if name.endswith(".png")}):
+                files.append((part + ":" + shot, rendered(part, shot)))
+    files = [f for f in files if f[1]]
     if not files:
         sys.exit("nothing rendered")
     w = args.width

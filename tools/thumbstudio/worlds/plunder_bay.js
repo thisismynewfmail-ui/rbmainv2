@@ -13,6 +13,7 @@
                action: i % 3 ? 'run' : 'carry', yaw: Math.atan2(c[0] - at[0], c[2] - at[2]) + (r() - 0.5) };
     };
     var card = shot.id === 'card';
+    var D = S.direct();
     var chest = false;
     S.teamBattle({
       looks: { red: 'pirate_red', blue: 'pirate_blue' },
@@ -20,9 +21,10 @@
               blue: ['use_pistol', 'use_sword', 'use_jl26_long_rifle', 'use_ea26_court_rapier'] },
       petSet: 'pirate',
       color: '#fff0c0',
-      count: card ? 9 : 7,
+      count: D.count || (card ? 9 : 7),
+      blast: D.blast,
       blastSize: 2.8,
-      camera: { elev: 30, fit: true },
+      camera: Object.assign({ elev: 30, fit: true }, D.camera || {}),
       role: function (role, slot, i) {
         // the treasure, in both arms, running for home
         if (!chest && (role.action === 'run' || (slot && slot.holding && slot.holding !== 'gun' && typeof slot.holding === 'object'))) {
