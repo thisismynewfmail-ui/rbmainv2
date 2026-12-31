@@ -24,7 +24,6 @@ far from every survivor is stepped a few times a second instead of twenty.
 """
 from __future__ import annotations
 
-import heapq
 import math
 import random
 import threading
@@ -262,7 +261,7 @@ class HordeField:
 
     def __init__(self, nav):
         self.nav = nav
-        self.dist: Optional[List[float]] = None
+        self.dist: Optional[nav_module.Field] = None
         self.sources: List[Tuple[int, float]] = []
         self.version = 0
         self._lock = threading.Lock()
@@ -300,31 +299,13 @@ class HordeField:
                 self.computed_at = now()
             time.sleep(0.02)
 
-    def _dijkstra(self, sources: List[Tuple[int, float]]) -> List[float]:
+    def _dijkstra(self, sources: List[Tuple[int, float]]) -> nav_module.Field:
+        """Over the part of the map the sources are in (one place of many)."""
         nav = self.nav
-        dist = [INF] * nav.size
-        heap = []
-        for node, cost in sources:
-            if 0 <= node < len(dist) and cost < dist[node]:
-                dist[node] = cost
-                heap.append((cost, node))
-        heapq.heapify(heap)
-        in_off, in_to, in_cost = nav.in_off, nav.in_to, nav.in_cost
-        pops = 0
-        while heap:
-            d, v = heapq.heappop(heap)
-            if d > dist[v]:
-                continue
-            pops += 1
-            if pops % 3000 == 0:
-                time.sleep(0)
-            for k in range(in_off[v], in_off[v + 1]):
-                u = in_to[k]
-                nd = d + in_cost[k]
-                if nd < dist[u]:
-                    dist[u] = nd
-                    heapq.heappush(heap, (nd, u))
-        return dist
+        runs = [nav.run_of(node) for node, _cost in sources if 0 <= node < nav.size]
+        lo = min([r[0] for r in runs] or [0])
+        hi = max([r[1] for r in runs] or [0])
+        return nav_module.Field(lo, nav.spread(sources, lo, hi, breathe=3000))
 
     def clear(self) -> None:
         with self._lock:
@@ -659,22 +640,8 @@ class Horde:
             z.waypoints = []
 
     @staticmethod
-    def _follow(nav, node: int, dist: List[float], steps: int) -> List[int]:
-        out_off, out_to, out_cost = nav.out_off, nav.out_to, nav.out_cost
-        path: List[int] = []
-        current = node
-        for _ in range(steps):
-            best, best_cost = -1, dist[current]
-            for k in range(out_off[current], out_off[current + 1]):
-                v = out_to[k]
-                cost = dist[v] + out_cost[k] * 0.01
-                if cost < best_cost:
-                    best, best_cost = v, cost
-            if best < 0:
-                break
-            path.append(best)
-            current = best
-        return path
+    def _follow(nav, node: int, dist: nav_module.Field, steps: int) -> List[int]:
+        return nav.follow(node, dist, steps)
 
     def _progress(self, z: Zombie, moment: float) -> None:
         if moment - z.progress_at < 4.0:
