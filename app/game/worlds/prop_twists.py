@@ -168,7 +168,8 @@ class Twist:
         pass
 
     def left(self, player: Player) -> None:
-        """Somebody left the server (or changed sides): forget them."""
+        """Somebody left the server: forget them.  (Sides are only evened out
+        between two rounds, before ``setup``.)"""
 
     def found(self, prop: Player, seeker: Optional[Player]) -> None:
         """A hider was popped (it is out of the round already)."""
