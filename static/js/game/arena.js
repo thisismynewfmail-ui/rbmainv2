@@ -356,7 +356,8 @@
 
   Arena.prototype.drawDynamic = function (renderer) {
     for (var key in this.dynamic) {
-      if (!this.dynOn[key]) continue;
+      // (one the world's plugin is drawing itself just now is in dynHidden)
+      if (!this.dynOn[key] || (this.dynHidden && this.dynHidden[key])) continue;
       var parts = this.dynamic[key].parts || [];
       for (var i = 0; i < parts.length; i++) renderer.push(parts[i]);
     }

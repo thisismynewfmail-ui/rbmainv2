@@ -477,8 +477,217 @@
     return [last[0] + dx * step / gap, last[1] + dz * step / gap];
   }
 
-  Arena.register('sky_sprint', function (arena) {
+  // ==================================================== the machine shop
+  /* A course's own machines: kinds of obstacle that only it has.  How they
+     work is told in app/game/worlds/sky_machines.py -- what of one is solid at
+     a moment, what it does to a body, where it carries one -- and the course's
+     own script (static/js/worlds/sky_sprint/<course>.js) says the same again
+     here, and what it looks like:
+
+       SkySprint.machine('drum', {
+         clock: 'beat',                           // as the Python class
+         boxes: function (s, t, w) {},            // [[lo, hi], ...]
+         touch: function (s, t, b, w) {},         // effects, or null
+         ride: function (s, r, age, t, w) {},     // [feet, velocity, done]
+         draw: function (pen, s, t, w, cars) {},  // a rigs Pen; cars: its boxes now
+         hit: function (s, what, api) {},         // it did something to somebody
+         back: 'Drummed off! Back to your checkpoint'
+       });
+
+     The names, the arguments and what comes back are the Python's, so a
+     formula is written once and read across; SkySprint.kit is what they are
+     written with, function for function (path_at there is pathAt here).
+     Everything else is this plugin's: it stands you on what moves, shoves you
+     out of its way, does what ``touch`` says, takes you on a ride and stands
+     everybody else where they really are.
+
+       SkySprint.look('roller', 'meteor', function (pen, s, m) {})
+           a look of the course's own for any of the machinery every course
+           has ("look=" on the piece): see ``ownLook`` for what m holds.  A
+           plain list or object instead of a function is a palette for the
+           kinds that have one.
+       SkySprint.on('geyser_blew', function (msg, api) {})
+           what the course's rules tell() everybody, and everything the race
+           itself does (cp, bonk, twist...: ``messages`` below).  'use' is E:
+           hand back true when it is the course's rules it is meant for
+
+     Every course's script is on the page at once, and two courses may well
+     have a drum each: what a script registers goes on its own course's shelf,
+     which is the name of the file it is in, and is found from that course
+     only.  (The tools run one course's script by itself, with no file to its
+     name: that goes on the common shelf, with the stock movers.) */
+  var SHELVES = {};
+  function shelf(course) { return SHELVES[course] || (SHELVES[course] = { machines: {}, looks: {}, heard: {} }); }
+  function myShelf() {
+    var script = global.document && global.document.currentScript;
+    var at = /\/worlds\/sky_sprint\/([a-z0-9_]+)\.js/.exec((script && script.src) || '');
+    return shelf(at ? at[1] : '');
+  }
+  var MACHINES = shelf('').machines;
+  var RUN_BODY = { w: 2.4, h: HEIGHT, d: 1.8 };
+  var FEET = 0.3, STEP = 2.1, LEAP = 120, NUDGE = 0.6;
+  var CLOCK_KEYS = { hazard: 'ht', hammer: 'hc', laser: 'lc', beat: 'bt' };
+
+  function cycleOf(t, period, ph) { return Math.floor((t + (ph || 0)) / period); }
+  function lerpAll(a, b, f) { return a.map(function (v, i) { return v + (b[i] - v) * f; }); }
+  function pick(seed, k, n) {
+    var h = (k * 1103515245 + seed * 12345 + 1013904223) % 2147483648;
+    return Math.floor((h < 0 ? h + 2147483648 : h) / 256) % n;
+  }
+  function chance(seed, k) { return pick(seed, k, 65536) / 65536; }
+  function slab(x, top, z, w, d, h) {
+    h = h === undefined ? 1.2 : h;
+    return [[x - w / 2, top - h, z - d / 2], [x + w / 2, top, z + d / 2]];
+  }
+  function block(x, y, z, w, h, d) { return [[x - w / 2, y - h / 2, z - d / 2], [x + w / 2, y + h / 2, z + d / 2]]; }
+  function dist3(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+  function pathLength(points, closed) {
+    var total = 0;
+    for (var i = 0; i < points.length - (closed ? 0 : 1); i++) total += dist3(points[i], points[(i + 1) % points.length]);
+    return total;
+  }
+  function pathAt(points, s, closed) {
+    var legs = points.length - (closed ? 0 : 1);
+    if (closed) { var whole = pathLength(points, true); s = ((s % whole) + whole) % whole; }
+    s = Math.max(0, s);
+    for (var n = 0; n < legs; n++) {
+      var p = points[n], q = points[(n + 1) % points.length], d = dist3(p, q);
+      if (s <= d || n === legs - 1) {
+        var f = d > 1e-9 ? Math.min(1, s / d) : 0;
+        return [lerpAll(p, q, f), [(q[0] - p[0]) / (d || 1), (q[1] - p[1]) / (d || 1), (q[2] - p[2]) / (d || 1)]];
+      }
+      s -= d;
+    }
+    return [points[0].slice(), [0, 0, 1]];
+  }
+  function timetable(length, stops, speed, dwell, t) {
+    if (!stops || !stops.length) return speed * t;
+    var runs = [], whole = 0;
+    for (var k = 0; k < stops.length; k++) {
+      var nxt = k + 1 < stops.length ? stops[k + 1] : stops[0] + length;
+      runs.push([stops[k], nxt - stops[k], dwell + (nxt - stops[k]) / speed * 1.5]);
+      whole += runs[k][2];
+    }
+    var x = ((t % whole) + whole) % whole;
+    for (var r = 0; r < runs.length; r++) {
+      if (x < runs[r][2]) return runs[r][0] + (x < dwell ? 0 : runs[r][1] * smooth((x - dwell) / (runs[r][2] - dwell)));
+      x -= runs[r][2];
+    }
+    return stops[0];
+  }
+
+  // the stock movers (Wheel and Track in sky_machines.py)
+  MACHINES.wheel = {
+    clock: 'hammer', label: 'the wheel',
+    angle: function (s, t) {
+      var turn = (t + (s.ph || 0)) / s.period * s.n, rest = s.dwell || 0;
+      if (rest) { var whole = Math.floor(turn); turn = whole + smooth((turn - whole - rest) / (1 - rest)); }
+      return 2 * Math.PI * turn / s.n * (s.dir === undefined ? 1 : s.dir);
+    },
+    boxes: function (s, t) {
+      var out = [], a0 = this.angle(s, t);
+      for (var k = 0; k < s.n; k++) {
+        var a = a0 + 2 * Math.PI * k / s.n, along = Math.cos(a) * s.r, up = Math.sin(a) * s.r - (s.drop || 0);
+        out.push((s.axis || 'x') === 'x' ? slab(s.p[0] + along, s.p[1] + up, s.p[2], s.car[0], s.car[2], s.car[1])
+          : slab(s.p[0], s.p[1] + up, s.p[2] + along, s.car[0], s.car[2], s.car[1]));
+      }
+      return out;
+    }
+  };
+  MACHINES.track = {
+    clock: 'hammer', label: 'the moving decks',
+    along: function (s, t, k) {
+      var whole = s._len || (s._len = pathLength(s.path_ps, !!s.closed));
+      t += s.ph || 0;
+      var lead = s.stops ? timetable(whole, s.stops, s.speed, s.dwell === undefined ? 2 : s.dwell, t) : s.speed * t;
+      var x = (lead - k * (s.gap || whole / s.n)) % whole;
+      return x < 0 ? x + whole : x;
+    },
+    boxes: function (s, t) {
+      var out = [];
+      for (var k = 0; k < s.n; k++) {
+        var p = pathAt(s.path_ps, this.along(s, t, k), !!s.closed)[0];
+        var up = s.bob ? s.bob[0] * Math.sin(2 * Math.PI * (t / s.bob[1] + k * 0.37)) : 0;
+        out.push(slab(p[0], p[1] + up, p[2], s.car[0], s.car[2], s.car[1]));
+      }
+      return out;
+    }
+  };
+
+  function standingOn(pos, car) {
+    return !!car && Math.abs(pos[1] - car[1][1]) <= FEET && car[1][0] > pos[0] - RUN_BODY.w / 2 && car[0][0] < pos[0] + RUN_BODY.w / 2 &&
+      car[1][2] > pos[2] - RUN_BODY.d / 2 && car[0][2] < pos[2] + RUN_BODY.d / 2;
+  }
+  function isOver(pos, car) {
+    return car[0][0] <= pos[0] && pos[0] <= car[1][0] && car[0][2] <= pos[2] && pos[2] <= car[1][2];
+  }
+  /* How far a solid carried whoever is on it between two moments, or null:
+     it went (or came round to its beginning) from under them. */
+  function shifted(was, now2, dt) {
+    if (!was || !now2) return null;
+    var d = [(now2[0][0] + now2[1][0] - was[0][0] - was[1][0]) / 2, now2[1][1] - was[1][1],
+             (now2[0][2] + now2[1][2] - was[0][2] - was[1][2]) / 2];
+    return Math.hypot(d[0], d[1], d[2]) <= LEAP * dt + 1 ? d : null;
+  }
+  function insideOf(pos, car, skin) {
+    var hw = RUN_BODY.w / 2, hd = RUN_BODY.d / 2;
+    skin = skin === undefined ? 0.02 : skin;
+    return car[1][0] > pos[0] - hw + skin && car[0][0] < pos[0] + hw - skin && car[1][1] > pos[1] + 0.05 + skin &&
+      car[0][1] < pos[1] + HEIGHT - skin && car[1][2] > pos[2] - hd + skin && car[0][2] < pos[2] + hd - skin;
+  }
+  /* A solid on the move has come into a body: which way does it give?  (shove
+     in sky_machines.py.)  ``fixed`` is the course without the machines:
+     { blocked(x, y, z), move(pos, vel, dt) }. */
+  function shove(pos, air, car, speed, fixed, dt) {
+    if (!insideOf(pos, car)) return '';
+    var lo = car[0], hi = car[1], hw = RUN_BODY.w / 2, hd = RUN_BODY.d / 2;
+    var up = hi[1] - pos[1], down = pos[1] + HEIGHT - lo[1], middle = isOver(pos, car), rising = speed[1] > 1;
+    // (over your head a moment ago, and coming down: however far it got)
+    var falling = speed[1] < -1 && lo[1] - speed[1] * dt > pos[1] + HEIGHT / 2;
+    if (!falling && ((middle && up <= STEP + 0.5) || (up <= NUDGE && !(rising && !middle)))) {
+      if (fixed.blocked(pos[0], hi[1] + 0.02, pos[2])) return 'squash';
+      pos[1] = hi[1];
+      return 'up';
+    }
+    var ways = [[pos[0] + hw - lo[0], -1, 0], [hi[0] - pos[0] + hw, 1, 0], [pos[2] + hd - lo[2], 0, -1], [hi[2] - pos[2] + hd, 0, 1]];
+    ways.sort(function (a, b) { return a[0] - b[0]; });
+    if (falling || down < ways[0][0]) {
+      if (!air || fixed.blocked(pos[0], pos[1] - down - 0.02, pos[2])) return 'squash';
+      pos[1] -= down + 0.02;
+      return 'down';
+    }
+    fixed.move(pos, [ways[0][1] * (ways[0][0] + 0.01) / dt, 0, ways[0][2] * (ways[0][0] + 0.01) / dt], dt);
+    return insideOf(pos, car, 0.1) ? 'squash' : 'side';
+  }
+
+  /* Somebody on a deck that is going up has their head under the edge of
+     something: in toward the middle of it, if that is clear (draw_in). */
+  function drawIn(pos, car, fixed) {
+    var cx = (car[0][0] + car[1][0]) / 2, cz = (car[0][2] + car[1][2]) / 2, far = Math.hypot(cx - pos[0], cz - pos[2]);
+    for (var step = 1; step < 11; step++) {
+      var f = far > 1e-6 ? Math.min(1, step * 0.2 / far) : 1, x = pos[0] + (cx - pos[0]) * f, z = pos[2] + (cz - pos[2]) * f;
+      if (!fixed.blocked(x, car[1][1], z)) { pos[0] = x; pos[2] = z; return true; }
+      if (f >= 1) break;
+    }
+    return false;
+  }
+
+  global.SkySprint = {
+    machine: function (kind, def) { myShelf().machines[kind] = def; },
+    look: function (what, name, value) { myShelf().looks[what + ':' + name] = value; },
+    on: function (what, fn) {
+      var heard = myShelf().heard;
+      (heard[what] || (heard[what] = [])).push(fn);
+    },
+    machines: MACHINES,
+    kit: { TAU: Math.PI * 2, HEIGHT: HEIGHT, clamp01: clamp01, smooth: smooth, inRect: inRect, phase: phaseOf, cycle: cycleOf,
+           lerp: lerpAll, pick: pick, chance: chance, slab: slab, block: block, pathLength: pathLength, pathAt: pathAt,
+           timetable: timetable, dist: dist3, hash: hash }
+  };
+
+  function plugin(arena) {
     var client = arena.client;
+    var course = '';              // whose shelf to look on first (the machine shop)
     var ss = {};                  // the race's state (pts, cps, done, racers, hurry, twist...)
     var ax = {};                  // the snapshot extra: clocks, progress, power spots
     var ex = {}, pts = {};
@@ -536,7 +745,10 @@
       clocks: function () { return loc; },
       // the course's machinery, so scenery can keep time with it (a
       // conductor calling the note floor's colours, a metronome ticking)
-      extra: function () { return ex; }
+      extra: function () { return ex; },
+      // where one of the course's own machines has its boxes now (a lantern
+      // hung under a wheel's car), by its id
+      cars: function (id) { var it = machineById(id); return it ? it.now : []; }
     };
     function eye() {
       var cam = client.cameraPosition ? client.cameraPosition() : null;
@@ -575,6 +787,7 @@
     // ---------------------------------------------------------- the map
     function loadMap(map) {
       var mk = (map && map.markers) || {};
+      course = mk.area || '';
       ex = mk.extra || {};
       pts = mk.points || {};
       cps = (pts.cp || []).slice().sort(function (a, b) { return a.i - b.i; });
@@ -584,6 +797,7 @@
       beltOff = (ex.belts || []).map(function () { return 0; });
       reset();
       rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
+      setShop();
     }
 
     function reset() {
@@ -597,6 +811,7 @@
       lastRole = ''; lastSide = '';
       arena.side('');
       setVeil(0, '');
+      resetShop();
     }
 
     function applyState(s) {
@@ -645,6 +860,7 @@
       (ex.taffy || []).forEach(function (z) {
         if (inRect(z.rect, me) && Math.abs(me[1] - z.y) < 0.8) s *= z.scale || 0.55;
       });
+      if (mine) s *= mine.slow;
       return s;
     }
     function jumpScale() {
@@ -654,6 +870,7 @@
       var g = has('feather') && client.local.vel[1] < 0 ? FEATHER_GRAVITY : 1;
       g *= lowgScale(ex.lowg || [], myPos());
       if (twistOn('gravity_off')) g *= GRAVITY_OFF;
+      if (mine) g *= mine.pull;
       return g;
     }
     function beltScale() {
@@ -670,14 +887,22 @@
 
     /* After the client's own step: the course's part in moving you. */
     function afterStep(local, result, dt) {
-      if (!inPlay()) { carry = null; ride = null; return; }
+      // the course's own machines move on, and you with them
+      var pinned = shop.length ? stepShop(local, result, dt) : '';
+      if (!inPlay()) { carry = null; ride = null; mine = null; return; }
       var t = now(), pos = local.pos;
+      if (pinned && t - burnAt > 1.2) { burnAt = t; arena.send('squash'); return; }
       // on a ride (a cannon, a zipline, a swing): it carries you, and
       // nothing else on the course touches you; through a portal: elsewhere
       if ((ride || boardRide(local, t)) && rideStep(local, result, dt, t)) return;
       if (portalStep(local, t)) return;
       pos = local.pos;
       var mx = 0, mz = 0;
+      if (shop.length) {
+        if (machineTouches(local, result, dt, t)) return;
+        mx += mine.push[0]; mz += mine.push[1];
+        if (!result.grounded) { mx += leaving[0]; mz += leaving[1]; }
+      }
       if (result.grounded) {
         for (var i = 0; i < pads.length; i++) {
           var pad = pads[i];
@@ -726,6 +951,7 @@
       // step just moved you at its own pace: make that the slide's)
       var iceZone = result.grounded ? iceUnder(ex.ice || [], pos) : null;
       var grip = iceZone ? (iceZone.grip || ICE_GRIP) : (result.grounded && twistOn('deep_freeze') ? FREEZE_GRIP : 0);
+      if (!iceZone && result.grounded && mine && mine.grip) grip = mine.grip;
       if (grip) {
         var want = wishVelocity(local);
         var next = iceVelocity(slide || [local.vel[0], local.vel[2]], want, grip, dt);
@@ -928,13 +1154,22 @@
           var cr = cannonRider(spec, ride.yaw, t - ride.fired);
           pos = cr.p; vel = cr.v; done = cr.done;
         }
+      } else if (kind === 'own') {
+        // one of the course's own: on the machines' clocks, step by step
+        ride.age += dt;
+        var on = ride.it.k.ride(spec, ride.r, ride.age, machineTime(ride.it), view);
+        pos = on[0]; vel = on[1]; done = on[2];
       } else {
         done = carrierDocked(spec, loc.hc)[1];
         pos = carrierRider(spec, loc.hc, ride.spread);
       }
       // let go: a jump off a zipline or a swing (a cannonball is committed)
-      if (!done && kind !== 'cannon' && age > 0.35 && client.keys && client.keys.jump) {
+      if (!done && kind !== 'cannon' && !(kind === 'own' && ride.it.k.held) && age > 0.35 && client.keys && client.keys.jump) {
         local.vel = [vel[0], Math.max(vel[1], 0) + 16, vel[2]];
+        if (kind === 'own') {
+          arena.send('own', { m: spec.id, e: 'off', d: 1.5 });
+          machineHit(ride.it, 'off', client.myId, { jumped: true });
+        }
         ride = null;
         arena.send('off');
         return false;
@@ -943,6 +1178,16 @@
         if (kind === 'carry') {
           ride = { kind: 'hop', from: pos, to: spec.land.slice(), t0: t, T: 0.32 };
           setPos(local, pos);
+          return true;
+        }
+        if (kind === 'own') {
+          setPos(local, pos);
+          local.vel = [0, vel[1], 0];
+          carry = vel[0] || vel[2] ? { v: [vel[0], vel[2]], until: t + 0.35 } : null;
+          arena.send('own', { m: spec.id, e: 'off', d: 1.5 });
+          machineHit(ride.it, 'off', client.myId, { jumped: false });
+          ride = null;
+          result.grounded = false;
           return true;
         }
         var rel = kind === 'zip' ? zipRelease(spec) : cannonRelease(spec, ride.yaw);
@@ -958,7 +1203,7 @@
       if (ease < 1) pos = lerp3(ride.from, pos, ease);
       setPos(local, pos);
       local.vel = vel;
-      result.grounded = kind === 'carry';
+      result.grounded = kind === 'carry' || (kind === 'own' && !!ride.it.k.stand);
       return true;
     }
     function setPos(local, p) { local.pos[0] = p[0]; local.pos[1] = p[1]; local.pos[2] = p[2]; }
@@ -1008,6 +1253,463 @@
         playAt('ss_boing', pad.p, 0.9);
       }
       if (client.particles) client.particles.burst('dust', [pad.p[0], pad.p[1] + 0.3, pad.p[2]]);
+    }
+
+    // ---------------------------------------------- the course's own machines
+    // (what they are: the machine shop, above; app/game/worlds/sky_machines.py)
+    var shop = [];                // { k: its kind, s: its spec, now: its boxes this step }
+    var mc = { hazard: 0, hammer: 0, laser: 0, beat: 0 };   // the clocks, step by step
+    var steppedAt = -9;
+    var under = null;             // the deck you are on: { it, n, at: where on it }
+    var leaving = [0, 0];         // the speed it had, which goes with you off it
+    var mine = null;              // what the machines do to you just now
+    var aboard = {};              // player id -> [machine, box, x, y, z]: who else is on one
+    var saidAboard = '', saidAt = 0, launchedAt = -9, putAt = -9;
+    var pressing = false;         // E, for one of the machines: until its next step
+    var setOff = {};              // machine id -> [state, until]: set off by you, not yet heard back
+    var seen = {};                // what each machine's look last did once (view.once)
+    /* What a machine is told besides its own clock (View in sky_machines.py):
+       w.twist, w.state(s), w.clock('beat') -- and, for its looks only, w.time
+       (the wall clock, for whatever idles), w.players() (everybody here) and
+
+         w.once(s, 'boom', k, function (api) {})
+
+       which calls the function when the number k has gone up since the last
+       frame: a drum's boom, the puff as a hatch slams, once for each beat
+       (k = kit.cycle(t, s.period, s.ph)) and not sixty times. */
+    var view = {
+      clocks: mc, twist: '', states: {}, time: 0, rates: { hazard: 1, hammer: 1, laser: 1, beat: 1 },
+      clock: function (name) { return mc[name || 'hammer']; },
+      state: function (s) { var v = view.states[s.id]; return v === undefined ? null : v; },
+      players: function () { return rigCtx.players(); },
+      once: function (s, name, k, fn) {
+        var key = s.id + ':' + name, was = seen[key];
+        if (was === undefined || k > was) seen[key] = k;
+        if (was !== undefined && k > was && k - was < 3) fn(api);
+      }
+    };
+    /* What a course's script can do about it all: heard events (SkySprint.on),
+       a machine's ``hit``. */
+    var api = {
+      client: client, arena: arena, view: view,
+      me: function () { return client.myId; },
+      pos: function (id) { return playerPos(id === undefined ? client.myId : id); },
+      name: function (id) { return nameOf(id); },
+      play: function (name, pos, volume) { playAt(name, pos, volume); },
+      burst: function (name, pos, opts) { if (client.particles && pos) client.particles.burst(name, pos, opts); },
+      spawn: function (spec) { if (client.particles) client.particles.spawn(spec); },
+      shake: function (seconds) { shakeUntil = Math.max(shakeUntil, now() + seconds); },
+      toast: function (text, kind) { client.hud.toast(text, kind || ''); },
+      banner: function (title, sub, kind, ms) { arena.banner(title, sub, kind, ms); },
+      flash: function (colour, ms) { arena.flashScreen(colour, ms); },
+      send: function (kind, data) { arena.send(kind, data); },
+      machine: function (id) { var it = machineById(id); return it ? it.s : null; },
+      cars: function (id) { var it = machineById(id); return it ? it.now : []; },
+      extra: function () { return ex; }
+    };
+
+    function machineById(id) {
+      for (var i = 0; i < shop.length; i++) if (shop[i].s.id === id) return shop[i];
+      return null;
+    }
+    function machineTime(it) { return mc[it.s.clock || it.k.clock || 'hammer']; }
+    /* (A machine marked ``tw`` is only there while the twist is on.) */
+    function machineLive(it) { return !it.s.tw || twist.on; }
+    function machineBoxes(it) {
+      if (!it.k.boxes) return [];
+      return machineLive(it) ? it.k.boxes(it.s, machineTime(it), view) || [] : [];
+    }
+    function setShop() {
+      shop = [];
+      (ex.machines || []).forEach(function (s) {
+        var k = shelf(course).machines[s.kind] || MACHINES[s.kind];
+        if (!k) {
+          if (global.console) console.error('Sky Sprint: no machine called ' + s.kind);
+          return;
+        }
+        shop.push({ k: k, s: s, now: [] });
+      });
+      resetShop();
+    }
+    function resetShop() {
+      under = null; leaving = [0, 0]; mine = null; aboard = {}; saidAboard = ''; setOff = {}; pressing = false; seen = {};
+      view.states = {}; steppedAt = -9; launchedAt = -9; putAt = -9;
+      if (shop.length) syncShop();
+    }
+    /* Every machine to where the clocks say it is, nobody carried. */
+    function syncShop() {
+      mc.hazard = loc.ht; mc.hammer = loc.hc; mc.laser = loc.lc; mc.beat = loc.bt;
+      view.twist = twist.on ? twist.kind : '';
+      shop.forEach(function (it) { it.now = machineBoxes(it); });
+      feedPhysics();
+    }
+    function feedPhysics() {
+      if (!client.physics || !client.physics.setMoving) return;
+      var all = [];
+      shop.forEach(function (it) {
+        for (var n = 0; n < it.now.length; n++) if (it.now[n]) all.push(it.now[n]);
+      });
+      client.physics.setMoving(all);
+    }
+
+    /* The course as it is without its machines, for moving somebody about in. */
+    var ground = {
+      without: function (fn) {
+        var P = client.physics, held = P.moving;
+        P.moving = null;
+        try { return fn(P); } finally { P.moving = held; }
+      },
+      blocked: function (x, y, z) {
+        return ground.without(function (P) { return P.blocked(x, y, z, null, RUN_BODY); });
+      },
+      move: function (pos, vel, dt) {
+        ground.without(function (P) { P.move({ pos: pos, vel: vel, size: RUN_BODY }, dt); });
+      },
+      holds: function (pos) {
+        return ground.without(function (P) {
+          return P.nearby(pos[0] - 2, pos[0] + 2, pos[2] - 2, pos[2] + 2).some(function (b) {
+            return standingOn(pos, [[b.minX, b.minY, b.minZ], [b.maxX, b.maxY, b.maxZ]]) &&
+              b.maxX > pos[0] - 1.2 && b.minX < pos[0] + 1.2 && b.maxZ > pos[2] - 0.9 && b.minZ < pos[2] + 0.9;
+          });
+        });
+      }
+    };
+
+    /* The deck under your feet: the one under the middle of you, or -- a foot
+       on the edge of one and nothing else to stand on -- the nearest. */
+    function deckUnder(pos) {
+      var best = null, rank = null;
+      shop.forEach(function (it) {
+        for (var n = 0; n < it.now.length; n++) {
+          var car = it.now[n];
+          if (!standingOn(pos, car)) continue;
+          var far = Math.hypot((car[0][0] + car[1][0]) / 2 - pos[0], (car[0][2] + car[1][2]) / 2 - pos[2]) + (isOver(pos, car) ? 0 : 1000);
+          if (rank === null || far < rank) { rank = far; best = { it: it, n: n }; }
+        }
+      });
+      return best && rank >= 1000 && ground.holds(pos) ? null : best;
+    }
+
+    /* The clocks, a step on: as the drawn ones run, but never by a jerk --
+       whoever is on something that moves feels every one. */
+    function stepMachineClocks(dt) {
+      var r = clk.rate || [1, 1, 1, 1];
+      view.rates.hammer = r[0] || 1; view.rates.beat = r[1] || 1; view.rates.laser = r[2] || 1;
+      var jumped = false;
+      for (var name in CLOCK_KEYS) {
+        var want = loc[CLOCK_KEYS[name]];
+        mc[name] += dt * view.rates[name];
+        var err = want - mc[name];
+        if (Math.abs(err) > 0.4) { mc[name] = want; jumped = true; }
+        else mc[name] += err * Math.min(1, dt * 4);
+      }
+      view.twist = twist.on ? twist.kind : '';
+      return jumped;
+    }
+
+    /* A step of the machinery: its solids move on, and you with the one you
+       are standing on (and out of the way of the ones that come at you).
+       "squash" when there was nowhere to go. */
+    function stepShop(local, result, dt) {
+      var pos = local.pos, said = '';
+      var carried = ride ? null : (result.grounded && local.vel[1] <= 0.01 ? deckUnder(pos) : null);
+      if (ride) leaving = [0, 0];
+      var jumped = stepMachineClocks(dt), first = now() - steppedAt > 0.5;
+      steppedAt = now();
+      var before = shop.map(function (it) { return it.now; });
+      shop.forEach(function (it) { it.now = machineBoxes(it); });
+      if (carried) {
+        var was = before[shop.indexOf(carried.it)][carried.n], car = carried.it.now[carried.n];
+        var d = shifted(was, car, dt);
+        if (!d && jumped && was && car) {
+          // the clock itself was put right (a stall, a slow line): you stay on it
+          d = [(car[0][0] + car[1][0] - was[0][0] - was[1][0]) / 2, car[1][1] - was[1][1], (car[0][2] + car[1][2] - was[0][2] - was[1][2]) / 2];
+          pos[0] += d[0]; pos[1] = car[1][1]; pos[2] += d[2];
+        } else if (d && d[1] < 0 && ground.blocked(pos[0], car[1][1], pos[2])) {
+          // a foot on the edge of something that stays where it is: the deck
+          // goes down without you
+          d = null;
+          leaving = [0, 0];
+        } else if (d) {
+          pos[1] = car[1][1];
+          if (d[1] > 0 && ground.blocked(pos[0], pos[1], pos[2]) && !drawIn(pos, car, ground)) said = 'squash';
+          else if (d[0] || d[2]) ground.move(pos, [d[0] / dt, 0, d[2] / dt], dt);
+        }
+        if (!d || !standingOn(pos, car)) carried = null;
+        else {
+          leaving = [d[0] / dt, d[2] / dt];
+          if (jumped) leaving = [0, 0];
+          local.vel[1] = 0;
+          result.grounded = true;
+        }
+      } else if (result.grounded) {
+        leaving = [0, 0];
+      }
+      if (!ride && !said && !first) {
+        for (var i = 0; i < shop.length && !said; i++) {
+          for (var n = 0; n < shop[i].now.length; n++) {
+            var c = shop[i].now[n];
+            if (!c || (carried && carried.it === shop[i] && carried.n === n) || !insideOf(pos, c)) continue;
+            var dv = shifted(before[i][n], c, dt) || [0, 0, 0];
+            var out = shove(pos, !result.grounded, c, [dv[0] / dt, dv[1] / dt, dv[2] / dt], ground, dt);
+            if (out === 'squash') { said = out; break; }
+            if (out === 'up') {
+              carried = { it: shop[i], n: n };
+              result.grounded = true;
+              local.vel[1] = 0;
+              leaving = [dv[0] / dt, dv[2] / dt];
+            } else if (out === 'down') local.vel[1] = Math.min(local.vel[1], dv[1] / dt);
+          }
+        }
+      }
+      feedPhysics();
+      under = carried;
+      if (under) {
+        var deck = under.it.now[under.n];
+        under.at = [pos[0] - (deck[0][0] + deck[1][0]) / 2, pos[1] - deck[1][1], pos[2] - (deck[0][2] + deck[1][2]) / 2];
+      }
+      sayAboard();
+      placeAboard(dt);
+      return said;
+    }
+
+    /* What the last snapshot says of the machines: what each was set off at,
+       and who is standing on which. */
+    function takeShop() {
+      if (ax.ht === undefined) return;
+      var states = {}, t = now();
+      (ax.own || []).forEach(function (row) { states[row[0]] = row[1]; });
+      for (var id in setOff) {
+        // (your own doing, not yet heard back)
+        if (setOff[id][1] > t && states[id] === view.states[id]) delete setOff[id];
+        else if (setOff[id][1] > t) states[id] = setOff[id][0];
+        else delete setOff[id];
+      }
+      view.states = states;
+      var were = aboard;
+      aboard = {};
+      for (var pid in (ax.on || {})) {
+        if (parseInt(pid, 10) === client.myId) continue;
+        var a = aboard[pid] = ax.on[pid], b = were[pid], p = client.players[pid];
+        // walking about on it: from where they were drawn, not a hop at a time
+        if (b && p && p._on && b[0] === a[0] && b[1] === a[1]) for (var i = 0; i < 3; i++) p._on.off[i] += b[i + 2] - a[i + 2];
+      }
+      for (var other in client.players) if (!aboard[other] && client.players[other]._on) client.players[other]._on = null;
+      placeAboard(0);
+    }
+
+    /* Where on what you are standing, for everybody else's screen. */
+    function sayAboard() {
+      var t = now(), text = under ? under.it.s.id + ':' + under.n + ':' + under.at.map(function (v) { return Math.round(v * 4); }).join(',') : '';
+      if (text === saidAboard && (!under || t - saidAt < 1)) return;
+      if (under && saidAboard && t - saidAt < 0.12) return;
+      saidAboard = text; saidAt = t;
+      if (under) arena.send('aboard', { m: under.it.s.id, n: under.n, o: under.at.map(round2) });
+      else arena.send('aboard', { m: -1 });
+    }
+    /* Everybody else on one stands where they are on it, not where it was when
+       the server last wrote. */
+    function placeAboard(dt) {
+      for (var id in aboard) {
+        var p = client.players[id], a = aboard[id], it = machineById(a[0]);
+        var car = it && it.now[a[1]];
+        if (!p || !car) continue;
+        var spot = [(car[0][0] + car[1][0]) / 2 + a[2], car[1][1] + a[3], (car[0][2] + car[1][2]) / 2 + a[4]];
+        if (!p._on || p._on.m !== a[0] || p._on.n !== a[1]) p._on = { m: a[0], n: a[1], off: [p.pos[0] - spot[0], p.pos[1] - spot[1], p.pos[2] - spot[2]] };
+        // eased over from wherever they were drawn getting on
+        var ease = Math.exp(-dt * 10);
+        for (var i = 0; i < 3; i++) {
+          p._on.off[i] *= ease;
+          p.pos[i] = p.target[i] = spot[i] + p._on.off[i];
+        }
+      }
+    }
+
+    function setMachineOff(it, value) {
+      var v = value === true ? machineTime(it) : value;
+      view.states[it.s.id] = v;
+      setOff[it.s.id] = [v, now() + 0.8];
+      arena.send('own', value === true ? { m: it.s.id, e: 'fire' } : { m: it.s.id, e: 'fire', v: v });
+    }
+    function machineHit(it, what, id, extra) {
+      var at = playerPos(id), info = { e: what, id: id, me: id === client.myId, pos: at };
+      for (var key in (extra || {})) info[key] = extra[key];
+      if (it.k.hit) { it.k.hit(it.s, info, api); return; }
+      if (what === 'knock' || what === 'back') {
+        playAt(what === 'knock' ? 'ss_thwack' : 'ss_squash', at, 0.9);
+        if (at) api.burst('impact', [at[0], at[1] + 3, at[2]]);
+      } else if (what === 'launch') playAt('ss_boing', at, 0.8);
+      else if (what === 'ride') playAt('ss_board', at, 0.8);
+      else if (what === 'to') playAt('ss_tele', at, 0.8);
+    }
+
+    /* What the machines do to you where you are now.  True when you are not
+       where you were any more. */
+    function machineTouches(local, result, dt, t) {
+      var safe = has('shield') || t < hitAt + HIT_COOL, pos = local.pos;
+      mine = { push: [0, 0], slow: 1, pull: 1, grip: 0 };
+      var legs = wishVelocity(local), pace = Math.hypot(legs[0], legs[1]);
+      var b = { p: pos, v: local.vel, ground: result.grounded, on: null, want: pace > 0.1 ? [legs[0] / pace, legs[1] / pace] : [0, 0],
+                use: pressing };
+      pressing = false;
+      for (var i = 0; i < shop.length; i++) {
+        var it = shop[i];
+        if (!it.k.touch || !machineLive(it)) continue;
+        b.on = under && under.it === it ? under.n : null;
+        var fx = it.k.touch(it.s, machineTime(it), b, view);
+        if (!fx) continue;
+        if (fx.fire !== undefined && fx.fire !== false && fx.fire !== null) {
+          setMachineOff(it, fx.fire);
+          machineHit(it, 'fire', client.myId);
+        }
+        if (fx.back && !safe && t - burnAt > 1.2) {
+          burnAt = t;
+          arena.send('own', { m: it.s.id, e: 'back' });
+          return true;
+        }
+        if (fx.knock && !safe) {
+          local.vel[1] = Math.max(local.vel[1], fx.knock[1]);
+          carry = { v: [fx.knock[0], fx.knock[2]], until: t + KNOCK_FOR };
+          hitAt = t; shakeUntil = t + 0.35; safe = true;
+          result.grounded = false;
+          arena.send('own', { m: it.s.id, e: 'knock' });
+          machineHit(it, 'knock', client.myId);
+        }
+        if (fx.launch && t - launchedAt > 0.3) {
+          launchedAt = t;
+          local.vel[1] = Math.max(local.vel[1], fx.launch[1]);
+          carry = { v: [fx.launch[0], fx.launch[2]], until: t + (fx['for'] || 1.5) };
+          result.grounded = false;
+          arena.send('own', { m: it.s.id, e: 'launch', d: fx['for'] || 1.5 });
+          machineHit(it, 'launch', client.myId);
+        }
+        if (fx.lift) { local.vel[1] = Math.max(local.vel[1], fx.lift); result.grounded = false; }
+        if (fx.push) { mine.push[0] += fx.push[0]; mine.push[1] += fx.push[1]; }
+        if (fx.slow !== undefined && fx.slow !== null) mine.slow *= fx.slow;
+        if (fx.pull !== undefined && fx.pull !== null) mine.pull *= fx.pull;
+        if (fx.grip) mine.grip = fx.grip;
+        if (fx.to && t - putAt > PORTAL_COOL) {
+          putAt = t;
+          arena.send('own', { m: it.s.id, e: 'to' });
+          machineHit(it, 'to', client.myId, { to: fx.to });
+          setPos(local, fx.to);
+          local.vel = [0, 0, 0];
+          if (fx.yaw !== undefined) local.yaw = fx.yaw;
+          carry = null; slide = null; under = null;
+          return true;
+        }
+        if (fx.ride) {
+          var r = {};
+          for (var key in fx.ride) r[key] = fx.ride[key];
+          r.from = pos.slice(); r.t0 = machineTime(it);
+          ride = { kind: 'own', it: it, spec: it.s, r: r, t0: t, age: 0, from: pos.slice() };
+          under = null; leaving = [0, 0];
+          arena.send('own', { m: it.s.id, e: 'ride', d: it.s.takes || 8 });
+          machineHit(it, 'ride', client.myId);
+          return rideStep(local, result, dt, t);
+        }
+      }
+      return false;
+    }
+
+    /* E: does it do anything to one of the machines, from here -- a lever
+       within reach, a button underfoot?  Then its next step finds your hand
+       on it. */
+    function pullLever() {
+      var b = { p: client.local.pos, v: client.local.vel, ground: client.local.grounded, on: null, want: [0, 0] };
+      var took = shop.some(function (it) {
+        if (!it.k.touch || !machineLive(it)) return false;
+        b.on = under && under.it === it ? under.n : null;
+        b.use = false;
+        if (it.k.touch(it.s, machineTime(it), b, view)) return false;
+        b.use = true;
+        return !!it.k.touch(it.s, machineTime(it), b, view);
+      });
+      if (took) pressing = true;
+      return took;
+    }
+
+    function drawShop(r, time, dt) {
+      if (!shop.length || !global.Rigs) return;
+      if (now() - steppedAt > 0.5) {
+        syncShop();                                 // nobody is walking about in it: watching, a picture
+        placeAboard(dt || 0);
+      }
+      view.time = time;
+      var pen = new global.Rigs.Pen(r), at = eye(), far = (client.map && client.map.fog) || 900;
+      pen.eye = at;
+      shop.forEach(function (it) {
+        if (it.dead) return;
+        var p = it.s.p, d = Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]);
+        if (d > far + 160) return;
+        pen.near = d < 170;
+        var own = lookOf(it.s.kind, it.s.look || '');
+        try {
+          if (typeof own === 'function') own(pen, it.s, machineTime(it), view, it.now);
+          else if (it.k.draw) it.k.draw(pen, it.s, machineTime(it), view, it.now);
+          else it.now.forEach(function (car) {
+            if (!car) return;
+            var size = [car[1][0] - car[0][0], car[1][1] - car[0][1], car[1][2] - car[0][2]];
+            pen.part(global.Rigs.frame([(car[0][0] + car[1][0]) / 2, (car[0][1] + car[1][1]) / 2, (car[0][2] + car[1][2]) / 2], 0, 1),
+                     'box', [0, 0, 0], size, it.s.colour || '#ffd23a', { st: 1 });
+          });
+        } catch (err) {
+          it.dead = true;               // its picture is gone, not the frame
+          if (global.console) console.error('machine ' + it.s.kind + ':', err);
+        }
+      });
+    }
+
+    /* The line a machine says to somebody new to it, while they stand by it. */
+    function machineHint() {
+      var me = myPos();
+      for (var i = 0; i < shop.length; i++) {
+        var s = shop[i].s, at = s.hint_p || s.p;
+        if (s.hint && machineLive(shop[i]) && Math.hypot(at[0] - me[0], at[2] - me[2]) < (s.hint_r || 9) &&
+            Math.abs(at[1] - me[1]) < 12) return s.hint;
+      }
+      return '';
+    }
+
+    /* A look of the course's own for one of the stock machines (SkySprint.look):
+       drawn by its script, told where the thing is now.  ``m`` always has
+       ``t`` (the wall clock) and:
+
+         sweeper   turn, y (the bar's height), arms: [{ yaw, dir: [x, z] }]
+         hammer    pivot, head (its middle), theta, going
+         roller    p (its middle), u (0 to 1 of the way), roll (how far it has
+                   turned), yaw, dir: [x, z], r
+         crusher   y (its underside), h (over the deck), angry, at: [x, z], w, d
+         puncher   lo, hi (its box), out (-0.12 to 1), tell, yaw, dir: [x, z]
+         turntable angle
+         bumper    lit, age (since it last fired)
+         cannon    yaw, dir: [x, y, z], tip, back, age (since it fired), inside
+         carrier   p (its deck), yaw, near, far (docked there)
+         portal    ok (telling the truth), yaw
+         tide      y (its surface)
+         flames    k (0 to 1: how high), left (seconds until they burst)
+         belt      off (how far it has run), sign, speed
+         colours   state, colour, lamp (the lamp's place)
+         updraft, zip                                          */
+    function ownLook(r, what, name, spec, m) {
+      var own = name && lookOf(what, name);
+      if (typeof own !== 'function' || !global.Rigs) return false;
+      var pen = new global.Rigs.Pen(r), at = eye(), p = spec.p || spec.c || spec.o || spec.pivot || spec.a ||
+        (spec.rect ? [(spec.rect[0] + spec.rect[1]) / 2, spec.y || spec.lo || 0, (spec.rect[2] + spec.rect[3]) / 2] : at);
+      pen.eye = at;
+      pen.near = Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < 170;
+      m.t = m.t === undefined ? now() : m.t;
+      own(pen, spec, m);
+      return true;
+    }
+    /* A palette of the course's own for a kind of machine that has them. */
+    function palette(what, name, table) {
+      var own = lookOf(what, name);
+      return (own && typeof own !== 'function' && own) || table[name];
+    }
+    function lookOf(what, name) {
+      var key = what + ':' + (name || '');
+      return shelf(course).looks[key] || SHELVES[''].looks[key];
     }
 
     // ---------------------------------------------------------- drawing
@@ -1187,6 +1889,14 @@
     function drawSweepers(r, time) {
       (ex.sweepers || []).forEach(function (sw) {
         var turn = sw.ph + sw.w * loc.ht;
+        if (lookOf('sweeper', sw.look)) {
+          var arms = [];
+          for (var q = 0; q < sw.arms; q++) {
+            var qa = turn + q * 2 * Math.PI / sw.arms;
+            arms.push({ yaw: Math.atan2(Math.cos(qa), Math.sin(qa)), dir: [Math.cos(qa), Math.sin(qa)] });
+          }
+          if (ownLook(r, 'sweeper', sw.look, sw, { t: time, turn: turn, y: sw.c[1] + sw.h, arms: arms })) return;
+        }
         for (var k = 0; k < sw.arms; k++) arm(r, sw, turn + k * 2 * Math.PI / sw.arms, time, k);
         // the collar the arms turn in
         put(r, 'cyl', sw.c[0], sw.c[1] + sw.h, sw.c[2], 0, -turn, 0, 3.4, sw.t + 0.5, 3.4,
@@ -1198,6 +1908,7 @@
     function drawHammers(r) {
       (ex.hammers || []).forEach(function (h) {
         var head = hammerHead(h, loc.hc), th = head.theta;
+        if (ownLook(r, 'hammer', h.look, h, { pivot: h.pivot, head: head.p, theta: th, going: head.going })) return;
         var p = h.pivot, L = h.len, s = h.head, hp = head.p;
         var alongX = h.axis === 'x';
         var rx = alongX ? 0 : -th, rz = alongX ? th : 0;
@@ -1248,6 +1959,10 @@
       (ex.belts || []).forEach(function (belt, i) {
         var speed = Math.hypot(belt.v[0], belt.v[1]);
         if (!speed) return;
+        if (typeof lookOf('belt', belt.look) === 'function') {
+          beltOff[i] = (beltOff[i] || 0) + dt * speed * sign;
+          if (ownLook(r, 'belt', belt.look, belt, { off: beltOff[i], sign: sign, speed: speed })) return;
+        }
         if (belt.look === 'pins') {
           // a music box's cylinder turning in its gap: steel pins standing
           // out of the brass in their rows, coming up over the top to pluck
@@ -1336,7 +2051,8 @@
     function drawTurntables(r, time) {
       (ex.turntables || []).forEach(function (tt) {
         var a = tt.ph + tt.w * loc.hc, c = tt.c, R = tt.r;
-        var look = TT_LOOK[tt.look] || ['#e8e0d0', '#d8302a', '#ffd84a'];
+        if (ownLook(r, 'turntable', tt.look, tt, { t: time, angle: a })) return;
+        var look = palette('turntable', tt.look, TT_LOOK) || ['#e8e0d0', '#d8302a', '#ffd84a'];
         put(r, 'cyl', c[0], c[1] + 0.05, c[2], 0, -a, 0, R * 2, 0.1, R * 2, look[0], 1, tt.look === 'gear' ? 1 : 0);
         for (var k = 0; k < 8; k++) {
           var ang = a + k * Math.PI / 4, ux = Math.cos(ang), uz = Math.sin(ang);
@@ -1367,7 +2083,8 @@
       (ex.updrafts || []).forEach(function (ud, ui) {
         var x0 = ud.rect[0], x1 = ud.rect[1], z0 = ud.rect[2], z1 = ud.rect[3];
         var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, H = ud.top - ud.y;
-        var col = UD_LOOK[ud.look || ''] || UD_LOOK[''];
+        if (ownLook(r, 'updraft', ud.look, ud, { t: time, burn: burn })) return;
+        var col = palette('updraft', ud.look || '', UD_LOOK) || UD_LOOK[''];
         for (var i = 0; i < 22; i++) {
           var seed = hash(i * 3.7 + ui * 11);
           var u = (time * (0.3 + seed * 0.25) * burn + seed) % 1;
@@ -1393,6 +2110,7 @@
       var t = now();
       (ex.bumpers || []).forEach(function (bm) {
         var age = t - (bumpAt[bm.id] || -9), lit = age < 0.35, c = bm.c, top = c[1] + bm.h;
+        if (ownLook(r, 'bumper', bm.look, bm, { t: time, lit: lit, age: age })) return;
         var pulse = lit ? 1 : 0.5 + 0.5 * Math.sin(time * 3 + bm.id);
         var D = bm.r * 2;
         put(r, 'cyl', c[0], top + 0.62, c[2], 0, 0, 0, D * (lit ? 1.12 : 1), 0.26, D * (lit ? 1.12 : 1),
@@ -1412,6 +2130,8 @@
         var cyc = Math.floor((loc.lc + rl.ph) / rl.period);
         // a gold orb bursts into coins; a pinball just drops out of play
         var puff = rl.look === 'orb' ? 'coin' : (rl.look === 'pinball' || rl.look === 'ghost' || rl.look === 'bee' ? '' : 'dust');
+        var rlOwn = lookOf('roller', rl.look);
+        if (rlOwn) puff = rlOwn.puff === undefined ? 'dust' : rlOwn.puff;
         if (ball && letGo[rl.id] !== cyc) {
           letGo[rl.id] = cyc;
           if (client.particles && puff) client.particles.burst(puff, [rl.a[0], rl.a[1] + 0.4, rl.a[2]], { radius: rl.r * 1.4 });
@@ -1425,6 +2145,7 @@
         var dx = rl.b[0] - rl.a[0], dz = rl.b[2] - rl.a[2], len = Math.hypot(dx, dz) || 1;
         var fx = dx / len, fz = dz / len, yaw = Math.atan2(dx, dz), roll = ball.u * len / R;
         var look = rl.look || '';
+        if (ownLook(r, 'roller', look, rl, { t: time, p: p, u: ball.u, roll: roll, yaw: yaw, dir: [fx, fz], r: R })) return;
         function onRim(theta, out) {
           return [p[0] + fx * Math.sin(theta) * (R + out), p[1] + Math.cos(theta) * (R + out), p[2] + fz * Math.sin(theta) * (R + out)];
         }
@@ -1595,6 +2316,18 @@
       (ex.crushers || []).forEach(function (cr) {
         if (!live(cr)) return;
         var h = crusherDrop(cr, loc.hc);
+        if (typeof lookOf('crusher', cr.look) === 'function') {
+          var ou = ((((loc.hc + cr.ph) % cr.period) + cr.period) % cr.period) / cr.period, ocyc = Math.floor((loc.hc + cr.ph) / cr.period);
+          var oc = [(cr.rect[0] + cr.rect[1]) / 2, (cr.rect[2] + cr.rect[3]) / 2];
+          ownLook(r, 'crusher', cr.look, cr, { t: time, y: cr.y + h, h: h, angry: ou > 0.42 && ou < 0.62, at: oc,
+                                               w: cr.rect[1] - cr.rect[0], d: cr.rect[3] - cr.rect[2] });
+          if (h <= 0.02 && landed[cr.id] !== ocyc) {
+            landed[cr.id] = ocyc;
+            playAt(lookOf('crusher', cr.look).sound || 'ss_squash', [oc[0], cr.y, oc[1]], 0.6);
+            if (client.particles) client.particles.burst('dust', [oc[0], cr.y + 0.4, oc[1]], { radius: 3 });
+          }
+          return;
+        }
         if (cr.look === 'boot' || cr.look === 'fork') {
           drawGiantCrusher(r, cr, h, time);
           var gcyc = Math.floor((loc.hc + cr.ph) / cr.period);
@@ -1610,7 +2343,7 @@
         }
         var x0 = cr.rect[0], x1 = cr.rect[1], z0 = cr.rect[2], z1 = cr.rect[3];
         var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, by = cr.y + h + cr.t / 2;
-        var look = CR_LOOK[cr.look] || CR_LOOK.stone;
+        var look = palette('crusher', cr.look, CR_LOOK) || CR_LOOK.stone;
         var u = ((((loc.hc + cr.ph) % cr.period) + cr.period) % cr.period) / cr.period;
         var angry = u > 0.42 && u < 0.62;
         put(r, 'box', cx, by, cz, 0, 0, 0, w - 0.1, cr.t, d - 0.1, look[0], 1, cr.look === 'iron' ? 1 : 0);
@@ -1652,6 +2385,11 @@
       var rate = (clk.rate && clk.rate[1]) || 1;
       (ex.flames || []).forEach(function (fl, fi) {
         var ph = flamesPhase(fl, loc.bt);
+        if (typeof lookOf('flames', fl.look) === 'function') {
+          ownLook(r, 'flames', fl.look, fl, { t: time, left: ph < fl.on ? 0 : (1 - ph) * fl.period / rate,
+                                              k: ph < fl.on ? Math.min(1, ph / 0.04) * Math.min(1, (fl.on - ph) / 0.04) : 0 });
+          return;
+        }
         var x0 = fl.rect[0], x1 = fl.rect[1], z0 = fl.rect[2], z1 = fl.rect[3];
         var w = x1 - x0, d = z1 - z0;
         var nx = Math.max(1, Math.round(w / 2.4)), nz = Math.max(1, Math.round(d / 2.4));
@@ -1810,8 +2548,12 @@
         if (c.look === 'cauldron') { drawCauldron(r, c, time, t); return; }
         if (c.look === 'cup') { drawCup(r, c, time, t); return; }
         if (c.look === 'pod') { drawPod(r, c, time, t); return; }
-        var yaw = cannonYaw(c, loc.hc), look = CANNON_LOOK[c.look] || CANNON_LOOK.iron;
+        var yaw = cannonYaw(c, loc.hc), look = palette('cannon', c.look, CANNON_LOOK) || CANNON_LOOK.iron;
         var p = c.p, L = c.barrel || 4, cp = Math.cos(c.pitch), dir = [Math.sin(yaw) * cp, Math.sin(c.pitch), Math.cos(yaw) * cp];
+        if (ownLook(r, 'cannon', c.look, c, {
+          t: time, yaw: yaw, dir: dir, tip: [p[0] + dir[0] * L, p[1] + dir[1] * L, p[2] + dir[2] * L],
+          back: [p[0] - dir[0] * L * 0.35, p[1] - dir[1] * L * 0.35, p[2] - dir[2] * L * 0.35],
+          age: booms[c.id] ? t - booms[c.id] : 9, inside: !!(ride && ride.kind === 'cannon' && ride.spec === c && !ride.fired) })) return;
         var base = c.zy;
         // the swivel and the carriage turning on it
         put(r, 'cyl', p[0], base + 0.25, p[2], 0, -yaw, 0, 5.6, 0.5, 5.6, look.ring, 1, 1);
@@ -1872,7 +2614,8 @@
       if (!zips.length) return;
       zips.forEach(function (z) {
         if (z.path) return;                       // a slide: the chute is the course's
-        var pts = zipPoints(z), look = ZIP_LOOK[z.look] || ZIP_LOOK.rope;
+        var pts = zipPoints(z), look = palette('zip', z.look, ZIP_LOOK) || ZIP_LOOK.rope;
+        if (ownLook(r, 'zip', z.look, z, { t: time, points: pts })) return;
         for (var k = 1; k < pts.length; k++) rod(r, pts[k - 1], pts[k], 0.24, look.cable, 1, 0);
         // the next trolley waiting at the top
         var top = zipAt(z, 0.8);
@@ -1896,7 +2639,7 @@
           }
         });
         if (!best || bd > 12) return;
-        var look = ZIP_LOOK[best.look] || ZIP_LOOK.rope, a = best.a, b = best.b;
+        var look = palette('zip', best.look, ZIP_LOOK) || ZIP_LOOK.rope, a = best.a, b = best.b;
         var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
         trolley(r, [pos[0], pos[1] + (best.hang === undefined ? HANG : best.hang), pos[2]], [d[0] / l, d[1] / l, d[2] / l], look, 0);
       });
@@ -1911,9 +2654,10 @@
     };
     function drawCarriers(r, time) {
       (ex.carriers || []).forEach(function (cr) {
-        var d = carrierDeck(cr, loc.hc), look = CARRIER_LOOK[cr.look] || CARRIER_LOOK.platform;
+        var d = carrierDeck(cr, loc.hc), look = palette('carrier', cr.look, CARRIER_LOOK) || CARRIER_LOOK.platform;
         var u = carrierDir(cr), yaw = Math.atan2(u[0], u[1]), dims = cr.deck || [5, 5];
         var docked = carrierDocked(cr, loc.hc), hang = cr.hang || 0;
+        if (ownLook(r, 'carrier', cr.look, cr, { t: time, p: d, yaw: yaw, near: docked[0], far: docked[1] })) return;
         var w = dims[0], dd = dims[1], cy = Math.cos(yaw), sy = Math.sin(yaw);
         function corner(a, b) { return [d[0] + cy * a + sy * b, d[1], d[2] - sy * a + cy * b]; }
         if (cr.kind === 'swing' && !cr.inverted) {
@@ -1995,8 +2739,9 @@
     };
     function drawPortals(r, time) {
       (ex.portals || []).forEach(function (pt) {
-        var d = portalDest(pt, loc.bt), look = PORTAL_LOOK[pt.look] || PORTAL_LOOK[''];
+        var d = portalDest(pt, loc.bt), look = palette('portal', pt.look, PORTAL_LOOK) || PORTAL_LOOK[''];
         var c = pt.c, R = (pt.r || 2) * 1.25, yaw = pt.face === undefined ? (pt.yaw || 0) : pt.face;
+        if (ownLook(r, 'portal', pt.look, pt, { t: time, ok: d.ok, yaw: yaw })) return;
         var col = d.ok ? look.yes : look.no, cy = c[1] + R * 1.15;
         if (pt.look === 'square') {
           // a square of snakes and ladders: its edge lit green while it is
@@ -2075,7 +2820,7 @@
       (ex.colours || []).forEach(function (cf) {
         var st = colourState(cf, loc.bt), called = cf.colours[st.c];
         var rate = (clk.rate && clk.rate[1]) || 1;
-        if (cf.lamp) {
+        if (cf.lamp && !ownLook(r, 'colours', cf.look, cf, { t: time, state: st.s, colour: called, lamp: cf.lamp })) {
           var L = cf.lamp, lit = st.s > 0;
           if (cf.look === 'notes') {
             // a great note on its stand, lit in the colour called
@@ -2128,11 +2873,12 @@
     function drawPunchers(r, time) {
       (ex.punchers || []).forEach(function (pu) {
         var e = live(pu) ? puncherExt(pu, loc.hc) : 0, b = puncherBox(pu, e), lo = b[0], hi = b[1];
-        var look = PUNCH_LOOK[pu.look] || PUNCH_LOOK[''], d = pu.dir, o = pu.o;
+        var look = palette('puncher', pu.look, PUNCH_LOOK) || PUNCH_LOOK[''], d = pu.dir, o = pu.o;
         var yaw = Math.atan2(d[0], d[1]), depth = pu.depth || 2;
         var cx = (lo[0] + hi[0]) / 2, cyy = (lo[1] + hi[1]) / 2, cz = (lo[2] + hi[2]) / 2;
         var x = phaseOf(loc.hc, pu.period, pu.ph), tell = live(pu) && x > 0.5 && x < 0.62;
         var jig = tell ? Math.sin(time * 60) * 0.06 : 0;
+        if (ownLook(r, 'puncher', pu.look, pu, { t: time, lo: lo, hi: hi, out: e, tell: tell, yaw: yaw, dir: d })) return;
         // the shaft from the wall to the back of the head
         var front = Math.max(0, e) * pu.reach, backF = front - depth;
         var lk = pu.look || '';
@@ -2236,7 +2982,8 @@
     }
     function drawTides(r, time) {
       (ex.tides || []).forEach(function (td, ti) {
-        var lvl = tideLevel(td, loc.bt), look = TIDE_LOOK[td.look] || TIDE_LOOK[''];
+        var lvl = tideLevel(td, loc.bt), look = palette('tide', td.look, TIDE_LOOK) || TIDE_LOOK[''];
+        if (ownLook(r, 'tide', td.look, td, { t: time, y: lvl })) return;
         var x0 = td.rect[0], x1 = td.rect[1], z0 = td.rect[2], z1 = td.rect[3], w = x1 - x0, d = z1 - z0;
         var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, base = td.lo - 1.5, glow = td.look === 'ecto' ? 2 : 3;
         var thick = Math.max(0.3, lvl - base);
@@ -2261,8 +3008,13 @@
     function fired(c, yaw, who) {
       booms[c.id] = now();
       var m = cannonMuzzle(c, yaw), witch = c.look === 'cauldron', cup = c.look === 'cup', pod = c.look === 'pod';
-      playAt(witch ? 'ss_spookspire_whoosh' : (cup ? 'ss_gamenight_rattle' : (pod ? 'ss_beanstalk_pop' : 'ss_cannon')), m, 1.0);
-      if (client.particles && witch) {
+      // (one that looks like the course's own goes off like it: ``sound`` and
+      // ``burst`` on the look its script gave it)
+      var its = lookOf('cannon', c.look) || {};
+      playAt(its.sound || (witch ? 'ss_spookspire_whoosh' : (cup ? 'ss_gamenight_rattle' : (pod ? 'ss_beanstalk_pop' : 'ss_cannon'))), m, 1.0);
+      if (client.particles && its.burst) {
+        client.particles.burst(its.burst, [m[0], m[1] + 2.7, m[2]], { radius: 2 });
+      } else if (client.particles && witch) {
         client.particles.burst('soul', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
       } else if (client.particles && pod) {
         client.particles.burst('pickup', [m[0], m[1] + 2.7, m[2]], { radius: 2 });
@@ -2511,6 +3263,8 @@
       if (twist.kind === 'eclipse') { alpha = 0.85; info = { colour: '#0a0610' }; }
       if (twist.kind === 'gravity_off') alpha = 0.4 + 0.1 * Math.sin(time * 1.5);
       if (twist.kind === 'dragon_wakes' || twist.kind === 'full_burn') alpha = 0.45 + 0.15 * Math.sin(time * 6);
+      // (a twist of the course's own: how strong, how much it swells, how fast)
+      if (info.veil) alpha = info.veil[0] + (info.veil[1] || 0) * Math.sin(time * (info.veil[2] || 0));
       var ease = twist.kind === 'drop' ? 'none' : (twist.kind === 'eclipse' ? 'opacity 1.6s' : 'opacity .3s');
       if (veil && veil.style.transition !== ease) veil.style.transition = ease;
       setVeil(alpha.toFixed(2), twist.kind === 'eclipse' ? 'eclipse' : (info.colour || '#ffffff') + '88');
@@ -2538,7 +3292,7 @@
       });
       var rockets = arena.me.rocket || 0;
       if (rockets) bits.push('<b style="color:' + POWERS.rocket.colour + '">ROCKET x' + rockets + ' (E)</b>');
-      if (twist.on && TWISTS[twist.kind]) bits.push('<b style="color:' + twistInfo(twist.kind).colour + '">' + twistInfo(twist.kind).chip + '</b>');
+      if (twist.on && twistInfo(twist.kind).chip) bits.push('<b style="color:' + twistInfo(twist.kind).colour + '">' + twistInfo(twist.kind).chip + '</b>');
       var html = '<b style="color:' + TEAM_LIGHT[team] + '">' + esc(arena.teamName(team).toUpperCase()) + '</b>' +
         (bits.length ? ' &bull; ' + bits.join(' &bull; ') : '');
       if (html !== lastRole) { arena.setRole(html, team); lastRole = html; }
@@ -2607,7 +3361,7 @@
         if (left > 0) out.bars.push({ label: POWERS[kind].name.replace('A ', ''), value: left / 14, colour: POWERS[kind].colour,
                                        text: Math.ceil(left) + 's' });
       });
-      if (twist.on && TWISTS[twist.kind] && ss.left) {
+      if (twist.on && twistInfo(twist.kind).chip && ss.left) {
         out.bars.push({ label: twistInfo(twist.kind).chip, value: 1, colour: twistInfo(twist.kind).colour, text: 'on' });
       }
       return out;
@@ -2617,10 +3371,20 @@
       if (!inPlay()) return undefined;
       if ((arena.me.rocket || 0) > 0) return 'Rocket ready -- press E to blast off the way you are facing';
       if (done()) return 'Home! Watch the rest come in -- or bonk a rival off the finish';
+      if (shop.length) return machineHint();
       return '';
     }
 
     // -------------------------------------------------------- messages
+    /* The course's own script hears whatever happens (SkySprint.on); true if
+       it said it had dealt with it. */
+    function tellCourse(k, msg) {
+      var took = false;
+      (SHELVES[''].heard[k] || []).concat((course && shelf(course).heard[k]) || []).forEach(function (fn) {
+        try { took = fn(msg, api) === true || took; } catch (err) { if (global.console) console.error('Sky Sprint, ' + k + ':', err); }
+      });
+      return took;
+    }
     var messages = {
       sss: function (msg) { applyState(msg.s && msg.s.ss); },
       ssx: function (msg) {
@@ -2783,7 +3547,17 @@
             client.hud.toast('Washed away! Back to your checkpoint', 'bad');
             carry = null; ride = null; slide = null;
           }
+        } else if (k === 'own') {
+          // one of the course's own machines did something to somebody
+          var it = machineById(msg.m);
+          if (it && (msg.id !== me || msg.e === 'back')) machineHit(it, msg.e, msg.id);
+          if (it && msg.id === me && msg.e === 'back') {
+            arena.flashScreen(it.k.flash || 'rgba(255,90,60,0.45)', 380);
+            client.hud.toast(it.k.back || 'Caught! Back to your checkpoint', 'bad');
+            carry = null; ride = null; slide = null;
+          }
         }
+        tellCourse(k, msg);
         // the course's moving scenery hears it too (a bell rung at a
         // checkpoint, an admiral saluting a finisher)
         if (rigs.length && global.Rigs) global.Rigs.notify(rigs, k, msg, rigCtx);
@@ -2819,7 +3593,11 @@
       onMap: loadMap,
       onArea: function () { arena.setRole(''); reset(); },
       onState: function (state) { applyState(state.ss); },
-      onSnapshot: function (msg) { ax = msg.ax || {}; takeClocks(); },
+      onSnapshot: function (msg) {
+        ax = msg.ax || {};
+        takeClocks();
+        if (shop.length) takeShop();
+      },
       onMe: function (me) {
         var t = now();
         var held = me.pw || {};
@@ -2857,6 +3635,8 @@
       },
       useDown: function () {
         if (!inPlay()) return false;
+        if (shop.length && pullLever()) return true;
+        if (tellCourse('use', {})) return false;       // the course's rules want it: on to the server
         if ((arena.me.rocket || 0) <= 0) {
           client.hud.toast('No rocket -- look for one on the course');
           return true;
@@ -2900,6 +3680,7 @@
         drawPunchers(renderer, time);
         drawTides(renderer, time);
         drawIce(renderer, time);
+        drawShop(renderer, time, dt);
         drawBeacon(renderer, time);
         drawRacers(renderer, time);
         if (rigs.length && global.Rigs) {
@@ -2920,9 +3701,53 @@
       scoreRow: function (row) {
         return '<td>' + (row.place ? ordinal(row.place) : '-') + '</td><td>' + (row.cp || 0) + '</td><td>' + (row.score || 0) + '</td>';
       },
-      introInfo: function () { return { kicker: 'THE NEXT COURSE' }; }
+      introInfo: function () { return { kicker: 'THE NEXT COURSE' }; },
+      // for the tools that walk a person about the course without a browser
+      // (tools/skycheck.js): a machine's boxes now, or ``ahead`` seconds on,
+      // and the deck underfoot
+      shopNow: function (id, ahead) {
+        var it = machineById(id);
+        return !it ? null : (ahead && it.k.boxes ? it.k.boxes(it.s, machineTime(it) + ahead, view) : it.now);
+      },
+      shopUnder: function () { return under ? [under.it.s.id, under.n] : null; }
     };
-  });
+  }
+  Arena.register('sky_sprint', plugin);
+  global.SkySprint.plugin = plugin;
+
+  /* The course at one moment with all its machinery on it, drawn by the plugin
+     itself: for a picture of a course that nobody is playing (tools/
+     areacheck.py, tools/skycheck.py).  ``o``: t (every clock's time), twist (on
+     or not), eye, players ([{ id, pos, team }]) and dt. */
+  global.AreaStills = global.AreaStills || {};
+  global.AreaStills.sky_sprint = function (renderer, map, o) {
+    o = o || {};
+    var still = global.AreaStills._sky_sprint;
+    if (!still || still.map !== map) {
+      var c = (map.markers || {}).centre || [0, 0, 0], quiet = function () {};
+      var client = {
+        myId: 0, myTeam: 'red', players: {}, keys: {}, map: map, thirdPerson: true, net: null, constants: {},
+        local: { pos: [c[0], 9000, c[2]], vel: [0, 0, 0], yaw: 0, pitch: 0, alive: true },
+        audio: { play: quiet }, particles: null, hud: { toast: quiet, setPrompt: quiet },
+        physics: global.Physics ? new global.Physics(map, {}) : null,
+        cameraPosition: function () { return { eye: still.eye }; }
+      };
+      var dynamic = (map.markers || {}).dynamic || {}, on = {};
+      Object.keys(dynamic).forEach(function (key) { on[key] = !!dynamic[key].on; });
+      // (nobody's race: no beam on a next checkpoint, no veil over the view)
+      var arena = { client: client, me: {}, phase: 'picture', dynamic: dynamic, dynOn: on, send: quiet, side: quiet, banner: quiet,
+                    setRole: quiet, flashScreen: quiet, teamName: function (t) { return t; } };
+      still = global.AreaStills._sky_sprint = { map: map, client: client, plugin: plugin(arena), eye: c };
+      still.plugin.onMap(map);
+    }
+    still.eye = o.eye || still.eye;
+    still.client.players = {};
+    (o.players || []).forEach(function (p) { still.client.players[p.id] = { id: p.id, pos: p.pos, target: p.pos, team: p.team, alive: true }; });
+    var t = o.t || 0, twist = ((map.markers || {}).extra || {}).twist || '';
+    still.plugin.onState({ ss: { twist: twist, on: !!o.twist } });
+    still.plugin.onSnapshot({ ax: { ht: t, hc: t, lc: t, bt: t, rate: [1, 1, 1, 1], own: o.own || [], tw: o.twist ? twist : undefined } });
+    still.plugin.draw(renderer, o.dt || 0, o.time === undefined ? t : o.time);
+  };
 
   // ============================================================ sounds
   var GA = global.GameAudio;

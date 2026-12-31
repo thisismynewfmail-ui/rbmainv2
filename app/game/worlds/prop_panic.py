@@ -69,6 +69,12 @@ named after them:
 ``twister``   the Big Red Barn: a tornado crosses the farm along a track everyone
               is shown; a hider in the open it passes over is thrown somewhere
               else and shown up.  One with a roof over it is safe.
+
+A place built since those twelve brings its twist, and whatever else is new
+about it, in a module of its own (app/game/worlds/areas/prop_panic/): found
+by its name when a round is set up there, it answers the same questions the
+twists above do, and a few more (``self.place``; see ``Place`` in that
+package).  Nothing here names any of them.
 """
 from __future__ import annotations
 
@@ -78,6 +84,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from .. import instance as engine
 from ..instance import EYE_HEIGHT, JUMP_SPEED, MAX_HEALTH, Player, ray_aabb
 from ..maps.events import prop_panic as pp_map
+from ...models.catalog import HOTBAR_SIZE
 from .arena import NEVER, ArenaWorld
 
 HIDE_TOOLS = ("pp_taunt", "pp_decoy", "pp_scurry")
@@ -132,6 +139,8 @@ LEAD_LINES = {"cat": ["follow the cat", "the cat found one", "cats staring at so
               "sniff": ["squeak over here", "sniffer says close"],
               "creak": ["heard a squeak", "something squeaked"],
               "glitter": ["glitter on one", "its sparkly lol"]}
+# ... and what it is following, by what the lead was (the newer places')
+LEAD_DOING: Dict[str, str] = {}
 DEFAULTS: Dict[str, Any] = {}
 
 # The newer places' twists all run as one kind of cycle: quiet for a while
@@ -253,6 +262,11 @@ TWIST_TEXT["twister"] = (
     "in the open it passes over is thrown somewhere else and shown up -- get under a roof.",
     "A twister throws any hider in the open that it passes over -- get under a roof.")
 
+# the twists above, each with a badge of its own ("pp_<kind>"); the newer
+# places' twists (areas/prop_panic/) all count towards one between them
+BADGED = frozenset(CYCLES)
+NEWER_STAT = "pp_tricks"
+
 
 def _defaults() -> Dict[str, Any]:
     if not DEFAULTS:
@@ -373,6 +387,10 @@ class PropPanicWorld(ArenaWorld):
         self.spot: Dict[str, Any] = {}
         self.tw: Dict[str, Any] = {"phase": "idle", "next": NEVER, "at": 0.0, "until": 0.0,
                                    "data": {}}
+        self.place: Any = None            # a newer place's own rules, while it is played
+        self.places: Dict[str, Any] = {}  # ... and the last of each, for the tests
+        self.twisty = False
+        self.standing: List[Player] = []
         self.events_said: Dict[str, float] = {}
         self.counts: Dict[str, int] = {"found": 0, "disguised": 0, "taunts": 0, "decoys": 0,
                                        "cat": 0, "dark": 0, "sale": 0, "alarm": 0,
@@ -396,7 +414,7 @@ class PropPanicWorld(ArenaWorld):
             size = hull_size(self.kinds, d["k"], int(d.get("q", 0)))
             lo, hi = hull_box(d["p"], size)
             self.decor.append({"i": i, "k": d["k"], "p": list(d["p"]), "q": int(d.get("q", 0)),
-                               "lo": lo, "hi": hi})
+                               "lo": lo, "hi": hi, "d": d.get("d", "")})
         self.decor_grid = {}
         for entry in self.decor:
             key = (int(entry["p"][0] // 24), int(entry["p"][2] // 24))
@@ -432,15 +450,63 @@ class PropPanicWorld(ArenaWorld):
         if self.twist == "alarm" and len(self.sweep) >= 2:
             self.spot = {"i": 0, "f": 0.0, "p": list(self.sweep[0])}
         self.tw = {"phase": "idle", "next": NEVER, "at": 0.0, "until": 0.0, "data": {}}
-        if self.twist in CYCLES:
+        # what comes and goes is all there again, and a newer place's own
+        # rules are made afresh
+        self.set_dynamic_group("loose", True)
+        self.standing = []
+        self.place = None
+        self._stage("%s's own rules" % self.area_id, self._load_place)
+        self.twisty = self.twist in CYCLES or self.place is not None
+        if self.twisty:
             self._tw_call("setup", [], moment)
         for player in self.players.values():
             self._clear(player)
 
+    def _load_place(self) -> None:
+        """The rules a newer place brings with it (areas/prop_panic/<id>.py),
+        if this is one that has any."""
+        from .areas import prop_panic as places
+        self.CUSTOM_KINDS = HIDE_TOOLS + SEEK_TOOLS
+        self.place = places.rules_for(self, self.area_id)
+        if self.place is not None:
+            self.places[self.area_id] = self.place
+
+    def _place_tools(self, role: str) -> List[Dict[str, Any]]:
+        """What the place puts in this role's hands besides the usual three."""
+        more = list(self._place_call("tools", role) or [])[:HOTBAR_SIZE - 3]
+        for item in more:
+            kind = item["data"]["stats"]["kind"]
+            if kind not in self.CUSTOM_KINDS:
+                self.CUSTOM_KINDS += (kind,)
+        return more
+
+    def on_hold(self, dt: float) -> None:
+        """Nobody real here: a newer place's clocks wait with the round's."""
+        if self.place is None:
+            return
+        for key in ("next", "until"):
+            if 0.0 < self.tw.get(key, 0.0) < NEVER:
+                self.tw[key] += dt
+        for name in self.place.HELD:
+            value = getattr(self.place, name, None)
+            if isinstance(value, (int, float)) and value:
+                setattr(self.place, name, value + dt)
+
+    def _place_call(self, hook: str, *args: Any) -> Any:
+        """Ask the place's own rules something; None where it has none.  A
+        hook that throws is logged, like a tick stage that did, and the rest
+        of the round goes on without it."""
+        if self.place is None:
+            return None
+        told: List[Any] = []
+        self._stage("%s.%s" % (self.place.kind, hook),
+                    lambda: told.append(getattr(self.place, hook)(*args)))
+        return told[0] if told else None
+
     def _clear(self, player: Player) -> None:
         for key in ("dis", "q", "dis_at", "taunt_at", "decoys", "scurry_until", "scurry_at",
                     "sniff_at", "glitter", "pp_mind", "pp_hp", "last_pos", "last_at",
-                    "moved_at", "role"):
+                    "moved_at", "role", "held_in"):
             player.extra.pop(key, None)
 
     # ------------------------------------------------------------- teams
@@ -480,12 +546,13 @@ class PropPanicWorld(ArenaWorld):
             player.extra["decoys"] = DECOYS
             player.extra["q"] = 0
             self._become(player, self.starter, 0, quiet=True, first=True)
-            self.set_loadout(player, _kit("prop"), public=[], quiet=True)
+            self.set_loadout(player, _kit("prop") + self._place_tools("prop"), public=[], quiet=True)
         else:
             player.extra["glitter"] = GLITTER_CHARGES
             player.extra.pop("dis", None)
-            self.set_loadout(player, _kit("hunter"), quiet=True)
+            self.set_loadout(player, _kit("hunter") + self._place_tools("hunter"), quiet=True)
             self.broadcast({"t": "ppd", "id": player.pid, "k": "", "q": 0})
+        self._place_call("spawned", player)
 
     def reset_player(self, player: Player) -> None:
         self._clear(player)
@@ -553,6 +620,8 @@ class PropPanicWorld(ArenaWorld):
             for gz in range(cz - reach, cz + reach + 1):
                 for index in self.decor_grid.get((gx, gz), ()):
                     entry = self.decor[index]
+                    if entry["d"] and not self.dyn_on.get(entry["d"], True):
+                        continue           # a loose one, and it is gone
                     if math.hypot(entry["p"][0] - x, entry["p"][2] - z) <= radius:
                         yield entry
 
@@ -564,6 +633,8 @@ class PropPanicWorld(ArenaWorld):
             if not (0 <= index < len(self.decor)):
                 return None
             entry = self.decor[index]
+            if entry["d"] and not self.dyn_on.get(entry["d"], True):
+                return None
             centre = [(entry["lo"][i] + entry["hi"][i]) / 2.0 for i in range(3)]
             if math.dist(eye, centre) > DISGUISE_REACH + 4.0:
                 return None
@@ -605,6 +676,9 @@ class PropPanicWorld(ArenaWorld):
 
     # ============================================================== input
     def use(self, player: Player, message: Dict[str, Any]) -> None:
+        if self.place is not None and self.in_play(player) and \
+                self._place_call("use", player, message):
+            return
         if not self.is_prop(player):
             return
         if self.locked(player):
@@ -624,6 +698,8 @@ class PropPanicWorld(ArenaWorld):
             self.use(player, message)
         elif kind == "spin":
             self.spin(player)
+        elif self.place is not None and self.in_play(player):
+            self._place_call("act", player, str(kind)[:40], message)
 
     def spin(self, player: Player) -> None:
         if not self.is_prop(player) or not self.in_play(player):
@@ -641,13 +717,15 @@ class PropPanicWorld(ArenaWorld):
             and player.team in self.TEAMS
 
     def move_scale(self, player: Player) -> float:
+        pace = self._place_call("speed", player)
+        pace = 1.0 if pace is None else float(pace)
         if not self.is_prop(player):
-            return 1.0
+            return pace
         moment = engine.now()
         speed = float((self.kinds.get(player.extra.get("dis") or "") or {}).get("speed", 1.0))
         if moment < float(player.extra.get("scurry_until", 0.0)):
             speed *= SCURRY_SPEED
-        return speed
+        return speed * pace
 
     def can_fire(self, player: Player) -> bool:
         return self.phase == "active" and self.in_play(player)
@@ -669,6 +747,8 @@ class PropPanicWorld(ArenaWorld):
             self._decoy(player)
         elif kind == "pp_scurry" and not hunter:
             self._scurry(player)
+        elif self.place is not None and kind in self.CUSTOM_KINDS:
+            self._place_call("fired", player, kind[len("pp_%s_" % self.place.kind):], origin, direction)
 
     def _pop(self, hunter: Player, direction: List[float], origin: List[float]) -> None:
         moment = engine.now()
@@ -711,6 +791,7 @@ class PropPanicWorld(ArenaWorld):
             hunter.send({"t": "ppx", "k": "wrong", "what": self.kinds.get(best[1]["k"], {}).get(
                 "name", "a prop")})
             self.apply_damage(hunter, None, WRONG_GUESS, "a wrong guess")
+        self._place_call("popped", hunter, what, best[1] if best else None, end)
 
     def _pop_decoy(self, decoy: Dict[str, Any], hunter: Optional[Player]) -> None:
         if decoy not in self.decoys:
@@ -791,6 +872,7 @@ class PropPanicWorld(ArenaWorld):
             self._event("pp_taunt", prop, prop.team, what=self._place(prop.pos))
         self._squeak(prop, "taunt")
         self._lead(prop.pos, 8.0, self.seekers, "taunt")
+        self._place_call("taunted", prop)
         # a taunt beside the cat sends her packing
         if self.cat and math.dist(self.cat["p"], prop.pos) < CAT_SHOO:
             self._cat_shoo(prop)
@@ -881,21 +963,25 @@ class PropPanicWorld(ArenaWorld):
             if reveal and moment - reveal["at"] <= REVEAL_FIND + reveal["for"]:
                 stat = {"cat": "pp_cat", "dark": "pp_dark", "sale": "pp_sale",
                         "alarm": "pp_alarm"}.get(reveal["why"])
-                if stat is None and reveal["why"] in CYCLES:
+                if stat is None and reveal["why"] in BADGED:
                     stat = "pp_" + reveal["why"]
+                elif stat is None and self.place is not None and \
+                        reveal["why"].startswith(self.place.kind):
+                    stat = NEWER_STAT
                 if stat:
                     self.badge(killer, stat)
                     self._stat(killer, reveal["why"])
-            elif self.twist in CYCLES and self._tw_call("credit", [], moment, victim):
+            elif self.twisty and self._tw_call("credit", [], moment, victim):
                 # a twist that gives hiders away without a reveal (the
                 # transfiguration) credits a find made while it holds
-                self.badge(killer, "pp_" + self.twist)
+                self.badge(killer, "pp_" + self.twist if self.twist in BADGED else NEWER_STAT)
                 self._stat(killer, self.twist)
             if self.dark.get("on") and self.twist == "blackout":
                 self.badge(killer, "pp_dark")
             self._event("pp_found", killer, killer.team, victim=victim.username,
                         what=self.kinds.get(key, {}).get("name", "a prop"),
                         where=self._place(victim.pos))
+        self._place_call("found", killer, victim)
         left = self.props_alive()
         if len(left) == 1 and self.started_hiders >= 3 and not self.last_called:
             self.last_called = True
@@ -922,11 +1008,13 @@ class PropPanicWorld(ArenaWorld):
         self.system_message("Ready or not, here they come! %s are out of the pen." %
                             self.team_name(self.seekers))
         self._event("pp_release", None, self.seekers)
+        self._place_call("live", self.props_alive(), moment)
         if not self.started_hiders:
             self.finish_round(self.seekers, "nobody hid")
 
     def round_tick(self, dt: float, moment: float) -> None:
         props = self.props_alive()
+        self.standing = props
         for prop in props:
             self._track_motion(prop, moment)
         if self.started_hiders and not props:
@@ -945,7 +1033,8 @@ class PropPanicWorld(ArenaWorld):
                 self.reveals.pop(pid, None)
 
     def setup_tick(self, dt: float, moment: float) -> None:
-        for prop in self.props_alive():
+        self.standing = self.props_alive()
+        for prop in self.standing:
             self._track_motion(prop, moment)
 
     def _track_motion(self, prop: Player, moment: float) -> None:
@@ -1016,10 +1105,15 @@ class PropPanicWorld(ArenaWorld):
             self._spot_tick(props, dt, moment)
         elif self.twist in CYCLES:
             self._cycle_tick(props, dt, moment)
+        self._place_call("tick", props, moment, dt)
 
     # ---- the cycle the newer twists run on
     def _tw_call(self, stage: str, props: List[Player], moment: float, *more: Any) -> Any:
-        """The current twist's handler for one of its moments, if it has one."""
+        """The current twist's handler for one of its moments, if it has one:
+        a method here, or a newer place's own (which is always told who is
+        still standing)."""
+        if self.place is not None and self.twist == self.place.kind:
+            return self._place_call(stage, props or self.standing, moment, *more)
         handler = getattr(self, "_%s_%s" % (self.twist, stage), None)
         return handler(props, moment, *more) if handler is not None else None
 
@@ -1544,6 +1638,9 @@ class PropPanicWorld(ArenaWorld):
 
     def gravity_for(self, player: Player) -> float:
         """How hard gravity pulls on ``player`` now (1 normally)."""
+        pull = self._place_call("gravity", player)
+        if pull is not None:
+            return float(pull)
         if self.twist != "gravity" or not self.tw_on():
             return 1.0
         if player.pid in (self.tw.get("floating") or ()) and \
@@ -1553,6 +1650,9 @@ class PropPanicWorld(ArenaWorld):
 
     def bot_gravity(self, player: Player) -> float:
         return self.gravity_for(player)
+
+    def bot_push(self, player: Player) -> Optional[Tuple[float, float]]:
+        return self._place_call("push", player)
 
     def _gravity_spot(self, props: List[Player], moment: float, spot: Sequence[float]) -> float:
         """A hiding place with nothing over it is a poor one here."""
@@ -1996,6 +2096,8 @@ class PropPanicWorld(ArenaWorld):
 
     def locked(self, player: Player) -> bool:
         """Held in a shape by a twist (the transfiguration): no changing."""
+        if float(player.extra.get("held_in", 0.0)) > engine.now():
+            return True                    # (by a newer place's rules)
         return self.tw_on() and float(player.extra.get("dis_at", 0.0)) > engine.now()
 
     def tw_on(self) -> bool:
@@ -2277,8 +2379,23 @@ class PropPanicWorld(ArenaWorld):
         if winner == self.seekers:
             for player in winners:
                 self.badge(player, "pp_area_" + self.area_id, 1, "max")
+        if self.place is not None:
+            self._place_over(winner)
         self.decoys = []
         self.reveals = {}
+
+    def _place_over(self, winner: str) -> None:
+        """The round is over at a newer place -- in the middle of its twist,
+        as like as not: whatever that changed is put back, and everybody is
+        told it has stopped."""
+        moment, props = engine.now(), self.props_alive()
+        phase = self.tw.get("phase", "idle")
+        if self.twist == self.place.kind and phase != "idle":
+            self.tw.update(phase="idle", next=NEVER, until=moment)
+            if phase == "on":
+                self._tw_call("end", props, moment)
+            self._tw_send("off", 0.0)
+        self._place_call("over", props, moment, winner)
 
     def results_rows(self) -> List[Dict[str, Any]]:
         rows = []
@@ -2323,6 +2440,7 @@ class PropPanicWorld(ArenaWorld):
         survivors = [p.username for p in self.props_alive()]
         if survivors and winner == self.hiders:
             out.insert(0, "Still hidden: %s" % ", ".join(survivors[:4]))
+        out = [str(line) for line in self._place_call("awards") or []][:2] + out
         return out[:5]
 
     def result_extra(self, winner: str) -> Dict[str, Any]:
@@ -2356,6 +2474,7 @@ class PropPanicWorld(ArenaWorld):
                           "left": round(max(0.0, self.tw.get("until", 0) - moment), 1)
                           if phase == "on" else 0})
             twist.update(self.tw.get("data") or {})
+        twist.update(self._place_call("state", self.standing, moment) or {})
         reveals = {str(pid): [r["why"], round(max(0.0, r["until"] - moment), 1)]
                    for pid, r in self.reveals.items() if r["until"] > moment}
         return {"pp": {"hiders": self.hiders, "seekers": self.seekers,
@@ -2374,7 +2493,7 @@ class PropPanicWorld(ArenaWorld):
         if self.spot:
             out["spot"] = [round(self.spot["p"][0], 2), round(self.spot["p"][1], 2),
                            round(self.spot["p"][2], 2), SPOT_R]
-        if self.twist in CYCLES:
+        if self.twisty:
             more = self._tw_call("snap", [], engine.now())
             if more:
                 out.update(more)
@@ -2393,6 +2512,9 @@ class PropPanicWorld(ArenaWorld):
         else:
             out.update({"sniff": round(max(0.0, float(player.extra.get("sniff_at", 0)) - moment), 1),
                         "glitter": int(player.extra.get("glitter", 0))})
+        own = self._place_call("me", player)
+        if own:
+            out["place"] = own
         return out
 
     def score_row(self, player: Player, row: Dict[str, Any]) -> None:
@@ -2515,7 +2637,7 @@ class PropPanicWorld(ArenaWorld):
                     brain.waypoints = []
                     self.doing(brain, "standing still while the searchlight passes")
                     return
-                if self.twist in CYCLES and self._tw_call("hold", [], moment, brain, mind):
+                if self.twisty and self._tw_call("hold", [], moment, brain, mind):
                     brain.waypoints = []
                     return
                 brain.go(target, "hide%d" % spot)
@@ -2542,7 +2664,7 @@ class PropPanicWorld(ArenaWorld):
             self._bot_flee(brain, mind)
             return
         self._bot_dodge_sale(brain, mind, moment)
-        if self.twist in CYCLES and self._tw_call("bot", [], moment, brain, mind):
+        if self.twisty and self._tw_call("bot", [], moment, brain, mind):
             return
         # settling in: a fidgety hider gives its prop a quarter turn or two to
         # sit right, while nobody is close enough to see it
@@ -2599,7 +2721,7 @@ class PropPanicWorld(ArenaWorld):
                 score -= 12.0 * (walk - left + 4.0)
             if avoid is not None and math.dist(h, avoid) < 30.0:
                 score -= 80.0
-            if self.twist in CYCLES:
+            if self.twisty:
                 score += self._tw_call("spot", [], moment, h) or 0.0
             for hunter in self.players.values():
                 if hunter.team == self.seekers and self.in_play(hunter) and \
@@ -2744,6 +2866,8 @@ class PropPanicWorld(ArenaWorld):
         self._bot_fidget(brain, moment)
         if self._bot_suspect(brain, mind, moment):
             return
+        if self._place_call("seek", self.standing, moment, brain, mind):
+            return
         lead = mind.get("lead")
         if lead is not None and moment - lead["at"] > 18.0:
             mind["lead"] = lead = None
@@ -2766,7 +2890,8 @@ class PropPanicWorld(ArenaWorld):
                     {"taunt": "taunt", "sniff": "sniff", "creak": "creak", "cat": "staring cat",
                      "sale": "price tag", "alarm": "alarm", "glitter": "glint",
                      "prints": "glowing trail", "twister": "thrown prop"}.get(
-                         lead["why"], "noise"), self._place(lead["p"]) or "here"))
+                         lead["why"], LEAD_DOING.get(lead["why"], "noise")),
+                    self._place(lead["p"]) or "here"))
                 return
             # at the spot: look round it, guess at what is there, glitter it
             lead.setdefault("arrived", moment)
@@ -3027,7 +3152,7 @@ class PropPanicWorld(ArenaWorld):
                 chance += 0.12
             if prop.extra.get("dis") == self.starter:
                 chance += 0.06
-            if self.twist in CYCLES:
+            if self.twisty:
                 chance += float(self._tw_call("sus", [], moment, prop) or 0.0)
             chance *= eyes * max(0.15, 1.0 - d / 60.0)
             if dark:
@@ -3180,11 +3305,13 @@ class PropPanicWorld(ArenaWorld):
         live = [o for o in obs if o["phase"] == "active" and o["alive"]]
         disguised = max((o["disguised"] / max(1, o["alive"]) for o in live), default=0.0)
         counts = self.counts
-        twists = {k: counts.get(k, 0) for k in ("cat", "dark", "sale", "alarm") + tuple(CYCLES)}
+        twists = {k: counts.get(k, 0) for k in ("cat", "dark", "sale", "alarm") + tuple(CYCLES)
+                  + tuple(self.places)}
         seen = {o["area"] for o in obs}
         twisted = {a for a in seen if ((self.areas.get(a) or {}).get("extra") or {}).get("twist")}
         from ...models.event_worlds import prop_panic as meta
         from ..maps.events.prop_panic import catalogue
+        shared = len(catalogue.KINDS) - sum(len(own) for own in catalogue.OWN.values())
         return [
             ("hiders take disguises from the room they hide in", disguised >= 0.6,
              "%.0f%% at best" % (disguised * 100)),
@@ -3194,9 +3321,43 @@ class PropPanicWorld(ArenaWorld):
              counts.get("wrong", 0) + counts.get("sniffs", 0) + counts.get("glitter", 0) > 0,
              counts),
             ("the areas' twists happen", sum(twists.values()) > 0 or not twisted, twists),
-            ("the world page counts every disguise", meta.DISGUISES == len(catalogue.KINDS),
-             "%d listed, %d in the catalogue" % (meta.DISGUISES, len(catalogue.KINDS))),
-        ]
+            ("the world page counts every disguise", meta.SHARED_DISGUISES == shared,
+             "%d listed, %d in the catalogue" % (meta.SHARED_DISGUISES, shared)),
+        ] + self._place_tests(obs)
+
+    def _place_tests(self, obs: List[Dict[str, Any]]) -> List[Tuple[str, bool, Any]]:
+        """What only the places built since the first twelve have to answer
+        for: the disguises they draw themselves, their cards' word on them,
+        and -- the ones this run went to -- their own rules."""
+        from ...models import world_areas
+        from ..maps.events.prop_panic import catalogue
+        out: List[Tuple[str, bool, Any]] = []
+        for area_id, area in self.areas.items():
+            own = catalogue.OWN.get(area_id)
+            if own is None:
+                continue
+            name = area["name"]
+            wrong = ["%s: %s" % (k, fault) for k in own for fault in catalogue.faults(k)]
+            out.append(("%s: its own disguises are drawn inside their sizes" % name, not wrong,
+                        "; ".join(wrong[:3])))
+            used = set((area.get("extra") or {}).get("props") or {})
+            spare = [k for k in own if k not in used]
+            out.append(("%s: every one of them stands somewhere in it" % name, not spare,
+                        ", ".join(spare[:6])))
+            try:
+                listed = int(getattr(world_areas.card(self.world_id, area_id), "DISGUISES", 0) or 0)
+            except ModuleNotFoundError:
+                continue
+            out.append(("%s: its card counts them" % name, listed == len(own),
+                        "DISGUISES = %d on the card, %d drawn" % (listed, len(own))))
+        for area_id, place in self.places.items():
+            name = place.area["name"]
+            out.append(("%s: its twist happens" % name, self.counts.get(place.kind, 0) > 0,
+                        self.counts.get(place.kind, 0)))
+            seen = [o for o in obs if o["area"] == area_id]
+            out += [("%s: %s" % (name, what), ok, detail)
+                    for what, ok, detail in (place.selftest(seen) or [])]
+        return out
 
 
 WORLD_CLASS = PropPanicWorld

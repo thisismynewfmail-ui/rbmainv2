@@ -327,6 +327,11 @@ class Brain:
         if not self.was_alive:
             self.was_alive = True
             self.on_spawn()
+        # a world can have the body in hand itself (a zipline, a geyser:
+        # app/game/worlds/relay_rides.py); it is not walked anywhere meanwhile
+        carried = getattr(self.instance, "bot_carried", None)
+        if carried is not None and carried(self):
+            return
         vx = vz = 0.0
         moving = False
         still = moment < self.afk_until or moment < self.typing_until

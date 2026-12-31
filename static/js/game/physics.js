@@ -72,6 +72,16 @@
     });
   };
 
+  /* Solids on the move (a course's own machines: a big wheel's cars, a train
+     of decks): where their boxes, [lo, hi], are this step.  The world's plugin
+     works them out and carries whoever is standing on one. */
+  Physics.prototype.setMoving = function (boxes) {
+    this.moving = boxes && boxes.length ? boxes.map(function (b) {
+      return { minX: b[0][0], minY: b[0][1], minZ: b[0][2],
+               maxX: b[1][0], maxY: b[1][1], maxZ: b[1][2] };
+    }) : null;
+  };
+
   Physics.prototype.nearby = function (minX, maxX, minZ, maxZ) {
     var out = [];
     var seen = {};
@@ -80,6 +90,13 @@
       for (var d = 0; d < dyn.length; d++) {
         var b = dyn[d];
         if (b.maxX > minX && b.minX < maxX && b.maxZ > minZ && b.minZ < maxZ) out.push(b);
+      }
+    }
+    var mov = this.moving;
+    if (mov) {
+      for (var m = 0; m < mov.length; m++) {
+        var c = mov[m];
+        if (c.maxX > minX && c.minX < maxX && c.maxZ > minZ && c.minZ < maxZ) out.push(c);
       }
     }
     var x0 = Math.floor(minX / this.cell), x1 = Math.floor(maxX / this.cell);

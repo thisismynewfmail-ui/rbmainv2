@@ -12,9 +12,17 @@
                   and the map's own arrival sequence plays (game/area_intro.js);
      * weather -- what each map's sky is doing round the camera: rain, a dry
                   lightning storm, snow, embers, steam, drifting motes, petals,
-                  never under a roof.
+                  never under a roof;
+     * the sky -- a map can say what it turns to as the round goes on (its
+                  ``mood``), and a rig can ask something of it for a moment;
+     * brride  -- somebody has stepped onto one of the map's rides: if it is
+                  you, it carries you (RelayRides, blackout_relay_rigs.js);
+     * moments -- something is happening on the map, to everybody at once: its
+                  name goes up, and the rigs that make a show of it are told.
 
-   Every map has an arrival scene, 'br_<map id>', registered at the bottom. */
+   Every map has an arrival scene, 'br_<map id>': the first maps' are
+   registered at the bottom, the others' in the map's own script, which can
+   also bring a weather of its own (BlackoutRelay.weather, below). */
 (function (global) {
   'use strict';
 
@@ -75,11 +83,38 @@
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   }
 
+  // ================================================= what a map can add
+  /* A map's own script (static/js/worlds/blackout_relay/<map>.js, loaded after
+     this one) can bring a weather with it, beside the kinds below (KINDS, in
+     the plugin), and name it in its ``extra.weather`` (a name, or a list):
+
+       BlackoutRelay.weather('ashfall', { n: 120, fall: 3, size: [0.3, 0.05, 0.3],
+         colours: ['#5a5a5e', '#8a8a90'], a: 0.9, drift: 3, wind: [4, 0], spin: 1,
+         flash: [9, 20],                       // lightning, every so many seconds
+         sound: ['br_wind', 3, 0.5] });        // one of these about every three
+
+     ``n`` drops in the eighty units about the camera, falling at ``fall`` a
+     second (less than nothing: rising), each a ``size`` box of ``colour`` (or
+     one of ``colours``) at alpha ``a``; ``drift`` sways them, ``wind`` [x, z]
+     carries them, ``spin`` tumbles them, ``glow`` lights them, ``sph`` makes
+     them balls and ``shape`` any other of the engine's meshes ('leaf', 'star',
+     'feather'...).  None of it falls under a roof.  Or, for something no drop
+     can say, ``draw: function (renderer, sky) {}``, called every frame with
+     sky = {dt, time, eye, roofAt(x, z), rgb(hex)}. */
+  var WEATHER = {};
+  global.BlackoutRelay = {
+    weather: function (name, spec) {
+      var kind = { n: 60, fall: 1, size: [0.2, 0.2, 0.2], a: 0.9, colour: (spec.colours || ['#ffffff'])[0] };
+      Object.keys(spec).forEach(function (key) { kind[key] = spec[key]; });
+      WEATHER[name] = kind;
+    }
+  };
+
   // ======================================================= the plugin
   global.WorldPlugins = global.WorldPlugins || {};
   global.WorldPlugins.blackout_relay = function (client) {
-    var current = { area: '', weather: '', accent: '#ffd27a' };
-    var drops = [];
+    var current = { area: '', accent: '#ffd27a' };
+    var layers = [];      // the weather, a layer for each kind the map asked for
     var roofs = { at: -10, eye: [0, -1e9, 0], cells: {} };
     var flash = { at: -10, next: 4 + Math.random() * 6, power: 0 };
     var reel = null;
@@ -130,7 +165,31 @@
       sound: function (name, at, volume) {
         if (!client.audio || !at) return;
         client.audio.play(name, { volume: (volume || 1) * client.volumeAt(at) });
-      }
+      },
+      // one of the map's moments (RelayArea.moment): null while it is not on,
+      // else how many seconds in it is, of how many, and that as 0 to 1
+      moment: function (id) {
+        var m = moments[id];
+        if (!m) return null;
+        var t = nowSec() - m.at;
+        return t < 0 || t > m.lasts ? null : { t: t, lasts: m.lasts, k: t / m.lasts };
+      },
+      // what the map's own rules say (RelayRules.state), {} for a map with none
+      own: function () { return (client.state || {}).own || {}; },
+      // the sky, for as long as this is asked for every frame: ``k`` (0 to 1)
+      // of the way to ``to``, any of a SKY's keys and ``ambient``
+      sky: function (to, k) {
+        if (k > 0 && (!asked || k > asked.k)) asked = { to: to, k: Math.min(1, k) };
+      },
+      // a shake of the view, less of it the further off ``at`` is (and none
+      // for anybody whose machine asks for less motion)
+      shake: function (power, seconds, at) {
+        if (global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var away = at && client.local ? Math.hypot(at[0] - client.local.pos[0], at[2] - client.local.pos[2]) : 0;
+        var felt = Math.min(1, power) * Math.max(0, 1 - away / 160);
+        if (felt > 0.02) quake = { at: nowSec(), power: felt, lasts: seconds || 0.6 };
+      },
+      banner: function (title, sub, ms) { banner(esc(title), sub ? esc(sub) : '', ms); }
     };
 
     function buildRigs(map) {
@@ -163,11 +222,149 @@
       var markers = (map && map.markers) || {};
       var extra = markers.extra || {};
       current.area = markers.area || '';
-      current.weather = extra.weather || '';
       current.accent = extra.accent || '#ffd27a';
-      drops.length = 0;
+      layers = [].concat(extra.weather || []).map(function (name) {
+        return { name: name, kind: WEATHER[name] || KINDS[name], drops: [] };
+      }).filter(function (layer) { return layer.kind; });
+      moods = moodsOf(map, extra.mood);
+      moodAt = -10;
+      asked = null;
+      turned = false;
+      moments = {};
+      quake = null;
+      ride = null;
+      lines = (markers.rides || []).map(global.RelayRides ? global.RelayRides.make : function () { return null; });
       document.documentElement.style.setProperty('--ar-accent', current.accent);
       buildRigs(map);
+    }
+
+    function nowSec() { return performance.now() / 1000; }
+
+    // ---------------------------------------------------------- the sky
+    // where the map's own sky goes as the round goes on, what a rig is asking
+    // of it this frame, and whether it is anything but the map's own just now
+    var moods = null, asked = null, turned = false, moodAt = -10, moodNow = null;
+
+    function blend(a, b, k) {
+      var x = rgb(a), y = rgb(b), out = '#';
+      for (var i = 0; i < 3; i++) {
+        var v = Math.round((x[i] + (y[i] - x[i]) * k) * 255);
+        out += (v < 16 ? '0' : '') + v.toString(16);
+      }
+      return out;
+    }
+
+    /* A sky (and its ambient) some of the way to another, which need only
+       say what is different about it. */
+    function skyMix(a, b, k) {
+      var out = { sun: a.sun, clouds: a.clouds };
+      ['top', 'horizon', 'tint', 'ambient'].forEach(function (key) {
+        out[key] = b[key] && b[key] !== a[key] ? blend(a[key], b[key], k) : a[key];
+      });
+      if (b.sun) out.sun = a.sun.map(function (v, i) { return v + (b.sun[i] - v) * k; });
+      if (b.clouds !== undefined) out.clouds = a.clouds + (b.clouds - a.clouds) * k;
+      return out;
+    }
+
+    function skyOf(map) {
+      var sky = map.sky || {};
+      return { top: sky.top || '#6fa8dc', horizon: sky.horizon || '#cfe3f5', tint: sky.tint || '#ffffff',
+               sun: sky.sun || [0.4, 0.72, 0.35], clouds: sky.clouds === undefined ? 0.55 : sky.clouds,
+               ambient: map.ambient || '#8f9fb5' };
+    }
+
+    /* The map's moods (RelayArea.mood) as whole skies, its own first. */
+    function moodsOf(map, list) {
+      if (!map || !list || !list.length) return null;
+      var out = [{ at: 0, sky: skyOf(map) }];
+      list.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (m) {
+        var to = {};
+        Object.keys(m.sky || {}).forEach(function (k) { to[k] = m.sky[k]; });
+        if (m.ambient) to.ambient = m.ambient;
+        out.push({ at: m.at, sky: skyMix(out[out.length - 1].sky, to, 1) });
+      });
+      return out;
+    }
+
+    function drawSky(renderer) {
+      if (!client.map || (!moods && !asked && !turned)) return;
+      if (moods && clock - moodAt > 0.25) {
+        moodAt = clock;
+        var round = rigCtx.round();
+        var gone = round.time_left === undefined ? 0 : Math.max(0, Math.min(1, 1 - round.time_left / round.length));
+        if (round.sudden || round.overtime) gone = 1;
+        var i = 0;
+        while (i < moods.length - 1 && moods[i + 1].at <= gone) i++;
+        var from = moods[i], to = moods[i + 1];
+        moodNow = to ? skyMix(from.sky, to.sky, (gone - from.at) / Math.max(0.001, to.at - from.at)) : from.sky;
+      }
+      var sky = moods ? moodNow : skyOf(client.map);
+      if (asked) sky = skyMix(sky, asked.to, asked.k);
+      turned = !!asked || !!moods;
+      asked = null;
+      renderer.setSky(sky);
+      renderer.setAmbient(sky.ambient);
+    }
+
+    // ------------------------------------------------------ the moments
+    // the ones that are on: id -> { at, lasts }.  They come as events; a
+    // client that joined in the middle of one finds it in the round's state
+    var moments = {}, quake = null;
+
+    function onMoment(msg) {
+      moments[msg.m] = { at: nowSec(), lasts: msg.lasts || 20 };
+      if (msg.what && !(global.AreaIntro && global.AreaIntro.playing())) {
+        banner(esc(msg.what), esc(msg.line), 5200);
+        client.audio.play('br_chime', { volume: 0.5 });
+      }
+    }
+
+    function keepMoments() {
+      var on = (client.state || {}).moments || {};
+      Object.keys(on).forEach(function (id) {
+        if (moments[id]) return;
+        var spec = (((client.map || {}).markers || {}).moments || []).filter(function (m) { return m.id === id; })[0];
+        if (spec && spec.lasts - on[id] > 1.5) moments[id] = { at: nowSec() - on[id], lasts: spec.lasts };
+      });
+    }
+
+    // -------------------------------------------------------- the rides
+    // the map's lines, and the one that has hold of you.  The server moves
+    // everybody along them; your own body is moved here, by the same sums,
+    // and the server is told when it is down (relay_rides.py)
+    var lines = [], ride = null;
+
+    function onRide(msg) {
+      var line = lines[msg.r];
+      if (!line) return;
+      var mine = msg.id === client.myId;
+      if (global.Rigs) {
+        global.Rigs.notify(rigs, 'ride', { r: msg.r, id: msg.id, me: mine, name: line.spec.name,
+                                           p: line.spec.a, to: line.spec.b, time: line.time }, rigCtx);
+      }
+      if (mine && client.local.alive) ride = { line: line, at: nowSec(), from: client.local.pos.slice() };
+    }
+
+    function rideStep(local) {
+      if (!ride) return;
+      if (!local.alive) { ride = null; return; }
+      var spec = ride.line.spec, tau = nowSec() - ride.at, on = ride.line.at(tau);
+      // the first quarter of a second takes you from where you were on the
+      // pad (or had got to, before word came) onto the line
+      var k = Math.min(1, tau / 0.25), from = ride.from;
+      k = k * k * (3 - 2 * k);
+      for (var i = 0; i < 3; i++) local.pos[i] = from[i] + (on.p[i] - from[i]) * k;
+      local.vel = on.v;
+      local.grounded = false;
+      local.anim = spec.pose || (on.v[1] > 1 ? 'jump' : 'fall');
+      if (!on.done) return;
+      var dx = spec.b[0] - spec.a[0], dz = spec.b[2] - spec.a[2], flat = Math.hypot(dx, dz) || 1;
+      var hop = spec.hop === undefined ? 6 : spec.hop;
+      local.pos = [spec.b[0], spec.b[1] + 0.05, spec.b[2]];
+      local.vel = [dx / flat * hop, -2, dz / flat * hop];
+      ride = null;
+      client.net.send({ t: 'act', k: 'down' });
+      client.audio.play('land', { volume: 0.4 });
     }
 
     function swap(map) {
@@ -272,8 +469,26 @@
     };
 
     function drawWeather(renderer, dt, time) {
-      var kind = KINDS[current.weather];
-      var target = kind ? kind.n : 0;
+      layers.forEach(function (layer) {
+        if (layer.dead) return;
+        try {
+          if (layer.kind.draw) {
+            updateRoofs(eye());
+            layer.kind.draw(renderer, { dt: dt, time: time, eye: eye(), roofAt: roofAt, rgb: rgb });
+          } else {
+            drawLayer(renderer, dt, time, layer);
+          }
+        } catch (err) {
+          // (a weather that throws stops, as a rig does, and the frame goes on)
+          layer.dead = true;
+          if (global.console) console.error('weather ' + layer.name + ':', err);
+        }
+      });
+    }
+
+    function drawLayer(renderer, dt, time, layer) {
+      var kind = layer.kind, drops = layer.drops;
+      var target = kind.n;
       while (drops.length < target) {
         drops.push({ o: [(Math.random() - 0.5) * 80, Math.random() * 46 - 14, (Math.random() - 0.5) * 80],
                      s: 0.75 + Math.random() * 0.5, p: Math.random() * 6.28 });
@@ -291,6 +506,13 @@
           d.o[0] += Math.sin(time * 0.9 + d.p) * kind.drift * dt;
           d.o[2] += Math.cos(time * 0.7 + d.p * 1.3) * kind.drift * dt;
         }
+        if (kind.wind) {
+          // carried out of one side of the air about you, and in at the other
+          d.o[0] += kind.wind[0] * dt;
+          d.o[2] += kind.wind[1] * dt;
+          if (Math.abs(d.o[0]) > 40) d.o[0] -= 80 * Math.sign(d.o[0]);
+          if (Math.abs(d.o[2]) > 40) d.o[2] -= 80 * Math.sign(d.o[2]);
+        }
         if (d.o[1] < -16 || d.o[1] > 34 || Math.abs(d.o[0]) > 40 || Math.abs(d.o[2]) > 40) {
           d.o = [(Math.random() - 0.5) * 80, kind.fall > 0 ? 28 + Math.random() * 6 : -14 + Math.random() * 4,
                  (Math.random() - 0.5) * 80];
@@ -298,22 +520,29 @@
         var x = at[0] + d.o[0], y = at[1] + d.o[1], z = at[2] + d.o[2];
         if (y < roofAt(x, z)) continue;
         var spin = kind.spin ? time * 3 + d.p : 0;
-        renderer.pushRaw(kind.sph ? 'sph' : 'box', x, y, z, spin * 0.7, spin, 0,
+        renderer.pushRaw(kind.shape || (kind.sph ? 'sph' : 'box'), x, y, z, spin * 0.7, spin, 0,
                          kind.size[0] * (kind.sph ? d.s : 1), kind.size[1] * (kind.sph ? d.s : 1),
                          kind.size[2] * (kind.sph ? d.s : 1), cols ? cols[i % cols.length] : col,
                          kind.a * (kind.glow ? 0.6 + 0.4 * Math.sin(time * 4 + d.p) : 1), 0,
                          kind.glow ? 2 : 0, 0, null);
       }
-      if (current.weather === 'rain' && Math.random() < dt * 0.5) client.audio.play('br_rain', { volume: 0.5 });
+      if (layer.name === 'rain' && Math.random() < dt * 0.5) client.audio.play('br_rain', { volume: 0.5 });
+      if (kind.sound && Math.random() < dt / kind.sound[1]) {
+        client.audio.play(kind.sound[0], { volume: kind.sound[2] === undefined ? 0.5 : kind.sound[2] });
+      }
     }
 
     function drawFlash(renderer, dt) {
       // a dry storm: the sky lights up white now and then, and the thunder
       // follows a moment later
-      if (current.weather !== 'storm' && current.weather !== 'rain') return;
+      var every = null;
+      layers.forEach(function (layer) {
+        every = every || layer.kind.flash || (layer.name === 'storm' ? [5, 14] : (layer.name === 'rain' ? [14, 23] : null));
+      });
+      if (!every) return;
       flash.next -= dt;
       if (flash.next <= 0) {
-        flash.next = (current.weather === 'storm' ? 5 : 14) + Math.random() * 9;
+        flash.next = every[0] + Math.random() * (every[1] - every[0]);
         flash.at = clock;
         flash.power = 0.6 + Math.random() * 0.4;
         var delay = 400 + Math.random() * 1200;
@@ -331,8 +560,12 @@
       bind: function (net) {
         net.on('brarea', onArea);
         net.on('brnext', onNext);
+        net.on('brride', onRide);
+        net.on('spawn', function () { ride = null; });
         net.on('round_start', function () { if (reel) { reel.stop(); reel = null; } });
         net.on('evt', function (msg) {
+          if (msg && msg.k === 'moment') onMoment(msg);
+          if (msg && msg.k === 'moment_end') delete moments[msg.m];
           if (global.Rigs && msg && msg.k) global.Rigs.notify(rigs, msg.k, msg, rigCtx);
         });
       },
@@ -350,11 +583,22 @@
       },
       draw: function (renderer, dt, time) {
         clock += dt;
+        keepMoments();
         if (rigs.length && global.Rigs) {
           global.Rigs.draw(rigs, renderer, dt, eye(), rigCtx, (client.map && client.map.fog) || 900);
         }
+        drawSky(renderer);
         drawWeather(renderer, dt, time);
         drawFlash(renderer, dt);
+      },
+      afterStep: function (local) { rideStep(local); },
+      jolt: function () {
+        if (!quake) return null;
+        var t = nowSec() - quake.at, left = 1 - t / quake.lasts;
+        if (left <= 0) { quake = null; return null; }
+        var a = quake.power * left * left;
+        return [Math.sin(t * 71) * 0.5 * a, Math.sin(t * 53 + 1) * 0.6 * a, Math.cos(t * 61) * 0.5 * a,
+                Math.sin(t * 47) * 0.012 * a];
       }
     };
   };

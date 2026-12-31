@@ -1,5 +1,7 @@
 /* Whodunit's twists that are more than the lights going out -- the client's
    half of each (the rules are in app/game/worlds/whodunit.py, ``_tw_<kind>_*``).
+   These are the first places'; a newer place's is in its own script, with the
+   rest of it (WdTwists.place, in whodunit.js).
 
    Each registers with the plugin (whodunit.js):
 

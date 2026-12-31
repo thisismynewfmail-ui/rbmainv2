@@ -10,6 +10,11 @@
    where everybody is; ctx.wave() is the wave, its phase and whether the
    lure is sounding.  Nothing here is solid.
 
+   A place with a set piece (app/game/worlds/set_pieces.py) shows it with
+   rigs of its own: LastLightPiece(ctx) is how it stands this frame, never
+   null, and 'piece' is the event it raises ({k: 'warn' | 'run' | 'rest' |
+   'ready', or whatever its rules tell()}).
+
    The few people still about the places -- the knights riding their passes
    at the faire, the Black Knight on his bridge, the juggler nobody booked,
    the dead waltzing on the Delta Belle, Captain Cosmo on his moon base,
@@ -233,6 +238,24 @@
              ghost: ghost, armless: armless, HATS: HATS, wear: wear, smooth: sm };
   })();
   global.LastLightFolk = Folk;
+
+  /* The place's set piece, for a rig: {stage: 'ready' | 'warn' | 'run' |
+     'rest', t: seconds into that, k: how far through it (0 to 1), len, run:
+     seconds since it began to happen (-1 when it is not), data: what the
+     rules keep there, name, by}.  Ready, for good, where there is none -- in
+     the tools that draw a place without a round going on in it, unless they
+     are told how it stands (--rigstate, tools/shots.py and
+     tools/areacheck.py: {"piece": {"stage": "run", "t": 3, "len": 9}}, or the
+     same inside "round"). */
+  var NO_PIECE = { name: '', stage: 'ready', t: 0, k: 0, len: 0, by: '', data: {}, run: -1 };
+  global.LastLightPiece = function (ctx) {
+    var now = ctx && ctx.piece ? ctx.piece() : (ctx && ctx.round ? (ctx.round() || {}).piece : null);
+    if (!now) return NO_PIECE;
+    if (!now.data) now.data = {};
+    if (now.k === undefined) now.k = now.len > 0 ? Math.min(1, now.t / now.len) : 0;
+    if (now.run === undefined) now.run = now.stage === 'run' ? now.t : -1;
+    return now;
+  };
   var leg = Folk.leg;
 
   // ------------------------------------------------------- the places

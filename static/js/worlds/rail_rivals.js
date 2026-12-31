@@ -16,9 +16,11 @@
   // the arrival scenes and sounds stand on their own (the world page's
   // previews load this file without the game around it)
   var Arena = global.Arena || { register: function () {} };
-  // the newer lines' twists (static/js/worlds/rail_rivals_lines.js): each
-  // a factory(ctx) giving {load, apply, message, draw, here, hud, held,
-  // labels, avatar, carryName}
+  // the newer lines' twists (static/js/worlds/rail_rivals_lines.js, and a
+  // line's own script, static/js/worlds/rail_rivals/<line>.js): each a
+  // factory(ctx) giving {load, apply, message, draw, here, hud, held, labels,
+  // avatar, carryName, backwards} and, for what it does to your own body,
+  // {gravityScale, jumpScale, moveScale, canJump, afterStep, jolt}
   var Twists = global.RailTwists || (global.RailTwists = {});
 
   var TEAM = { red: '#c4281c', blue: '#2f6aa8' };
@@ -106,6 +108,10 @@
     var gasWarn = null, blasts = [], smoke = [], dust = [];
     var names = {}, accent = '#ffd27a', areaName = '';
     var style = { drift: 'snow', gas: 'firedamp', lampY: 39.4 };
+    // what the heaps hold and the carts run on: coal, unless the line says
+    // otherwise (extra.fuel: a sweet works' carts could run on sugar)
+    var COAL = { what: 'coal', one: 'a sack of coal', put: 'shovelled coal in', sack: '#6a5a48', top: '' };
+    var fuel = COAL;
     var lastSaid = {}, myLane = 'a';
     var tw = null, carry = {};
     // the railroad's moving scenery and weather (rail_rivals_rigs.js)
@@ -139,7 +145,17 @@
         if (client.audio) client.audio.play(name, { volume: volume === undefined ? 1 : volume });
       },
       physics: function () { return client.physics; },
-      twist: function () { return twist; }
+      twist: function () { return twist; },
+      // both companies' carts as they are drawn: a crowd can cheer one by, a
+      // signal drop for it
+      carts: function () {
+        return ['red', 'blue'].map(function (team) {
+          var cart = carts[team], at = cartPos(team);
+          return cart && at ? { team: team, lane: cart.lane, pos: [at[0], at[3], at[1]], yaw: at[2],
+                                d: shown[team] === undefined ? cart.d : shown[team], f: cart.f || 0,
+                                speed: cart.speed || 0, held: cart.held || '', contest: !!cart.contest } : null;
+        }).filter(Boolean);
+      }
     };
     function eye() {
       var cam = client.cameraPosition ? client.cameraPosition() : null;
@@ -155,6 +171,7 @@
       areaName: function () { return areaName; }, me: function () { return arena.me || {}; },
       say: function (key, title, kind, sound, sub) { say(key, title, kind, sound, sub); },
       puff: function (pos, n) { puff(pos, n); },
+      players: rigCtx.players, sound: rigCtx.sound, sound2d: rigCtx.sound2d, rigCtx: rigCtx,
       Lane: Lane, eye: eye
     };
 
@@ -168,7 +185,10 @@
       accent = extra.accent || accent;
       areaName = map.name || '';
       style = { drift: extra.drift_style || 'snow', gas: extra.gas_style || 'firedamp',
-                lampY: extra.bridge_lamp_y || 39.4, bridge: extra.bridge_style || 'lift' };
+                lampY: extra.bridge_lamp_y || 39.4, bridge: extra.bridge_style || 'lift',
+                cart: extra.cart_style || '' };
+      fuel = {};
+      Object.keys(COAL).forEach(function (k) { fuel[k] = (extra.fuel || {})[k] || COAL[k]; });
       bridgeUpAt = {};
       levers = { a: [], b: [] };
       (pts.lever || []).forEach(function (m) {
@@ -308,7 +328,7 @@
           client.audio.play('rr_coal', { volume: 0.6 });
         } else if (k === 'stoke') {
           var mineS = msg.team === me;
-          if (mineS) say('stoke', 'STOKED!', 'go', 'rr_whistle', esc(msg.by) + ' shovelled coal in &bull; full steam');
+          if (mineS) say('stoke', 'STOKED!', 'go', 'rr_whistle', esc(msg.by) + ' ' + esc(fuel.put) + ' &bull; full steam');
           var pos = cartPos(msg.team);
           if (pos) puff(pos, 8);
         } else if (k === 'brake') {
@@ -399,6 +419,27 @@
     }
 
     // ---------------------------------------------------- drawing
+    /* What the two companies push on this line: the little steam engine with
+       its ore bucket, unless a line's own script dresses the carts for the
+       place -- Twists.cartLooks[style] = { draw(renderer, api), smoke: false
+       (nothing on it smokes), up: how high above the rails its stack ends }
+       for the line's ``cart_style`` (api: team, colour, light, base, yaw,
+       part(kind, offset, size, colour, options) in the cart's own frame with
+       +z the way it runs, rolled -- how far it has -- speed, moving, stoked,
+       braked, contest, held, push, time, near, ctx). */
+    function cartLook() { return (Twists.cartLooks || {})[style.cart] || null; }
+
+    /* What a line's own script draws, drawn: one that throws is put away
+       rather than taking the frame down with it. */
+    function drawOwn(thing, what, fn) {
+      if (!thing || thing.broken) return false;
+      try { fn(); return true; } catch (err) {
+        thing.broken = true;
+        if (global.console) console.error('rail rivals, ' + what + ':', err);
+        return false;
+      }
+    }
+
     function drawCart(renderer, team, time) {
       var cart = carts[team];
       var lane = cart && lanes[cart.lane];
@@ -415,6 +456,40 @@
       var moving = cart.speed > 0.05;
       var stoked = cart.stoke > 0;
       var braked = cart.brake > 0;
+      var dress = cartLook(), from = eye();
+      if (!drawOwn(dress, 'the carts', function () {
+        dress.draw(renderer, {
+          team: team, colour: colour, light: TEAM_LIGHT[team], base: base, yaw: yaw,
+          part: function (kind, lp, size, c, o) { local(renderer, kind, base, yaw, lp, size, c, o); },
+          rolled: shown[team] || 0, speed: cart.speed || 0, moving: moving, stoked: stoked, braked: braked,
+          contest: !!cart.contest, held: cart.held || '', push: cart.push || 0, time: time,
+          near: !from || Math.hypot(from[0] - at[0], from[2] - at[1]) < 120, ctx: ctx
+        });
+      })) drawEngine(renderer, base, yaw, team, colour, stoked, braked, time);
+      // the push ring: grey idle, team colour pushing, red contested
+      var ring = cart.contest ? [1, 0.3, 0.25] : (cart.push > 0 ? rgb(TEAM_LIGHT[team]) : [0.75, 0.75, 0.78]);
+      var pulse = 1 + 0.03 * Math.sin(time * (cart.push ? 6 : 2));
+      renderer.pushRaw('cyl', at[0], at[3] + 0.32, at[1], 0, 0, 0, PUSH_R * 2 * pulse, 0.1, PUSH_R * 2 * pulse,
+                       ring, cart.contest ? 0.32 : 0.2, 0, 2, 0.6, null);
+      // smoke from the stack, thicker when stoked
+      if ((!dress || dress.smoke !== false) && Math.random() < (stoked ? 0.5 : (moving ? 0.12 : 0.03))) {
+        var c = Math.cos(yaw), s = Math.sin(yaw);
+        smoke.push({ x: at[0] + 2.6 * s, y: base[1] + (dress && dress.up !== undefined ? dress.up : 7.0),
+                     z: at[1] + 2.6 * c, t: 0,
+                     life: 1.4 + Math.random(), s: stoked ? 1.4 : 0.9, dark: stoked });
+      }
+      if (client.settings.showNames) {
+        var status = cart.contest ? 'CONTESTED' : braked ? 'BRAKES ON ' + Math.ceil(cart.brake) + 's'
+          : cart.held === 'signal' ? 'HELD AT THE SIGNAL' : cart.held === 'drift' ? driftWord('held')
+          : cart.held === 'bridge' ? 'BRIDGE UP' : (cart.held && tw && tw.held) ? tw.held(cart.held)
+          : stoked ? 'FULL STEAM' :
+          (cart.push ? cart.push + ' pushing' : 'idle');
+        renderer.queueTag('rrcart' + team, arena.teamName(team) + '  ' + Math.round((cart.f || 0) * 100) + '%',
+                          TEAM_LIGHT[team], status, [at[0], at[3] + 10.4, at[1]], 1.7);
+      }
+    }
+
+    function drawEngine(renderer, base, yaw, team, colour, stoked, braked, time) {
       // wheels, turning with the distance rolled
       var spin = (shown[team] || 0) / 0.9;
       for (var sx = -1; sx <= 1; sx += 2) {
@@ -458,26 +533,6 @@
       local(renderer, 'box', base, yaw, [2.0, 5.4, 0.7], [0.14, 3.2, 0.14], '#5a3a22');
       var flap = Math.sin(time * 5 + (team === 'red' ? 0 : 2)) * 0.25;
       local(renderer, 'box', base, yaw, [2.0, 6.5, -0.1], [0.06, 1.0, 1.6], colour, { r: [0, flap, 0] });
-      // the push ring: grey idle, team colour pushing, red contested
-      var ring = cart.contest ? [1, 0.3, 0.25] : (cart.push > 0 ? rgb(TEAM_LIGHT[team]) : [0.75, 0.75, 0.78]);
-      var pulse = 1 + 0.03 * Math.sin(time * (cart.push ? 6 : 2));
-      renderer.pushRaw('cyl', at[0], at[3] + 0.32, at[1], 0, 0, 0, PUSH_R * 2 * pulse, 0.1, PUSH_R * 2 * pulse,
-                       ring, cart.contest ? 0.32 : 0.2, 0, 2, 0.6, null);
-      // smoke from the stack, thicker when stoked
-      if (Math.random() < (stoked ? 0.5 : (moving ? 0.12 : 0.03))) {
-        var c = Math.cos(yaw), s = Math.sin(yaw);
-        smoke.push({ x: at[0] + 2.6 * s, y: base[1] + 7.0, z: at[1] + 2.6 * c, t: 0,
-                     life: 1.4 + Math.random(), s: stoked ? 1.4 : 0.9, dark: stoked });
-      }
-      if (client.settings.showNames) {
-        var status = cart.contest ? 'CONTESTED' : braked ? 'BRAKES ON ' + Math.ceil(cart.brake) + 's'
-          : cart.held === 'signal' ? 'HELD AT THE SIGNAL' : cart.held === 'drift' ? driftWord('held')
-          : cart.held === 'bridge' ? 'BRIDGE UP' : (cart.held && tw && tw.held) ? tw.held(cart.held)
-          : stoked ? 'FULL STEAM' :
-          (cart.push ? cart.push + ' pushing' : 'idle');
-        renderer.queueTag('rrcart' + team, arena.teamName(team) + '  ' + Math.round((cart.f || 0) * 100) + '%',
-                          TEAM_LIGHT[team], status, [at[0], at[3] + 10.4, at[1]], 1.7);
-      }
     }
 
     function drawLevers(renderer, time) {
@@ -514,9 +569,9 @@
       heaps.forEach(function (h, i) {
         var bob = Math.sin(time * 2 + i) * 0.4;
         renderer.pushRaw('box', h[0], h[1] + 4.2 + bob, h[2], 0, time * 0.8 + i, 0, 1.6, 1.9, 1.2,
-                         rgb('#6a5a48'), 1, 0, 0, 0, null);
+                         rgb(fuel.sack), 1, 0, 0, 0, null);
         renderer.pushRaw('box', h[0], h[1] + 5.3 + bob, h[2], 0, time * 0.8 + i, 0, 1.0, 0.3, 0.8,
-                         rgb('#3a3028'), 1, 0, 0, 0, null);
+                         rgb(fuel.top || '#3a3028'), 1, 0, 0, 0, null);
         renderer.pushRaw('sph', h[0], h[1] + 4.6 + bob, h[2], 0, 0, 0, 2.6, 2.6, 2.6,
                          [1, 0.7, 0.3], 0.14, 0, 2, 0.4, null);
       });
@@ -623,7 +678,7 @@
         renderer.pushRaw('cyl', gasWarn.p[0], 0.1, gasWarn.p[2], 0, 0, 0, 24, 0.06, 24,
                          [1, 0.9, 0.2], 0.18 + 0.15 * Math.sin(time * 9), 0, 2, 0.6, null);
       }
-      if (tw && tw.draw) tw.draw(renderer, time, dt);
+      if (tw && tw.draw) drawOwn(tw, 'the twist', function () { tw.draw(renderer, time, dt); });
       blasts = blasts.filter(function (b) {
         b.t += dt;
         var k = b.t / 0.8;
@@ -697,8 +752,8 @@
       var own = carts[me];
       if (arena.me && arena.me.coal && own) {
         var at = cartPos(me);
-        if (at && Math.hypot(at[0] - p[0], at[1] - p[2]) <= STOKE_R) return { k: 'stoke', text: 'Press <b>E</b> to stoke your cart with coal' };
-        return { k: 'carry', text: 'Carrying coal &bull; take it to your cart' };
+        if (at && Math.hypot(at[0] - p[0], at[1] - p[2]) <= STOKE_R) return { k: 'stoke', text: 'Press <b>E</b> to stoke your cart with ' + esc(fuel.what) };
+        return { k: 'carry', text: 'Carrying ' + esc(fuel.what) + ' &bull; take it to your cart' };
       }
       if (tw && tw.here) {
         var th = tw.here(p);
@@ -736,7 +791,7 @@
       }
       for (i = 0; i < heaps.length; i++) {
         if (Math.hypot(heaps[i][0] - p[0], heaps[i][2] - p[2]) <= COAL_R) {
-          return { k: 'coal', text: 'Hold <b>E</b> to take a sack of coal' };
+          return { k: 'coal', text: 'Hold <b>E</b> to take ' + esc(fuel.one) };
         }
       }
       if (signal && twist.kind === 'signal' && Math.abs(p[0] - signal.p[0]) <= 5.6 &&
@@ -788,13 +843,14 @@
         if (me.lane) myLane = me.lane;
         var swingL = style.bridge === 'swing' && (me.act || {}).k;
         var label = swingL === 'raise' ? 'Swinging their bridge open' : swingL === 'lower' ? 'Swinging the bridge shut' : '';
+        if ((me.act || {}).k === 'coal') label = 'Taking ' + fuel.what;
         if (me.act) arena.setHold(me.act.p, label || ACT_LABEL[me.act.k] || (tw && tw.labels && tw.labels[me.act.k]) || '');
         else arena.setHold(null);
         var team = me.team;
         if (team && arena.phase !== 'intermission') {
           arena.setRole('<b style="color:' + TEAM_LIGHT[team] + '">' + esc(arena.teamName(team)) +
                         '</b> &bull; ' + esc(names[me.lane] || 'your line') +
-                        (me.coal ? ' &bull; <b>carrying coal</b>' : '') +
+                        (me.coal ? ' &bull; <b>carrying ' + esc(fuel.what) + '</b>' : '') +
                         (me.carry ? ' &bull; <b>carrying ' + esc((tw && tw.carryName && tw.carryName(me.carry)) ||
                                                                  me.carry) + '</b>' : ''), team);
         }
@@ -849,6 +905,14 @@
         var h = here();
         return h ? h.text : '';
       },
+      // what the place does to your own body, where the line's twist says
+      // (low gravity, a gale, ice underfoot, the ground shaking)
+      gravityScale: function () { return tw && tw.gravityScale ? tw.gravityScale() : undefined; },
+      jumpScale: function () { return tw && tw.jumpScale ? tw.jumpScale() : undefined; },
+      moveScale: function () { return tw && tw.moveScale ? tw.moveScale() : undefined; },
+      canJump: function () { return tw && tw.canJump ? tw.canJump() : undefined; },
+      afterStep: function (body, result, dt) { if (tw && tw.afterStep) tw.afterStep(body, result, dt); },
+      jolt: function () { return tw && tw.jolt ? tw.jolt() : null; },
       draw: function (renderer, dt, time) {
         ['red', 'blue'].forEach(function (team) {
           var cart = carts[team];
@@ -877,13 +941,13 @@
         var yaw = player.yaw || 0, p = player.pos;
         var bx = -Math.sin(yaw) * 1.25, bz = -Math.cos(yaw) * 1.25;
         parts.push({ t: 'box', p: [p[0] + bx, p[1] + 3.9, p[2] + bz], s: [2.0, 2.4, 1.2],
-                     c: '#6a5a48', r: [0, yaw, 0] });
+                     c: fuel.sack, r: [0, yaw, 0] });
         parts.push({ t: 'box', p: [p[0] + bx, p[1] + 5.2, p[2] + bz], s: [1.4, 0.3, 0.9],
-                     c: '#2a2420', r: [0, yaw, 0] });
+                     c: fuel.top || '#2a2420', r: [0, yaw, 0] });
         return parts;
       },
       nameTag: function (player) {
-        if (coal[player.id]) return { sub: 'coal' };
+        if (coal[player.id]) return { sub: fuel.what };
         var load = carry[String(player.id)];
         if (load) return { sub: (tw && tw.carryName && tw.carryName(load)) || load };
         return null;

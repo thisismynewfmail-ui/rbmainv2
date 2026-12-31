@@ -19,6 +19,14 @@ one there.
 **Areas sit on the z axis** (app/game/maps/relay/__init__.py), so that
 mirror line is the world's own x = 0 for every one of them.
 
+**What moves** is a rig (``b.rig``: drawn by the map's client script, never
+solid) -- or, where it should carry people, a *ride* (``h.ride``, and
+``launcher``, ``zipline`` and ``updraft`` which build one): a short cut that
+takes whoever steps on its pad along a line, bots included
+(app/game/worlds/relay_rides.py).  A ``moment`` is something that happens on
+the map to everybody at once, a few times a round, and ``mood`` is how the sky
+changes as the round goes on.
+
 **Terrain is added, not dug** -- the ground is one plane at y = 0 (Last
 Light's rule) -- except where a map carves a channel: then the ground plate
 is cut round it and the channel gets a floor and sides of its own.  Hills,
@@ -60,6 +68,7 @@ TEAM_LIGHT = {"red": RED_LIGHT, "blue": BLUE_LIGHT}
 STAIR_LIGHT = "#9fe8ff"
 
 FLAG_LIFT = 0.2         # the flag marker floats this far over the pedestal top
+HANG = 6.8              # a zipline's cable is this far over its riders' feet
 NEW_CAPTURES = 3        # the new maps' rounds: first to three...
 NEW_ROUND = 900.0       # ...or fifteen minutes
 
@@ -107,6 +116,80 @@ class RelayArea(ArenaArea):
 
     def relay(self, name: str, radius: float) -> None:
         self.markers["relay"] = {"radius": radius, "name": name}
+
+    # -------------------------------------------------- what moves on it
+    def rig(self, kind: str, x: float, y: float, z: float, yaw: float = 0.0,
+            **params: Any) -> None:
+        """Something that moves (see ArenaArea.rig).  Among ``params``, what
+        is a place on the map has to be moved to where the map stands: a point
+        under ``q`` or a key ending ``_p`` is, a list of points under a key
+        ending ``_path``, and a rectangle (x0, x1, z0, z1) under one ending
+        ``_rect``.  Anything under another name is left as it is given."""
+        for key, value in params.items():
+            if key.endswith("_path"):
+                params[key] = [self.at(*point) for point in value]
+            elif key.endswith("_rect"):
+                x0, x1, z0, z1 = value
+                params[key] = [round(x0 + self.ox, 2), round(x1 + self.ox, 2),
+                               round(z0 + self.oz, 2), round(z1 + self.oz, 2)]
+        super().rig(kind, x, y, z, yaw, **params)
+
+    def ride(self, name: str, a: Sequence[float], b: Sequence[float], *,
+             apex: Optional[float] = None, via: Sequence[Sequence[float]] = (),
+             speed: float = 30.0, ease: float = 0.45, g: float = 62.0, r: float = 2.6,
+             hop: float = 6.0, pose: str = "", look: str = "pad",
+             colour: str = "#9fe8ff") -> Dict[str, Any]:
+        """A way across that carries you: whoever steps on the pad at ``a``
+        is taken to ``b``.  Every point is where the rider's *feet* are, and
+        both ends are on a floor.  With ``apex`` it is a throw, that far over
+        the higher end, under gravity ``g`` (less is slower and floatier);
+        without, a line through ``via`` at ``speed``.
+
+        It is a short cut, never the only way: both ends are walked to and
+        back from by the audit like any other place on the map.  Nothing is
+        built here but the marks and what glows (``look``: "pad", "zip",
+        "draft", or "none" for a map that draws its own) -- ``launcher``,
+        ``zipline`` and ``updraft`` put the rest round it."""
+        pa, pb = self.at(*a), self.at(*b)
+        spec: Dict[str, Any] = {"name": name, "a": pa, "b": pb, "r": round(r, 2),
+                                "hop": round(hop, 2)}
+        if pose:
+            spec["pose"] = pose
+        if apex is not None:
+            top = max(pa[1], pb[1]) + max(1.0, apex)
+            vy = math.sqrt(2.0 * g * (top - pa[1]))
+            spec.update(kind="arc", vy=round(vy, 4), g=g,
+                        time=round(vy / g + math.sqrt(2.0 * (top - pb[1]) / g), 4))
+        else:
+            spec.update(kind="line", speed=speed, ease=ease,
+                        path=[pa] + [self.at(*p) for p in via] + [pb])
+        rides = self.markers.setdefault("rides", [])
+        for x, y, z in (a, b):
+            self.mark("ride", x, y, z, name=name)
+        if look != "none":
+            self.rig("relay_ride", a[0], a[1], a[2], look=look, colour=colour, ride=spec,
+                     index=len(rides))
+        rides.append(spec)
+        return spec
+
+    def moment(self, key: str, title: str, line: str, first: float = 80.0,
+               every: float = 200.0, lasts: float = 20.0) -> None:
+        """Something that happens on the map to everybody at once: ``title``
+        and ``line`` go up on every screen ``first`` seconds into the round
+        and every ``every`` after, and the map's rigs make a show of it for
+        ``lasts`` seconds (they ask ``ctx.moment(key)``, and hear ``moment``
+        and ``moment_end``).  It is a show: nothing about the round changes."""
+        self.markers.setdefault("moments", []).append(
+            {"id": key, "title": title, "line": line, "first": float(first),
+             "every": max(float(every), float(lasts) + 1.0), "lasts": float(lasts)})
+
+    def mood(self, at: float, sky: Optional[Dict[str, Any]] = None, ambient: str = "") -> None:
+        """What the sky has turned to when ``at`` of the round (0 to 1) has
+        gone: a sun that sets, a storm that comes in, a night that ends.  It
+        eases from the map's own SKY and AMBIENT through each mood in turn;
+        ``sky`` need only say what changes."""
+        self.extra.setdefault("mood", []).append(
+            {"at": round(float(at), 3), "sky": dict(sky or {}), "ambient": ambient})
 
     # ----------------------------------------------------------- finish
     def finish(self) -> Dict[str, Any]:
@@ -212,6 +295,15 @@ class Half:
 
     def sign(self, x, y, z, w, h, decal, facing, colour="#f2f3f3") -> None:
         face_sign(self.b, self.sx * x, y, z, w, h, decal, self.face(facing), colour)
+
+    def at(self, p: Sequence[float]) -> List[float]:
+        """A point (a magnitude along x, y, z) on this side."""
+        return [self.sx * p[0], p[1], p[2]]
+
+    def ride(self, name: str, a: Sequence[float], b: Sequence[float],
+             via: Sequence[Sequence[float]] = (), **kw) -> Dict[str, Any]:
+        """:meth:`RelayArea.ride`, on this side: its twin is the other's."""
+        return self.b.ride(name, self.at(a), self.at(b), via=[self.at(p) for p in via], **kw)
 
 
 def halves(b: RelayArea) -> List[Half]:
@@ -524,6 +616,60 @@ def board_letters(b, x: float, y: float, z: float, text: str, h: float, backgrou
                   r=[0.0, turn, 0.0], decal=sign_decal(ch, background, colour, width / h),
                   collide=solid)
         along += step
+
+
+# ================================================================== the rides
+def launcher(h: Half, name: str, a: Sequence[float], b: Sequence[float], apex: float = 14.0,
+             r: float = 2.6, colour: str = "", plate_c: str = STEEL_DARK, **kw) -> Dict[str, Any]:
+    """A pad that throws whoever steps on it from ``a`` to ``b`` (points as
+    :meth:`Half.ride` takes them), ``apex`` over the higher of the two: a
+    plate on the floor, its lit rings, and a line of light along the way it
+    throws.  Leave the air clear: a whole body goes along it."""
+    x, y, z = a
+    h.cyl(x, y + 0.12, z, 2 * r + 1.6, 0.24, 2 * r + 1.6, plate_c, collide=False, material="metal")
+    return h.ride(name, a, b, apex=apex, r=r, colour=colour or h.neon, look="pad", **kw)
+
+
+def zipline(h: Half, name: str, a: Sequence[float], b: Sequence[float], sag: float = 2.0,
+            speed: float = 34.0, colour: str = "#ffd23a", mast: str = STEEL_DARK,
+            masts: Tuple[bool, bool] = (True, True), r: float = 2.4, lift: float = 1.6,
+            **kw) -> Dict[str, Any]:
+    """A cable from over ``a`` down to over ``b`` (where a rider's feet are at
+    either end, on their floors), on a mast behind each end, or on whatever
+    the map has there already (``masts``).  It picks you up ``lift`` off the
+    floor and away; ``sag`` is how far it dips in the middle, and riders dip
+    with it.  Put ``a`` close to the edge it leaves from (a steep line two or
+    three units in from it still clears it), with a gap in the railing."""
+    n = 8
+    pts = [[a[i] + (b[i] - a[i]) * k / n + (lift - 4.0 * sag * (k / n) * (1.0 - k / n) if i == 1 else 0.0)
+            for i in range(3)] for k in range(n + 1)]
+    run = math.hypot(b[0] - a[0], b[2] - a[2]) or 1.0
+    ux, uz = (b[0] - a[0]) / run, (b[2] - a[2]) / run
+    ends = ([a[0] - ux * 3.0, a[1], a[2] - uz * 3.0], [b[0] + ux * 3.0, b[1], b[2] + uz * 3.0])
+    over = lift + HANG
+    for end, stands in zip(ends, masts):
+        if stands:
+            tall = over + 1.2
+            h.cyl(end[0], end[1] + tall / 2.0, end[2], 0.9, tall, 0.9, mast, material="metal")
+    line = [[ends[0][0], a[1] + over, ends[0][2]]] + [[p[0], p[1] + HANG, p[2]] for p in pts] + \
+           [[ends[1][0], b[1] + over, ends[1][2]]]
+    for p, q in zip(line, line[1:]):
+        dx, dy, dz = q[0] - p[0], q[1] - p[1], q[2] - p[2]
+        length = math.sqrt(dx * dx + dy * dy + dz * dz)
+        h.b.box(h.at([(p[i] + q[i]) / 2.0 for i in range(3)]), [0.16, 0.16, length + 0.05], "#2a2d32",
+                r=[-math.asin(dy / length), math.atan2(h.sx * dx, dz), 0.0], collide=False)
+    return h.ride(name, a, b, via=pts, speed=speed, r=r, colour=colour, look="zip", pose="jump",
+                  **kw)
+
+
+def updraft(h: Half, name: str, a: Sequence[float], b: Sequence[float], over: float = 1.5,
+            speed: float = 24.0, r: float = 2.8, colour: str = "#cfefff", **kw) -> Dict[str, Any]:
+    """A column of rising air (or steam, or bubbles) over ``a`` that lifts you
+    ``over`` past the height of ``b`` and sets you down there.  Leave the
+    column open to the top; a grate or a vent under it is the map's to draw."""
+    top = max(a[1], b[1]) + over
+    return h.ride(name, a, b, via=[[a[0], top, a[2]]], speed=speed, r=r, colour=colour,
+                  look="draft", pose="fall", **kw)
 
 
 def rails(b, area: Rect, y: float, h: float = 3.2, c: str = STEEL, t: float = 0.8,

@@ -62,7 +62,10 @@ It answers the three questions that decide whether a map feels finished:
     body with a bot's legs (app/game/bots/body.py) goes from every mark to
     the next the way the mark says, and has to land on it.  A gap with no
     jump marked, a jump too far, a ledge too high or a pad that throws you
-    into a ceiling all fail here rather than in a race.
+    into a ceiling all fail here rather than in a race.  Where a course's own
+    machines come into it (app/game/worlds/sky_machines.py) the body waits for
+    its moment, gets on, rides and gets off as a bot does, set off from moments
+    all round their cycles; and what they move may not go through the course.
 
 Nothing in here is specific to one map, so a new world gets the same audit
 for free.
@@ -972,8 +975,13 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
             parts += d["parts"]
     solid = Solid(parts)
     problems = []
+    # the legs a course's own machines have a part in are proved by the
+    # machines themselves, from moments all round their cycles
+    shop = _course_machines(area, route, parts, fall_y) if extra.get("machines") else None
+    if shop is not None:
+        problems += ["%s: %s" % (area["id"], said) for said in shop.prove()]
     for mark in route:
-        if int(mark.get("how", 0)) == 2:
+        if int(mark.get("how", 0)) == 2 or mark.get("on") is not None:
             continue
         for pad in pads:
             if math.hypot(mark["p"][0] - pad["p"][0], mark["p"][2] - pad["p"][2]) < pad["r"] + 0.6 \
@@ -981,6 +989,8 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
                 problems.append("%s: route %d stands on a pad that is not its own: a body "
                                 "there is thrown off it" % (area["id"], mark["i"]))
     for k, (a, b) in enumerate(zip(route, route[1:])):
+        if shop is not None and shop.mine(k):
+            continue
         # a pad is stepped onto from the mark before it, and fires at its rim
         # -- run that approach too, not a launch from the pad's middle
         before = route[k - 1] if int(a.get("how", 0)) == 2 and k > 0 else None
@@ -1000,6 +1010,33 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
                             % (area["id"], a["i"], b["i"], how,
                                ",".join("%.1f" % v for v in a["p"]), why))
     return problems
+
+
+def _course_machines(area: Dict[str, Any], route, parts: Sequence[Dict[str, Any]], fall_y: float):
+    """A Sky Sprint course's own machines (app/game/worlds/sky_machines.py),
+    standing on the course as it is with nothing they move or switch in it."""
+    from app.game.worlds import sky_machines
+    dynamic = area.get("dynamic") or {}
+    grounds: Dict[int, Solid] = {}
+
+    def near(lo, hi):
+        # (whatever switchable solids they work are theirs to put there)
+        ground = grounds.get(0)
+        if ground is None:
+            mine = {id(p) for key in shop.tile_boxes for p in (dynamic.get(key) or {}).get("parts") or []}
+            ground = grounds[0] = Solid([p for p in parts if id(p) not in mine])
+        seen, out = set(), []
+        for cx in range(int(lo[0] // Solid.CELL), int(hi[0] // Solid.CELL) + 1):
+            for cz in range(int(lo[2] // Solid.CELL), int(hi[2] // Solid.CELL) + 1):
+                for index in ground.grid.get((cx, cz), ()):
+                    b_lo, b_hi = ground.boxes[index]
+                    if index not in seen and b_hi[0] > lo[0] and b_lo[0] < hi[0] and b_hi[1] > lo[1] and \
+                            b_lo[1] < hi[1] and b_hi[2] > lo[2] and b_lo[2] < hi[2]:
+                        seen.add(index)
+                        out.append((b_lo, b_hi))
+        return out
+    shop = sky_machines.Shop(area["id"], area.get("extra") or {}, route, near, dynamic, fall_y)
+    return shop
 
 
 def _run_leg(solid: Solid, a, b, pads, belts, fall_y: float, body_module, before=None,

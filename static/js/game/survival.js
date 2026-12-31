@@ -9,6 +9,13 @@
    covered in bile; and the spectator camera the dead watch the living
    through until the next wave brings them back.
 
+   A place with a set piece of its own (app/game/worlds/set_pieces.py) has
+   the half of it that is the same everywhere shown here: the warning across
+   the screen and the ground marked out where it is about to happen, the
+   stations it is worked from, the solids it switches, and being carried or
+   slowed by what it puts down.  What it looks like is the place's own rigs'
+   business: they ask ctx.piece() how it stands.
+
    The client creates one of these when the world's mode is "survival" and
    forwards the messages, the snapshot rows and a handful of hooks to it --
    movement, the camera, interaction and drawing.  Nothing here decides
@@ -56,6 +63,9 @@
     this.bannerTimer = 0;
     this.downedPlayers = {};
     this.time = 0;
+    this.piece = null;         // the place's set piece, as the server last told it
+    this.dynamic = {};         // the solids it switches, and which are on
+    this.dynOn = {};
     this.buildHud();
   }
 
@@ -72,6 +82,9 @@
     this.dying = [];
     this.shots = {};
     this.pools = [];
+    this.piece = null;
+    this.dynamic = markers.dynamic || {};
+    this.solids(null);
   };
 
   /* A round starts.  Somewhere new (the third wipe shuffled the server): the
@@ -97,6 +110,8 @@
       this.dying = [];
       this.shots = {};
       this.pools = [];
+      this.piece = null;
+      this.solids(null);
     }
     var name = msg.name || 'A new area';
     var Intro = global.AreaIntro;
@@ -139,6 +154,7 @@
       self.client.audio.play('splat', { volume: self.client.volumeAt(msg.p) });
     });
     net.on('llme', function (msg) { self.onMe(msg); });
+    net.on('zpiece', function (msg) { self.onPiece(msg); });
   };
 
   Survival.prototype.onSnapshot = function (msg) {
@@ -188,8 +204,96 @@
     var downed = {};
     ((state && state.downed) || []).forEach(function (id) { downed[id] = true; });
     this.downedPlayers = downed;
+    if (state && state.dyn) this.solids(state.dyn);
+    if (state) this.setPiece(state.piece || null);
     this.renderTeam();
     this.renderBoss();
+  };
+
+  // ------------------------------------------------------- the set piece
+  /* How it stands, from the server: with every change, and once a second in
+     the state.  Its clock runs on here in between, so it is only put right
+     when it has drifted. */
+  Survival.prototype.setPiece = function (now) {
+    var was = this.piece;
+    if (!now) { this.piece = null; return; }
+    var since = this.time - (now.t || 0);
+    var same = was && was.s === now.s && Math.abs(was.since - since) < 0.4;
+    now.since = same ? was.since : since;
+    this.piece = now;
+  };
+
+  Survival.prototype.onPiece = function (msg) {
+    var client = this.client;
+    if (msg.k === 'off') { this.piece = null; return; }
+    if (msg.k === 'solids') { this.solids(msg.on); return; }
+    var was = this.piece ? this.piece.s : 'ready';
+    if (msg.s) this.setPiece(msg.s);
+    if (msg.k === 'sound') {
+      client.audio.play(msg.n, { volume: (msg.v || 1) * (msg.p ? client.volumeAt(msg.p) : 1) });
+      return;
+    }
+    if (was === 'ready' && (msg.k === 'warn' || msg.k === 'run')) {
+      if (this.piece && this.piece.a) client.audio.play(this.piece.a, { volume: 0.8 });
+    }
+  };
+
+  /* The same for whoever draws it: the stage it is at ('ready', 'warn',
+     'run' or 'rest'), seconds (t) and share (k) of the way through that, how
+     long it lasts (len), the server's small things about it (data), and
+     ``run``: seconds since it began to happen, -1 when it is not. */
+  Survival.prototype.pieceNow = function () {
+    var p = this.piece;
+    if (!p) return null;
+    var t = Math.max(0, this.time - p.since);
+    if (p.len > 0) t = Math.min(t, p.len);
+    return { name: p.n, stage: p.s, t: t, k: p.len > 0 ? t / p.len : 0, len: p.len || 0, by: p.by || '',
+             data: p.d || {}, run: p.s === 'run' ? t : -1 };
+  };
+
+  /* The solids it switches: in step with the server's (null: as the map has
+     them), in the collision and in what is drawn. */
+  Survival.prototype.solids = function (on) {
+    var key, boxes = [];
+    if (!on) {
+      this.dynOn = {};
+      for (key in this.dynamic) this.dynOn[key] = !!this.dynamic[key].on;
+    } else {
+      for (key in on) if (key in this.dynamic) this.dynOn[key] = !!on[key];
+    }
+    for (key in this.dynamic) {
+      if (this.dynOn[key]) boxes = boxes.concat(this.dynamic[key].boxes || []);
+    }
+    var physics = this.client.physics;
+    if (physics && physics.setDynamic) physics.setDynamic(boxes);
+  };
+
+  function inBox(b, p, margin) {
+    return p[0] >= b[0] - margin && p[0] <= b[1] + margin && p[2] >= b[2] - margin &&
+      p[2] <= b[3] + margin && p[1] >= b[4] - 0.5 && p[1] <= b[5];
+  }
+
+  /* What its zones are doing to somebody at ``pos``: [x, z] a second, and the
+     share off their pace. */
+  Survival.prototype.carriedAt = function (pos) {
+    var zones = (this.piece && this.piece.z) || [];
+    var x = 0, z = 0, slow = 0;
+    for (var i = 0; i < zones.length; i++) {
+      var q = zones[i];
+      if (!inBox([q[1], q[2], q[3], q[4], q[5], q[6]], pos, 0)) continue;
+      x += q[7]; z += q[8];
+      slow = Math.max(slow, q[9] || 0);
+    }
+    return { x: x, z: z, slow: slow };
+  };
+
+  /* After the local player's own step: carried along by a current, a belt or
+     a wave front, through the same collision they walk with. */
+  Survival.prototype.afterStep = function (local, dt) {
+    if (!this.piece || !this.piece.z || !this.piece.z.length || !this.client.physics) return;
+    if (this.me.downed || this.me.pinned || this.inLobby()) return;
+    var c = this.carriedAt(local.pos);
+    if (c.x || c.z) this.client.physics.move({ pos: local.pos, vel: [c.x, 0, c.z] }, dt);
   };
 
   Survival.prototype.onMe = function (msg) {
@@ -456,6 +560,9 @@
   Survival.prototype.moveScale = function () {
     if (this.me.pinned) return 0;
     if (this.me.downed) return 0.27;
+    if (this.piece && this.piece.z && this.piece.z.length) {
+      return 1 - this.carriedAt(this.client.local.pos).slow;
+    }
     return 1;
   };
 
@@ -625,6 +732,11 @@
     var markers = this.markers;
     var lure = markers.lure;
     var state = this.lastState || {};
+    var station = this.stationAt(pos);
+    if (station && !(lure && dist(lure.p, pos) < 9.5 && dist(lure.p, pos) <= dist(station.p, pos))) {
+      hud.setPrompt(this.stationPrompt(station));
+      return;
+    }
     if (lure && dist(lure.p, pos) < 9.5) {
       var info = state.lure || {};
       hud.setPrompt(info.ready > 0
@@ -643,6 +755,36 @@
       return;
     }
     hud.setPrompt(null);
+  };
+
+  /* The set piece's station in reach, unless a crate or a cabinet is nearer
+     (the server asks itself the same). */
+  Survival.prototype.stationAt = function (pos) {
+    if (!this.piece) return null;
+    var best = null, bestD = 7.5;
+    (this.markers.stations || []).forEach(function (s) {
+      var d = dist(s.p, pos);
+      if (d < bestD) { bestD = d; best = s; }
+    });
+    if (!best) return null;
+    var nearer = (this.markers.ammo || []).concat(this.markers.med || []).some(function (p) {
+      return dist(p, pos) < bestD;
+    });
+    return nearer ? null : best;
+  };
+
+  Survival.prototype.stationPrompt = function (station) {
+    var esc = this.client.hud.escape.bind(this.client.hud);
+    var now = this.pieceNow(), name = station.name.charAt(0).toUpperCase() + station.name.slice(1);
+    var ask = (station.hold > 0 ? 'Hold <b>E</b> ' : '<b>E</b> ') + esc(station.verb);
+    if (this.me.work) return esc(this.me.work[0]) + '... keep holding <b>E</b>';
+    if (station.free) return ask;
+    if (now.stage === 'rest') {
+      return esc(name) + ' -- ready in <b>' + Math.max(1, Math.ceil(now.len - now.t)) + 's</b>';
+    }
+    if (now.stage !== 'ready') return esc(name) + ' -- stand clear!';
+    if ((this.lastState || {}).wphase !== 'active') return esc(name) + ' -- not until a wave is on';
+    return ask;
   };
 
   function dist(a, b) {
@@ -674,6 +816,7 @@
       '<div id="ll-down"><div class="t">YOU ARE DOWN</div><div class="s"></div>' +
       '<div class="ll-bar"><i></i></div></div>' +
       '<div id="ll-revive"><div class="s"></div><div class="ll-bar"><i></i></div></div>' +
+      '<div id="ll-piece"><div class="t"></div><div class="s"></div><div class="ll-bar"><i></i></div></div>' +
       '<div id="ll-watch"><div class="t"></div><div class="s"></div></div>' +
       '<div id="ll-vignette"></div><div id="ll-bile"></div>' +
       '<div id="ll-wipe"></div><div id="ll-flicker"></div>';
@@ -811,12 +954,17 @@
     var revive = el('ll-revive');
     if (revive) {
       var active = me.revive && !me.downed;
-      revive.classList.toggle('on', !!active);
+      var work = !active && !me.downed && me.work;
+      revive.classList.toggle('on', !!(active || work));
       if (active) {
         revive.querySelector('.s').textContent = 'Reviving ' + me.revive[2];
         revive.querySelector('i').style.width = Math.min(100, me.revive[1] * 100) + '%';
+      } else if (work) {
+        revive.querySelector('.s').textContent = work[0];
+        revive.querySelector('i').style.width = Math.min(100, work[1] * 100) + '%';
       }
     }
+    this.renderPiece();
     var bile = el('ll-bile');
     if (bile) bile.classList.toggle('on', this.time < this.biledUntil);
     var watch = el('ll-watch');
@@ -840,6 +988,25 @@
       this.renderTeam();
     }
     this.reportWatch();
+  };
+
+  /* The set piece's warning: what is about to happen across the screen, a bar
+     running out under it -- red for anybody standing where it will. */
+  Survival.prototype.renderPiece = function () {
+    var node = el('ll-piece');
+    if (!node) return;
+    var now = this.pieceNow();
+    var on = now && this.piece.w && (now.stage === 'warn' || (now.stage === 'run' && now.t < 2.2)) &&
+      !this.inLobby();
+    node.classList.toggle('on', !!on);
+    if (!on) return;
+    var pos = this.client.local.pos;
+    var under = this.client.local.alive && (this.piece.x || []).some(function (b) { return inBox(b, pos, 1); });
+    node.classList.toggle('under', !!under);
+    node.querySelector('.t').textContent = this.piece.w;
+    node.querySelector('.s').textContent = under ? 'You are standing in it!'
+      : (now.stage === 'warn' ? 'in ' + Math.max(1, Math.ceil(now.len - now.t)) : (now.by ? 'set off by ' + now.by : ''));
+    node.querySelector('i').style.width = (now.stage === 'warn' ? 100 * (1 - now.k) : 0) + '%';
   };
 
   /* Tell the server whose shoulder the camera is over: the bots there are
@@ -925,6 +1092,11 @@
     this.drawBarrels(renderer, time);
     this.drawPools(renderer, dt);
     this.drawSupplies(renderer, time, camera);
+    if (this.piece) this.drawPiece(renderer, time, camera);
+    for (var key in this.dynamic) {
+      if (!this.dynOn[key]) continue;
+      push(renderer, this.dynamic[key].parts || []);
+    }
     this.drawDowned(renderer, time, camera);
     // a groan now and then from something close
     if (near && time > this.groanAt) {
@@ -1077,6 +1249,38 @@
       renderer.pushRaw('torus', f[0], f[1] + 1, f[2], 0, 0, 0, ring, 0.6, ring,
                        [1, 0.8, 0.3], Math.max(0, 0.5 - ring / 90), 0, 2, 1, null);
     }
+  };
+
+  /* What every set piece has: a beacon over each of its stations (lit when
+     it can be set off), and, while it warns, the ground it is about to happen
+     to marked out -- a wash of light over it, a rail round the edge, posts at
+     the corners -- beating faster as it runs out. */
+  Survival.prototype.drawPiece = function (renderer, time, camera) {
+    var now = this.pieceNow();
+    var ready = now.stage === 'ready' && (this.lastState || {}).wphase === 'active';
+    (this.markers.stations || []).forEach(function (s) {
+      if (dist(s.p, camera) > 260) return;
+      renderer.pushRaw('cyl', s.p[0], s.p[1] + 9, s.p[2], 0, 0, 0, 0.6, 14, 0.6,
+                       ready ? [0.35, 0.8, 1] : [0.5, 0.5, 0.55],
+                       (ready ? 0.3 : 0.1) * (0.7 + Math.sin(time * 4) * 0.3), 0, 2, 1, null);
+    });
+    if (now.stage !== 'warn') return;
+    var pulse = 0.5 + 0.5 * Math.sin(now.t * (6 + now.k * 14));
+    var colour = [1, 0.28 + 0.3 * (1 - now.k), 0.12], alpha = 0.35 + 0.5 * pulse;
+    (this.piece.x || []).forEach(function (b) {
+      var x = (b[0] + b[1]) / 2, z = (b[2] + b[3]) / 2, w = b[1] - b[0], d = b[3] - b[2], y = b[6] + 0.45;
+      if (Math.hypot(Math.max(0, Math.abs(camera[0] - x) - w / 2),
+                     Math.max(0, Math.abs(camera[2] - z) - d / 2)) > 320) return;
+      renderer.pushRaw('box', x, y, z, 0, 0, 0, w, 0.05, d, colour, 0.08 + 0.14 * pulse, 0, 2, 1, null);
+      for (var side = -1; side <= 1; side += 2) {
+        renderer.pushRaw('box', x, y + 0.2, z + side * d / 2, 0, 0, 0, w, 0.7, 0.8, colour, alpha, 0, 2, 1, null);
+        renderer.pushRaw('box', x + side * w / 2, y + 0.2, z, 0, 0, 0, 0.8, 0.7, d, colour, alpha, 0, 2, 1, null);
+        for (var end = -1; end <= 1; end += 2) {
+          renderer.pushRaw('box', x + side * w / 2, y + 3, z + end * d / 2, 0, 0, 0, 1, 6, 1,
+                           colour, alpha, 0, 2, 1, null);
+        }
+      }
+    });
   };
 
   /* A downed teammate: on their back, with a beacon and a tag over them so

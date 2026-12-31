@@ -1,4 +1,4 @@
-"""The frontier kit Rail Rivals' four areas are built from.
+"""The frontier kit Rail Rivals' areas are built from.
 
 **Lanes.**  Every area has two tracks, lane ``a`` and lane ``b``, laid from
 the west end to the east end.  Lane ``b`` is lane ``a`` mirrored across
@@ -22,13 +22,16 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from ..kit import (
     STEEL_DARK, WARM, WOOD, WOOD_DARK, WOOD_LIGHT, ArenaArea, building, flight,
     gable, lantern, rect, sign_decal, slab, threshold, wall_sign)
 
 Point = Tuple[float, float]
+# what a line puts on its stations' platforms in place of the usual shelter:
+# (b, the platform's rectangle, its top, the yaw that looks at the track, name)
+Dress = Callable[[ArenaArea, Tuple[float, float, float, float], float, float, str], None]
 
 BALLAST_TOP = 0.18
 SLEEPER_TOP = 0.30
@@ -206,17 +209,72 @@ def buffer_stop(b: ArenaArea, x: float, z: float, yaw: float, colour: str,
     b.box([x, base + 4.4, z], [0.8, 0.8, 0.8], "#ff3a2a", material="neon")
 
 
+# ------------------------------------------------ how far off the line is it
+# A map asks this tens of thousands of times -- of every tuft, every terrace,
+# every pole -- and a line is a hundred-odd short segments.  So each line is
+# measured once: its segments in runs of eight, each run with a box round it,
+# and a question looks only at the runs near enough to matter.  The answer is
+# the one that going through every segment in turn gives, to the last bit (the
+# sums are the same sums; a run is passed over only when its box is further
+# off by a hair more than rounding could account for), so the land, the
+# scatter and everything else that asks comes out exactly as it always did.
+_RUN = 8
+_HAIR = 1e-6
+_measured: Dict[int, Tuple[List[Point], List[Tuple]]] = {}
+
+
+def _runs(path: Sequence[Point]) -> List[Tuple]:
+    """``path`` measured: ``(x0, x1, z0, z1, segments)`` for every run of
+    eight segments, each segment ``(index, ax, az, dx, dz, length squared)``."""
+    known = _measured.get(id(path))
+    if known is not None and known[0] == (path if type(path) is list else list(path)):
+        return known[1]
+    points = [tuple(p) for p in path]
+    runs = []
+    for start in range(0, len(points) - 1, _RUN):
+        segments = []
+        x0 = x1 = points[start][0]
+        z0 = z1 = points[start][1]
+        for i in range(start, min(start + _RUN, len(points) - 1)):
+            ax, az = points[i]
+            bx, bz = points[i + 1]
+            dx, dz = bx - ax, bz - az
+            segments.append((i, ax, az, dx, dz, dx * dx + dz * dz))
+            x0, x1 = min(x0, bx), max(x1, bx)
+            z0, z1 = min(z0, bz), max(z1, bz)
+        runs.append((x0, x1, z0, z1, segments))
+    if len(_measured) >= 64:
+        _measured.clear()              # (a map has a handful of lines; nobody needs last map's)
+    _measured[id(path)] = (points, runs)
+    return runs
+
+
+def nearest(path: Sequence[Point], x: float, z: float) -> Tuple[float, int, float]:
+    """(distance, segment, how far along that segment from 0 to 1) of the
+    path's nearest point to (x, z): the first such segment, where two meet."""
+    order = []
+    for k, (x0, x1, z0, z1, segments) in enumerate(_runs(path)):
+        ox = x0 - x if x < x0 else (x - x1 if x > x1 else 0.0)
+        oz = z0 - z if z < z0 else (z - z1 if z > z1 else 0.0)
+        order.append((ox * ox + oz * oz, k, segments))
+    order.sort()
+    best, best_i, best_f, reach = 1e9, -1, 0.0, 1e19
+    for off, _k, segments in order:
+        if off > reach:
+            break
+        for i, ax, az, dx, dz, square in segments:
+            f = ((x - ax) * dx + (z - az) * dz) / square if square > 0 else 0.0
+            f = 0.0 if f <= 0.0 else (1.0 if f > 1.0 else f)
+            d = math.hypot(ax + dx * f - x, az + dz * f - z)
+            if d < best or (d == best and i < best_i):
+                best, best_i, best_f = d, i, f
+        reach = (best + _HAIR) ** 2
+    return best, best_i, best_f
+
+
 def distance_to(path: Sequence[Point], x: float, z: float) -> float:
     """How far (x, z) is from the nearest point of the path."""
-    best = 1e9
-    for i in range(len(path) - 1):
-        ax, az = path[i]
-        bx, bz = path[i + 1]
-        dx, dz = bx - ax, bz - az
-        seg = dx * dx + dz * dz
-        f = 0.0 if seg <= 0 else max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / seg))
-        best = min(best, math.hypot(ax + dx * f - x, az + dz * f - z))
-    return best
+    return nearest(path, x, z)[0]
 
 
 def clear_of(area: Tuple[float, float, float, float], paths: Sequence[Sequence[Point]],
@@ -224,6 +282,21 @@ def clear_of(area: Tuple[float, float, float, float], paths: Sequence[Sequence[P
     """Is the rectangle at least ``margin`` from every lane?  Tested round
     its edge and through its middle, every couple of units."""
     x0, x1, z0, z1 = area
+    # only what comes within the margin of the rectangle can fail it
+    west, east = min(x0, x1) - margin - _HAIR, max(x0, x1) + margin + _HAIR
+    north, south = min(z0, z1) - margin - _HAIR, max(z0, z1) + margin + _HAIR
+    close = []
+    for path in paths:
+        for rx0, rx1, rz0, rz1, segments in _runs(path):
+            if rx0 > east or rx1 < west or rz0 > south or rz1 < north:
+                continue
+            for _i, ax, az, dx, dz, square in segments:
+                if (ax > east and ax + dx > east) or (ax < west and ax + dx < west) or \
+                        (az > south and az + dz > south) or (az < north and az + dz < north):
+                    continue
+                close.append((ax, az, dx, dz, square))
+    if not close:
+        return True
     pts = []
     nx = max(2, int((x1 - x0) / 2.0))
     nz = max(2, int((z1 - z0) / 2.0))
@@ -233,7 +306,13 @@ def clear_of(area: Tuple[float, float, float, float], paths: Sequence[Sequence[P
     for k in range(nz + 1):
         z = z0 + (z1 - z0) * k / nz
         pts += [(x0, z), (x1, z), ((x0 + x1) / 2.0, z)]
-    return all(distance_to(path, x, z) >= margin for path in paths for x, z in pts)
+    for ax, az, dx, dz, square in close:
+        for x, z in pts:
+            f = ((x - ax) * dx + (z - az) * dz) / square if square > 0 else 0.0
+            f = 0.0 if f <= 0.0 else (1.0 if f > 1.0 else f)
+            if math.hypot(ax + dx * f - x, az + dz * f - z) < margin:
+                return False
+    return True
 
 
 # ================================================================ furniture
@@ -268,10 +347,16 @@ def shelter(b: ArenaArea, area: Tuple[float, float, float, float], floor: float,
 
 def depot(b: ArenaArea, lane: str, path: Sequence[Point], fraction: float, side: float,
           name: str, stage: int, roof: str = "#5a3a2a", offset: float = 15.0,
-          base: float = 0.0) -> None:
+          base: float = 0.0, dress: Optional[Dress] = None) -> None:
     """A depot a team comes back to once its cart has passed it: a timber
     platform square to the world beside the track, a roofed shelter with
-    the depot's name over it, steps at both ends, and eight spawns."""
+    the depot's name over it, steps at both ends, and eight spawns.
+
+    ``dress(b, area, floor, turn, name)`` builds what stands on the platform
+    instead of the shelter and its board: ``area`` is the platform's
+    rectangle, ``floor`` its top, ``turn`` the yaw that looks at the track.
+    The spawns stand two abreast down the middle, 4 and 13 either side of
+    it: leave them room."""
     total = length(path)
     x, z, yaw = at(path, total * fraction)
     rx, rz = math.cos(yaw), -math.sin(yaw)
@@ -288,18 +373,21 @@ def depot(b: ArenaArea, lane: str, path: Sequence[Point], fraction: float, side:
     else:
         stair(b, "z", oz - hz - 3.0, oz - hz, ox - 3.0, ox + 3.0, base, base + 1.2)
         stair(b, "z", oz + hz + 3.0, oz + hz, ox - 3.0, ox + 3.0, base, base + 1.2)
-    cover = rect(ox - hx * 0.55, ox + hx * 0.55, oz - hz * 0.55, oz + hz * 0.55)
-    shelter(b, cover, base + 1.2, 8.0, roof)
-    roof_top = base + 1.2 + 8.0 + 0.6
     face = math.atan2(x - ox, z - oz)
-    board_w = (cover[1] - cover[0]) if along_x else (cover[3] - cover[2])
-    deco = sign_decal(name, CREAM, "#3a2414", board_w / 2.2)
     turn = 0.0 if abs(face) < math.pi / 2 else math.pi
     if not along_x:
         turn = math.pi / 2.0 if face > 0 else -math.pi / 2.0
-    b.box([ox, roof_top + 1.1, oz], [board_w, 2.2, 0.5], CREAM, decal=deco,
-          r=[0, turn, 0])
-    lantern(b, ox, roof_top - 0.6, oz, WARM)
+    if dress is not None:
+        dress(b, rect(ox - hx, ox + hx, oz - hz, oz + hz), base + 1.2, turn, name)
+    else:
+        cover = rect(ox - hx * 0.55, ox + hx * 0.55, oz - hz * 0.55, oz + hz * 0.55)
+        shelter(b, cover, base + 1.2, 8.0, roof)
+        roof_top = base + 1.2 + 8.0 + 0.6
+        board_w = (cover[1] - cover[0]) if along_x else (cover[3] - cover[2])
+        deco = sign_decal(name, CREAM, "#3a2414", board_w / 2.2)
+        b.box([ox, roof_top + 1.1, oz], [board_w, 2.2, 0.5], CREAM, decal=deco,
+              r=[0, turn, 0])
+        lantern(b, ox, roof_top - 0.6, oz, WARM)
     # two rows of four, clear of the shelter's posts
     for u in (-13.0, -4.0, 4.0, 13.0):
         for w in (-1.2, 1.2):

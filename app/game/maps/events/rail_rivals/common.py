@@ -46,9 +46,9 @@ def plan_depots(land: Land, depots: Sequence[DepotSpec], lanes: Dict[str, Sequen
 
 
 def place_depots(b: ArenaArea, depots: Sequence[DepotSpec], lanes: Dict[str, Sequence],
-                 bases: Dict, keep: List[Rect]) -> None:
+                 bases: Dict, keep: List[Rect], dress: Optional[rails.Dress] = None) -> None:
     for lane, f, side, name, stage, roof in depots:
-        depot(b, lane, lanes[lane], f, side, name, stage, roof, base=bases[(lane, f)])
+        depot(b, lane, lanes[lane], f, side, name, stage, roof, base=bases[(lane, f)], dress=dress)
         entry = b.points["depot"][-1]
         ox, oz = entry["p"][0] - b.ox, entry["p"][2] - b.oz
         keep.append(rect(ox - 22.0, ox + 22.0, oz - 10.0, oz + 10.0))

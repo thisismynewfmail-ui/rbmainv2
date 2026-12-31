@@ -9,6 +9,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from .. import db
+from . import world_areas
 
 def area_scripts(areas: List[Dict[str, Any]]) -> List[str]:
     """The client scripts of a world's areas that bring their own: a map
@@ -20,8 +21,11 @@ def area_scripts(areas: List[Dict[str, Any]]) -> List[str]:
     return [a["script"] for a in areas if a.get("script")]
 
 
-# Blackout Relay's rotation, as the world page shows it.  The game side's
-# list of the same maps is app/game/maps/relay/areas.py (and Ironvale).
+# Blackout Relay's rotation, as the world page shows it: its first maps here
+# (the game side's list of the same ones is app/game/maps/relay/areas.py, and
+# Ironvale), then the newer ones, whose cards are kept with them
+# (app/models/world_areas/blackout_relay/ -- its ORDER is the one list of those,
+# for the game and the web alike).
 RELAY_AREAS: List[Dict[str, Any]] = [
     {"id": "ironvale", "name": "Ironvale Relay", "thumb": "relay",
      "captures": 5, "minutes": 30,
@@ -177,6 +181,18 @@ RELAY_AREAS: List[Dict[str, Any]] = [
               "tunnel under the beach. Mind the goats in the alley."},
 ]
 
+
+def _relay_card(area: Dict[str, Any]) -> Dict[str, Any]:
+    """A newer map's entry, with what every relay map's has if its card does
+    not say: its picture's name, and a round of the usual length."""
+    area.setdefault("thumb", "br_" + area["id"])
+    area.setdefault("captures", 3)
+    area.setdefault("minutes", 15)
+    return area
+
+
+RELAY_AREAS += [_relay_card(a) for a in world_areas.entries("blackout_relay")]
+
 WORLDS: List[Dict[str, Any]] = [
     {
         "id": "burger_tycoon",
@@ -311,7 +327,7 @@ WORLDS: List[Dict[str, Any]] = [
         "description": (
             "Harrow County fell in a single night. You and up to twenty-three "
             "others hold out against the infected, wave after wave, in one of "
-            "twenty-two places across the county -- from Harrow's main street, "
+            "{places} places across the county -- from Harrow's main street, "
             "St. Agnes Medical, the Blackwater docks and the Cedar Pines "
             "campground to a drive-in, the zoo, a fireworks works, a tidal "
             "abbey, a show cave deep under the hill, a riverboat casino, a "
@@ -333,7 +349,7 @@ WORLDS: List[Dict[str, Any]] = [
         "colors": ["#5d8a4e", "#8a2a1c", "#e0a040"],
         "thumb": "lastlight",
         "features": ["24 players", "Endless waves", "Tank every 5th wave",
-                     "11 special infected", "22 shuffled locations",
+                     "11 special infected", "{count} shuffled locations",
                      "Revive your team", "Spectate while dead"],
         # the newer places' moving scenery, weather and arrival scenes, and
         # their pictures on the world page (static/js/worlds/last_light*.js)
@@ -556,6 +572,31 @@ WORLDS: List[Dict[str, Any]] = [
         ],
     },
 ]
+
+
+def in_words(count: int) -> str:
+    """A small whole number the way a sentence spells it ("twenty-two")."""
+    ones = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+            "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+            "seventeen", "eighteen", "nineteen")
+    tens = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty",
+            "ninety")
+    if count < 20:
+        return ones[max(0, count)]
+    if count > 99:
+        return str(count)
+    return tens[count // 10] + ("-" + ones[count % 10] if count % 10 else "")
+
+
+# Last Light's newest places come from their cards (app/models/world_areas/),
+# after the ones listed above; its page says how many there are, and counts
+# them rather than being told.
+for _world in WORLDS:
+    if _world["id"] == "last_light":
+        _world["areas"] = _world["areas"] + world_areas.entries("last_light")
+        _places = len(_world["areas"])
+        _world["description"] = _world["description"].replace("{places}", in_words(_places))
+        _world["features"] = [f.replace("{count}", str(_places)) for f in _world["features"]]
 
 # The event worlds (app/models/event_worlds/) come after the originals, in
 # the order that package lists them -- the director's indexes again.

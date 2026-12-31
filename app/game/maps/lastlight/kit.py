@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from ..builder import MapBuilder
 from ..ironvale import (  # noqa: F401  (re-exported for the area modules)
@@ -127,6 +128,8 @@ class Area(MapBuilder):
         # weather round the camera and the area's accent colour
         self.extra: Dict[str, Any] = {}
         self.cameras: List[Dict[str, Any]] = []
+        # solids the place's own rules switch on and off (see dynamic)
+        self.dynamics: Dict[str, Dict[str, Any]] = {}
 
     # ------------------------------------------------------------ placing
     def add(self, t, p, s, c, **kw):           # type: ignore[override]
@@ -215,9 +218,33 @@ class Area(MapBuilder):
         self.lure = {"p": self.at(x, y, z), "name": name, "verb": verb,
                      "sound": sound, "focus": self.at(*focus)}
 
-    def landmark(self, x: float, z: float, name: str) -> None:
-        """A named place, for callouts in chat and the spectator's caption."""
-        self.landmarks.append({"p": self.at(x, 0.0, z), "name": name})
+    def landmark(self, x: float, z: float, name: str, flags: str = "",
+                 y: float = 0.0) -> None:
+        """A named place, for callouts in chat and the spectator's caption.
+
+        ``flags`` is what the bots do with it (the letters are listed at
+        AREA_SPOTS in app/game/bots/survival.py: s a strong point, h somewhere
+        to hang about, e worth a look, c something to climb about on, r
+        trouble in a wave, p high ground beside it).  ``y`` is the floor it is
+        on, for one that is not on the ground."""
+        entry: Dict[str, Any] = {"p": self.at(x, y, z), "name": name}
+        if flags:
+            entry["flags"] = flags
+        self.landmarks.append(entry)
+
+    def station(self, key: str, x: float, y: float, z: float, name: str, verb: str,
+                hold: float = 1.6, **extra: Any) -> None:
+        """Something to work by standing at it and holding E for ``hold``
+        seconds (0: a press): the wheel, the lever or the button of the
+        place's own set piece (app/game/worlds/set_pieces.py), which is told
+        when somebody has.  (x, y, z) is the floor to stand on, ``name`` what
+        it is ("the sluice wheel") and ``verb`` the prompt ("Open the
+        sluice").  Build the thing itself beside it.  With ``free=True`` it
+        is not what sets the piece off but something else to work, at any
+        time (a gate, a bridge): the rules' ``on_use`` says what it does and
+        the bots leave it alone."""
+        self.mark("station", x, y, z, id=key, name=name, verb=verb,
+                  hold=round(float(hold), 2), **extra)
 
     def rig(self, kind: str, x: float, y: float, z: float, yaw: float = 0.0,
             **params: Any) -> None:
@@ -275,6 +302,38 @@ class Area(MapBuilder):
             return [round(v + oz, 2) for v in value]
         return value
 
+    @contextmanager
+    def detached(self) -> Iterator[List[Dict[str, Any]]]:
+        """Parts added inside this block are kept out of the static map (and
+        out of every static collision list) and handed back instead, for
+        :meth:`dynamic`."""
+        held = self.parts
+        mine: List[Dict[str, Any]] = []
+        self.parts = mine
+        try:
+            yield mine
+        finally:
+            self.parts = held
+
+    def dynamic(self, key: str, parts: List[Dict[str, Any]], on: bool = True,
+                group: str = "") -> None:
+        """A solid that comes and goes: ``parts`` (from :meth:`detached`) are
+        drawn, and collide, only while it is switched on.  The place's own
+        rules switch it (SetPiece.solid): a gate dropped, a bridge raised, a
+        bank of snow come down across the road.  ``on`` is how a round finds
+        it, and what the bots' paths are worked out with, so a way that opens
+        later is a bonus to them and one that shuts is a wall they wait at."""
+        boxes = []
+        for part in parts:
+            if not part.get("col"):
+                continue
+            px, py, pz = part["p"]
+            sx, sy, sz = part["s"]
+            boxes.append([[round(px - sx / 2, 3), round(py - sy / 2, 3), round(pz - sz / 2, 3)],
+                          [round(px + sx / 2, 3), round(py + sy / 2, 3), round(pz + sz / 2, 3)]])
+        self.dynamics[key] = {"parts": parts, "boxes": boxes, "on": bool(on),
+                              "group": group}
+
     def camera(self, x: float, y: float, z: float, tx: float, ty: float,
                tz: float) -> None:
         """A view of the area (for the screenshot tool and the spectators)."""
@@ -301,7 +360,7 @@ class Area(MapBuilder):
                 out["tag"] = entry["tag"]
             settled.append(out)
         self.zspawns = settled
-        return {
+        record = {
             "id": self.id, "name": self.name, "sky": self.sky,
             "ambient": self.ambient, "fog": self.fog, "ground": self.ground,
             "rect": self.rect_world(), "centre": [self.ox, 0.0, self.oz],
@@ -309,6 +368,26 @@ class Area(MapBuilder):
             "zspawn": self.zspawns, "points": self.points, "lure": self.lure,
             "landmarks": self.landmarks, "extra": self.extra, "cameras": self.cameras,
         }
+        if self.dynamics:
+            record["dynamic"] = self.dynamics
+        return record
+
+
+def stand_needs(record: Dict[str, Any]) -> List[Tuple[str, bool, Any]]:
+    """What it takes to hold out somewhere, and whether a place has it: (what
+    should be so, whether it is, what there is).  Nothing here is needed to
+    build one: tools/lltests.py asks it of the whole county and
+    tools/areacheck.py of the place on its bench."""
+    points, marks = record["points"], record["landmarks"]
+    count = {kind: len(points.get(kind, [])) for kind in ("ammo", "med", "barrel")}
+    return [
+        ("a dozen named places or more", len(marks) >= 12, len(marks)),
+        ("sixteen pads in the safe room", len(record["safe"]) == 16, len(record["safe"])),
+        ("ammunition, first aid and fuel barrels",
+         count["ammo"] >= 6 and count["med"] >= 4 and count["barrel"] >= 8, count),
+        ("plenty of places for the infected to come from", len(record["zspawn"]) >= 26,
+         len(record["zspawn"])),
+    ]
 
 
 # ================================================================ surfaces

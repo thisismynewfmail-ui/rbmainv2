@@ -746,6 +746,7 @@ class BotRunner:
                 self._payload(brain)
             elif self.mode == "survival":
                 self.survival.act(brain)
+                self.survival.hold_back(brain)
             else:
                 self._tycoon(brain)
         except Exception:
@@ -771,6 +772,11 @@ class BotRunner:
             # run it home; a bot with sense runs the tunnels and flanks less
             brain.speed = 22.0
             brain.go(own.home, "home_" + mine, field=self._field(mine))
+            return
+        # something of the map's own to see to first (a Blackout Relay map's
+        # rules: app/game/worlds/areas/blackout_relay/)
+        errand = getattr(inst, "bot_errand", None)
+        if errand is not None and errand(brain):
             return
         if own.state == "dropped" and (brain.role == "defend" or
                                        math.dist(p.pos, own.pos) < 120):

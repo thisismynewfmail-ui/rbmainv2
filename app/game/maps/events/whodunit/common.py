@@ -1,4 +1,4 @@
-"""What Whodunit's four places share: named rooms (the case file's "seen
+"""What Whodunit's places share: named rooms (the case file's "seen
 near the library" comes from these), the marks the rules and the bots use,
 and a few fittings every grand old building has.
 
@@ -7,6 +7,7 @@ Marks:
 ``clue``    where a clue can turn up (on a floor, at floor height)
 ``roam``    the middle of a room: where a bot wanders to, and flees to
 ``stair``   each end of a staircase, with where the other end is (``to``)
+``landing`` where one waits for a floor that moves (``ride``)
 start       the guests' spawns (``team_spawn("start", ...)``)
 
 Room names are landmarks *with a height*, so the room over the library is
@@ -130,6 +131,35 @@ def stair(b: ArenaArea, low: Tuple[float, float, float], high: Tuple[float, floa
     right way rather than to the spot over (or under) where it is going."""
     b.mark("stair", *low, to=b.at(*high))
     b.mark("stair", *high, to=b.at(*low))
+
+
+def ride(b: ArenaArea, key: str, stops: Sequence[Tuple[float, float, float, float, float]],
+         size: Tuple[float, float], speed: float = 7.0, wait: Any = 5.0, whim: float = 0.15,
+         what: str = "the lift") -> None:
+    """A floor that goes somewhere with whoever is standing on it: an open
+    hoist, a funicular, a gondola (app/game/worlds/areas/whodunit/_rides.py
+    drives it, and the bots take it now and then).
+
+    ``stops`` are where it rests, in order: (x, y, z) the middle of it on a
+    landing whose floor is at ``y``, and (x, z) on that landing where one
+    waits for it and steps off -- somewhere the bots can walk to, clear of
+    the platform.  ``size`` is how far across x and z it is (a guest is 3.2
+    by 2); ``wait`` the seconds it stands at each stop, None for one that
+    only goes when the place's rules call it; ``whim`` how often a bot with
+    nothing to do fancies it.
+
+    It is only the floor, and puts nothing in the map: leave a hole its size
+    wherever it comes up through a floor (with a rail on the open sides),
+    room for a guest all along its way, and draw it with a rig of the
+    place's own that asks ``ctx.ride(key)`` where it is."""
+    if size[0] < 3.6 or size[1] < 2.6:
+        raise ValueError("%s: a floor that moves is at least 3.6 by 2.6" % key)
+    b.extra.setdefault("rides", {})[key] = {
+        "stops": [{"p": b.at(x, y + 0.12, z), "off": b.at(ox, y, oz)} for x, y, z, ox, oz in stops],
+        "size": [float(v) for v in size], "speed": float(speed), "wait": wait, "whim": float(whim),
+        "what": what}
+    for _x, y, _z, ox, oz in stops:
+        b.mark("landing", ox, y, oz)
 
 
 def rig(b: ArenaArea, kind: str, x: float, y: float, z: float, yaw: float = 0.0,

@@ -15,7 +15,15 @@
    the seekers' torches), MegaMart's flash-sale price tags and the museum's
    searchlight and alarm.
 
-   Four arrival scenes, one per place, are registered at the bottom. */
+   Four arrival scenes, one per place, are registered at the bottom.
+
+   A place built since the first twelve brings the client's half of its twist
+   in its own script (static/js/worlds/prop_panic/<place>.js):
+
+     PropPanic.twist('<place>', { warn: ..., on: ..., draw: ... });
+
+   under the place's id, which is what the rules call it.  What a twist may
+   hold is listed over TWISTS, below, and what it may use at ``api``. */
 (function (global) {
   'use strict';
   var Arena = global.Arena || { register: function () {} };
@@ -37,6 +45,13 @@
     });
   }
   function el(id) { return document.getElementById(id); }
+
+  // the newer places' twists, by place
+  var NEWER = {};
+  global.PropPanic = {
+    twist: function (place, spec) { NEWER[place] = spec; },
+    get: function (place) { return NEWER[place] || null; }
+  };
 
   /* ray against a box: the distance to it, or null */
   function rayBox(o, d, lo, hi) {
@@ -123,6 +138,8 @@
       physics: function () { return client.physics || null; },
       // the place's twist as the HUD has it: {kind, phase: idle|warn|on, warn, left, ...}
       twist: function () { return twist; },
+      // ... and what the place's rules tell this player alone (``me``)
+      place: function () { return arena.me.place || null; },
       round: function () { return { phase: arena.phase, hiders: hiders, alive: alive, started: started }; },
       dark: function () { return dark > 0; }
     };
@@ -179,6 +196,14 @@
         return;
       }
       v.innerHTML = '';
+      var own = twistSpec(), over = own && own.veil && client.myTeam ? own.veil.call(api, tw) : null;
+      if (over) {
+        v.style.transition = 'opacity .35s';
+        v.style.background = over.background || 'rgba(0,0,0,0.6)';
+        v.innerHTML = over.html || '';
+        v.style.opacity = String(over.opacity === undefined ? 1 : over.opacity);
+        return;
+      }
       if (dark > 0) {
         var torch = !amHider();
         v.style.background = torch
@@ -214,6 +239,11 @@
     function loadMap(map) {
       var mk = (map && map.markers) || {};
       var extra = mk.extra || {};
+      var left = twistSpec();
+      if (left && left.leave) left.leave.call(api);
+      setFog(null);
+      arena.dynHidden = null;
+      quake = null;
       mapExtra = extra;
       kinds = extra.props || {};
       turned = {};
@@ -222,15 +252,16 @@
       accent = extra.accent || PINK;
       decor = (extra.decor || []).map(function (d, i) {
         var h = hullOf(d.p, d.k, d.q || 0);
-        return { i: i, k: d.k, q: d.q || 0, p: d.p, lo: h[0], hi: h[1] };
+        return { i: i, k: d.k, q: d.q || 0, p: d.p, lo: h[0], hi: h[1], d: d.d || '' };
       });
+      comes = decor.some(function (d) { return d.d; });
       dis = {}; decoys = []; reveals = {}; notes = []; bursts = []; shots = [];
       cat = null; catShown = null; spot = null; dark = 0; flicker = 0;
       sale = { kind: '', name: '', warn: 0, left: 0 };
       setDark(false);
       tw = { kind: twistKind, phase: 'idle', at: 0, until: 0, msg: {} };
       twistAmbient = null;
-      if (TWISTS[twistKind] && TWISTS[twistKind].reset) TWISTS[twistKind].reset.call(api);
+      if (twistSpec() && twistSpec().reset) twistSpec().reset.call(api);
       applySize();
       rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
     }
@@ -262,7 +293,22 @@
       if (twist.kind === 'sale') {
         sale = { kind: twist.sale || '', name: twist.name || '', warn: twist.warn || 0, left: twist.left || 0 };
       }
+      catchUp();
       applySize();
+    }
+
+    /* Somebody who comes in the middle of a newer place's twist never heard
+       it begin: the state says how far it has got.  ``join(state)`` is told
+       so (no fanfare: it has been going a while); one that stopped while
+       nobody was listening is told ``off``. */
+    function catchUp() {
+      var own = NEWER[twistKind];
+      if (!own || twist.kind !== twistKind || !twist.phase || twist.phase === tw.phase) return;
+      tw = { kind: twistKind, phase: twist.phase, at: nowS(), msg: twist,
+             until: nowS() + (twist.phase === 'warn' ? (twist.warn || 0) : (twist.left || 0)) };
+      if (twist.phase === 'idle') { if (own.off) own.off.call(api, { phase: 'off', missed: true }); }
+      else if (own.join) own.join.call(api, twist);
+      if (own.ambient) applyTwistAmbient();
     }
 
     /* Your own body is the size of what you are disguised as. */
@@ -371,7 +417,8 @@
         } else if (k === 'taunt') {
           var tp = msg.p;
           noteBurst(tp, msg.why === 'creak' ? '#c8b090' : (msg.why === 'sniff' ? '#7affd8' : '#ffd23a'));
-          play(msg.why === 'taunt' ? TAUNTS[(msg.n || 0) % TAUNTS.length] : 'pp_squeak', tp, 1);
+          var as = dis[msg.id] && kinds[dis[msg.id][0]];
+          play(msg.why === 'taunt' ? (as && as.taunt) || TAUNTS[(msg.n || 0) % TAUNTS.length] : 'pp_squeak', tp, 1);
         } else if (k === 'scurry') {
           var sp = client.players[msg.id];
           if (sp) play('pp_whoosh', sp.pos, 0.6);
@@ -398,7 +445,7 @@
           if (msg.id === me) {
             var text = { glitter: "You've been glittered!", cat: 'The cat is staring at you!',
                          sale: "You've got a price tag on you!", alarm: 'You set off the alarm!' }[msg.why] ||
-              (TWISTS[msg.why] && TWISTS[msg.why].reveal);
+              whySaid(msg.why);
             if (text) client.hud.toast(text, 'bad');
           }
         } else if (k === 'cat') {
@@ -429,12 +476,18 @@
           play('pp_alarm', msg.p, 1);
           arena.flashScreen('rgba(255,30,30,0.25)', 400);
         } else if (k === 'locked') {
-          client.hud.toast('The spell holds you -- no changing until it wears off', 'bad');
+          client.hud.toast((twistSpec() && twistSpec().locked) || 'The spell holds you -- no changing until it wears off', 'bad');
+        } else if (k === 'say') {
+          client.hud.toast(esc(msg.text), msg.good ? 'good' : 'bad');
         }
       }
     };
 
     // -------------------------------------------------- what you look at
+    /* Is this prop there?  One placed loose comes and goes. */
+    var comes = false;
+    function there(d) { return !d.d || arena.dynOn[d.d] !== false; }
+
     function look() {
       var cam = client.cameraPosition ? client.cameraPosition() : null;
       var dir = client.lookDirection();
@@ -452,6 +505,7 @@
       var best = null, bestT = world + 0.8;
       for (var i = 0; i < decor.length; i++) {
         var d = decor[i];
+        if (!there(d)) continue;
         if (Math.abs(d.p[0] - me[0]) > REACH + 4 || Math.abs(d.p[2] - me[2]) > REACH + 4) continue;
         var t = rayBox(ray.eye, ray.dir, d.lo, d.hi);
         if (t === null || t >= bestT) continue;
@@ -565,8 +619,12 @@
       } else if (r.why === 'cat') {
         rawBox(renderer, pos[0], top + 0.4, pos[2], 0.3, 1.0, 0.3, '#ffd23a', { m: 2 });
         rawBox(renderer, pos[0], top - 0.4, pos[2], 0.3, 0.3, 0.3, '#ffd23a', { m: 2 });
-      } else if (TWISTS[r.why] && TWISTS[r.why].mark) {
-        TWISTS[r.why].mark.call(api, renderer, pos, sz, top, time, id);
+      } else if (whySpec(r.why) && whySpec(r.why).mark) {
+        whySpec(r.why).mark.call(api, renderer, pos, sz, top, time, id, r.why);
+      } else if (!TWISTS[r.why]) {
+        // (a newer place's, that says no more about it than that)
+        rawBox(renderer, pos[0], top + 0.4, pos[2], 0.3, 1.0, 0.3, accent, { m: 2 });
+        rawBox(renderer, pos[0], top - 0.4, pos[2], 0.3, 0.3, 0.3, accent, { m: 2 });
       }
     }
 
@@ -586,18 +644,40 @@
        its own.  TWISTS (filled in below the plugin's helpers) says how each
        one looks and sounds here: warn/on/off(msg), messages {kind: fn},
        draw(renderer, dt, time), hud(state) -> text, reveal: the toast a
-       hider gets, mark(renderer, pos, size, time): what floats over a hider
-       it gave away, gravity() -> scale, ambient() -> colour. */
+       hider gets, mark(renderer, pos, size, top, time, id, why): what floats
+       over a hider it gave away, gravity() -> scale, ambient(tw) -> colour,
+       snapshot(ax): what moves, reset() with the map, pose(id, parts, pos).
+
+       A newer place's (NEWER, from its own script) may have more: join(state)
+       for somebody who comes in the middle of it; leave() when the server
+       moves on; phase(name) as the round does; reveal as a function of why;
+       locked, what a hider held in its shape is told; veil(tw) ->
+       {background, opacity, html} over the screen, or null; prompt() -> the
+       line under the crosshair, or ''; useDown() -> true if E was for
+       something of its own (else it goes to the rules' ``use`` as usual for
+       a seeker, and picks a disguise for a hider); moveScale(), jumpScale();
+       afterStep(local, result, dt): your own body, just moved (a belt, a
+       wind); fire(tool, origin, dir): you used one of the rules' ``tools``. */
     var TWISTS = {};
     var tw = { kind: '', phase: 'idle', at: 0, until: 0, msg: {} };
     var mapExtra = {};
     function nowS() { return performance.now() / 1000; }
 
-    function twistSpec() { return TWISTS[twistKind] || null; }
+    function specOf(kind) { return TWISTS[kind] || NEWER[kind] || null; }
+    function twistSpec() { return specOf(twistKind); }
+    /* whose reveal it is: "bakery", or one of the bakery's own reasons,
+       "bakery_burnt" */
+    function whySpec(why) {
+      return specOf(why) || (NEWER[twistKind] && String(why).indexOf(twistKind + '_') === 0 ? NEWER[twistKind] : null);
+    }
+    function whySaid(why) {
+      var spec = whySpec(why), said = spec && spec.reveal;
+      return typeof said === 'function' ? said.call(api, String(why).slice(twistKind.length + 1)) : said;
+    }
 
     function twistMessage(msg) {
       if (msg.k === 'tw') {
-        var spec = TWISTS[msg.kind] || {};
+        var spec = specOf(msg.kind) || {};
         var phase = msg.phase === 'off' ? 'idle' : msg.phase;
         tw = { kind: msg.kind, phase: phase, at: nowS(), msg: msg,
                until: nowS() + (phase === 'warn' ? (msg['in'] || 0) : (msg['for'] || 0)) };
@@ -633,6 +713,45 @@
       if (own.draw) own.draw.call(api, renderer, dt, time);
     }
 
+    /* How far you can see, and what colour the rest is: a fog that comes in
+       and goes again (null). */
+    var clearDay = null;
+    function setFog(units, colour) {
+      var r = client.renderer;
+      if (!r) return;
+      if (units === null || units === undefined) {
+        if (!clearDay) return;
+        r.far = clearDay.far;
+        if (r.setSky && client.map) r.setSky(client.map.sky);
+        clearDay = null;
+        return;
+      }
+      if (!clearDay) clearDay = { far: r.far };
+      r.far = Math.min(clearDay.far, units);
+      if (colour && r.setSky) r.setSky({ top: colour, horizon: colour, clouds: 0, tint: colour, sun: ((client.map || {}).sky || {}).sun });
+    }
+
+    // the ground shaking (a stampede, a landing): the view, never the aim
+    var quake = null;
+    function jolt() {
+      if (!quake) return null;
+      var left = quake.until - nowS();
+      if (left <= 0) { quake = null; return null; }
+      var k = quake.amp * Math.min(1, left / quake.fade), t = nowS();
+      return [Math.sin(t * 61) * k, Math.sin(t * 47) * k * 0.7, Math.cos(t * 53) * k, Math.sin(t * 39) * k * 0.012];
+    }
+
+    /* A kind of thing drawn anywhere, any way up and any size: ``f`` is a
+       rigs frame (its origin is where the thing stands). */
+    function drawKind(renderer, key, f, o) {
+      if (!global.Rigs || !kinds[key]) return;
+      var pen = new global.Rigs.Pen(renderer);
+      kinds[key].parts.forEach(function (p) {
+        pen.part(f, p.t, p.p, p.s, (o && o.c) || p.c,
+                 { ry: (p.turn || 0) * Q, m: (o && o.m) || p.m, dec: p.dec, dw: p.dw, a: o && o.a !== undefined ? o.a : p.a });
+      });
+    }
+
     /* What the twist plugins may use of the plugin's own. */
     var api = {
       client: client, arena: arena,
@@ -643,7 +762,8 @@
       size: function (k, q) { return size(k, q); },
       partsOf: function (k, q) { return partsOf(k, q); },
       dis: function () { return dis; },
-      decor: function () { return decor; },
+      // (the real things, less any loose one that has gone)
+      decor: function () { return comes ? decor.filter(there) : decor; },
       reveals: function () { return reveals; },
       amHider: function () { return amHider(); },
       amProp: function () { return amProp(); },
@@ -662,8 +782,68 @@
         return p ? p.pos : null;
       },
       rgb: rgb, esc: esc,
-      extra: function () { return mapExtra; }
+      extra: function () { return mapExtra; },
+      // ---- for the newer places
+      clock: nowS,                 // seconds, always rising
+      phase: function () { return arena.phase; },
+      me: function () { return arena.me; },
+      eye: function () { return rigEye(); },
+      send: function (kind, extra) { arena.send(kind, extra); },
+      hold: function (fraction, label) { arena.setHold(fraction, label); },
+      // is this one yours? (ids come as numbers and as strings)
+      mine: function (id) { return String(id) === String(client.myId); },
+      // the hiders' ids, where they are and what they wear, and the nearest
+      // real or worn ones of a kind (a mark for both alike gives nobody away)
+      hiders: function () { return Object.keys(dis); },
+      lookalikes: function (key, far, limit) { return lookalikes(key, far, limit); },
+      // the props placed loose: those that are there now, and hiding the
+      // built ones of a switch ("loose_...") while the twist draws them itself
+      loose: function () { return decor.filter(function (d) { return d.d && there(d); }); },
+      hideLoose: function (switches) {
+        arena.dynHidden = null;
+        (switches || []).forEach(function (key) { (arena.dynHidden = arena.dynHidden || {})[key] = true; });
+      },
+      drawKind: function (renderer, key, f, o) { drawKind(renderer, key, f, o); },
+      fog: function (units, colour) { setFog(units, colour); },
+      sky: function (sky) { if (client.renderer.setSky && client.map) client.renderer.setSky(sky || client.map.sky); },
+      shake: function (amp, seconds) { quake = { amp: amp, until: nowS() + seconds, fade: Math.max(0.1, seconds * 0.6) }; },
+      // tell the place's rigs something they should act on
+      rigs: function (kind, msg) { notifyRigs(kind, msg); },
+      // a pen for ``draw`` (PPRigs.person, Fauna.draw, pen.part, pen.rod)
+      pen: function (renderer) {
+        var pen = new global.Rigs.Pen(renderer);
+        pen.near = true;
+        pen.eye = rigEye();
+        return pen;
+      },
+      follow: function () { return follower(); }
     };
+
+    /* Something the rules walk about (``snap``: twenty times a second, in
+       steps): ``set`` it to where it was last said to be -- [x, y, z, yaw],
+       or null when it has gone -- and ``step(dt)`` each frame says where to
+       draw it, eased: {p, yaw, walked (the ground it has covered, for a
+       stride), moving}, or null.  One that jumps a long way has jumped. */
+    function follower() {
+      var to = null, at = null, yaw = 0, face = 0, walked = 0, pace = 0;
+      return {
+        set: function (p) {
+          to = p ? [p[0], p[1], p[2]] : null;
+          if (!to) { at = null; return; }
+          if (p.length > 3) face = p[3];
+          if (!at || Math.hypot(at[0] - to[0], at[2] - to[2]) > 14) { at = to.slice(); yaw = face; }
+        },
+        step: function (dt) {
+          if (!at) return null;
+          var k = 1 - Math.exp(-9 * dt), dx = (to[0] - at[0]) * k, dz = (to[2] - at[2]) * k, gone = Math.hypot(dx, dz);
+          at[0] += dx; at[1] += (to[1] - at[1]) * k; at[2] += dz;
+          yaw += ((((face - yaw) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI) * k;
+          walked += gone;
+          pace += (gone / Math.max(1e-3, dt) - pace) * Math.min(1, dt * 6);
+          return { p: at, yaw: yaw, walked: walked, moving: pace > 0.6 };
+        }
+      };
+    }
 
     function article(name) {
       name = String(name || 'thing').toLowerCase();
@@ -676,7 +856,7 @@
       var eye = rigEye(), out = [];
       for (var i = 0; i < decor.length; i++) {
         var d = decor[i];
-        if (d.k !== key) continue;
+        if (d.k !== key || !there(d)) continue;
         var dd = Math.hypot(d.p[0] - eye[0], d.p[2] - eye[2]);
         if (dd < far) out.push({ p: d.p, h: d.hi[1] - d.lo[1], d: dd, id: 'd' + i });
       }
@@ -1259,8 +1439,8 @@
         sub += sale.warn > 0 ? ' &bull; <b>Flash sale</b> on ' + esc(sale.name) + ' in ' + Math.ceil(sale.warn) + 's'
           : (sale.left > 0 ? ' &bull; <b>SALE ON ' + esc(String(sale.name).toUpperCase()) + '</b>' : '');
       } else if (twist.kind === 'alarm') sub += ' &bull; mind the searchlight';
-      else if (TWISTS[twist.kind] && TWISTS[twist.kind].hud) {
-        var line = TWISTS[twist.kind].hud.call(api, twist);
+      else if (specOf(twist.kind) && specOf(twist.kind).hud) {
+        var line = specOf(twist.kind).hud.call(api, twist);
         if (line) sub += ' &bull; ' + line;
       }
       if (sniffText && performance.now() / 1000 < sniffUntil) sub += '<br>' + sniffText;
@@ -1300,10 +1480,17 @@
         applySize();
         roleChip();
       },
-      onPhase: function () { roleChip(); notifyRigs('phase', { phase: arena.phase }); },
+      onPhase: function () {
+        roleChip();
+        notifyRigs('phase', { phase: arena.phase });
+        var own = twistSpec();
+        if (own && own.phase) own.phase.call(api, arena.phase);
+      },
       messages: messages,
       hud: hud,
       prompt: function () {
+        var own = twistSpec(), line = own && own.prompt && !arena.me.out ? own.prompt.call(api) : '';
+        if (line) return line;
         if (amProp()) {
           var now = performance.now() / 1000;
           if (now - lastPick > 0.15) { pick = findPick(); lastPick = now; }
@@ -1330,6 +1517,8 @@
                  yaw: client.local.yaw, pitch: client.local.pitch };
       },
       useDown: function (repeat) {
+        var own = twistSpec();
+        if (!repeat && own && own.useDown && !arena.me.out && own.useDown.call(api)) return true;
         if (repeat || !amProp()) return false;
         var target = findPick();
         if (!target) {
@@ -1361,20 +1550,35 @@
         return true;
       },
       moveScale: function () {
-        if (!amProp()) return 1;
+        var own = twistSpec(), pace = own && own.moveScale ? own.moveScale.call(api) : 1;
+        if (!amProp()) return pace;
         var k = kinds[myDis];
         var s = k ? (k.speed || 1) : 1;
         if ((arena.me.fast || 0) > 0) s *= 1.6;
-        return s;
+        return s * pace;
+      },
+      jumpScale: function () {
+        var own = twistSpec();
+        return own && own.jumpScale ? own.jumpScale.call(api) : 1;
       },
       gravityScale: function () {
         var own = twistSpec();
         return own && own.gravity ? own.gravity.call(api) : 1;
       },
+      afterStep: function (local, result, dt) {
+        var own = twistSpec();
+        if (own && own.afterStep) own.afterStep.call(api, local, result, dt);
+      },
+      jolt: jolt,
       canFire: function () { return arena.phase === 'active'; },
       isCustom: function (stats) { return !!(stats && String(stats.kind || '').indexOf('pp_') === 0); },
       localFire: function (stats, origin, dir) {
         var kind = stats.kind;
+        var own = twistSpec(), ours = 'pp_' + twistKind + '_';
+        if (String(kind).indexOf(ours) === 0) {
+          if (own && own.fire) own.fire.call(api, String(kind).slice(ours.length), origin, dir, stats);
+          return true;
+        }
         if (kind === 'pp_popper') {
           var phys = client.physics;
           var dist = phys ? phys.rayDistance(origin, dir, stats.range || 140) : (stats.range || 140);

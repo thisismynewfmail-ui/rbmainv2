@@ -23,7 +23,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from ..kit import ArenaArea
 from .rails import (BALLAST_TOP, GAUGE, GRAVEL, RAIL, RAIL_TOP, SLEEPER, SLEEPER_TOP,
-                    TRACK_W)
+                    TRACK_W, nearest)
 
 Point = Tuple[float, float]
 Rect = Tuple[float, float, float, float]
@@ -87,17 +87,8 @@ def height_at(path: Sequence[Point], ys: Sequence[float], d: float) -> float:
 def nearest_on(path: Sequence[Point], ys: Sequence[float], x: float, z: float
                ) -> Tuple[float, float]:
     """(distance from the line, the line's height there) for (x, z)."""
-    best, best_y = 1e9, 0.0
-    for i in range(len(path) - 1):
-        ax, az = path[i]
-        bx, bz = path[i + 1]
-        dx, dz = bx - ax, bz - az
-        seg = dx * dx + dz * dz
-        f = 0.0 if seg <= 0 else max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / seg))
-        d = math.hypot(ax + dx * f - x, az + dz * f - z)
-        if d < best:
-            best, best_y = d, ys[i] + (ys[i + 1] - ys[i]) * f
-    return best, best_y
+    best, i, f = nearest(path, x, z)
+    return best, (ys[i] + (ys[i + 1] - ys[i]) * f if i >= 0 else 0.0)
 
 
 def world_lane(b: ArenaArea, path: Sequence[Point], ys: Sequence[float]) -> List[List[float]]:
@@ -120,16 +111,40 @@ class Land:
         self.pin: List[List[Optional[float]]] = [[None] * self.nx for _ in range(self.nz)]
         self.hole = [[False] * self.nx for _ in range(self.nz)]
         self.paint: List[List[Optional[str]]] = [[None] * self.nx for _ in range(self.nz)]
+        # where every column's and every row's cells are centred
+        self.xs = [self.centre(i, 0)[0] for i in range(self.nx)]
+        self.zs = [self.centre(0, j)[1] for j in range(self.nz)]
 
     # ------------------------------------------------------------- cells
     def centre(self, i: int, j: int) -> Point:
         return (self.x0 + (i + 0.5) * self.cell, self.z0 + (j + 0.5) * self.cell)
 
+    def around(self, x0: float, x1: float, z0: float, z1: float) -> Tuple[range, range]:
+        """The columns and the rows whose cells could be centred in a
+        rectangle, with a cell to spare on every side: what a question about
+        one corner of the land has to look at, instead of all of it."""
+        return (range(max(0, int((x0 - self.x0) // self.cell) - 1),
+                      min(self.nx, int((x1 - self.x0) // self.cell) + 2)),
+                range(max(0, int((z0 - self.z0) // self.cell) - 1),
+                      min(self.nz, int((z1 - self.z0) // self.cell) + 2)))
+
     def cells(self, area: Optional[Rect] = None):
-        for j in range(self.nz):
-            for i in range(self.nx):
-                x, z = self.centre(i, j)
-                if area is None or (area[0] <= x <= area[1] and area[2] <= z <= area[3]):
+        xs, zs = self.xs, self.zs
+        if area is None:
+            for j in range(self.nz):
+                z = zs[j]
+                for i in range(self.nx):
+                    yield i, j, xs[i], z
+            return
+        x0, x1, z0, z1 = area
+        columns, rows = self.around(x0, x1, z0, z1)
+        for j in rows:
+            z = zs[j]
+            if not z0 <= z <= z1:
+                continue
+            for i in columns:
+                x = xs[i]
+                if x0 <= x <= x1:
                     yield i, j, x, z
 
     # ----------------------------------------------------------- shaping
@@ -150,15 +165,21 @@ class Land:
         """Pin ``area`` to ``y`` (a building's footprint, a yard), easing the
         ground round it toward ``y`` over ``blend`` units."""
         x0, x1, z0, z1 = area
-        for i, j, x, z in self.cells():
-            dx = max(x0 - x, 0.0, x - x1)
+        ease = max(blend, 0.0)
+        columns, rows = self.around(min(x0, x1) - ease, max(x0, x1) + ease,
+                                    min(z0, z1) - ease, max(z0, z1) + ease)
+        for j in rows:
+            z = self.zs[j]
             dz = max(z0 - z, 0.0, z - z1)
-            d = math.hypot(dx, dz)
-            if d <= 0.0:
-                self.pin[j][i] = y
-            elif blend > 0 and d < blend and self.pin[j][i] is None:
-                k = d / blend
-                self.h[j][i] = y + (self.h[j][i] - y) * (k * k * (3 - 2 * k))
+            heights, pins = self.h[j], self.pin[j]
+            for i in columns:
+                x = self.xs[i]
+                d = math.hypot(max(x0 - x, 0.0, x - x1), dz)
+                if d <= 0.0:
+                    pins[i] = y
+                elif blend > 0 and d < blend and pins[i] is None:
+                    k = d / blend
+                    heights[i] = y + (heights[i] - y) * (k * k * (3 - 2 * k))
 
     def cut(self, area: Rect) -> None:
         """No land at all in ``area`` (water, a pit, something built)."""
@@ -176,13 +197,34 @@ class Land:
         are pinned just under it (on a ``fine`` step), and those out to
         ``blend`` beyond are eased toward it so the line runs in a shallow
         cutting or along a low embankment."""
-        for i, j, x, z in self.cells():
-            d, y = nearest_on(path, ys, x, z)
+        # (segment by segment, over the cells near each: the nearest point of
+        # the line for every cell it reaches, the first of two as near)
+        reach = half + blend
+        found: Dict[Tuple[int, int], Tuple[float, float]] = {}
+        for k in range(len(path) - 1):
+            ax, az = path[k]
+            bx, bz = path[k + 1]
+            dx, dz = bx - ax, bz - az
+            square = dx * dx + dz * dz
+            y0, rise = ys[k], ys[k + 1] - ys[k]
+            columns, rows = self.around(min(ax, bx) - reach, max(ax, bx) + reach,
+                                        min(az, bz) - reach, max(az, bz) + reach)
+            for j in rows:
+                z = self.zs[j]
+                for i in columns:
+                    x = self.xs[i]
+                    f = ((x - ax) * dx + (z - az) * dz) / square if square > 0 else 0.0
+                    f = 0.0 if f <= 0.0 else (1.0 if f > 1.0 else f)
+                    d = math.hypot(ax + dx * f - x, az + dz * f - z)
+                    best = found.get((i, j))
+                    if best is None or d < best[0]:
+                        found[(i, j)] = (d, y0 + rise * f)
+        for (i, j), (d, y) in found.items():
             if d <= half:
                 q = math.floor((y - under) / fine) * fine
                 old = self.pin[j][i]
                 self.pin[j][i] = q if old is None else min(old, q)
-            elif d <= half + blend and self.pin[j][i] is None:
+            elif d <= reach and self.pin[j][i] is None:
                 k = (d - half) / blend
                 self.h[j][i] = y + (self.h[j][i] - y) * (k * k * (3 - 2 * k))
 

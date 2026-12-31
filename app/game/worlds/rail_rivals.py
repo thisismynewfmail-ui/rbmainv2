@@ -18,7 +18,9 @@ team frees it by holding E at the same lever.  A lever cools down after.
 **Coal**: hold E at a heap for a sack, and E by your own cart to stoke it --
 it runs half as fast again for a while.
 
-**The twists**, one per area, named by the area's ``extra["twist"]``:
+**The twists**, one per area, named by the area's ``extra["twist"]`` -- the
+first four lines' here, the rest in rail_twists.py, and each newer line's own
+in app/game/worlds/areas/rail_rivals/:
 
 ``signal``    Dustbowl Gulch's signal cabin: hold it, alone, for a few
               seconds and the junction signal is set against the other cart,
@@ -322,7 +324,7 @@ class RailRivalsWorld(ArenaWorld):
         if self.tw is not None:
             for player in self.players.values():
                 self.tw.drop(player)
-        self.tw = rail_twists.make(self, self.twist)
+        self.tw = rail_twists.make(self, self.twist, self.area_id)
         if self.tw is not None:
             self.tw.setup(area, extra, points, moment)
 
@@ -357,6 +359,7 @@ class RailRivalsWorld(ArenaWorld):
             player.extra.pop(key, None)
         if self.tw is not None:
             self.tw.drop(player)
+            self.tw.spawned(player)
 
     def welcome_lines(self, player: Player) -> List[str]:
         lines = super().welcome_lines(player)
@@ -371,6 +374,9 @@ class RailRivalsWorld(ArenaWorld):
             twist = "Highland coos wander onto the line -- hold E by them to shoo them off your track."
         if twist and self.twist == "bridges" and (self.area.get("extra") or {}).get("bridge_style") == "swing":
             twist = "Hold E at their bridge's wheel in the control house to swing it open. Mind the water."
+        # a newer line says its own, whichever twist it is
+        twist = str((self.area.get("extra") or {}).get("welcome") or "") or \
+            (self._drift_dress().get("welcome") if self.twist == "drifts" else "") or twist
         if twist:
             lines.append(twist)
         elif self.tw is not None and self.tw.welcome:
@@ -384,6 +390,28 @@ class RailRivalsWorld(ArenaWorld):
             if scale is not None:
                 return scale
         return 0.88 if player.extra.get("coal") else 1.0
+
+    def can_jump(self, player: Player) -> bool:
+        return super().can_jump(player) and (self.tw is None or self.tw.can_jump(player))
+
+    def bot_push(self, player: Player) -> Optional[Tuple[float, float]]:
+        thrown = player.extra.get("rr_shove")
+        if thrown and engine.now() < thrown[2]:
+            return thrown[0], thrown[1]
+        return self.tw.push(player) if self.tw is not None else None
+
+    def bot_gravity(self, player: Player) -> float:
+        # (a person's browser goes by the area's own gravity already)
+        pull = float(self.area.get("gravity") or 1.0)
+        return pull * self.tw.gravity(player) if self.tw is not None else pull
+
+    def _fuel(self, key: str = "what") -> str:
+        """What the heaps hold and the carts run on: coal, unless the line's
+        ``extra["fuel"]`` says otherwise -- {"what": "sugar", "one": "a sack
+        of sugar", "put": "tipped the sugar in", "sack" and "top": the
+        colours of the load on somebody's back}."""
+        fuel = (self.area.get("extra") or {}).get("fuel") or {}
+        return str(fuel.get(key) or {"what": "coal", "one": "a sack of coal"}[key])
 
     # ============================================================== rounds
     def on_live(self) -> None:
@@ -572,7 +600,8 @@ class RailRivalsWorld(ArenaWorld):
             self._stat(player, "coal")
             self.badge(player, "rr_coal")
             self.broadcast({"t": "rrx", "k": "stoke", "team": team, "by": player.username})
-            self._event("rr_stoke", player, team)
+            self._event("rr_stoke", player, team,
+                        **({"fuel": self._fuel()} if self._fuel() != "coal" else {}))
             self._broadcast_state()
         elif kind == "brake":
             lane, index = key
@@ -693,6 +722,8 @@ class RailRivalsWorld(ArenaWorld):
         elif pushers or extra:
             crew = CREW[min(len(pushers) + extra, len(CREW) - 1)]
             speed = BASE_SPEED * crew * (STOKE_BOOST if moment < cart.stoke_until else 1.0)
+            if self.tw is not None:
+                speed *= self.tw.pace(cart, moment)
             cart.idle_since = moment
         elif moment - cart.idle_since > ROLLBACK_AFTER:
             if cart.d > floor:
@@ -813,6 +844,11 @@ class RailRivalsWorld(ArenaWorld):
         Highland coos, wandering on and standing there till they are shooed."""
         return str((self.area.get("extra") or {}).get("drift_style") or "snow")
 
+    def _drift_dress(self) -> Dict[str, Any]:
+        """How a newer line's own kind of drift is told ({} for the snow, the
+        sand and the coos, which are told here)."""
+        return rail_twists.DRIFT_DRESS.get(self._drift_style()) or {}
+
     # ---- Silverpine Pass: drifts
     def _drifts(self, playing: List[Player], dt: float, moment: float) -> None:
         for lane in LANES:
@@ -833,8 +869,8 @@ class RailRivalsWorld(ArenaWorld):
             if cart.held == "drift" and not drift["said"]:
                 drift["said"] = True
                 style = self._drift_style()
-                self._event("rr_coos" if style == "coo" else "rr_drift", None, cart.team,
-                            what=self._place(drift["p"]), style=style)
+                told = self._drift_dress().get("event") or ("rr_coos" if style == "coo" else "rr_drift")
+                self._event(told, None, cart.team, what=self._place(drift["p"]), style=style)
             diggers = [p for p in playing if p.team == cart.team and p.extra.get("using")
                        and (p.extra.get("act") or {}).get("k") == "dig"]
             if not diggers:
@@ -848,7 +884,8 @@ class RailRivalsWorld(ArenaWorld):
                 player.score += 8
                 player.extra.pop("act", None)
                 self._stat(player, "dig")
-                self.badge(player, "rr_coos" if self._drift_style() == "coo" else "rr_dig")
+                self.badge(player, rail_twists.FEAT if self._drift_dress() else
+                           "rr_coos" if self._drift_style() == "coo" else "rr_dig")
             self.broadcast({"t": "rrx", "k": "drift", "lane": lane, "d": -1,
                             "by": diggers[0].username})
             self._broadcast_state()
@@ -956,6 +993,7 @@ class RailRivalsWorld(ArenaWorld):
             victim.extra.pop(key, None)
         if self.tw is not None:
             self.tw.drop(victim)
+            self.tw.killed(killer, victim, weapon)
         if killer is None or killer.team == victim.team:
             return
         own = self.carts.get(killer.team)
@@ -1025,6 +1063,10 @@ class RailRivalsWorld(ArenaWorld):
                   "dig": (("Drover", "shooed %d herds of coos off the line") if self._drift_style() == "coo"
                           else ("Snowplow", "dug out %d drifts")),
                   "winch": ("Bridgekeeper", "worked %d bridges")}
+        if self._fuel() != "coal":
+            labels["coal"] = ("Stoker", "brought %d loads of " + self._fuel().replace("%", "%%"))
+        if self._drift_dress().get("award"):
+            labels["dig"] = tuple(self._drift_dress()["award"])
         if award is not None:
             labels[award[0]] = (award[1], award[2])
         for key, (pid, value) in best.items():
@@ -1141,6 +1183,12 @@ class RailRivalsWorld(ArenaWorld):
             frac = float(given.get(team, progress * self.rng.uniform(0.75, 1.0)) or 0.0)
             cart.d = max(0.0, min(0.9, frac)) * cart.path.length
             cart.passed = sum(1 for d, _ in self.depots[cart.lane] if d <= cart.d)
+        if self.tw is not None:
+            self.tw.woken(engine.now())
+
+    def on_hold(self, dt: float) -> None:
+        if self.tw is not None:
+            self.tw.hold(dt)
 
     # =============================================================== bots
     def bot_role(self, brain) -> str:
@@ -1277,7 +1325,7 @@ class RailRivalsWorld(ArenaWorld):
         # carrying coal: straight to the cart
         if p.extra.get("coal"):
             p.extra.pop("rr_job", None)
-            self.doing(brain, "taking coal to the cart")
+            self.doing(brain, "taking %s to the cart" % self._fuel())
             spot = own.pos()
             if math.hypot(spot[0] - p.pos[0], spot[2] - p.pos[2]) < STOKE_R - 1.5:
                 brain.waypoints = []
@@ -1293,7 +1341,10 @@ class RailRivalsWorld(ArenaWorld):
             if job is not None:
                 job["until"] = moment + job.get("for", 30.0)
                 p.extra["rr_job"] = job
-                lines = (COO_LINES.get(job["k"]) if self._drift_style() == "coo" else None) or \
+                own_fuel = ["getting %s" % self._fuel(), "%s run" % self._fuel()] \
+                    if job["k"] == "coal" and self._fuel() != "coal" else None
+                lines = own_fuel or (self._drift_dress().get("job_lines") if job["k"] == "dig" else None) or \
+                    (COO_LINES.get(job["k"]) if self._drift_style() == "coo" else None) or \
                     JOB_LINES.get(job["k"]) or \
                     (self.tw.job_lines.get(job["k"], []) if self.tw is not None else [])
                 self.callout(brain, lines, "job" + job["k"], chance=0.5, team=True)
@@ -1361,8 +1412,9 @@ class RailRivalsWorld(ArenaWorld):
                 rng.random() < 0.4 + twist * 0.6:
             return {"k": "dig", "lane": own.lane, "at": list(drift["p"]), "r": DRIFT_R - 2.5,
                     "key": "drift%d" % int(drift["d"]),
-                    "say": "shooing the coos off our line" if self._drift_style() == "coo"
-                    else "digging the cart out of a drift",
+                    "say": self._drift_dress().get("say") or
+                    ("shooing the coos off our line" if self._drift_style() == "coo"
+                     else "digging the cart out of a drift"),
                     "for": 25.0}
         # our bridge is up: the nearest of our bots goes to lower it
         bridge = self.bridges.get(own.lane)
@@ -1409,7 +1461,7 @@ class RailRivalsWorld(ArenaWorld):
                 heap = self._heap_near(own.pos())
                 if heap is not None and math.dist(heap, p.pos) < 140:
                     return {"k": "coal", "at": _floor(heap), "r": COAL_R - 2.0,
-                            "key": "heap%d" % int(heap[0]), "say": "fetching coal for the cart",
+                            "key": "heap%d" % int(heap[0]), "say": "fetching %s for the cart" % self._fuel(),
                             "for": 30.0}
         # hold the signal for our own cart's run at the diamond
         if role == "flex" and self.twist == "signal" and self.signal.get("p") and \
@@ -1508,7 +1560,7 @@ class RailRivalsWorld(ArenaWorld):
                 self.team_name(team), cart.fraction * 100, self._lane_name(cart.lane),
                 (" (" + ", ".join(state) + ")") if state else ""))
         if self.tw is not None:
-            lines += self.tw.context()
+            lines += ([self.tw.brief] if self.tw.brief else []) + self.tw.context()
         return lines
 
     def bot_me(self, brain) -> Dict[str, Any]:
@@ -1519,7 +1571,7 @@ class RailRivalsWorld(ArenaWorld):
         if role:
             out.setdefault("context", []).append(role)
         if brain.p.extra.get("coal"):
-            out["context"].append("you are carrying a sack of coal to your cart")
+            out["context"].append("you are carrying %s to your cart" % self._fuel("one"))
         return out
 
     def bot_spread(self, players: List[Player]) -> None:
@@ -1565,7 +1617,7 @@ class RailRivalsWorld(ArenaWorld):
             if len(seen) * 10 * engine.TICK_DT < 150.0:
                 continue
             kind = str(((self.areas.get(area_id) or {}).get("extra") or {}).get("twist") or "")
-            twist = rail_twists.make(self, kind)
+            twist = rail_twists.make(self, kind, area_id)
             if twist is not None:
                 out += [("%s: %s" % (area_id, name), ok, detail)
                         for name, ok, detail in twist.selftest([o.get("twist") or {} for o in seen])]

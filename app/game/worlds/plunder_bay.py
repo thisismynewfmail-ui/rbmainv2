@@ -92,6 +92,11 @@ more up off the bottom -- a cannonball through one breaks it; **the launch**
 of Shipwright's Slip, the new hull knocked free to thunder down the slip
 into the basin, crushing whoever is on the ways and sweeping their
 treasure down with it, the wave it makes running out over the quays.
+Every island since keeps its own twist beside its own map: a module in
+app/game/worlds/areas/plunder_bay/, loaded when a haul is set up there.
+Those islands may also have **rides** (plunder_rides.py): lines, ropes and
+mortars that carry whoever takes them, and what is in their hands, across
+the island.
 
 The tentacles and the redcoats are the world's own creatures (:class:`Npc`):
 ``hostiles_for`` lists them and ``entity`` resolves them, so the bots see,
@@ -106,7 +111,8 @@ from ...models import catalog
 from .. import instance as engine
 from ..instance import EYE_HEIGHT, GRAVITY, Player, normalise, ray_aabb
 from ..maps.events import plunder_bay as pb_map
-from . import plunder_twists
+from . import plunder_rides, plunder_twists
+from .areas import plunder_bay as island_rules
 from .arena import NEVER, ArenaWorld
 
 TARGET = 300
@@ -301,6 +307,11 @@ class Npc:
 
     def hitbox(self) -> Tuple[List[float], List[float]]:
         x, y, z = self.pos
+        own = self.data.get("box")
+        if own is not None:
+            # (one that is no upright box -- a serpent, a ship -- keeps its
+            # own in the world's coordinates, moved by the twist as it goes)
+            return own
         if self.shape is not None:
             hw, h = self.shape["half"], self.shape["height"]
             return [x - hw, y, z - hw], [x + hw, y + h, z + hw]
@@ -310,6 +321,9 @@ class Npc:
 
     def head_box(self) -> Tuple[List[float], List[float]]:
         x, y, z = self.pos
+        own = self.data.get("head_box")
+        if own is not None:
+            return own
         if self.shape is not None:
             hw, h = self.shape["half"] * 0.6, self.shape["height"]
             return [x - hw, y + self.shape["head"], z - hw], [x + hw, y + h, z + hw]
@@ -384,13 +398,14 @@ class PlunderBayWorld(ArenaWorld):
             "melee_kills", "ranged_kills", "cannons", "cannon_hits", "drops", "twists",
             "npc_hits", "npc_kills", "slams", "volleys", "bombs", "spews", "sunken", "washed",
             "idols", "lava", "stops", "bolts", "geysers", "pulled", "drowned", "throws",
-            "skeletons", "uncovered")}
+            "skeletons", "uncovered", "rides")}
         self.twist_runs: Dict[str, int] = {}
         self.events_said: Dict[str, float] = {}
         self.landmarks: List[Tuple[List[float], str]] = []
         self.items_dirty = True
         self.items_sent = 0.0
         self.nav_scrubbed = False
+        self.rides = plunder_rides.Rides(self, ())
 
     def round_setup(self) -> None:
         area = self.area
@@ -442,9 +457,13 @@ class PlunderBayWorld(ArenaWorld):
         self.idol_state = "waiting"
         self.idol_id = 0
         self.next_x = NEVER
+        self.rides = plunder_rides.Rides(self, extra.get("rides") or ())
         kind = extra.get("twist", "")
         self.twist = {"kind": kind, "on": False, "until": 0.0, "warned": False, "next": NEVER,
                       "stage": 0, "at": 0.0}
+        # (the newest islands keep theirs in a module of their own, which is
+        # imported here, the first time a haul is set up on one)
+        island_rules.load(self.area_id)
         self.tw = plunder_twists.make(self, kind)
         if self.tw is not None:
             self.tw.setup(area, extra, pts)
@@ -473,6 +492,9 @@ class PlunderBayWorld(ArenaWorld):
         # only thing the world ever puts in their hands)
         if player.extra.get("loadout") is not None:
             self.set_loadout(player, None, quiet=True)
+        self.rides.leave(player.pid)
+        if self.tw is not None:
+            self.tw.spawned(player)
 
     def on_player_ready(self, player: Player) -> None:
         super().on_player_ready(player)
@@ -516,8 +538,20 @@ class PlunderBayWorld(ArenaWorld):
     def can_fire(self, player: Player) -> bool:
         if not super().can_fire(player):
             return False
+        if self.tw is not None and not self.tw.can_fire(player):
+            return False
         item = self._carried(player)
         return item is None or item["kind"] not in TWO_HANDS
+
+    def can_jump(self, player: Player) -> bool:
+        return super().can_jump(player) and (self.tw is None or self.tw.can_jump(player))
+
+    def bot_gravity(self, player: Player) -> float:
+        return 1.0 if self.tw is None else self.tw.gravity(player)
+
+    def scale_damage(self, victim: Player, attacker: Optional[Player], amount: float,
+                     weapon: str, headshot: bool) -> float:
+        return amount if self.tw is None else self.tw.hurt(victim, attacker, amount, weapon)
 
     def hostiles_for(self, player: Player):
         if not self.in_play(player):
@@ -526,7 +560,7 @@ class PlunderBayWorld(ArenaWorld):
             if other is not player and self.in_play(other) and self.can_hurt(player, other):
                 yield other
         for npc in self.npcs.values():
-            if npc.alive and npc.state in plunder_twists.FIGHTING:
+            if npc.alive and plunder_twists.fighting(npc):
                 yield npc
 
     def entity(self, eid: Optional[int]):
@@ -549,6 +583,7 @@ class PlunderBayWorld(ArenaWorld):
         self._twist_tick(moment)
         if self.tw is not None:
             self.tw.tick(dt, moment)
+        self.rides.tick(moment)
         if self.twist["on"] and self.twist["kind"] == "maelstrom" and self.vortex is not None:
             for player in list(self.playing()):
                 self._vortex_pull(player, dt, moment)
@@ -694,6 +729,8 @@ class PlunderBayWorld(ArenaWorld):
             self.system_message("%s has the cursed idol!" % player.username)
             self._broadcast_state()
         self._send_me(player, force=True)
+        if self.tw is not None:
+            self.tw.picked(player, item, moment)
 
     def _release(self, player: Player, item: Dict[str, Any]) -> None:
         """Out of ``player``'s hands, whichever way it went."""
@@ -723,6 +760,8 @@ class PlunderBayWorld(ArenaWorld):
                          else None, moment)
         self.broadcast({"t": "pbx", "k": "drop", "id": item["id"], "by": player.pid,
                         "why": why})
+        if self.tw is not None:
+            self.tw.dropped(player, item, why, moment)
 
     def _settle(self, item: Dict[str, Any], at: Optional[Sequence[float]], moment: float) -> None:
         """Treasure comes to rest at ``at`` -- or is lost, if that is the lava
@@ -799,6 +838,8 @@ class PlunderBayWorld(ArenaWorld):
                 self._event("pb_lead", None, lead)
             self.leader_now = lead
         self._broadcast_state()
+        if self.tw is not None:
+            self.tw.banked(team, item, player, moment)
         if self.points[team] >= TARGET and self.phase == "active":
             self.finish_round(team, "target")
 
@@ -942,6 +983,10 @@ class PlunderBayWorld(ArenaWorld):
         if self.phase != "active" or not self.in_play(player):
             return
         moment = engine.now()
+        if self.tw is not None and self.tw.use(player, moment):
+            return
+        if self.rides.use(player, moment):
+            return
         cannon = self._cannon_near(player)
         if cannon is not None and self._carried(player) is None:
             player.extra.pop("using", None)
@@ -985,10 +1030,22 @@ class PlunderBayWorld(ArenaWorld):
         return best
 
     def _act_tick(self, player: Player, act: Dict[str, Any], dt: float, moment: float) -> None:
-        if not player.extra.get("using") or self._carried(player) is not None:
+        if not player.extra.get("using") or \
+                (self._carried(player) is not None and not act.get("carry")):
             player.extra.pop("pb_act", None)
             return
-        if act["k"] == "dig":
+        if act["k"] == "own":
+            # something of the island's own, held down (Twist.hold)
+            if self.tw is None or not self.tw.holding(player, act, moment):
+                player.extra.pop("pb_act", None)
+                return
+            act["t"] += dt
+            if act["t"] >= act["need"]:
+                player.extra.pop("pb_act", None)
+                player.extra.pop("using", None)
+                self.tw.held(player, act, moment)
+                self._send_me(player, force=True)
+        elif act["k"] == "dig":
             d = self.digs[act["i"]]
             if not d["live"] or _flat(d["p"], player.pos) > DIG_REACH + 1.2:
                 player.extra.pop("pb_act", None)
@@ -1042,7 +1099,22 @@ class PlunderBayWorld(ArenaWorld):
         self._broadcast_state()
 
     # ============================================================== tossing
+    def handle_input(self, player: Player, message: Dict[str, Any]) -> None:
+        if self.rides.holds(player):
+            # carried: where they are is the ride's to say
+            with self.lock:
+                self.rides.look(player, message, engine.now())
+            return
+        super().handle_input(player, message)
+
+    def bot_carried(self, brain) -> bool:
+        return self.rides.carries(brain)
+
     def world_action(self, player: Player, kind: Any, message: Dict[str, Any]) -> None:
+        if kind == "down":
+            self.rides.down(player, engine.now())
+        elif kind == "letgo":
+            self.rides.let_go(player, engine.now())
         if kind != "toss":
             return
         direction = message.get("d")
@@ -1146,6 +1218,7 @@ class PlunderBayWorld(ArenaWorld):
         if not player.alive:
             return
         moment = engine.now()
+        self.rides.knocked_off(player, moment)
         player.extra["launch_until"] = moment + 1.2
         if player.brain is not None:
             player.extra["pb_push"] = (vx, vz, moment + 0.35)
@@ -1166,6 +1239,8 @@ class PlunderBayWorld(ArenaWorld):
         carried = self._carried(victim)
         victim.extra.pop("pb_act", None)
         self._drop(victim, moment, "cut down")
+        if self.tw is not None:
+            self.tw.killed(killer, victim, weapon, moment)
         if killer is None or killer is victim:
             return
         close = self._melee_weapon(killer, weapon)
@@ -2002,8 +2077,10 @@ class PlunderBayWorld(ArenaWorld):
             brain.waypoints = []
             if act["k"] == "dig":
                 self.doing(brain, "digging at %s" % self.digs[act["i"]].get("name", "an X"))
-            else:
+            elif act["k"] == "raid":
                 self.doing(brain, "robbing the %s's hold" % self.team_name(act["team"]))
+            else:
+                self.doing(brain, act.get("doing") or act["label"].lower())
             return
         if self._bot_cannon(brain, mind, moment):
             return
@@ -2292,7 +2369,7 @@ class PlunderBayWorld(ArenaWorld):
         best, best_s = None, 1e9
         targets = [o for o in self.players.values()
                    if o.team != p.team and self.in_play(o)] + \
-            [n for n in self.npcs.values() if n.alive and n.state in plunder_twists.FIGHTING]
+            [n for n in self.npcs.values() if n.alive and plunder_twists.fighting(n)]
         for o in targets:
             d = _flat(o.pos, c["p"])
             if not CANNON_MIN + 4.0 < d < CANNON_MAX - 4.0:
@@ -2319,8 +2396,13 @@ class PlunderBayWorld(ArenaWorld):
                         == "idol"), None)
             if who is not None:
                 lines.append("%s is carrying the cursed idol." % who.username)
+        kind = self.twist["kind"]
+        if self.extra.get("about"):
+            # (a newer island says for itself what there is to know of it)
+            lines.append(str(self.extra["about"]))
         if self.twist["on"]:
-            lines.append("Right now: %s." % TWIST_NAMES.get(self.twist["kind"], "the twist"))
+            lines.append("Right now: %s." % (TWIST_NAMES.get(kind) or
+                                             plunder_twists.NAMES.get(kind, "the twist")))
         return lines
 
     def bot_me(self, brain) -> Dict[str, Any]:
@@ -2399,11 +2481,13 @@ class PlunderBayWorld(ArenaWorld):
         if flying:
             out["fl"] = flying
         acts = [[p.pid, 0 if p.extra["pb_act"]["k"] == "dig" else 1]
-                for p in self.players.values() if p.extra.get("pb_act")]
+                for p in self.players.values() if p.extra.get("pb_act") and
+                p.extra["pb_act"]["k"] != "own"]
         if acts:
             out["ac"] = acts
         if self.npcs:
-            out["np"] = [[n.pid, NPC_CODE.get(n.kind, 1), round(n.pos[0], 2),
+            out["np"] = [[n.pid, NPC_CODE.get(n.kind, plunder_twists.NPC_CODES.get(n.kind, 1)),
+                          round(n.pos[0], 2),
                           round(n.pos[1], 2), round(n.pos[2], 2), round(n.yaw, 2), n.state,
                           round(max(0.0, n.health) / n.max_health, 2)]
                          for n in self.npcs.values()]
@@ -2418,9 +2502,13 @@ class PlunderBayWorld(ArenaWorld):
         act = player.extra.get("pb_act")
         frac = 0.0
         if act:
-            frac = act["t"] / (DIG_SECONDS if act["k"] == "dig" else RAID_SECONDS)
-        return {"carry": item["kind"] if item is not None else "",
-                "act": act["k"] if act else "", "frac": round(min(1.0, frac), 2)}
+            frac = act["t"] / (act.get("need") or
+                               (DIG_SECONDS if act["k"] == "dig" else RAID_SECONDS))
+        out = {"carry": item["kind"] if item is not None else "",
+               "act": act["k"] if act else "", "frac": round(min(1.0, frac), 2)}
+        if act and act["k"] == "own":
+            out.update(need=act["need"], label=act["label"])
+        return out
 
     def score_row(self, player: Player, row: Dict[str, Any]) -> None:
         stats = self.round_stats.get(player.pid, {})
@@ -2529,7 +2617,19 @@ class PlunderBayWorld(ArenaWorld):
             if self.twist_runs.get(kind)] + [
             (name, bool(ok(c)), detail(c))
             for kind, rows in sorted(plunder_twists.TESTS.items()) if self.twist_runs.get(kind)
-            for name, ok, detail in rows]
+            for name, ok, detail in rows] + self._ride_tests(result)
+
+    def _ride_tests(self, result: Dict[str, Any]) -> List[Tuple[str, bool, Any]]:
+        """The rides of whatever islands were played (none, for most)."""
+        out: List[Tuple[str, bool, Any]] = []
+        played = [self.areas[a] for a in dict.fromkeys(result.get("areas") or [self.area_id]) if a in self.areas]
+        for area in played:
+            if (area.get("extra") or {}).get("rides"):
+                wrong = plunder_rides.problems(self, area)
+                out.append(("%s's rides are clear, fair and lead somewhere" % area["name"], not wrong, wrong[:4] or ""))
+        if out:
+            out.append(("the bots take the rides", self.counts["rides"] >= 1, self.counts["rides"]))
+        return out
 
 
 WORLD_CLASS = PlunderBayWorld

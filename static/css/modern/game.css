@@ -1633,6 +1633,20 @@ html[data-ui="modern"] #ll-revive .s { margin: 6px 0 10px; font: 650 14px/1.35 v
 html[data-ui="modern"] .ll-bar { height: 8px; border: 0; border-radius: var(--m-r-pill); background: rgba(5, 8, 18, .66); box-shadow: inset 0 0 0 1px var(--hud-line); }
 html[data-ui="modern"] .ll-bar i { border-radius: inherit; background: linear-gradient(90deg, #ff3f66, #ff8a5c); box-shadow: 0 0 12px -2px var(--m-rose); }
 html[data-ui="modern"] #ll-revive .ll-bar i { background: var(--m-grad-mint); box-shadow: 0 0 12px -2px var(--m-mint); }
+/* a place's set piece, warning */
+html[data-ui="modern"] #ll-piece {
+  top: calc(var(--m-obj-bottom, 116px) + 178px); min-width: 320px; padding: 12px 26px 14px; border: 0; border-radius: 18px;
+  background: var(--hud-glass-strong); box-shadow: inset 0 0 0 1.5px rgba(255, 176, 42, .7), var(--hud-shadow);
+  -webkit-backdrop-filter: var(--hud-blur); backdrop-filter: var(--hud-blur);
+}
+html[data-ui="modern"] #ll-piece .t { font: 850 24px/1.1 var(--m-font-display); letter-spacing: .05em; color: #ffd98a; text-shadow: 0 3px 14px rgba(0, 0, 0, .7); }
+html[data-ui="modern"] #ll-piece .s { margin: 4px 0 9px; font: 650 13.5px/1.3 var(--m-font); color: var(--hud-ink); text-shadow: none; }
+html[data-ui="modern"] #ll-piece .ll-bar i { background: linear-gradient(90deg, #ffb547, #ff7a45); box-shadow: 0 0 12px -2px #ffb547; }
+html[data-ui="modern"] #ll-piece.under { background: rgba(92, 12, 18, .82); box-shadow: inset 0 0 0 2px #ff4a4a, var(--hud-shadow); }
+html[data-ui="modern"] #ll-piece.under .t { color: #ffb0a0; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-ui="modern"] #ll-piece.on { animation: hud-pop-in 320ms var(--m-ease-spring) backwards; }
+}
 html[data-ui="modern"] #ll-down.on { animation: hud-pop-in 360ms var(--m-ease-spring) backwards; }
 html[data-ui="modern"] #ll-watch {
   bottom: 108px; padding: 10px 20px; border-radius: 18px; border: 1px solid var(--hud-line);

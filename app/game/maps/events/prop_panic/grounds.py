@@ -246,8 +246,8 @@ def skirt_ring(b, colour: str, reach: float = 220.0) -> None:
 def rig(b, kind: str, x: float, y: float, z: float, yaw: float = 0.0, **params: Any) -> None:
     """A rig, with every place among its parameters moved with the area:
     ``*_p`` a point, ``*_path`` a list of points, ``*_rect`` an [x0, x1,
-    z0, z1] rectangle, ``*_xz`` a list of [x, z] (ArenaArea.rig itself
-    moves only single points)."""
+    z0, z1] rectangle, ``*_rects`` a list of those, ``*_xz`` a list of
+    [x, z] (ArenaArea.rig itself moves only single points)."""
     out: Dict[str, Any] = {}
     for key, value in params.items():
         if key.endswith("_path"):
@@ -255,9 +255,17 @@ def rig(b, kind: str, x: float, y: float, z: float, yaw: float = 0.0, **params: 
         elif key.endswith("_rect"):
             value = [round(value[0] + b.ox, 2), round(value[1] + b.ox, 2),
                      round(value[2] + b.oz, 2), round(value[3] + b.oz, 2)]
+        elif key.endswith("_rects"):
+            value = [[round(r[0] + b.ox, 2), round(r[1] + b.ox, 2), round(r[2] + b.oz, 2),
+                      round(r[3] + b.oz, 2)] for r in value]
         elif key.endswith("_xz"):
             value = [[round(pt[0] + b.ox, 2), round(pt[1] + b.oz, 2)] + list(pt[2:]) for pt in value]
         out[key] = value
+    if kind == "pp_birds":
+        from . import catalogue as cat
+        if b.id in cat.OWN:
+            # animals are built of boxes; the first places' flocks stay as they are
+            out.setdefault("blocks", True)
     b.rig(kind, x, y, z, yaw=yaw, **out)
 
 
@@ -299,6 +307,156 @@ def solid_boxes(b) -> List[Tuple[List[float], List[float]]]:
     return out
 
 
+FACING = {"z+": 0, "x+": 1, "z-": 2, "x-": 3}       # the quarter turn that faces each way
+
+
+class Dresser:
+    """Furnishes a room with things that fit.  Everything is tried against
+    the place's solids, and against whatever the dresser has put down
+    already, before it is placed: it must stand on something, all of it, and
+    overlap nothing -- so a room can be filled by the dozen without one thing
+    in a wall, a doorway (``keep``) or another thing::
+
+        dress = Dresser(b, rng, keep=[(x0, x1, z0, z1), ...])   # once the walls are up
+        dress.put("armchair", 4.0, 10.0, y, 1)            # there, or as near as it goes
+        dress.row("x", z_of_the_wall, x0, x1, y, ["crate", "barrel"], "z+")
+        dress.strew((x0, x1, z0, z1), y, ["stool", "bucket"], 8)
+        dress.strew(table_top_rect, y + 3.0, ["teapot", "mug"], 4, gap=0.2)
+
+    A ``keep`` of six numbers is only kept clear between its last two (the
+    heights of one storey).  What would not go anywhere is in ``missed``."""
+
+    CELL = 12.0
+
+    def __init__(self, b, rng: random.Random, keep: Sequence[Sequence[float]] = ()):
+        self.b, self.rng = b, rng
+        self.keep = [tuple(k) for k in keep]
+        self.missed: List[Tuple[str, float, float, float]] = []
+        self.placed = 0
+        self.look_again()
+
+    def look_again(self) -> None:
+        """Take stock of the solids again (something was built since)."""
+        self.grid: Dict[Tuple[int, int], List[Tuple[List[float], List[float]]]] = {}
+        for lo, hi in solid_boxes(self.b):
+            self._file(lo, hi)
+        for held in getattr(self.b, "dynamics", {}).values():
+            for lo, hi in held.get("boxes") or []:
+                self._file([lo[0] - self.b.ox, lo[1], lo[2] - self.b.oz],
+                           [hi[0] - self.b.ox, hi[1], hi[2] - self.b.oz])
+
+    def _file(self, lo: Sequence[float], hi: Sequence[float]) -> None:
+        for cx in range(int(lo[0] // self.CELL), int(hi[0] // self.CELL) + 1):
+            for cz in range(int(lo[2] // self.CELL), int(hi[2] // self.CELL) + 1):
+                self.grid.setdefault((cx, cz), []).append((list(lo), list(hi)))
+
+    def _near(self, x0: float, x1: float, z0: float, z1: float):
+        seen = set()
+        for cx in range(int(x0 // self.CELL), int(x1 // self.CELL) + 1):
+            for cz in range(int(z0 // self.CELL), int(z1 // self.CELL) + 1):
+                for box in self.grid.get((cx, cz), ()):
+                    if id(box) not in seen:
+                        seen.add(id(box))
+                        yield box
+
+    def fits(self, key: str, x: float, z: float, y: float, quarter: int = 0,
+             gap: float = 0.0) -> bool:
+        """Can a ``key`` stand at (x, y, z), with ``gap`` clear round it?"""
+        from . import catalogue as cat
+        w, h, d = cat.hull(cat.named(self.b, key), quarter)
+        x0, x1, z0, z1 = x - w / 2.0, x + w / 2.0, z - d / 2.0, z + d / 2.0
+        for k in self.keep:
+            if len(k) > 5 and not (k[4] - 0.5 <= y <= k[5]):
+                continue
+            if x1 > k[0] and x0 < k[1] and z1 > k[2] and z0 < k[3]:
+                return False
+        near = list(self._near(x0 - gap - 0.5, x1 + gap + 0.5, z0 - gap - 0.5, z1 + gap + 0.5))
+        for lo, hi in near:
+            if hi[0] > x0 - gap + 0.02 and lo[0] < x1 + gap - 0.02 and hi[2] > z0 - gap + 0.02 \
+                    and lo[2] < z1 + gap - 0.02 and hi[1] > y + 0.06 and lo[1] < y + h - 0.02:
+                return False
+        # something under the middle and under every corner of it
+        for u, v in ((0.0, 0.0), (0.42, 0.42), (-0.42, 0.42), (0.42, -0.42), (-0.42, -0.42)):
+            px, pz = x + w * u, z + d * v
+            if not any(lo[0] <= px <= hi[0] and lo[2] <= pz <= hi[2] and abs(hi[1] - y) < 0.12
+                       for lo, hi in near):
+                return False
+        return True
+
+    def _down(self, key: str, x: float, z: float, y: float, quarter: int, **how: Any) -> None:
+        from . import catalogue as cat
+        cat.place(self.b, key, x, z, y, quarter, **how)
+        w, h, d = cat.hull(cat.named(self.b, key), quarter)
+        self._file([x - w / 2.0, y, z - d / 2.0], [x + w / 2.0, y + h, z + d / 2.0])
+        self.placed += 1
+
+    def put(self, key: str, x: float, z: float, y: float = 0.0, quarter: int = 0,
+            reach: float = 4.0, gap: float = 0.0, **how: Any) -> Optional[Tuple[float, float]]:
+        """One of them at (x, y, z), or at the nearest place within ``reach``
+        where it fits; where it went, or None.  (``how``: ``place``'s
+        ``hide`` and ``loose``.)"""
+        if self.fits(key, x, z, y, quarter, gap):
+            self._down(key, x, z, y, quarter, **how)
+            return (x, z)
+        r = 0.5
+        while r <= reach:
+            for k in range(12):
+                a = k * math.pi / 6.0
+                px, pz = round(x + math.cos(a) * r, 2), round(z + math.sin(a) * r, 2)
+                if self.fits(key, px, pz, y, quarter, gap):
+                    self._down(key, px, pz, y, quarter, **how)
+                    return (px, pz)
+            r += 0.5
+        self.missed.append((key, x, y, z))
+        return None
+
+    def row(self, axis: str, at: float, lo: float, hi: float, y: float, keys: Sequence[str],
+            facing: str, gap: float = 0.4, **how: Any) -> int:
+        """Things side by side along a wall, their backs to it: ``axis`` is
+        the way the wall runs, ``at`` where its face is, ``facing`` the way
+        they look (away from it).  The keys go round until the wall is full;
+        how many went in."""
+        from . import catalogue as cat
+        q, sign = FACING[facing], 1.0 if facing.endswith("+") else -1.0
+        cursor, i, n = lo, 0, 0
+        while i < 400:
+            key = keys[i % len(keys)]
+            i += 1
+            w, _h, d = cat.hull(cat.named(self.b, key), q)
+            wide, deep = (w, d) if axis == "x" else (d, w)
+            if cursor + wide > hi:
+                break
+            along, off = round(cursor + wide / 2.0, 2), round(at + sign * (deep / 2.0 + 0.04), 2)
+            x, z = (along, off) if axis == "x" else (off, along)
+            if self.fits(key, x, z, y, q):
+                self._down(key, x, z, y, q, **how)
+                n += 1
+                cursor += wide + gap
+            else:
+                cursor += 0.5
+        return n
+
+    def strew(self, area: Rect, y: float, keys: Sequence[str], n: int, gap: float = 1.4,
+              turn: bool = True, **how: Any) -> int:
+        """``n`` things picked from ``keys``, scattered about a floor (or a
+        table, a shelf, a deck: anything whose top is ``y``), ``gap`` clear
+        round each.  How many found room."""
+        x0, x1, z0, z1 = area
+        done = 0
+        for _ in range(n):
+            key = self.rng.choice(list(keys))
+            for _try in range(40):
+                x, z = round(self.rng.uniform(x0, x1), 2), round(self.rng.uniform(z0, z1), 2)
+                q = self.rng.randrange(4) if turn else 0
+                if self.fits(key, x, z, y, q, gap):
+                    self._down(key, x, z, y, q, **how)
+                    done += 1
+                    break
+            else:
+                self.missed.append((key, (x0 + x1) / 2.0, y, (z0 + z1) / 2.0))
+        return done
+
+
 class Spots:
     """The hiding places and search stops of a place, checked as they go
     in: a spot must have a player's body of clear air over a floor, or it
@@ -337,10 +495,10 @@ class Spots:
                 return False
         return True
 
-    def find(self, level: float, x: float, z: float, reach: float = 7.0
+    def find(self, level: float, x: float, z: float, reach: float = 7.0, pad: float = 0.9
              ) -> Optional[Tuple[float, float, float]]:
         y = self.floor(x, z, level)
-        if abs(y - level) < 1.2 and self.free(x, y, z):
+        if abs(y - level) < 1.2 and self.free(x, y, z, pad):
             return (x, y, z)
         r = 1.0
         while r <= reach:
@@ -348,7 +506,7 @@ class Spots:
                 a = k * math.pi / 6.0
                 px, pz = x + math.cos(a) * r, z + math.sin(a) * r
                 py = self.floor(px, pz, level)
-                if abs(py - level) < 1.2 and self.free(px, py, pz):
+                if abs(py - level) < 1.2 and self.free(px, py, pz, pad):
                     return (round(px, 2), py, round(pz, 2))
             r += 1.0
         return None
@@ -362,4 +520,15 @@ class Spots:
                 print("  (no room for a %s at %.1f, %.1f, %.1f)" % (kind, x, level, z))
             return None
         self.b.mark(kind, spot[0], spot[1], spot[2], **extra)
+        return spot
+
+    def spawn(self, team: str, level: float, x: float, z: float, yaw: float = 0.0
+              ) -> Optional[Tuple[float, float, float]]:
+        """Where one of a side comes in ("props" or "hunters"), settled the
+        same way: clear of whatever has been stood about since."""
+        spot = self.find(level, x, z, pad=1.25)
+        if spot is None:
+            self.dropped.append((level, x, z))
+            return None
+        self.b.team_spawn(team, spot[0], spot[1] + 0.6, spot[2], yaw)
         return spot

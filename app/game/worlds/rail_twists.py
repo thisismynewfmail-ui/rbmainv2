@@ -22,10 +22,26 @@ twist can matter:
 ``job_valid``   is a bot's errand still worth running
 ``observe`` / ``selftest``  what the headless tests watch for
 
+and, for a line that does something to more than the carts:
+
+``pace``        how fast the line runs here (ice, a headwind)
+``spawned`` / ``killed``  somebody came into the race, or went down in it
+``push`` / ``gravity`` / ``can_jump``  what the place does to a bot's body
+                (the client half does the same to a person's; ``shove``
+                throws either)
+``woken``       a sleeping race woke with its carts part-way down the line
+``hold``        nobody real is here: put the twist's own clocks back
+
 A twist's numbers are its own; what it shares with the old ones is the
 vocabulary -- carts stop with a ``held`` reason, a hold of E is an ``act``
 with a ``kind`` and a ``key``, and things that happen go out as ``rrx``
 messages (``k`` = the twist's own kinds) and speech events (``rr_*``).
+
+The lines built since the seventeenth keep theirs out of this file: each has
+a module of its own (app/game/worlds/areas/rail_rivals/<line>.py), read by
+name the first time a race is set up on it, which registers its twist here
+under the line's own id -- or adds a dress of its own to ``SWEEP_STYLES`` or
+``DRIFT_DRESS``.
 """
 from __future__ import annotations
 
@@ -33,9 +49,22 @@ import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .. import instance as engine
+from .areas import rail_rivals as newer_lines
 
 Act = Tuple[str, Any, float]
 Stop = Tuple[float, str]
+
+# the stat every newer line's twist counts its feats under: one badge for all
+# of them (End of Track), where each of the older twists has two of its own
+FEAT = "rr_feats"
+
+# what comes down on the track on a ``drifts`` line, by the line's
+# ``drift_style``: a newer line that lays something of its own on the rails
+# (its rules module puts it in here) says how it is told -- "welcome", the
+# line a joining player reads; "say", what a bot clearing it is doing;
+# "job_lines", what one shouts; "event", the speech event when a cart stops
+# for it; "award", (title, "cleared %d ...") -- and clearing it is a feat
+DRIFT_DRESS: Dict[str, Dict[str, Any]] = {}
 
 
 def flat(a: Sequence[float], b: Sequence[float]) -> float:
@@ -47,6 +76,9 @@ class Twist:
 
     kind = ""
     welcome = ""
+    # one sentence a bot always has in mind here, on top of ``context`` (for a
+    # line the language model has never been told about: what its twist is)
+    brief = ""
     # speech the twist pushes, the stats its jobs count under, and the
     # end-of-round award for the best at it: (stat, title, "did %d things")
     jobs: Tuple[str, ...] = ()
@@ -69,9 +101,22 @@ class Twist:
     def tick(self, playing: List[Any], dt: float, moment: float) -> None:
         pass
 
+    def woken(self, moment: float) -> None:
+        """A sleeping race just woke, its carts part-way down the line
+        (``cart.d``): catch up with them."""
+
+    def hold(self, dt: float) -> None:
+        """Nobody real is here, so the race is holding its breath: put every
+        clock of the twist's own back by ``dt``."""
+
     # ------------------------------------------------------------ carts
     def limit(self, cart, moment: float) -> Optional[Stop]:
         return None
+
+    def pace(self, cart, moment: float) -> float:
+        """How fast the line runs where the cart is: what the usual push is
+        multiplied by (1 as ever, less into a headwind, more on ice)."""
+        return 1.0
 
     def drive(self, cart, pushers: List[Any], contested: bool, braked: bool,
               dt: float, moment: float) -> Optional[float]:
@@ -105,6 +150,26 @@ class Twist:
 
     def move_scale(self, player) -> Optional[float]:
         return 0.86 if self.carrying(player) else None
+
+    def can_jump(self, player) -> bool:
+        return True
+
+    def push(self, player) -> Optional[Tuple[float, float]]:
+        """A drift (vx, vz) the place puts on a bot's body this tick -- a
+        gale, a current, a belt underfoot -- or None.  A person's body is
+        their browser's: the client half's ``afterStep`` moves it alike."""
+        return None
+
+    def gravity(self, player) -> float:
+        """How hard gravity pulls on a bot's body here, 1 as ever (a
+        person's is the client half's ``gravityScale``)."""
+        return 1.0
+
+    def spawned(self, player) -> None:
+        """Somebody came into the race, or came back into it."""
+
+    def killed(self, killer, victim, weapon: str) -> None:
+        """Somebody went down (``killer`` None: the place did it)."""
 
     def me(self, player) -> Dict[str, Any]:
         kind = self.carrying(player)
@@ -154,6 +219,24 @@ class Twist:
     def near(self, player, point: Sequence[float], r: float, dy: float = 4.0) -> bool:
         return flat(player.pos, point) <= r and abs(player.pos[1] - point[1]) <= dy
 
+    def band(self, points: Sequence[Sequence[float]]):
+        """A path of [x, y, z] points in world coordinates (an ``extra`` has
+        them through ``b.at``) as a line like the carts' own: ``at``,
+        ``height``, ``point``, ``project``, ``length``."""
+        from .rail_rivals import Lane
+        return Lane(points)
+
+    def crossing(self, lane: str, band, reach: float = 1.0) -> Optional[Tuple[float, float]]:
+        """Where a band crosses a company's line -- the distance along each --
+        or None if it does not come within ``reach`` of it."""
+        from .rail_rivals import _crossing
+        path = self.w.lanes.get(lane)
+        if path is None:
+            return None
+        d, s = _crossing(path, band)
+        x, z, _ = path.at(d)
+        return (d, s) if band.project(x, z)[1] <= reach else None
+
     def event(self, kind: str, player, team: str, **extra: Any) -> None:
         self.w._event(kind, player, team, **extra)
 
@@ -170,16 +253,45 @@ class Twist:
         if badge:
             self.w.badge(player, badge)
 
+    def shove(self, player, vx: float, vy: float, vz: float) -> None:
+        """Throw somebody off their feet, this fast this way: a person's
+        browser is told, a bot's body goes (rail_rivals.py ``bot_push``)."""
+        if not player.alive:
+            return
+        moment = now()
+        player.extra["launch_until"] = moment + 1.2
+        if player.brain is None:
+            player.send({"t": "knock", "v": [round(vx, 2), round(vy, 2), round(vz, 2)]})
+            return
+        player.extra["rr_shove"] = (vx, vz, moment + 0.35)
+        if vy > 4.0:
+            player.brain.airborne = True
+            player.brain.vy = max(player.brain.vy, vy)
+
+    def feat(self, player, points: int = 10, stat: str = "") -> None:
+        """What a newer line's twist asks of a company, done: the score, the
+        round's stat, and one towards End of Track."""
+        self.score(player, points, stat, FEAT)
+
 
 TWISTS: Dict[str, type] = {}
 
 
 def register(cls: type) -> type:
+    held = TWISTS.get(cls.kind)
+    if held is not None and held.__module__ != cls.__module__:
+        # two lines with one name for two twists would play by each other's
+        # rules: a newer line's twist is named for the line
+        raise ValueError("rail twist %r is %s's already" % (cls.kind, held.__module__))
     TWISTS[cls.kind] = cls
     return cls
 
 
-def make(world, kind: str) -> Optional[Twist]:
+def make(world, kind: str, area_id: str = "") -> Optional[Twist]:
+    """The twist called ``kind``, for a race in ``world`` on ``area_id``
+    (whose own rules are read first, if it is a line that brings any)."""
+    if area_id:
+        newer_lines.load(area_id)
     cls = TWISTS.get(kind)
     return cls(world) if cls is not None else None
 
@@ -426,6 +538,9 @@ CALL_HOLD = 2.5
 CALL_REST = 14.0              # after one has gone by, how long before the next can be called
 CALL_SOON = 14.0              # no calling one that is due sooner than this anyway
 
+# (a newer line that sends something of its own down adds it here from its
+# rules module, under the line's id, with every key these have: "called_event"
+# and "beat_event" are its card's, "call_badge" and "beat_badge" are FEAT)
 SWEEP_STYLES = {
     "freight": {"what": "the through freight", "held": "freight",
                 "welcome": ("A through freight comes down the main line every minute or so. "

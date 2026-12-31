@@ -70,6 +70,20 @@
       this.noise({ filter: 'bandpass', freq: 900, freqEnd: 300, dur: 0.4, gain: 0.08 * vol });
       this.later(60, function () { this.noise({ filter: 'highpass', freq: 2600, dur: 0.25, gain: 0.04 * vol }); });
     });
+    // the rides: thrown off a pad, away down a cable, up a column of air
+    GA.register('br_launch', function (vol) {
+      this.tone({ type: 'sine', freq: 130, freqEnd: 460, dur: 0.32, gain: 0.2 * vol });
+      this.tone({ type: 'triangle', freq: 260, freqEnd: 920, dur: 0.26, gain: 0.06 * vol });
+      this.noise({ filter: 'bandpass', freq: 600, freqEnd: 2600, dur: 0.5, gain: 0.12 * vol });
+    });
+    GA.register('br_zip', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 900, freqEnd: 2400, dur: 1.4, gain: 0.13 * vol });
+      this.tone({ type: 'sawtooth', freq: 180, freqEnd: 420, dur: 1.2, gain: 0.03 * vol });
+    });
+    GA.register('br_draft', function (vol) {
+      this.noise({ filter: 'bandpass', freq: 320, freqEnd: 1100, dur: 1.5, gain: 0.16 * vol });
+      this.noise({ filter: 'highpass', freq: 2400, dur: 0.9, gain: 0.03 * vol });
+    });
   }
 
   function dist(a, b) {
@@ -3817,6 +3831,194 @@
                   spec.p[1] + ph * 18 + Math.sin(t + i) * 2, spec.p[2] + ph * 90];
         var s2 = 4 + ph * 16;
         pen.part(Rigs.frame(at, 0, 1), 'sph', [0, 0, 0], [s2, s2 * 0.5, s2], '#ffffff', { a: 0.3 * (1 - ph) });
+      }
+    };
+    return me;
+  });
+
+  // ================================================== what a rig can ask of the game
+  /* RelayGame(ctx) for a map's own rigs: the same questions whoever is asking.
+     The relay's plugin answers every one of them; the stand-ins the checker and
+     the screenshots use know fewer, and asking them does no harm.
+
+       var game = RelayGame(ctx);
+       game.players()      [{id, pos, team, me}] of the living
+       game.flagOut()      a flag that is away from home, {team, state, pos}, or null
+       game.nearest(p, r)  {who, d}: the player nearest p and within r, or null
+       game.close(p, r)    is the camera within r of p?  (whether to make a sound)
+       game.sound(name, p, volume)   heard from where it is
+       game.moment(id)     one of the map's moments: null, or {t, lasts, k: 0..1}
+       game.own()          what the map's own rules sent (RelayRules.state)
+       game.sky(to, k)     the sky k of the way to {top, horizon, sun, clouds, tint,
+                           ambient}, for as long as it is asked for every frame
+       game.shake(power, seconds, p)   a shake of the view, felt less further off
+       game.banner(title, line)        across the screen, for everybody who asks
+       game.round()        {time_left, length, sudden, overtime}
+
+     For a picture of a moment: --rigstate '{"round": {"moments": {"parade": 6}}}'
+     is six seconds into it. */
+  global.RelayGame = function (ctx) {
+    ctx = ctx || {};
+    function ask(name, otherwise) {
+      return function () {
+        return typeof ctx[name] === 'function' ? ctx[name].apply(ctx, arguments) : otherwise;
+      };
+    }
+    var game = { players: ask('players', []), flagSpots: ask('flagSpots', []), sound: ask('sound'),
+                 own: ask('own', {}), sky: ask('sky'), shake: ask('shake'), banner: ask('banner'),
+                 round: ask('round', {}) };
+    game.moment = function (id) {
+      if (typeof ctx.moment === 'function') return ctx.moment(id);
+      var into = (game.round().moments || {})[id];
+      if (into === undefined) return null;
+      var spec = (((ctx.map || {}).markers || {}).moments || []).filter(function (m) { return m.id === id; })[0];
+      var lasts = spec ? spec.lasts : 20;
+      return into > lasts ? null : { t: into, lasts: lasts, k: into / lasts };
+    };
+    game.flagOut = function () {
+      return game.flagSpots().filter(function (f) { return f && f.pos && f.state && f.state !== 'home'; })[0] || null;
+    };
+    game.nearest = function (p, r) {
+      var best = null;
+      game.players().forEach(function (who) {
+        var d = who && who.pos ? dist(who.pos, p) : 1e9;
+        if (d <= (r || 1e9) && (!best || d < best.d)) best = { who: who, d: d };
+      });
+      return best;
+    };
+    game.close = function (p, r) {
+      var v = ctx.viewer ? ctx.viewer() : null;
+      return !!(v && v.eye && dist(v.eye, p) < r);
+    };
+    return game;
+  };
+
+  // ============================================================== the rides
+  /* A ride's line, from the numbers the server moves riders by (Ride.at in
+     app/game/worlds/relay_rides.py is this same sum, and tools/relaytests.py
+     holds the two together):
+
+       RelayRides.make(spec) -> { spec, time, at(tau) -> { p, v, done } }
+
+     ``p`` is where a rider's feet are ``tau`` seconds in, ``v`` how fast they
+     are going.  A map that draws a ride of its own (look "none") follows its
+     riders with this. */
+  global.RelayRides = (function () {
+    function make(spec) {
+      var a = spec.a, b = spec.b;
+      if (spec.kind === 'arc') {
+        var T = spec.time, g = spec.g || 62;
+        return { spec: spec, time: T, at: function (tau) {
+          var s = clamp(tau, 0, T), u = s / T;
+          return { p: [a[0] + (b[0] - a[0]) * u, a[1] + spec.vy * s - 0.5 * g * s * s, a[2] + (b[2] - a[2]) * u],
+                   v: [(b[0] - a[0]) / T, spec.vy - g * s, (b[2] - a[2]) / T], done: tau >= T };
+        } };
+      }
+      var pts = spec.path || [a, b], lens = [0];
+      for (var i = 1; i < pts.length; i++) lens.push(lens[i - 1] + dist(pts[i - 1], pts[i]));
+      var L = lens[lens.length - 1], V = Math.max(1, spec.speed || 30);
+      var ease = Math.min(spec.ease === undefined ? 0.45 : spec.ease, L / V), time = L / V + ease;
+      var e = Math.max(1e-6, ease);
+      return { spec: spec, time: time, at: function (tau) {
+        var t = clamp(tau, 0, time), s, v;
+        if (t < e) { s = V * t * t / (2 * e); v = V * t / e; }
+        else if (t < time - e) { s = V * (t - e / 2); v = V; }
+        else { s = L - V * (time - t) * (time - t) / (2 * e); v = V * (time - t) / e; }
+        for (var k = 1; k < pts.length; k++) {
+          if (s > lens[k] && k < pts.length - 1) continue;
+          var seg = Math.max(1e-6, lens[k] - lens[k - 1]), f = clamp((s - lens[k - 1]) / seg, 0, 1);
+          var p = pts[k - 1], q = pts[k];
+          return { p: [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f],
+                   v: [(q[0] - p[0]) / seg * v, (q[1] - p[1]) / seg * v, (q[2] - p[2]) / seg * v],
+                   done: tau >= time };
+        }
+        return { p: b.slice(), v: [0, 0, 0], done: true };
+      } };
+    }
+    return { make: make, HANG: 6.8 };
+  })();
+
+  /* What a ride looks like when its map does not draw it (the kit puts one of
+     these in for every ride: RelayArea.ride).  ``look`` "pad" is a lit plate
+     with rings coming off it, "zip" a trolley on the cable that goes with
+     whoever is on it and runs back for the next, "draft" air going up; all of
+     them point the way, run a few lights along the line you will take, and
+     mark where it puts you down. */
+  Rigs.register('relay_ride', function (spec, ctx) {
+    var R = spec.ride, line = global.RelayRides.make(R), look = spec.look || 'pad', c = spec.colour || '#9fe8ff';
+    var a = R.a, b = R.b, r = R.r || 2.6, HANG = global.RelayRides.HANG;
+    var heading = Math.atan2(b[0] - a[0], b[2] - a[2]);
+    var top = b[1];
+    (R.path || []).forEach(function (p) { top = Math.max(top, p[1]); });
+    var me = { radius: dist(a, b) / 2 + 30, kind: 'relay_ride', left: -100,
+               at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] };
+    me.event = function (kind, msg) {
+      if (kind !== 'ride' || !msg || msg.r !== spec.index) return;
+      me.left = Rigs.clock();
+      if (ctx.sound) ctx.sound(look === 'zip' ? 'br_zip' : (look === 'draft' ? 'br_draft' : 'br_launch'), a, 1.4);
+    };
+    me.draw = function (pen, t) {
+      var age = t - me.left, f = Rigs.frame(a, heading, 1), beat = 0.5 + 0.5 * Math.sin(t * 3 + a[0]);
+      var close = pen.away(a) < 220;
+      // the pad: its rim, and the way it sends you
+      pen.part(f, 'torus', [0, 0.3, 0], [r * 2.1, 0.5, r * 2.1], c, { m: 'neon', a: 0.55 + 0.35 * beat });
+      if (close) {
+        pen.part(f, 'cyl', [0, 0.26, 0], [r * 1.7, 0.06, r * 1.7], c, { m: 'neon', a: 0.16 + 0.1 * beat });
+        for (var k = 0; k < 3; k++) {
+          var lit = (t * 2.2 - k * 0.5) % 1.5;
+          pen.part(f, 'tri', [0, 0.36, -r * 0.55 + k * r * 0.55], [1.5, 1.1, 0.5], '#ffffff',
+                   { rx: Math.PI / 2, m: 'neon', a: 0.25 + 0.7 * Math.max(0, 1 - (lit < 0 ? lit + 1.5 : lit) * 1.6) });
+        }
+      }
+      if (look === 'pad') {
+        for (var i = 0; i < 2; i++) {
+          var u = (t * 0.7 + i / 2) % 1;
+          pen.part(f, 'torus', [0, 0.4 + u * 3.2, 0], [r * (2 - u * 0.7), 0.35, r * (2 - u * 0.7)], c, { m: 'neon', a: 0.4 * (1 - u) });
+        }
+      } else if (look === 'draft') {
+        for (var s = 0; s < 16; s++) {
+          var h1 = hash(s * 3.7 + a[0]), v = (t * (0.35 + h1 * 0.3) + h1) % 1, ang = hash(s * 5.3) * TAU;
+          var out = Math.sqrt(hash(s * 7.1)) * r * 0.9;
+          pen.part(f, 'box', [Math.cos(ang) * out, 0.4 + v * (top - a[1] + 2), Math.sin(ang) * out],
+                   [0.14, 1.8 + h1 * 2.2, 0.14], c, { m: 'neon', a: 0.5 * Math.sin(v * Math.PI) });
+        }
+        for (var g = 0; g < 4; g++) {
+          var w = (t * 0.3 + g / 4) % 1;
+          pen.part(f, 'torus', [0, 0.5 + w * (top - a[1]), 0], [r * 1.9, 0.4, r * 1.9], c, { m: 'neon', a: 0.26 * (1 - w) });
+        }
+      } else if (look === 'zip') {
+        // the trolley: gone with its rider, run back empty, waiting
+        var back = line.time + 0.5, home = back + Math.max(0.8, line.time * 0.6), tau = 0;
+        if (age < line.time) tau = age;
+        else if (age < back) tau = line.time;
+        else if (age < home) tau = line.time * (1 - (age - back) / (home - back));
+        // (it stays up on its cable while a rider is lifted to it and let down)
+        var p = line.at(tau).p, path = R.path || [a, b];
+        if (Math.hypot(p[0] - a[0], p[2] - a[2]) < 0.05) p = path[1];
+        else if (Math.hypot(p[0] - b[0], p[2] - b[2]) < 0.05) p = path[path.length - 2];
+        var tf = Rigs.frame([p[0], p[1] + HANG, p[2]], heading, 1);
+        pen.part(tf, 'box', [0, -0.35, 0], [0.7, 0.5, 1.5], '#3a3f46', { m: 'metal' });
+        pen.part(tf, 'cyl', [0, 0.12, 0.45], [0.5, 0.3, 0.5], c, { rz: Math.PI / 2, m: 'metal' });
+        pen.part(tf, 'cyl', [0, 0.12, -0.45], [0.5, 0.3, 0.5], c, { rz: Math.PI / 2, m: 'metal' });
+        pen.part(tf, 'box', [0, -0.95, 0], [0.16, 0.9, 0.16], '#3a3f46', { m: 'metal' });
+        pen.part(tf, 'box', [0, -1.35, 0], [2.6, 0.22, 0.22], c);
+      }
+      // lights running along the way you will go
+      if (close || pen.away(b) < 160) {
+        var n = Math.max(5, Math.min(16, Math.round(dist(a, b) / 7)));
+        for (var d = 0; d < n; d++) {
+          var q = ((d + (t * 0.8) % 1) / n), at = line.at(q * line.time).p;
+          pen.part(Rigs.frame([at[0], at[1] + 2.7, at[2]], 0, 1), 'sph', [0, 0, 0], [0.34, 0.34, 0.34], c,
+                   { m: 'neon', a: 0.55 * Math.sin(q * Math.PI) });
+        }
+      }
+      // where it puts you down
+      pen.part(Rigs.frame(b, 0, 1), 'torus', [0, 0.2, 0], [3.6, 0.3, 3.6], c, { m: 'neon', a: 0.22 + 0.14 * beat });
+      // off it goes
+      if (age < 0.6) {
+        var z = age / 0.6;
+        pen.part(f, 'torus', [0, 0.5 + z * 2, 0], [r * (2 + z * 3), 0.6, r * (2 + z * 3)], '#ffffff', { m: 'neon', a: 0.8 * (1 - z) });
+        pen.part(f, 'cyl', [0, 3, 0], [r * 1.6 * (1 - z), 6, r * 1.6 * (1 - z)], c, { m: 'neon', a: 0.35 * (1 - z) });
       }
     };
     return me;

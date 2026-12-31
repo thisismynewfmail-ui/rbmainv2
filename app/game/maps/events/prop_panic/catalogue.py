@@ -20,11 +20,17 @@ faces of one prop ever share a plane.
 ``hp`` is how much a hider in it can take: small things go down fast, big
 things soak a magazine.  ``speed`` is how a hider in it moves (a footstool
 scuttles, a suit of armour clanks).
+
+What is drawn here is everybody's.  A newer place draws the things only it
+has in its own module, with :func:`kinds_of`, and stands them about with the
+same :func:`place`.
 """
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional, Sequence
+from contextlib import nullcontext
+from difflib import get_close_matches
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from ..kit import sign_decal
 
@@ -1902,6 +1908,97 @@ kind("washtub", "Washtub", (2.6, 1.6, 2.6), 35, [
 ])
 
 
+# ==================================================== a newer place's own
+# The disguises a newer place brings with it, by the place's id.  Their full
+# keys begin with it ("bakery_croissant"), so two places can each have a
+# croissant and neither can ever change the other's, or one drawn above.
+OWN: Dict[str, List[str]] = {}
+
+
+def kinds_of(place_id: str) -> Callable[..., None]:
+    """The ``kind`` a newer place draws its own disguises with, in its own
+    module::
+
+        kind = cat.kinds_of("bakery")
+        kind("croissant", "Croissant", (1.8, 0.9, 1.1), 20, [
+            R(0.0, 0.0, 0.0, 1.8, 0.9, 0.9, "#d89a4a"), ...],
+             speed=1.15, tags=["small"], taunt="pp_bakery_crunch", warm=True)
+
+    It takes what the shared ``kind`` takes and two things more: ``taunt``,
+    the sound a hider dressed as it makes when it taunts (one of the place's
+    own script's; the usual honks and kazoos without it), and any other
+    keyword, which is a fact about the thing for the place's own rules and
+    script to go by (``kinds[key]["is"]``: what is warm, what floats, what a
+    magnet would pull).  The place calls it by its short name everywhere:
+    ``place(b, "croissant", ...)``."""
+    mine: List[str] = []
+    OWN[place_id] = mine
+
+    def kind_here(key: str, name: str, size: Sequence[float], hp: int, parts: List[Part],
+                  speed: float = 1.0, tags: Sequence[str] = (), taunt: str = "",
+                  **facts: Any) -> None:
+        full = "%s_%s" % (place_id, key)
+        entry = _kind(name, size, hp, parts, speed=speed, tags=tags)
+        if taunt:
+            entry["taunt"] = taunt
+        if facts:
+            entry["is"] = facts
+        KINDS[full] = entry
+        if full not in mine:
+            mine.append(full)
+    return kind_here
+
+
+def named(b, key: str) -> str:
+    """What ``key`` is in area ``b``: the place's own disguise of that name if
+    it has one, else the shared one."""
+    own = "%s_%s" % (b.id, key)
+    if own in OWN.get(b.id, ()):
+        return own
+    if key not in KINDS:
+        raise KeyError("%s: there is no prop called %r (%s)" % (
+            b.id, key, ", ".join(get_close_matches(key, KINDS, 4, 0.5)) or "nothing like it"))
+    return key
+
+
+def tagged(b, tag: str) -> List[str]:
+    """The place's own kinds that carry ``tag`` (to dress a shelf from)."""
+    return [k for k in OWN.get(b.id, ()) if tag in KINDS[k]["tags"]]
+
+
+def faults(key: str) -> List[str]:
+    """What is wrong with a kind's drawing, if anything: a part that pokes
+    out of its ``size`` (a hider in it would put that part through a wall),
+    one below the floor, a size much bigger than what is drawn (shots would
+    hit thin air)."""
+    entry = KINDS[key]
+    w, h, d = entry["size"]
+    lo, hi = [1e9] * 3, [-1e9] * 3
+    out = []
+    for i, part in enumerate(entry["parts"]):
+        sx, sy, sz = part["s"]
+        if int(part.get("turn", 0)) % 2:
+            sx, sz = sz, sx
+        if min(sx, sy, sz) <= 0:
+            out.append("part %d has no size" % i)
+        x, y, z = part["p"]
+        lo = [min(lo[0], x - sx / 2.0), min(lo[1], y - sy / 2.0), min(lo[2], z - sz / 2.0)]
+        hi = [max(hi[0], x + sx / 2.0), max(hi[1], y + sy / 2.0), max(hi[2], z + sz / 2.0)]
+    if not entry["parts"]:
+        return ["nothing is drawn"]
+    if lo[0] < -w / 2.0 - 0.03 or hi[0] > w / 2.0 + 0.03:
+        out.append("drawn from x %.2f to %.2f, its size says %.2f either way" % (lo[0], hi[0], w / 2.0))
+    if lo[2] < -d / 2.0 - 0.03 or hi[2] > d / 2.0 + 0.03:
+        out.append("drawn from z %.2f to %.2f, its size says %.2f either way" % (lo[2], hi[2], d / 2.0))
+    if lo[1] < -0.01 or hi[1] > h + 0.03:
+        out.append("drawn from y %.2f to %.2f, its size says 0 to %.2f" % (lo[1], hi[1], h))
+    for axis, size in enumerate((w, h, d)):
+        if size - (hi[axis] - lo[axis]) > max(0.35, size * 0.25):
+            out.append("its size is %.2f along %s and what is drawn only %.2f" % (
+                size, "xyz"[axis], hi[axis] - lo[axis]))
+    return out
+
+
 # ======================================================== using the kinds
 def hull(key: str, quarter: int = 0) -> List[float]:
     """A kind's size, turned by ``quarter`` quarter turns."""
@@ -1941,33 +2038,67 @@ def stamp(b, parts: Sequence[Part], x: float, z: float, y: float = 0.0,
 
 
 def place(b, key: str, x: float, z: float, y: float = 0.0, quarter: int = 0,
-          hide: bool = True) -> None:
+          hide: bool = True, loose: Any = False) -> None:
     """Stand a ``key`` at (x, y, z) in area ``b``, facing quarter turn
     ``quarter`` (0 faces +z).  It is solid; ``hide`` puts it on the list of
-    things a hider may turn into (and a hunter may mistake for one)."""
+    things a hider may turn into (and a hunter may mistake for one).
+
+    ``loose`` (a newer place's rules may want it) keeps it out of the built
+    map, as something that can come and go during the round: every loose one
+    of a kind goes and comes together (``set_dynamic("loose_<key>", on)``),
+    or give a name and all the ones with that name do.  One that is gone is
+    not there to stand on, to shoot, or to turn into."""
+    key = named(b, key)
     entry = KINDS[key]
-    for part in entry["parts"]:
-        placed = turned(part, x, y, z, quarter)
-        made = b.add(placed["t"], placed["p"], placed["s"], placed["c"], r=placed.get("r"),
-                     material=placed.get("m", ""), decal=placed.get("dec", ""), collide=True)
-        if placed.get("dw"):
-            made["dw"] = 1
+    with b.detached() if loose else nullcontext() as parts:
+        for part in entry["parts"]:
+            placed = turned(part, x, y, z, quarter)
+            made = b.add(placed["t"], placed["p"], placed["s"], placed["c"], r=placed.get("r"),
+                         material=placed.get("m", ""), decal=placed.get("dec", ""), collide=True)
+            if placed.get("dw"):
+                made["dw"] = 1
+            if b.id in OWN and placed.get("a") is not None:
+                made["a"] = placed["a"]        # see-through, as the hider's is
+    switch = _loosen(b, parts, key if loose is True else str(loose), x, y, z, hull(key, quarter)) \
+        if loose else ""
     if hide:
-        b.extra.setdefault("decor", []).append(
-            {"k": key, "p": b.at(x, y, z), "q": quarter % 4})
+        entry = {"k": key, "p": b.at(x, y, z), "q": quarter % 4}
+        if switch:
+            entry["d"] = switch
+        b.extra.setdefault("decor", []).append(entry)
+
+
+def _loosen(b, parts: List[Part], name: str, x: float, y: float, z: float,
+            size: Sequence[float]) -> str:
+    """Put a placed thing among the area's switchable solids, with the others
+    of its ``name``; solid as the box a shot at it hits.  Returns the switch."""
+    switch = "loose_" + name
+    held = b.dynamics.setdefault(switch, {"parts": [], "boxes": [], "on": True, "group": "loose"})
+    held["parts"].extend(parts)
+    cx, cy, cz = x + b.ox, y, z + b.oz
+    held["boxes"].append([[round(cx - size[0] / 2.0, 3), round(cy, 3), round(cz - size[2] / 2.0, 3)],
+                          [round(cx + size[0] / 2.0, 3), round(cy + size[1], 3), round(cz + size[2] / 2.0, 3)]])
+    return switch
 
 
 def payload(keys: Sequence[str]) -> Dict[str, Dict[str, Any]]:
     """The kinds an area uses, as the client needs them to draw disguises."""
-    return {k: {"name": KINDS[k]["name"], "size": KINDS[k]["size"], "hp": KINDS[k]["hp"],
-                "speed": KINDS[k]["speed"], "parts": KINDS[k]["parts"]}
-            for k in sorted(set(keys))}
+    out = {k: {"name": KINDS[k]["name"], "size": KINDS[k]["size"], "hp": KINDS[k]["hp"],
+               "speed": KINDS[k]["speed"], "parts": KINDS[k]["parts"]}
+           for k in sorted(set(keys))}
+    for k, sent in out.items():
+        for more in ("taunt", "is"):          # what only a place's own kinds have
+            if KINDS[k].get(more):
+                sent[more] = KINDS[k][more]
+    return out
 
 
 def finish(b, starter: Optional[str] = None) -> None:
     """Close an area's prop list: the kinds it uses (every disguise in it)
-    and the one a hider starts as if they never pick (``starter``)."""
+    and the one a hider starts as if they never pick (``starter``).  The
+    twist of a place that names none is its own, and goes by the place's id."""
     decor = b.extra.get("decor") or []
     keys = [d["k"] for d in decor]
     b.extra["props"] = payload(keys)
-    b.extra["starter"] = starter or (keys[0] if keys else "")
+    b.extra["starter"] = named(b, starter) if starter else (keys[0] if keys else "")
+    b.extra.setdefault("twist", b.id)

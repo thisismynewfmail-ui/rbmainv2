@@ -8,6 +8,10 @@ lets you see.  They are laid out round the first four on a grid
 in sight of another.  The web side's list of the same places (names,
 blurbs) is the world's registry entry in app/models/worlds.py;
 tools/lltests.py holds the two to each other.
+
+This list is closed: the places built since are known by their cards
+(app/models/world_areas/last_light/), which are both lists at once, and take
+the slots after these in the order of the cards.
 """
 from __future__ import annotations
 
@@ -37,4 +41,6 @@ SLOTS = [(-1, -1), (1, -1), (-1, 1), (1, 1), (-2, 0), (2, 0), (0, -2), (0, 2),
          (-2, -1), (2, -1), (-2, 1), (2, 1), (-1, -2), (1, -2), (-1, 2), (1, 2),
          (-2, -2), (2, -2), (-2, 2), (2, 2),
          # the third ring, for the places added after the first twenty
-         (-3, 0), (3, 0), (0, -3), (0, 3), (-3, -1), (3, -1), (-3, 1), (3, 1)]
+         (-3, 0), (3, 0), (0, -3), (0, 3), (-3, -1), (3, -1), (-3, 1), (3, 1),
+         (-1, -3), (1, -3), (-1, 3), (1, 3), (-3, -2), (3, -2), (-3, 2), (3, 2),
+         (-2, -3), (2, -3), (-2, 3), (2, 3), (-3, -3), (3, -3), (-3, 3), (3, 3)]

@@ -10,10 +10,14 @@
                   (static/js/game/rigs.js draws them; the kinds are in
                   last_light_rigs.js).  They hear the game: a wave starting
                   or cleared, the lure going off, an infected dying, a shot,
-                  a wipe -- and they can see the survivors and the infected;
+                  a wipe, the place's set piece ('piece') -- and they can see
+                  the survivors and the infected, and how the set piece stands
+                  (ctx.piece());
      * weather -- what the place's sky is doing round the camera (rain,
                   drizzle, fog, embers, snow, spray...), never under a roof,
-                  and the lightning that goes with a storm.
+                  and the lightning that goes with a storm.  A place's own
+                  script can bring a kind of its own (LastLightWeather, below)
+                  and a rig can change it for a while (ctx.weather(name)).
 
    Every new place has an arrival scene, registered at the bottom under the
    place's own id (the ids of the first four are area_intro.js's own). */
@@ -55,6 +59,15 @@
     var n = parseInt(hex.slice(1), 16);
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   }
+
+  /* Weather a place's own script brings, by name, in the same terms as the
+     KINDS in the plugin below:
+       LastLightWeather.petals = { n: 60, fall: 4, size: [0.4, 0.05, 0.3],
+                                   colour: '#ffc8dc', a: 0.95, drift: 3, spin: 1 };
+     how many there are round the camera, how fast each falls (up, if less
+     than nought) and wanders (drift), its size, colour and opacity, and
+     whether it glows, turns over (spin) or is a soft ball (sph). */
+  var OWN_WEATHER = global.LastLightWeather = global.LastLightWeather || {};
 
   // ======================================================= the plugin
   global.WorldPlugins = global.WorldPlugins || {};
@@ -104,6 +117,13 @@
                  zleft: st.zleft || 0, alive: st.zalive || 0, lure: !!lure.on,
                  tank: !!(st.tank && st.tank.length) };
       },
+      // how the place's set piece stands (game/survival.js pieceNow), or null
+      piece: function () {
+        var s = survival();
+        return s && s.pieceNow ? s.pieceNow() : null;
+      },
+      // the sky over the place turning (nothing: back to its own weather)
+      weather: function (name) { current.weather = name || current.sky; },
       sound: function (name, at, volume) {
         if (!client.audio || !at) return;
         client.audio.play(name, { volume: (volume || 1) * client.volumeAt(at) });
@@ -114,7 +134,7 @@
       var markers = (map && map.markers) || {};
       var extra = markers.extra || {};
       current.area = markers.area || '';
-      current.weather = extra.weather || '';
+      current.weather = current.sky = extra.weather || '';
       current.accent = extra.accent || '#e0a040';
       drops.length = 0;
       rigCtx.critters = [];
@@ -172,7 +192,7 @@
     };
 
     function drawWeather(renderer, dt, time) {
-      var kind = KINDS[current.weather];
+      var kind = KINDS[current.weather] || OWN_WEATHER[current.weather];
       var target = kind ? kind.n : 0;
       while (drops.length < target) {
         drops.push({ o: [(Math.random() - 0.5) * 80, Math.random() * 46 - 14, (Math.random() - 0.5) * 80],
@@ -246,6 +266,7 @@
           notify('kill', { id: msg && msg.id, pos: z ? z.pos : null, kind: z ? z.kind : '' });
         });
         net.on('zbar', function (msg) { notify('blast', msg); });
+        net.on('zpiece', function (msg) { notify('piece', msg); });
       },
       notify: function (kind, msg) { notify(kind, msg); },
       onMap: function (map) { setMap(map); },

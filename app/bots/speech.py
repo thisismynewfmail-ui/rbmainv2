@@ -102,6 +102,9 @@ KINDS: List[Kind] = [
     Kind("relay_area", "New map", "relay", 25,
          "A round is over and the server rolls everybody on to the next map of "
          "Blackout Relay's rotation."),
+    Kind("moment", "Map moment", "relay", 22,
+         "Something happens on the map itself, to everybody at once: a parade "
+         "comes through, the tide turns, the lights go out."),
     Kind("setup_end", "Gates open", "payload", 25,
          "Setup is over and the attackers can push."),
     Kind("checkpoint", "Checkpoint reached", "payload", 45,
@@ -162,6 +165,10 @@ KINDS: List[Kind] = [
          "A fuel barrel takes out a pack of infected at once."),
     Kind("biled", "Covered in bile", "survival", 25,
          "A Bloater bursts on somebody and the horde comes for them."),
+    Kind("piece", "Set piece", "survival", 30,
+         "A place's own set piece is set off: a flood, a train, an avalanche."),
+    Kind("piece_haul", "Set piece pays off", "survival", 35,
+         "A set piece takes out a pack of infected."),
 ]
 # each event world's own events, named with its prefix ("rr_brake")
 KIND_WORLD: Dict[str, Any] = {}
@@ -169,6 +176,28 @@ for _module in _event_worlds.modules():
     for _spec in getattr(_module, "SPEECH", []):
         KINDS.append(Kind(_spec[0], _spec[1], _module.WORLD["id"], _spec[2], _spec[3]))
         KIND_WORLD[_spec[0]] = _module
+
+# and the events the newer maps of Last Light and Blackout Relay bring with
+# them, on their cards (app/models/world_areas/)
+from ..models import world_areas as _world_areas  # noqa: E402
+
+
+class _Cards:
+    """A world's newer maps, asked what one of their events reads like."""
+
+    def __init__(self, world_id: str) -> None:
+        self.world_id = world_id
+
+    def describe(self, kind: str, event: Dict[str, Any], name: str,
+                 team: str) -> Optional[Tuple[str, str]]:
+        return _world_areas.describe(self.world_id, kind, event, name, team)
+
+
+_CARD_WORLDS = (("relay", "blackout_relay"), ("survival", "last_light"))
+for _group, _world_id in _CARD_WORLDS:
+    for _spec in _world_areas.speech(_world_id):
+        KINDS.append(Kind(_spec[0], _spec[1], _group, _spec[2], _spec[3]))
+        KIND_WORLD[_spec[0]] = _Cards(_world_id)
 
 KINDS_BY_ID: Dict[str, Kind] = {k.id: k for k in KINDS}
 DEFAULT_CHANCES: Dict[str, int] = {k.id: k.chance for k in KINDS}
@@ -296,6 +325,10 @@ def describe(event: Dict[str, Any], name: str, team: str) -> Tuple[str, str]:
         where = str(event.get("what") or "a new map")
         return ("The server just rolled the next map and moved everybody there: %s. "
                 "New flags, new relay, new routes." % where, "neutral")
+    if kind == "moment":
+        line = str(event.get("line") or "").strip()
+        return ("Something is happening on the map right now, for everybody to see: %s.%s"
+                % (str(event.get("what") or "a show"), (" " + line) if line else ""), "neutral")
     if kind == "setup_end":
         attackers = str(event.get("attackers") or "")
         if team and attackers == team:
@@ -359,7 +392,8 @@ def describe(event: Dict[str, Any], name: str, team: str) -> Tuple[str, str]:
 SURVIVAL_KINDS = ("area", "wave_start", "wave_clear", "tank", "tank_down",
                   "downed", "revived", "pinned", "save", "lure", "wipe",
                   "special", "swarmed", "last_stand", "few_left", "record", "split",
-                  "regroup", "high_ground", "ammo_low", "clutch", "barrel", "biled")
+                  "regroup", "high_ground", "ammo_low", "clutch", "barrel", "biled",
+                  "piece", "piece_haul")
 
 # what each special does, so a bot can say something that makes sense
 SPECIAL_HINTS = {
@@ -495,6 +529,20 @@ def _survival(kind: str, event: Dict[str, Any], name: str, me: bool) -> Tuple[st
             return ("You just got covered in Bloater bile: every infected is coming for you.",
                     "victim")
         return ("%s just got covered in bile and the horde is going for them." % by, "victim")
+    if kind == "piece":
+        if me:
+            return ("You just set off %s: everybody has to get clear of it." % (what or "the trap"),
+                    "actor")
+        if by:
+            return ("%s just set off %s: get clear of it." % (by, what or "the trap"), "ally")
+        return ("%s is coming: get clear of it." % (what[:1].upper() + what[1:]
+                                                    if what else "Something"), "ally")
+    if kind == "piece_haul":
+        took = "%s took out %d infected at once" % (what or "the trap", max(1, n))
+        if me:
+            return ("You set it off, and %s." % took, "actor")
+        return ("%s%s." % (took[:1].upper() + took[1:], (", set off by %s" % by) if by else ""),
+                "ally")
     return ("", "neutral")
 
 
@@ -519,7 +567,7 @@ def importance(event: Dict[str, Any]) -> float:
         return max(0.5, min(2.0, 0.4 + int(event.get("n", 1) or 1) * 0.12))
     if kind == "wipe":
         return max(0.8, min(2.0, 0.6 + int(event.get("n", 1) or 1) * 0.1))
-    if kind == "barrel":
+    if kind in ("barrel", "piece_haul"):
         return max(0.8, min(2.0, 0.5 + int(event.get("n", 3) or 3) * 0.12))
     if kind == "record":
         return max(1.0, min(2.0, 0.6 + int(event.get("n", 1) or 1) * 0.08))
@@ -552,6 +600,8 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("relay_area", "neutral"): ["new map", "ooh this one", "where is their flag on this one",
                                 "i love this map", "lets go", "find the hidden route",
                                 "everyone push mid", "first time here lol"],
+    ("moment", "neutral"): ["whoa", "look at that", "love this bit", "wait what", "heads up",
+                            "ok thats cool", "here it comes"],
     ("setup_end", "ally"): ["push push", "go go go", "on the cart"],
     ("setup_end", "victim"): ["here they come", "hold the line", "defend"],
     ("checkpoint", "ally"): ["checkpoint!", "keep pushing", "nice push"],
@@ -599,11 +649,18 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("barrel", "ally"): ["boom", "nice barrel", "lmao", "big boom"],
     ("barrel", "actor"): ["boom", "lol", "kaboom"],
     ("biled", "victim"): ["run", "get away from him", "cover him", "ew"],
+    ("piece", "actor"): ["heads up", "get clear", "doing it", "watch this", "everybody back"],
+    ("piece", "ally"): ["get clear", "move move", "oh its going off", "nice", "back up"],
+    ("piece_haul", "actor"): ["lets gooo", "got so many", "ez", "worth it", "did you see that"],
+    ("piece_haul", "ally"): ["huge", "do that again", "lmao", "nice one", "wiped them out"],
 }
 
 
 for _module in _event_worlds.modules():
     for _key, _lines in (getattr(_module, "CANNED", None) or {}).items():
+        CANNED[tuple(_key)] = list(_lines)
+for _group, _world_id in _CARD_WORLDS:
+    for _key, _lines in _world_areas.canned(_world_id).items():
         CANNED[tuple(_key)] = list(_lines)
 
 

@@ -85,7 +85,8 @@ COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west",
 # What people do with each area's places.  Flags: s = a strong point to hold,
 # h = somewhere to hang about between waves, e = worth a look, c = something
 # to climb about on, r = trouble while a wave is on (spawns, water, a maze),
-# p = there is high ground right next to it.
+# p = there is high ground right next to it.  (The places built since these
+# say it where they name each one: Area.landmark's ``flags``.)
 AREA_SPOTS: Dict[str, Dict[str, str]] = {
     "town": {
         "the Sheriff's Office": "shp", "Rosie's Diner": "he", "the Bijou": "e",
@@ -313,6 +314,8 @@ LINES: Dict[str, List[str]] = {
              "why wont it ring"],
     "celebrate": ["ez", "gg wave", "lets gooo", "too easy", "clean", "w"],
     "rest": ["afk 1 sec", "brb", "1 sec", "sec"],
+    "station": ["doing it", "setting it off", "get clear guys", "watch this", "hold them there"],
+    "clear": ["move", "get out of there", "run run", "not standing there lol", "back back"],
 }
 
 
@@ -364,7 +367,7 @@ class AreaIntel:
             if point is None:
                 continue
             self.spots.append({"name": mark["name"], "p": point,
-                               "flags": flags.get(mark["name"], "e"),
+                               "flags": mark.get("flags") or flags.get(mark["name"], "e"),
                                "danger": self._danger(point)})
         self.perches: List[Dict[str, Any]] = []
         self.places: List[Dict[str, Any]] = []
@@ -735,7 +738,7 @@ class Mind:
                  "afk_checked", "last_fidget", "reviving", "wave_seen", "recent",
                  "lines", "ammo_at", "ammo", "cfg_v", "home", "gear_at", "swap_back",
                  "back_until", "back_ready", "rest_at", "jog_at", "jog_run", "glance_at",
-                 "falls")
+                 "falls", "flee", "work")
 
     def __init__(self, profile: Profile) -> None:
         self.profile = profile
@@ -769,6 +772,8 @@ class Mind:
         self.back_until = 0.0                   # backing off a step in a fight
         self.back_ready = 0.0
         self.falls = 0                          # times it fell somewhere no path goes
+        self.flee: Optional[List[float]] = None   # the way out of a set piece's reach
+        self.work: Optional[Tuple[Dict[str, Any], float]] = None  # a station it is off to, till when
         self.rest_at = 0.0
         self.jog_at = 0.0                       # walk a bit, jog a bit
         self.jog_run = False
@@ -806,6 +811,7 @@ class SurvivalPlan:
         self.round_seen: Optional[int] = None
         self.still: Dict[int, Tuple[List[float], float]] = {}   # person -> (where, since)
         self.bad: List[List[float]] = []    # spots somebody fell off: never again
+        self.bait = False                   # the lure would bring them under the set piece
 
     # ------------------------------------------------------------ helpers
     @property
@@ -998,6 +1004,7 @@ class SurvivalPlan:
             self._merge(moment)
         self._callouts(moment)
         self._moments(moment)
+        self._send_to_station(moment)
 
     def _attention(self) -> None:
         """Where somebody real is looking: their own spot in the field, or
@@ -1615,6 +1622,9 @@ class SurvivalPlan:
                 brain.go(spot, "acid%.0f" % px, precise=True)
                 p.extra.pop("using", None)
                 return True
+        # where the place's own set piece is about to happen, or is: likewise
+        if self._get_clear(brain, mind, moment):
+            return True
         # somebody pinned: get over there, the pinner is the target
         for mate in team:
             pinner = horde.get(mate.extra.get("pinned_by", 0))
@@ -1848,6 +1858,8 @@ class SurvivalPlan:
                 self._near_count(m.pos, 14.0) >= 8 for m in inst.survivors()
                 if m.extra.get("downed"))
             impulse = mind.profile.lure * 0.04 if brain.t("chaos", 0.08) > 0.3 else 0.0
+            if self.bait:
+                impulse = max(impulse, mind.profile.lure * 0.05)
             if d < 120 and ((swamped and brain.rng.random() < mind.profile.lure * 0.5)
                             or brain.rng.random() < impulse):
                 if d < 6:
@@ -1858,7 +1870,138 @@ class SurvivalPlan:
                     brain.go(lure["p"], "lure", precise=True)
                 mind.doing = "going for the %s" % lure.get("name", "lure")
                 return True
-        return False
+        return mind.work is not None and self._work_station(brain, mind, moment)
+
+    # ------------------------------------------------------ the set piece
+    # What a place does of its own (app/game/worlds/set_pieces.py).  The bots
+    # need to know three things about one: where it is about to happen (they
+    # get out of there, and do not walk back in), when it is worth setting off
+    # (it says), and where that is done from.
+    def _get_clear(self, brain, mind: Mind, moment: float) -> bool:
+        """Out from under it, by the shortest way."""
+        piece = getattr(self.inst, "piece", None)
+        p = brain.p
+        if piece is None or not piece.in_danger(p.pos, 1.0):
+            mind.flee = None
+            return False
+        if mind.flee is None or piece.in_danger(mind.flee, 1.5):
+            fresh = mind.flee is None
+            mind.flee = self._way_out(piece, p.pos)
+            if fresh and brain.rng.random() < 0.3:
+                self._line(brain, "clear", 0.4)
+        if mind.flee is None:
+            return False
+        brain.speed = RUN
+        brain.go(mind.flee, "clear%.0f:%.0f" % (mind.flee[0], mind.flee[2]), precise=True)
+        p.extra.pop("using", None)
+        mind.doing = "getting clear of %s" % piece.NAME
+        return True
+
+    def _way_out(self, piece, pos: Sequence[float]) -> Optional[List[float]]:
+        """The nearest floor out of a set piece's reach that a body can run
+        to -- straight there, for choice, rather than round something."""
+        grid = self.grid
+        if grid is None or not grid.ready:
+            return None
+        intel = self.intel()
+        best, best_score = None, 1e9
+        for reach in (7.0, 12.0, 18.0, 26.0, 36.0, 48.0, 62.0, 78.0):
+            if best_score < reach:
+                break
+            for k in range(12):
+                angle = k * math.pi / 6.0
+                node = grid.nearest([pos[0] + math.sin(angle) * reach, pos[1],
+                                     pos[2] + math.cos(angle) * reach], 1)
+                if node < 0:
+                    continue
+                spot = grid.point(node)
+                if piece.in_danger(spot, 2.5) or not intel.reachable(spot):
+                    continue
+                score = _flat(spot, pos) + abs(spot[1] - pos[1]) * 1.5
+                if score < best_score and not grid.clear_line(pos, spot):
+                    score += 22.0
+                if score < best_score:
+                    best, best_score = spot, score
+        return best
+
+    def hold_back(self, brain) -> None:
+        """Whatever a bot has just decided to do, it does not walk into what
+        a set piece has marked out to do it: it waits at the edge."""
+        piece = getattr(self.inst, "piece", None)
+        if piece is None or not piece.dangers or not brain.waypoints or \
+                piece.in_danger(brain.p.pos, 1.0):
+            return
+        at, ahead = brain.p.pos, 0.0
+        for point in brain.waypoints[:4]:
+            length = _flat(at, point)
+            for k in range(1, int(length // 4.0) + 2):
+                f = min(1.0, k * 4.0 / max(length, 0.01))
+                if piece.in_danger([at[i] + (point[i] - at[i]) * f for i in range(3)], 1.5):
+                    brain.waypoints = []
+                    brain.dest_key = ""
+                    return
+            at, ahead = point, ahead + length
+            if ahead > 40.0:
+                return
+
+    def _send_to_station(self, moment: float) -> None:
+        """When a set piece is worth setting off, or the lure is bringing
+        them under it, somebody near one of its stations goes and stands by:
+        one of them, not everybody."""
+        piece = getattr(self.inst, "piece", None)
+        self.bait = piece is not None and self.inst.phase == "active" and \
+            self.inst.horde.count() >= piece.BOT_CROWD * 1.5 and bool(self.inst.ask_piece("baited"))
+        if piece is None or not self.inst.area["points"].get("station"):
+            return
+        brains = [b for b in self.runner.brains.values() if b.mind is not None]
+        for brain in brains:
+            work = brain.mind.work
+            if work is not None and (moment >= work[1] or piece.stage != "ready" or
+                                     not self._standing(brain.p)):
+                brain.mind.work = None
+        if any(b.mind.work is not None for b in brains):
+            return
+        want = self.inst.ask_piece("wanted") or 0.0
+        if self.bait and self.inst.lure_focus() is not None:
+            want = max(want, 0.8)
+        if want <= 0.0:
+            return
+        best, best_score = None, 0.0
+        for brain in brains:
+            if not self._standing(brain.p) or brain.p.extra.get("pinned_by"):
+                continue
+            for station in self.inst.area["points"]["station"]:
+                d = math.dist(station["p"], brain.p.pos)
+                if d > 130.0 or station.get("free") or piece.in_danger(brain.p.pos):
+                    continue
+                score = (0.25 + brain.mind.profile.lure) * (1.0 - d / 160.0)
+                if score > best_score:
+                    best, best_score = (brain, station), score
+        if best is not None and self.rng.random() < want * (0.35 + best_score):
+            best[0].mind.work = (best[1], moment + 18.0)
+            self._line(best[0], "station", 0.5)
+
+    def _work_station(self, brain, mind: Mind, moment: float) -> bool:
+        """Off to a station, and there, once they are where it bites, holding
+        it."""
+        inst = self.inst
+        station, until = mind.work
+        if moment >= until or inst.piece is None or inst.piece.stage != "ready" or \
+                inst.phase != "active":
+            mind.work = None
+            return False
+        mind.doing = "standing by %s" % station["name"]
+        if math.dist(station["p"], brain.p.pos) >= 5.0:
+            brain.speed = RUN
+            brain.go(station["p"], "station%s" % station["id"], precise=True)
+            return True
+        brain.waypoints = []
+        if brain.p.extra.get("work") or (inst.ask_piece("wanted") or 0.0) > 0.0:
+            mind.doing = "working %s" % station["name"]
+            inst.use(brain.p)
+        else:
+            self._look_round(brain, moment)
+        return True
 
     @staticmethod
     def _ammo(p) -> float:
@@ -2643,6 +2786,9 @@ class SurvivalPlan:
         return best
 
     def _fell(self, point: Sequence[float]) -> bool:
+        piece = getattr(self.inst, "piece", None)
+        if piece is not None and piece.in_danger(point, 2.0):
+            return True                 # (nor anywhere a set piece is happening)
         return any(_flat(point, b) < 8.0 and abs(point[1] - b[1]) < 4.0 for b in self.bad)
 
     def _straggler(self, pos: Sequence[float]) -> Optional[List[float]]:

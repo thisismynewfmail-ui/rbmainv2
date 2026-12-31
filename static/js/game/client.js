@@ -80,7 +80,9 @@
     // a world's own client half when it is not an event world (Blackout
     // Relay's map rotation: static/js/worlds/blackout_relay.js), registered
     // as WorldPlugins[worldId] = function (client) { return { ...hooks } }
-    // with any of: bind(net), onMap(map, first), draw(renderer, dt, time)
+    // with any of: bind(net), onMap(map, first), draw(renderer, dt, time),
+    // afterStep(local, dt) (the last word on where the body is, once it has
+    // been walked) and jolt() (a shake of the view, as an event world's)
     var plugin = global.WorldPlugins && global.WorldPlugins[this.world.id];
     this.plugin = plugin ? (plugin(this) || null) : null;
     this.fps = 60;
@@ -1525,6 +1527,7 @@
 
     var result = this.physics.move(local, dt);
     if (this.arena) this.arena.afterStep(local, result, dt);
+    if (this.survival) this.survival.afterStep(local, dt);
     if (result.landed) {
       this.audio.play('land', { volume: 0.4 });
       this.particles.burst('dust', [local.pos[0], local.pos[1], local.pos[2]]);
@@ -1543,6 +1546,7 @@
       local.vel[1] = Math.max(local.vel[1], -40);
     }
     this.recoil *= Math.max(0, 1 - dt * 7);
+    if (this.plugin && this.plugin.afterStep) this.plugin.afterStep(local, dt);
   };
 
   Client.prototype.sendInput = function () {
@@ -1612,7 +1616,8 @@
     renderer.resize();
     renderer.beginFrame(dt);
     var camera = this.cameraPosition();
-    var jolt = this.arena ? this.arena.jolt() : null;
+    var jolt = this.arena ? this.arena.jolt()
+      : (this.plugin && this.plugin.jolt ? this.plugin.jolt() : null);
     if (jolt) {
       camera = { eye: [camera.eye[0] + jolt[0], camera.eye[1] + jolt[1], camera.eye[2] + jolt[2]],
                  yaw: camera.yaw + (jolt[3] || 0), pitch: camera.pitch };

@@ -1,4 +1,4 @@
-"""Rail Rivals: a payload race on four frontier railroads.
+"""Rail Rivals: a payload race on two crossing railroads.
 
 Two companies -- the Crimson Line and the Bluebird Express -- each push an
 ore cart along their own track from one end of an area to the other, and
@@ -6,10 +6,17 @@ the first to the terminus wins.  The tracks cross in the middle, so the race
 always comes to blows there.  Brake levers, coal, depots and each line's own
 twist (a signal tower, snowdrifts, lift bridges, firedamp) are the rules in
 app/game/worlds/rail_rivals.py.
+
+The first seventeen railroads are listed here.  Every one built since brings
+a card of its own (app/models/world_areas/rail_rivals/<line>.py: its entry,
+its speech events and their words), and nothing in this module has to change
+for it.
 """
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
+
+from .. import world_areas
 
 WORLD: Dict[str, Any] = {
     "id": "rail_rivals",
@@ -47,7 +54,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/rail_rivals.js",
                      "/static/js/worlds/rail_rivals_lines.js"],
     "features": ["16 players", "Payload race", "Brake levers", "Coal boosts",
-                 "Depot respawns", "17 rotating railroads", "A twist on every line"],
+                 "Depot respawns"],
     "areas": [
         {"id": "dustbowl", "name": "Dustbowl Gulch",
          "blurb": "A gold town at the mouth of a red canyon. The lines cross "
@@ -180,6 +187,11 @@ WORLD: Dict[str, Any] = {
                   "first, the cart further along its line takes it.",
     "team_names": {"red": "Crimson Line", "blue": "Bluebird Express"},
 }
+# the lines listed above, and then every one built since
+FIRST_LINES = len(WORLD["areas"])
+NEWER: List[Dict[str, Any]] = world_areas.entries("rail_rivals")
+WORLD["areas"] += NEWER
+WORLD["features"] += ["%d rotating railroads" % len(WORLD["areas"]), "A twist on every line"]
 
 FAMILY = ("horseshoe", {
     "mesh": "horseshoe", "face": "#3a2414", "ribbon": "#c4281c", "wing": "#e8d8b8",
@@ -188,10 +200,12 @@ FAMILY = ("horseshoe", {
 })
 
 # the Every Line ladder: the old badge's four rungs (one to four railroads),
-# then half of them and all of them
+# then half of them and all of them.  Six rungs is as many as a badge has, so
+# it counts the lines listed above however many have opened since: half and
+# all of a longer list would take a rank from everybody already up there.
 _EVERY_LINE = [1, 2, 3, 4] + \
-    ([int(round(len(WORLD["areas"]) / 2.0))] if len(WORLD["areas"]) > 8 else []) + \
-    ([len(WORLD["areas"])] if len(WORLD["areas"]) > 4 else [])
+    ([int(round(FIRST_LINES / 2.0))] if FIRST_LINES > 8 else []) + \
+    ([FIRST_LINES] if FIRST_LINES > 4 else [])
 
 BADGES: List[Tuple[Any, ...]] = [
     ("rr_gold_rush", "Gold Rush", "rr_wins", [1, 5, 15, 40, 100, 250],
@@ -314,12 +328,20 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Herd Laddie", "Drover", "Cattleman", "Coo Whisperer", "Laird of the Glen"],
      "Shooed a herd of Highland coos off your company's line at Glenmorrow Viaduct.",
      "em_rr_coo", "herds shooed"),
+    # one for every line built since: whatever a newer line's twist asks of a
+    # company counts towards it (rail_twists.FEAT)
+    ("rr_end_of_track", "End of Track", "rr_feats", [1, 10, 30, 80, 200, 500],
+     ["Tenderfoot", "Chain Man", "Tracklayer", "Line Boss", "Rail Pioneer", "Off the Map"],
+     "Worked the twist on any of Rail Rivals' newest railroads -- for your own cart, or against "
+     "theirs.", "em_rr_trail", "feats on the new lines"),
     # (the id is the old "Four Lines" badge's: it counts every railroad now,
     # keeping the four rungs it had so that nobody loses a rank)
     ("rr_four_lines", "Every Line", "rr_areas", _EVERY_LINE,
      ["Day Tripper", "Branch Liner", "Three-Line Hand", "Main Liner",
       "Trunk Liner"][:len(_EVERY_LINE) - 1] + ["Master of Every Line"],
-     "Won a race on each of Rail Rivals' railroads.", "em_rr_map", "railroads"),
+     "Won a race on each of Rail Rivals' railroads." if not NEWER else
+     "Won a race on %d different railroads of Rail Rivals'." % _EVERY_LINE[-1],
+     "em_rr_map", "railroads"),
 ]
 
 DERIVED = {"rr_areas": "rr_area_"}
@@ -393,6 +415,8 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("rr_lava_hit", "Lava on the line", 40,
      "Fire Mountain: the lava runs across a company's line in front of its cart."),
 ]
+# and whatever the newer lines' twists raise (their cards' own SPEECH)
+SPEECH += world_areas.speech("rail_rivals")
 
 
 def _side(event: Dict[str, Any], name: str, team: str) -> Tuple[bool, bool, bool]:
@@ -434,12 +458,13 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
             return ("%s released the brakes on your cart; it can roll again." % by, "ally")
         return ("%s got the brakes off their cart." % by, "victim")
     if kind == "rr_stoke":
+        fuel = str(event.get("fuel") or "coal")          # (a newer line's carts may run on something else)
         if me:
-            return ("You shovelled coal into your cart: it is running fast for a while.",
+            return ("You shovelled %s into your cart: it is running fast for a while." % fuel,
                     "actor")
         if cart:
-            return ("%s stoked your cart with coal; push it while it is fast." % by, "ally")
-        return ("%s stoked the other cart with coal and it sped up." % by, "victim")
+            return ("%s stoked your cart with %s; push it while it is fast." % (by, fuel), "ally")
+        return ("%s stoked the other cart with %s and it sped up." % (by, fuel), "victim")
     if kind == "rr_contest":
         if cart:
             return ("Enemies are standing on your cart and it has stopped; clear them off.",
@@ -642,7 +667,8 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         return ("Lava is running across a line.", "neutral")
     if kind == "round_end" and event.get("world") == WORLD["id"]:
         return None
-    return None
+    # a newer line's own: its card tells it
+    return world_areas.describe("rail_rivals", kind, event, name, team)
 
 
 CANNED: Dict[Tuple[str, str], List[str]] = {
@@ -733,6 +759,7 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("rr_lava_hit", "victim"): ["LAVA", "our line is lava", "swing it", "ugh"],
     ("rr_lava_hit", "ally"): ["nice", "lava lol", "push push"],
 }
+CANNED.update(world_areas.canned("rail_rivals"))
 
 # ----------------------------------------------------------------- the bots
 BOT_SECTION = ("rail_rivals", "Rail Rivals",
@@ -794,7 +821,7 @@ PERSONA_TIES: List[Tuple[str, str]] = [
 ]
 PERSONA_TAG = {"id": "rail_fan", "label": "Rail fan",
                "prompt": "Loves Rail Rivals and anything with rails; knows every lever, "
-                         "depot and twist on the four lines.",
+                         "depot and twist on every line.",
                "weight": 0.9, "fx": {"w_rail_rivals": 2.4, "objective": 0.06}}
 PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, the "
           "Crimson Line (red team) and the Bluebird Express (blue team), each push an "
@@ -802,15 +829,17 @@ PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, 
           "there wins. Standing next to your cart pushes it; an enemy next to it stops "
           "it (contested). Brake levers beside the tracks lock a cart until its own "
           "team releases them; coal from the heaps makes a cart run fast; every depot "
-          "a cart passes moves its team's respawn up the line. There are seventeen "
-          "railroads and each has a twist: Dustbowl Gulch's signal tower, Silverpine "
+          "a cart passes moves its team's respawn up the line. There are " +
+          str(len(WORLD["areas"])) + " railroads and each has a twist: Dustbowl Gulch's signal tower, Silverpine "
           "Pass's snowdrifts, Redrock Mesa's lift bridges over the gorge, Lantern "
           "Deep's firedamp, the freight, the stampede, the gushers, the unfinished rails, "
           "Cloud Tea Zigzag's points, thrown at the zig-zags (or thrown back on the "
           "other lot), Red Centre's bushfires, fought with firebreak tanks and drip "
           "torches, Bayou Fifolet's chain ferries, wound across from the winch houses, "
           "Fire Mountain's lava, sent across one line or the other at the diverter, and the Neon Night "
-          "Market's dragon dance, started down Dragon Avenue with a festival gong, and Glenmorrow Viaduct's Highland coos, shooed off the line. Players talk in short bursts: 'push', 'on the cart', "
+          "Market's dragon dance, started down Dragon Avenue with a festival gong, and Glenmorrow Viaduct's Highland coos, shooed off the line. " +
+          ("The newest lines: %s. " % ", ".join(a["name"] for a in NEWER) if NEWER else "") +
+          "Players talk in short bursts: 'push', 'on the cart', "
           "'contest', 'brakes!', 'release it', 'coal', 'bridge up', 'gas'.")
 HISTORY = {"kills": 0.85, "deaths": 0.85, "round_minutes": 5.5, "win": 0.48}
 
@@ -856,6 +885,8 @@ def history_badges(history: Dict[str, Any], traits: Dict[str, float], rng
            ("rr_beat_dragon", int(rounds / 8.0 * rng.uniform(0.0, 0.6) * (0.4 + skill)), "add"),
            ("rr_lava_hits", int(rounds / 8.0 * rng.uniform(0.0, 0.7) * (0.4 + chaos)), "add"),
            ("rr_lava_saves", int(rounds / 8.0 * rng.uniform(0.0, 0.7) * (0.4 + support)), "add")]
+    if NEWER:
+        out.append(("rr_feats", int(rounds / 3.0 * rng.uniform(0.0, 1.0) * (0.4 + objective)), "add"))
     areas = [a["id"] for a in WORLD["areas"]]
     rng.shuffle(areas)
     for area in areas[:min(len(areas), wins // 3)]:

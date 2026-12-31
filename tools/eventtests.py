@@ -33,6 +33,7 @@ import math
 import os
 import random
 import re
+import subprocess
 import sys
 import time
 from typing import Any, Dict, List
@@ -148,6 +149,17 @@ def test_client(module) -> None:
         check("%s: a thumbnail for %s" % (wid, area["name"]), area["thumb"] in cards)
     check("%s: a card for the world" % wid, world["thumb"] in cards)
     check("%s: a client plugin" % wid, "Arena.register('%s'" % wid in game)
+    # a Sky Sprint course's own machines are told twice, to the server in
+    # Python and to the browser in the course's script: held against each
+    # other (in a process of its own -- it cuts the world down to one course)
+    if wid == "sky_sprint":
+        from app.models import world_areas
+        for area_id in world_areas.order(wid):
+            run = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "skycheck.py"), area_id,
+                                  "--only", "halves,draw"], capture_output=True, text=True)
+            said = [line.strip() for line in run.stdout.splitlines() if "FAIL" in line] or run.stderr.strip()[-300:]
+            check("%s: %s's own machines are the same in the browser as on the server" % (wid, area_id),
+                  run.returncode == 0, said or "")
 
 
 # ===================================================================== map

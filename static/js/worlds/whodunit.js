@@ -20,7 +20,10 @@
    bring their own (static/js/worlds/whodunit/<place>.js, with their moving
    scenery and pictures); their twists' client halves are registered with
    WdTwists (static/js/worlds/whodunit_twists.js) and the plugin hands them
-   the frame, the messages and the people to draw. */
+   the frame, the messages and the people to draw.  A newer place registers
+   its own house rules' half (app/game/worlds/areas/whodunit/<place>.py)
+   under its own name in its own script, and can bring its own clues, its own
+   dead and its own masks the same way: nothing here names it. */
 (function (global) {
   'use strict';
   var Arena = global.Arena || { register: function () {} };
@@ -30,11 +33,45 @@
      start(msg), end(msg), message(msg), snapshot(ax), step(dt, time) ->
      {dark, fog, veil}, draw(renderer, dt, time), nameTag(player),
      avatarParts(player, parts, self), moveScale(), jolt() }; }) -- every
-     hook optional -- and the plugin makes one for the place being played. */
+     hook optional -- and the plugin makes one for the place being played.
+
+     A newer place registers itself instead, by its id:
+
+       WdTwists.place('observatory', function (api, base) { return { ... }; })
+
+     with the same hooks and these:
+
+       state(pl)       what the server's Rules.state() said (and whoever
+                       joins late is told it too)
+       me(me)          this player's own state, Rules.me()'s part in it
+       hidden(player) canJump() gravityScale() jumpScale() thirdPerson()
+       camera() rayHit(origin, dir, dist) afterStep(local, result, dt)
+       useDown() useUp() prompt() hud(info, state) onDynamic(changes)
+       look            what is the place's own to look at:
+                         clues   a list of parts lists, one for each clue
+                                 (extra.clue_kinds of them), in drawParts' way
+                         body    the dead, a parts list; chalk, blood (a
+                                 colour, or false for neither)
+                         gun     the revolver on the floor
+
+     ``base`` is what the twist its map names does already, when that is one
+     of the kinds above (a storm of its own on top of the storm): a hook the
+     place leaves out falls through to it. */
   var WdTwists = global.WdTwists = global.WdTwists || {
     kinds: {},
     register: function (kind, factory) { this.kinds[kind] = factory; }
   };
+  WdTwists.places = WdTwists.places || {};
+  WdTwists.place = function (areaId, factory) { this.places[areaId] = factory; };
+  /* A masquerade's faces, for a place whose twist is "masks" with
+     extra.mask = 'name' (or whose own rules mask everybody):
+     WdTwists.mask('name', { svg: '<svg ...>' the eye holes over the view,
+     parts: function (player, parts, kit) -> parts }) -- kit.dressed(player,
+     parts, {face, cloth}) has every hat off and every guest in one cloth,
+     kit.on(out, player, side, up, ahead, size, colour, material) sticks
+     something on the front of the face. */
+  WdTwists.masks = WdTwists.masks || {};
+  WdTwists.mask = function (name, spec) { this.masks[name] = spec; };
 
   var ROLES = {
     murderer: { name: 'MURDERER', colour: '#ff4a4a',
@@ -138,6 +175,16 @@
     ['box', 0, 0, -0.02, 0.5, 0.14, 0.14, '#a8a8a8', 1]
   ];
 
+  /* A thing in a hand (an item's parts: {t, p, s, c, m, r}) as drawParts
+     has them, its middle at nought: a place's own knife, in the air. */
+  function heldParts(list) {
+    var metal = { metal: 1, neon: 2, glass: 3 };
+    return list.map(function (q) {
+      var r = q.r || [0, 0, 0];
+      return [q.t || 'box', q.p[0], q.p[1], q.p[2] - 0.5, q.s[0], q.s[1], q.s[2], q.c, metal[q.m] || 0, r[0], r[1]];
+    });
+  }
+
   // ============================================================ plugin
   Arena.register('whodunit', function (arena) {
     var client = arena.client;
@@ -150,6 +197,7 @@
     var bodyNames = {};                      // body id -> name
     var flying = {};                         // knife id -> {p, v, at, by}
     var stuck = [];                          // {p, yaw, until}
+    var knifeParts = KNIFE_PARTS;            // the place's own blade, if it has one (extra.knife)
     var steps = [];                          // {p, yaw, at, side}
     var glimpse = { ids: [], until: 0 };
     var seen = null;                         // {p, where, until}
@@ -166,6 +214,11 @@
     var lastCase = 0;
     var twistImpl = null;                    // the place's own twist (WdTwists), if it has one
     var twistFor = '';
+    var twistUp = false;                     // it has been told that it is on
+    var areaId = '';
+    var placeState = null;                   // what its rules on the server last said (Rules.state)
+    var rides = {};                          // the place's floors that go somewhere (extra.rides)
+    var riding = '';                         // the one this player is standing on
     // the place's moving scenery (static/js/game/rigs.js; the kinds are in
     // whodunit_rigs.js and each place's own script), and what it is told
     var rigs = [];
@@ -207,7 +260,13 @@
       bodies: function () { return (ax.bd || []).map(function (b) { return [b[1], b[2], b[3]]; }); },
       extra: function () { return extra; },
       // the round's snapshot extras (a follow spot's circle: ``sp``)
-      snap: function () { return ax; }
+      snap: function () { return ax; },
+      // what a newer place's own rules last said of themselves (the height
+      // of the tide, a door that is down): Rules.state(), {} for nothing
+      place: function () { return placeState || {}; },
+      // where one of the place's moving floors is (common.ride): the middle
+      // of its top, from which stop to which, and whether it is on its way
+      ride: rideNow
     };
     function eye() {
       var cam = client.cameraPosition ? client.cameraPosition() : null;
@@ -218,11 +277,127 @@
                centre: function () { return centre; }, local: local, play: play, now: now,
                rgb: rgb, hash: hash, esc: esc, drawParts: drawParts, playerPos: playerPos,
                nameOf: nameOf, inPlay: inPlay, eye: eye, role: function () { return role; },
-               ax: function () { return ax; }, rigs: function () { return rigs; } };
+               ax: function () { return ax; }, rigs: function () { return rigs; },
+               // for a newer place: is the twist on (or on its way), what its
+               // rules last said, a word to them (Rules.act), the ones about
+               on: function () { return tw.on; }, warned: function () { return now() < tw.warnUntil; },
+               place: function () { return placeState || {}; },
+               send: function (kind, data) { arena.send(kind, data); },
+               players: rigCtx.players, dark: function () { return dark; },
+               // a moving floor of the place's, and the one we are on ('')
+               ride: rideNow, riding: function () { return riding; } };
+    }
+
+    // ------------------------------------------ the floors that go somewhere
+    // (a map asks for one with common.ride; app/game/worlds/areas/whodunit/
+    // _rides.py drives it and says when it sets off.)  Between its stops it
+    // is worked out here the way the server does, so it runs smoothly.
+    var LATCH = 0.35;                        // it is off: this long before it moves
+    function rideAt(r) {
+      if (r.a === r.b) return r.stops[r.b].slice();
+      var u = Math.max(0, Math.min(1, (now() - r.t0 - LATCH) / (r.secs - LATCH)));
+      u = u * u * (3 - 2 * u);
+      return r.stops[r.a].map(function (v, i) { return v + (r.stops[r.b][i] - v) * u; });
+    }
+    function rideNow(key) {
+      var r = rides[key];
+      if (!r) return { p: [0, -500, 0], from: 0, to: 0, moving: false };
+      return { p: rideAt(r), from: r.a, to: r.b, moving: r.a !== r.b && now() - r.t0 < r.secs };
+    }
+    function loadRides() {
+      rides = {};
+      riding = '';
+      Object.keys(extra.rides || {}).forEach(function (key) {
+        var spec = extra.rides[key];
+        rides[key] = { stops: spec.stops.map(function (q) { return q.p; }), size: spec.size,
+                       a: 0, b: 0, t0: 0, secs: 1, run: 0, was: null };
+      });
+    }
+    function hearRides(said) {
+      Object.keys(said).forEach(function (key) {
+        var r = rides[key], q = said[key];
+        if (!r) return;
+        // (once a second it is told again: only a run it missed, or a clock
+        // that has wandered, moves it)
+        if (r.run === q[4] && (q[0] === q[1] || Math.abs(now() - r.t0 - q[2]) < 0.4)) return;
+        r.a = q[0]; r.b = q[1]; r.secs = q[3] || 1; r.run = q[4];
+        r.t0 = now() - q[2];
+      });
+    }
+    /* After our own body has been walked a step: held up by whatever we are
+       standing on, or have come down onto, and taken along.  From underneath
+       and from the side it is not there, and where the ground holds us up it
+       sinks away without us.  Once it is off nobody is left half over its
+       edge, where the rim of the hole it goes through would have them. */
+    function drawnIn(v, middle, room, vel, axis, dt) {
+      var d = v - middle;
+      if (Math.abs(d) <= room) return v;
+      if (vel[axis] * d > 0) vel[axis] = 0;
+      return v - Math.sign(d) * Math.min(Math.abs(d) - room, 12 * dt);
+    }
+    function stepRides(me, result, dt) {
+      var on = '', p = me.pos, vel = me.vel;
+      var held = result.grounded && vel[1] === 0;        // by the ground
+      Object.keys(rides).forEach(function (key) {
+        var r = rides[key], at = rideAt(r), was = r.was || at, off = r.a !== r.b;
+        r.was = at;
+        var edge = riding === key ? 0.9 : (off ? -0.6 : 0.3);
+        if (on || vel[1] > 1 || Math.abs(p[0] - was[0]) > r.size[0] / 2 + edge ||
+            Math.abs(p[2] - was[2]) > r.size[1] / 2 + edge) return;
+        var below = at[1] - p[1];                        // how far its top is over our feet
+        if (below > 1.1 || below < (riding === key && !held ? -1.6 : -0.02)) return;
+        if (vel[1] < -12) result.landed = true;
+        p[0] += at[0] - was[0];
+        p[1] = at[1];
+        p[2] += at[2] - was[2];
+        if (off) {
+          p[0] = drawnIn(p[0], at[0], Math.max(0, r.size[0] / 2 - 1.7), vel, 0, dt);
+          p[2] = drawnIn(p[2], at[2], Math.max(0, r.size[1] / 2 - 1.1), vel, 2, dt);
+        }
+        vel[1] = 0;
+        result.grounded = true;
+        on = key;
+      });
+      riding = on;
+    }
+    /* Somebody else on one: what we are told of them is a moment old, and
+       their feet would be through the floor. */
+    function rideAlong(player, parts) {
+      for (var key in rides) {
+        var r = rides[key];
+        if (r.a === r.b) continue;
+        var at = rideAt(r), p = player.pos, up = at[1] - p[1];
+        if (Math.abs(p[0] - at[0]) > r.size[0] / 2 + 0.8 || Math.abs(p[2] - at[2]) > r.size[1] / 2 + 0.8 ||
+            Math.abs(up) > 1.8) continue;
+        return parts.map(function (part) {
+          var copy = {};
+          for (var k in part) copy[k] = part[k];
+          copy.p = [part.p[0], part.p[1] + up, part.p[2]];
+          return copy;
+        });
+      }
+      return parts;
+    }
+    /* A newer place's own hooks over the ones its twist has already. */
+    function withPlace(base) {
+      var own = WdTwists.places[areaId](twistApi(), base) || {};
+      if (!base) return own;
+      var both = {};
+      Object.keys(base).forEach(function (k) {
+        both[k] = typeof base[k] === 'function' ? function () { return base[k].apply(base, arguments); } : base[k];
+      });
+      Object.keys(own).forEach(function (k) {
+        both[k] = typeof own[k] === 'function' ? function () { return own[k].apply(own, arguments); } : own[k];
+      });
+      return both;
+    }
+    function lookOf(what) {
+      var look = twistImpl && twistImpl.look;
+      return look ? look[what] : undefined;
     }
     function twistSpec(kind) {
       var base = TWISTS[kind] || {};
-      var own = twistImpl && twistFor === kind && twistImpl.text ? twistImpl.text : {};
+      var own = twistImpl && (twistFor === kind || twistFor === '@' + areaId) && twistImpl.text ? twistImpl.text : {};
       var said = kind === twistKind && extra && extra.twist_text ? extra.twist_text : {};
       var out = {};
       Object.keys(TWISTS.storm).forEach(function (k) { out[k] = base[k] !== undefined ? base[k] : TWISTS.storm[k]; });
@@ -245,7 +420,10 @@
     function inPlay() { return arena.phase === 'active' && !arena.me.out && client.local.alive; }
     function amMurderer() { return role === 'murderer'; }
     function armed() { return role === 'detective' || role === 'hero'; }
-    function masked() { return tw.on && tw.kind === 'masks'; }
+    // (a newer place's own rules can mask everybody too: the snapshot says so)
+    function masked() {
+      return (tw.on && tw.kind === 'masks') || !!(ax.mk && WdTwists.places[areaId]);
+    }
     function audible(p) {
       if (!p) return 1;
       var me = myPos();
@@ -277,6 +455,8 @@
     // the mask's eye holes over the screen: the hotel's domino, or a
     // calavera's round sockets ringed with marigold petals
     function maskSvg(kind) {
+      var brought = WdTwists.masks[kind];
+      if (brought && brought.svg) return brought.svg;
       var head = '<svg viewBox="0 0 160 90" preserveAspectRatio="none" style="width:100%;height:100%">';
       if (kind === 'calavera') {
         var petals = '';
@@ -395,6 +575,9 @@
       var mk = (map && map.markers) || {};
       centre = mk.centre || [0, 0, 0];
       extra = mk.extra || {};
+      areaId = mk.area || '';
+      placeState = null;
+      loadRides();
       twistKind = extra.twist || '';
       twistImpl = null;
       twistFor = '';
@@ -406,6 +589,16 @@
           if (global.console) console.error('twist ' + twistKind + ':', err);
         }
       }
+      if (WdTwists.places[areaId]) {
+        // a newer place's own half: its hooks first, then the twist's
+        try {
+          twistImpl = withPlace(twistImpl);
+          twistFor = '@' + areaId;
+        } catch (err2) {
+          if (global.console) console.error('place ' + areaId + ':', err2);
+        }
+      }
+      knifeParts = extra.knife && extra.knife.parts ? heldParts(extra.knife.parts) : KNIFE_PARTS;
       if (maskVeil) maskVeil.innerHTML = maskSvg(extra.mask);
       reset();
       captureSky();
@@ -419,6 +612,7 @@
       tw = { on: false, kind: twistKind, until: 0, warnUntil: 0 };
       dark = 0; fogK = 0; lastCase = 0;
       ax = {}; gunAt = null;
+      twistUp = false;
       if (maskVeil) maskVeil.style.opacity = '0';
       twistCall('reset');
     }
@@ -431,6 +625,13 @@
         tw.kind = s.twist;
         if (s.on && !was) tw.until = now() + (s.left || 6);
         tw.on = !!s.on;
+      }
+      if (s.rd) hearRides(s.rd);
+      if (s.pl !== undefined) { placeState = s.pl; twistCall('state', s.pl); }
+      if (s.on && s.twist && !twistUp) {
+        // somebody who came in half way through it: it starts for them now
+        twistUp = true;
+        twistCall('start', { twist: s.twist, on: true, 'for': s.left || 6, late: 1 });
       }
     }
 
@@ -458,9 +659,11 @@
         if (msg.twist === 'masks') play('wd_waltz', null, 0.9);
         if (msg.twist === 'fog') play('wd_foghorn', null, 0.6);
         if (spec.onSound) play(spec.onSound, null, 1);
+        twistUp = true;
         twistCall('start', msg);
       } else {
         tw.on = false;
+        twistUp = false;
         client.hud.toast(spec.off);
         if (spec.offSound) play(spec.offSound, null, 0.8);
         twistCall('end', msg);
@@ -579,10 +782,11 @@
 
     // ------------------------------------------------------------ draw
     function drawClues(renderer, time) {
+      var kinds = lookOf('clues') || CLUE_PARTS;
       (ax.cl || []).forEach(function (c) {
         var bob = Math.sin(time * 2.2 + c[0]) * 0.25;
         var p = [c[1], c[2] + 1.5 + bob, c[3]];
-        drawParts(renderer, CLUE_PARTS[c[4] % CLUE_PARTS.length], p, time * 1.4 + c[0]);
+        drawParts(renderer, kinds[c[4] % kinds.length], p, time * 1.4 + c[0]);
         renderer.pushRaw('cyl', c[1], c[2] + 4.0, c[3], 0, 0, 0, 1.3, 8.0, 1.3, rgb('#ffd27a'),
                          0.12 + 0.04 * Math.sin(time * 3 + c[0]), 0, 2, 0, null);
         renderer.pushRaw('cyl', c[1], c[2] + 0.04, c[3], 0, 0, 0, 2.4, 0.04, 2.4, rgb('#ffd27a'),
@@ -590,17 +794,20 @@
       });
     }
     function drawBodies(renderer) {
+      var body = lookOf('body') || BODY_PARTS, chalk = lookOf('chalk'), blood = lookOf('blood');
       (ax.bd || []).forEach(function (b) {
         var p = [b[1], b[2], b[3]];
-        renderer.pushRaw('cyl', p[0], p[1] + 0.03, p[2], 0, 0, 0, 3.6, 0.04, 3.2, rgb('#5a0a10'), 0.88, 0, 0, 0, null);
-        drawParts(renderer, CHALK, p, b[4] || 0, 0.9);
-        drawParts(renderer, BODY_PARTS, p, b[4] || 0);
+        if (blood !== false) {
+          renderer.pushRaw('cyl', p[0], p[1] + 0.03, p[2], 0, 0, 0, 3.6, 0.04, 3.2, rgb(blood || '#5a0a10'), 0.88, 0, 0, 0, null);
+        }
+        if (chalk !== false) drawParts(renderer, chalk || CHALK, p, b[4] || 0, 0.9);
+        drawParts(renderer, body, p, b[4] || 0);
       });
     }
     function drawGun(renderer, time) {
       if (!gunAt || amMurderer()) return;
       var p = gunAt;
-      drawParts(renderer, GUN_PARTS, p, time * 0.8);
+      drawParts(renderer, lookOf('gun') || GUN_PARTS, p, time * 0.8);
       renderer.pushRaw('cyl', p[0], p[1] + 5, p[2], 0, 0, 0, 1.8, 10, 1.8, rgb('#ffd27a'),
                        0.16 + 0.06 * Math.sin(time * 5), 0, 2, 0, null);
     }
@@ -613,7 +820,7 @@
         var p = [f.p[0] + f.v[0] * k, f.p[1] + f.v[1] * k - 7 * k * k, f.p[2] + f.v[2] * k];
         var yaw = Math.atan2(f.v[0], f.v[2]);
         var c = Math.cos(yaw), s = Math.sin(yaw);
-        KNIFE_PARTS.forEach(function (q) {
+        knifeParts.forEach(function (q) {
           renderer.pushRaw(q[0], p[0] + q[3] * s, p[1], p[2] + q[3] * c, time * 22, yaw, 0, q[4], q[5], q[6],
                            rgb(q[7]), 1, 0, q[8] || 0, 0, null);
         });
@@ -621,7 +828,7 @@
       stuck = stuck.filter(function (s) { return s.until > t; });
       stuck.forEach(function (sk) {
         var a = Math.min(1, (sk.until - t) / 1.5);
-        drawParts(renderer, KNIFE_PARTS, sk.p, sk.yaw, a);
+        drawParts(renderer, knifeParts, sk.p, sk.yaw, a);
       });
     }
     function drawSteps(renderer) {
@@ -800,12 +1007,15 @@
                        text: done ? 'all hints' : (s['case'] || 0) + ' / ' + (s.goal || 0),
                        colour: '#e8c860' }];
         info.urgent = (state.time_left || 99) < 20;
+        twistCall('hud', info, state);
       }
       return info;
     }
 
     function prompt() {
       if (!inPlay()) return undefined;
+      var own = twistCall('prompt');
+      if (own) return own;
       var me = myPos();
       if (gunAt && !amMurderer() && !armed()) {
         var g = gunAt;
@@ -819,7 +1029,31 @@
     }
 
     // ------------------------------------------------------- masks
+    // for a newer place's own faces (WdTwists.mask)
+    var maskKit = {
+      dressed: function (player, parts, o) {
+        var top = player.pos[1] + 5.5, out = [];
+        parts.forEach(function (part) {
+          if (part.p && part.p[1] > top) return;
+          var copy = {};
+          for (var key in part) copy[key] = part[key];
+          delete copy.dec;
+          delete copy.decSlot;
+          copy.c = part.p && part.p[1] - player.pos[1] > 4.0 ? (o && o.face) || '#d8c8b0' : (o && o.cloth) || '#1e1626';
+          out.push(copy);
+        });
+        return out;
+      },
+      on: function (out, player, side, up, ahead, size, colour, material, roll) {
+        var yaw = player.yaw || 0, fx = Math.sin(yaw), fz = Math.cos(yaw), p = player.pos;
+        out.push({ t: 'box', p: [p[0] + fx * ahead - fz * side, p[1] + up, p[2] + fz * ahead + fx * side],
+                   s: size, c: colour, m: material || '', r: [0, yaw, roll || 0] });
+      },
+      darker: darker
+    };
     function maskedParts(player, parts) {
+      var own = extra && WdTwists.masks[extra.mask];
+      if (own && own.parts) return own.parts(player, parts, maskKit) || parts;
       if (extra && extra.mask === 'calavera') return calaveraParts(player, parts);
       var cloak = '#1e1626', trim = '#e8c860';
       var top = player.pos[1] + 5.5;
@@ -897,7 +1131,9 @@
         if (me.role && me.role !== role) role = me.role;
         if (me.partners) partners = me.partners;
         roleChip();
+        twistCall('me', me);
       },
+      onDynamic: function (changes) { twistCall('onDynamic', changes); },
       onPhase: function (msg) {
         if (msg.phase === 'setup') { role = ''; reset(); arena.setRole(''); }
       },
@@ -906,6 +1142,7 @@
         arena.setRole('');
         if (maskVeil) maskVeil.style.opacity = '0';
         if (tw.on) twistCall('end', {});
+        twistUp = false;
         tw.on = false; dark = 0; fogK = 0; lightTint = null; fogTint = null; applyLight();
         var roles = msg.roles || {};
         var names = { murderer: 'the murderer', detective: 'the detective', hero: 'the hero' };
@@ -976,6 +1213,7 @@
         drawGlimpse(renderer, time);
       },
       avatarParts: function (player, parts, self) {
+        if (!self) parts = rideAlong(player, parts);
         var own = twistCall('avatarParts', player, parts, self);
         if (own) parts = own;
         if (!masked() || self) return parts;
@@ -987,7 +1225,20 @@
         var v = twistCall('moveScale');
         return v === undefined ? 1 : v;
       },
-      canJump: function () { return !(arena.me.held && arena.phase === 'active'); },
+      canJump: function () { return !(arena.me.held && arena.phase === 'active') && twistCall('canJump') !== false; },
+      // for a newer place's own rules: undefined is "as it always is"
+      gravityScale: function () { return twistCall('gravityScale'); },
+      jumpScale: function () { return twistCall('jumpScale'); },
+      afterStep: function (local, result, dt) {
+        stepRides(local, result, dt);
+        twistCall('afterStep', local, result, dt);
+      },
+      camera: function () { return twistCall('camera'); },
+      hidden: function (player) { return twistCall('hidden', player); },
+      thirdPerson: function () { return twistCall('thirdPerson'); },
+      rayHit: function (origin, dir, distance) { return twistCall('rayHit', origin, dir, distance); },
+      useDown: function (repeat) { return twistCall('useDown', repeat); },
+      useUp: function () { return twistCall('useUp'); },
       nameTag: function (player) {
         var own = twistCall('nameTag', player);
         if (own) return own;
@@ -1009,7 +1260,7 @@
         return '<td>' + status + '</td><td>' + (row.clues || 0) + '</td><td>' +
           (arena.phase === 'active' ? '?' : row.score) + '</td>';
       },
-      introInfo: function () { return { kicker: 'A MURDER AT' }; }
+      introInfo: function () { return { kicker: (extra && extra.kicker) || 'A MURDER AT' }; }
     };
   });
 

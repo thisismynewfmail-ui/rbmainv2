@@ -397,6 +397,23 @@
     inked(ctx, circlePath(70, 106, 2.5), INK, 2);
   });
 
+  emblem('em_rr_trail', function (ctx) {
+    // a new line run out over the hills into the sunrise, the surveyor's
+    // flag planted where its rails end
+    inked(ctx, circlePath(52, 46, 25), RR_GOLD, 5);
+    stroked(ctx, function (g) {
+      g.moveTo(52, 12); g.lineTo(52, 5); g.moveTo(24, 22); g.lineTo(18, 16); g.moveTo(16, 48); g.lineTo(8, 48);
+    }, RR_GOLD, 4);
+    inked(ctx, poly([[10, 82], [32, 54], [48, 68], [72, 44], [118, 82], [118, 88], [10, 88]]), '#5aa860', 5);
+    inked(ctx, poly([[22, 116], [106, 116], [80, 78], [66, 78]]), '#a8835a', 5);
+    [[34, 94, 110], [44, 87, 100], [54, 82, 91]].forEach(function (s) {
+      stroked(ctx, function (g) { g.moveTo(s[0], s[2]); g.lineTo(s[1], s[2]); }, '#5e4630', 4);
+    });
+    stroked(ctx, function (g) { g.moveTo(37, 116); g.lineTo(69, 79); g.moveTo(91, 116); g.lineTo(77, 79); }, '#e4e8ec', 4);
+    stroked(ctx, function (g) { g.moveTo(88, 80); g.lineTo(88, 22); }, CREAM, 5);
+    inked(ctx, poly([[90, 20], [118, 31], [90, 43]]), RR_RED, 5);
+  });
+
   // ------------------------------------------------------------- Prop Panic
   var PP_PINK = '#f06a8a', PP_GOLD = '#ffc83a', PP_BLUE = '#5aa0f0', PP_GREEN = '#6ac860';
 
@@ -652,6 +669,25 @@
     inked(ctx, circlePath(35, 65, 8), '#f4ecd8', 3);
     stroked(ctx, function (g) { g.arc(35, 62, 3, 0, Math.PI * 2); g.moveTo(38, 62); g.lineTo(36, 71); },
             '#1a1a1a', 2);
+  });
+
+  emblem('em_pp_tricks', function (ctx) {
+    // a jack-in-the-box sprung open, a question on its side: whatever a newer
+    // place has up its sleeve
+    inked(ctx, poly([[34, 74], [94, 74], [94, 114], [34, 114]]), PP_BLUE);
+    inked(ctx, poly([[94, 74], [118, 58], [112, 50], [88, 66]]), '#3a78c8', 5);
+    stroked(ctx, function (g) {
+      g.moveTo(56, 74); g.lineTo(74, 67); g.lineTo(54, 60); g.lineTo(74, 53); g.lineTo(58, 47);
+    }, '#c8ccd2', 5);
+    inked(ctx, circlePath(64, 34, 17), CREAM);
+    inked(ctx, poly([[48, 26], [52, 6], [64, 20]]), PP_PINK, 4);
+    inked(ctx, poly([[64, 20], [78, 6], [80, 26]]), PP_GOLD, 4);
+    ppEyes(ctx, 64, 32, 6, 4.5);
+    stroked(ctx, function (g) { g.arc(64, 36, 8, 0.25 * Math.PI, 0.75 * Math.PI); }, '#d8402a', 3);
+    stroked(ctx, function (g) {
+      g.arc(64, 88, 7, Math.PI, 2.35 * Math.PI); g.quadraticCurveTo(64, 96, 64, 101);
+    }, PP_GOLD, 5);
+    inked(ctx, circlePath(64, 108, 2.6), PP_GOLD, 2);
   });
 
   // --------------------------------------------------------- Calamity Coast
@@ -1035,6 +1071,25 @@
     stroked(ctx, function (g) { g.moveTo(68, 16); g.lineTo(68, 30); }, '#8a6a24', 3);
   });
 
+  emblem('em_wd_plot', function (ctx) {
+    // a mystery open at the chapter where everything turns: the question
+    // twisting up off the page, a red ribbon to mark the place
+    inked(ctx, poly([[16, 66], [64, 78], [112, 66], [112, 98], [64, 110], [16, 98]]), WD_RED);
+    inked(ctx, poly([[21, 59], [64, 71], [64, 103], [21, 91]]), '#f8f2e0', 4);
+    inked(ctx, poly([[107, 59], [64, 71], [64, 103], [107, 91]]), CREAM, 4);
+    stroked(ctx, function (g) {
+      for (var i = 0; i < 3; i++) {
+        g.moveTo(28, 69 + i * 8); g.lineTo(56, 77 + i * 8);
+        g.moveTo(100, 69 + i * 8); g.lineTo(72, 77 + i * 8);
+      }
+    }, '#b8a888', 3);
+    stroked(ctx, function (g) {
+      g.moveTo(46, 32); g.bezierCurveTo(46, 9, 87, 10, 84, 33); g.bezierCurveTo(81, 47, 64, 44, 65, 57);
+    }, WD_GOLD, 10);
+    inked(ctx, circlePath(65, 70, 6), WD_GOLD, 3);
+    inked(ctx, poly([[85, 65], [94, 62], [94, 109], [90, 103], [85, 111]]), WD_RED, 3);
+  });
+
   emblem('em_wd_map', function (ctx) {
     // four case files stacked, each stamped
     [[22, 24, WD_RED], [58, 30, WD_BLUE], [22, 68, WD_GOLD], [58, 74, '#5ad06a']].forEach(function (f) {
@@ -1192,6 +1247,32 @@
     inked(ctx, circlePath(64, 44, 9), SS_SKY, 4);
     inked(ctx, function (g) { g.moveTo(64, 10); g.quadraticCurveTo(74, 18, 77, 28); g.lineTo(51, 28); g.quadraticCurveTo(54, 18, 64, 10); },
           SS_RED, 3);
+  });
+
+  emblem('em_ss_contraption', function (ctx) {
+    // somebody's marvellous machine: two wheels in mesh, a deck going round
+    // on the big one, and a racer stood on it with their arms up
+    function cog(x, y, r, teeth, turn, colour) {
+      var pts = [];
+      for (var i = 0; i < teeth * 4; i++) {
+        var a = turn + i / (teeth * 4) * Math.PI * 2, far = i % 4 < 2 ? r : r * 0.8;
+        pts.push([x + Math.cos(a) * far, y + Math.sin(a) * far]);
+      }
+      inked(ctx, poly(pts), colour, 5);
+    }
+    cog(98, 98, 21, 8, 0.2, SS_RED);
+    inked(ctx, circlePath(98, 98, 6), CREAM, 3);
+    cog(50, 82, 37, 11, 0.05, SS_SKY);
+    inked(ctx, circlePath(50, 82, 12), SS_GOLD, 4);
+    stroked(ctx, function (g) { g.moveTo(50, 70); g.lineTo(50, 48); }, SS_GOLD, 6);
+    inked(ctx, function (g) { g.rect(24, 42, 52, 9); }, SS_GREEN, 4);
+    inked(ctx, function (g) { g.rect(43, 32, 6, 10); g.rect(51, 32, 6, 10); }, '#0d69ac', 2);
+    inked(ctx, function (g) { g.rect(41, 18, 18, 14); }, '#c4281c', 3);
+    inked(ctx, poly([[41, 20], [30, 8], [35, 4], [45, 15]]), '#f5cd30', 3);
+    inked(ctx, poly([[59, 20], [70, 8], [65, 4], [55, 15]]), '#f5cd30', 3);
+    inked(ctx, circlePath(50, 12, 7), '#f5cd30', 3);
+    stroked(ctx, function (g) { g.moveTo(88, 34); g.quadraticCurveTo(106, 44, 108, 62); g.moveTo(108, 62); g.lineTo(100, 54); g.moveTo(108, 62); g.lineTo(114, 52); },
+            CREAM, 5);
   });
 
   emblem('em_ss_map', function (ctx) {
@@ -1439,6 +1520,24 @@
     inked(ctx, poly([[32, 86], [46, 90], [32, 96]]), PB_BLUE, 2);
     inked(ctx, poly([[84, 108], [96, 86], [108, 108]]), '#3a2a26', 3);
     inked(ctx, circlePath(96, 84, 4), '#ff8a2a', 2);
+  });
+
+  // -------------------------------------------- Last Light's set pieces
+  emblem('em_ll_lever', function (ctx) {
+    // a lever thrown, and a wave of the whole place going over behind it
+    inked(ctx, function (g) {
+      g.moveTo(8, 92); g.quadraticCurveTo(14, 36, 62, 22); g.quadraticCurveTo(108, 12, 112, 48);
+      g.quadraticCurveTo(96, 34, 80, 46); g.quadraticCurveTo(66, 58, 78, 74);
+      g.quadraticCurveTo(92, 90, 120, 88); g.lineTo(120, 104); g.lineTo(8, 104); g.closePath();
+    }, '#4aa8e8');
+    stroked(ctx, function (g) {
+      g.moveTo(22, 88); g.quadraticCurveTo(28, 50, 64, 36);
+      g.moveTo(42, 92); g.quadraticCurveTo(44, 66, 62, 52);
+    }, '#bfe6ff', 4);
+    inked(ctx, function (g) { g.rect(28, 98, 72, 18); }, '#8a8f96', 6);
+    stroked(ctx, function (g) { g.moveTo(64, 104); g.lineTo(94, 58); }, CREAM, 9);
+    inked(ctx, circlePath(98, 52, 11), '#e0402e', 6);
+    inked(ctx, circlePath(64, 106, 6), INK, 2);
   });
 
   // @@ event world emblems go above this line @@

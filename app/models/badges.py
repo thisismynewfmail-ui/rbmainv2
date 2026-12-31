@@ -155,7 +155,7 @@ BADGES_LIST: List[Dict[str, Any]] = [
            [1, 4, 8, 12, 16, 24],
            ["Map Reader", "Surveyor", "Pathfinder", "Wayfarer", "Globetrotter",
             "Master of the Rotation"],
-           "Won a round of Blackout Relay on each of the maps in its rotation.",
+           "Counts the different maps of Blackout Relay's rotation you have won a round on.",
            "em_compass", "cog", "maps won on"),
 
     # ----------------------------------------------------------- Last Light
@@ -212,11 +212,22 @@ BADGES_LIST: List[Dict[str, Any]] = [
             "Immaculate"],
            "Cleared wave 10 or later without going down once.",
            "em_shield", "shield", "flawless waves"),
+    # (the first four rungs are the four places the world opened with, and
+    # stay where they are; the two above them came with the rest of the county)
     _badge("ll_grand_tour", "Grand Tour", "last_light", "ll_areas",
-           [1, 2, 3, 4],
-           ["Day Tripper", "Wanderer", "Road Warrior", "Grand Tourist"],
-           "Cleared wave 5 in each of Last Light's four areas.",
+           [1, 2, 3, 4, 10, 20],
+           ["Day Tripper", "Wanderer", "Road Warrior", "Grand Tourist", "County Legend",
+            "All of Harrow"],
+           "Cleared wave 5 in one after another of the places Last Light is played in.",
            "em_compass", "shield", "areas"),
+    # every place's own set piece counts towards this one (set_pieces.py)
+    _badge("ll_stagehand", "Force of Nature", "last_light", "ll_set_pieces",
+           [5, 40, 150, 400, 1000, 2500],
+           ["Lever Puller", "Troublemaker", "Rainmaker", "Calamity", "Cataclysm",
+            "Force Majeure"],
+           "Counts the infected a place's own set piece -- a flood, an avalanche, a "
+           "runaway train -- took out when you set it off.",
+           "em_ll_lever", "shield", "swept away"),
 
     # ------------------------------------------------------ crates and events
     _badge("mk_unboxer", "Unboxer", "market", "crates_opened",

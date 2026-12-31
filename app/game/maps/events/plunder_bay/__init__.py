@@ -1,4 +1,5 @@
-"""Plunder Bay -- a treasure haul between two pirate crews, on twenty islands.
+"""Plunder Bay -- a treasure haul between two pirate crews, on one island
+after another.
 
 Each area is an island with a crew's galleon moored off each end
 (app/game/maps/events/plunder_bay/common.py): the ``hold`` mark on each
@@ -16,11 +17,19 @@ plunder_twists.py) read theirs: the T-Rex's ``rex`` trail, the crabs'
 ``perch``es, the monkeys' ``monkey_den`` and ``monkey_hoard``, the sirens'
 ``siren`` seats, the meteors' ``crater`` marks, the waterspouts' ``spout``
 marks, the launch's ``extra["slip"]`` and the hull it takes away and puts back.
+
+The first twenty islands are listed here.  Every island built since is a
+module of its own beside them that nothing here names: its card
+(app/models/world_areas/plunder_bay/<island>.py) says what it is called, the
+ORDER beside the card puts it in the rotation -- on the web and here alike --
+and its twist's rules are in app/game/worlds/areas/plunder_bay/<island>.py.
 """
 from __future__ import annotations
 
-from typing import Any, Dict
+import importlib
+from typing import Any, Dict, List, Tuple
 
+from .....models import world_areas
 from ..kit import build_world
 from . import (crabcay, doubloon, frostfang, ghostfleet, glowtide, islarex, jollyroger, monkeytemple, monsoon,
                reef, royale, shoals, sirenreef, skullcove, slip, starfall, sulphur, thunderhead,
@@ -50,5 +59,13 @@ AREAS = [
 ]
 
 
+def newer() -> List[Tuple[str, Any, str]]:
+    """The islands built since, as AREAS lists the others.  Each module is
+    found by its name, and only now that the map is being built, so one that
+    is half written is nobody's trouble but its own."""
+    return [(area_id, importlib.import_module("%s.%s" % (__name__, area_id)), name)
+            for area_id, name in world_areas.names("plunder_bay")]
+
+
 def build() -> Dict[str, Any]:
-    return build_world("Plunder Bay", "treasure_haul", AREAS)
+    return build_world("Plunder Bay", "treasure_haul", AREAS + newer())

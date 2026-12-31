@@ -93,6 +93,9 @@ var ENGINE = ['static/js/engine/gl.js', 'static/js/engine/geometry.js',
             return st.wave || { wave: 3, phase: 'active', left: 0, zleft: 20, alive: 12,
                                 lure: false, tank: false };
           },
+          // (Last Light: how the place's set piece stands -- see LastLightPiece)
+          piece: function () { return st.piece || null; },
+          weather: function () {},
           sound: function () {}
         };
         window.__rigs = Rigs.build(map, window.__rigCtx);

@@ -18,10 +18,30 @@
        moveScale(api)              how fast you can go through it
        prompt(api)                 what the prompt line says, if anything
        startShake                  shake the view when it starts
+       leave(api)                  the server has moved on: put away anything
+                                   of yours that outlives an island
+     and, where an island wants them (undefined leaves things as they are):
+       canUse(api)                 true: E here is for something of the
+                                   island's own (Twist.use answers it)
+       canFire(api) canJump(api) jumpScale(api) gravityScale(api)
+                                   what your own body can do
+       hud(out, api)               the objective panel, before it is drawn:
+                                   out.title, out.sub, out.bars
+       nameTag(player, api)        {sub, colour} over somebody's head
+       drawLoot(r, kind, x, y, z, yaw, s, id, time, api)  a piece of
+                                   treasure dressed for the place (true: drawn)
+       avatarParts(player, parts, self, api)  somebody's body, changed
+       hidden(player, api)         true: somebody is not drawn at all
+       camera(api) thirdPerson(api)  the view: {eye, yaw, pitch}; your body in it
      });
 
    It draws with api.put(r, kind, x, y, z, rx, ry, rz, sx, sy, sz, colour,
-   alpha, material, emissive) -- material 1 metal, 2 neon, 3 glass. */
+   alpha, material, emissive) -- material 1 metal, 2 neon, 3 glass -- or,
+   with PBTwists.pen(r, api), the way the rigs do (static/js/game/rigs.js):
+   frames, the fauna, the mannequins.
+
+   The islands built since the ones in here register theirs from their own
+   script (static/js/worlds/plunder_bay/<island>.js), under the island's id. */
 (function (global) {
   'use strict';
   var EXT = global.PBTwists = global.PBTwists || { kinds: {}, register: function (kind, def) { this.kinds[kind] = def; } };
@@ -45,6 +65,16 @@
       }
     };
   }
+
+  EXT.framer = framer;
+  /* The rigs' own pen on the renderer a twist is handed, near and with the
+     eye where it is: for creatures made of frames, animals and people. */
+  EXT.pen = function (r, api) {
+    var pen = new global.Rigs.Pen(r);
+    pen.eye = api.eye();
+    pen.near = true;
+    return pen;
+  };
 
   // ================================================================ the T-Rex
   /* Isla Rex: the Rex is a creature of the snapshots (code 3).  A blocky

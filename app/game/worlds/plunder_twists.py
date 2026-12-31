@@ -24,6 +24,21 @@ twist can matter:
 ``join``         what somebody joining in the middle of it is told
 ``TESTS``        what the headless tests check once it has come round
 
+and, for what a newer island may want besides:
+
+``use``          E was pressed: something of the island's own to work (a
+                 winch, a lever, a gong) -- at once, or held down (``hold``,
+                 and then ``held`` once it has been)
+``picked`` ``dropped`` ``banked``   treasure changes hands, or is home
+``spawned`` ``killed`` ``rode``     somebody comes in, goes down, takes a ride
+``can_jump`` ``can_fire`` ``gravity`` ``hurt``   what a body can do, how hard
+                 the ground pulls at it, how much a hit takes off it
+
+**A newer island's twist lives in a module of its own**, not in here:
+app/game/worlds/areas/plunder_bay/<island>.py, loaded the first time a haul
+is set up there, registers its class with :func:`register` and its creatures
+with :func:`creature`, under names that start with the island's id.
+
 A twist's numbers are its own; what it shares with the old ones is the
 vocabulary: rings that are about to come down are ``hazards`` of the world
 (so every bot steps out of them), creatures are the world's :class:`Npc`
@@ -46,8 +61,9 @@ from ..instance import GRAVITY, normalise
 # kill feed, and where a bot aims on it.  (kind -> spec)
 NPC_SHAPES: Dict[str, Dict[str, Any]] = {}
 # the number each creature goes out as in the snapshots (the old three are
-# 0, 1 and 2: the tentacle, the redcoat, the skeleton)
-NPC_CODES: Dict[str, int] = {}
+# 0, 1 and 2: the tentacle, the redcoat, the skeleton); one that was given
+# no number goes out under its own name
+NPC_CODES: Dict[str, Any] = {}
 # what the twist is called in a bot's picture of the round
 NAMES: Dict[str, str] = {}
 # the checks the headless tests make once a twist has come round:
@@ -70,11 +86,21 @@ def r2(values: Sequence[float], places: int = 2) -> List[float]:
     return [round(v, places) for v in values]
 
 
-def creature(kind: str, code: int, half: float, height: float, head: float, name: str,
-             aim: Tuple[float, float]) -> None:
-    """Make a creature of a newer twist known to the rules."""
-    NPC_SHAPES[kind] = {"half": half, "height": height, "head": head, "name": name, "aim": aim}
-    NPC_CODES[kind] = code
+def creature(kind: str, code: Optional[int], half: float, height: float, head: float, name: str,
+             aim: Tuple[float, float], fights: Sequence[str] = ()) -> None:
+    """Make a creature of a newer twist known to the rules.  ``code`` None
+    sends it out under its own name (which is what an island's own module
+    does: nobody has to agree on numbers); ``fights`` are states of its own,
+    besides the usual ones, in which the bots see, shoot and chase it."""
+    NPC_SHAPES[kind] = {"half": half, "height": height, "head": head, "name": name, "aim": aim,
+                        "fights": tuple(fights)}
+    NPC_CODES[kind] = kind if code is None else code
+
+
+def fighting(npc) -> bool:
+    """Is this creature in the fight right now -- one the bots see, shoot
+    and chase, and a gunner lays the cannon on?"""
+    return npc.state in FIGHTING or (npc.shape is not None and npc.state in npc.shape.get("fights", ()))
 
 
 def register(cls: type) -> type:
@@ -245,6 +271,69 @@ class Twist:
         return 1.0
 
     def move_scale(self, player) -> float:
+        return 1.0
+
+    # ------------------------------------------------------------- the players
+    def use(self, player, moment: float) -> bool:
+        """E, pressed by somebody in play: True if it was for something of
+        the island's own (which may start a :meth:`hold`); False leaves it
+        to the cannons, the X's and the holds.  The client only sends it
+        where its own half says there is something to use."""
+        return False
+
+    def hold(self, player, what: str, seconds: float, label: str, carrying: bool = False,
+             **data: Any) -> None:
+        """Start holding E on something of the island's own: a bar fills for
+        ``seconds`` under ``label``; let go, walk away (:meth:`holding`) or
+        go down and it is off; filled, it is :meth:`held`.  ``carrying``:
+        it can be worked with treasure in hand."""
+        act = {"k": "own", "what": what, "need": max(0.05, float(seconds)), "label": label, "t": 0.0,
+               "carry": carrying}
+        act.update(data)
+        player.extra["pb_act"] = act
+        self.w._send_me(player, force=True)
+
+    def holding(self, player, act: Dict[str, Any], moment: float) -> bool:
+        """Every tick of a :meth:`hold`: may it go on?"""
+        return True
+
+    def held(self, player, act: Dict[str, Any], moment: float) -> None:
+        """A :meth:`hold` was seen through to the end."""
+
+    def picked(self, player, item: Dict[str, Any], moment: float) -> None:
+        pass
+
+    def dropped(self, player, item: Dict[str, Any], why: str, moment: float) -> None:
+        pass
+
+    def banked(self, team: str, item: Dict[str, Any], player, moment: float) -> None:
+        """Treasure went into ``team``'s hold (``player``: who brought it,
+        or None for a piece that landed there)."""
+
+    def spawned(self, player) -> None:
+        pass
+
+    def rode(self, player, ride: Dict[str, Any], moment: float) -> None:
+        """Somebody has gone off on one of the island's rides
+        (plunder_rides.py; ``self.w.rides.take`` sends them on one of the
+        twist's own)."""
+
+    def killed(self, killer, victim, weapon: str, moment: float) -> None:
+        pass
+
+    def hurt(self, victim, attacker, amount: float, weapon: str) -> float:
+        """How much of a hit on a player lands (0: none of it)."""
+        return amount
+
+    def can_jump(self, player) -> bool:
+        return True
+
+    def can_fire(self, player) -> bool:
+        return True
+
+    def gravity(self, player) -> float:
+        """How hard the ground pulls at a bot's body (1 = as usual); the
+        client half's ``gravityScale`` does the same for a person's."""
         return 1.0
 
     # ------------------------------------------------------------ the client

@@ -7,6 +7,9 @@ Needs no server::
     python3 tools/lltests.py drivein            # one place
     python3 tools/lltests.py --only catalogue,map
 
+A place that is still being built (it has a card, but is not in the rotation)
+is tried as if it were in it when it is named.
+
 ``catalogue``  the world page's list of places matches the maps package; every
                place has an arrival scene, a thumbnail, its infected's
                clothes and the bots' notes on its landmarks; every rig it
@@ -22,7 +25,17 @@ Needs no server::
                waves come, the infected spawn away from everybody, reach the
                survivors and die; nobody is ever inside the geometry, needs
                rescuing from the void or gets stuck; the bots get about the
-               place's landmarks; nothing in the tick throws.
+               place's landmarks; nothing in the tick throws;
+``piece``      a place's own set piece (app/game/worlds/areas/last_light/), run
+               once through with a crowd standing in it: it is set off, does
+               something to them, leaves the safe room alone, throws nothing
+               and is ready again; and one that does throw is switched off
+               without the round noticing.
+
+The newest places (app/models/world_areas/last_light/) carry everything that
+is asked about here themselves: the infected's clothes in their own script
+(Zombies.registerWardrobe), what the bots do with each landmark where it is
+named (Area.landmark's ``flags``).
 """
 from __future__ import annotations
 
@@ -73,16 +86,35 @@ def area_record(area_id: str) -> Dict[str, Any]:
     return next(a for a in map_data()["markers"]["areas"] if a["id"] == area_id)
 
 
+def looks_in(area_id: str, wardrobe: str, scripts: str) -> int:
+    """How many looks a place's infected have: in the table in zombies.js, or
+    in what the place's own script registers."""
+    found = re.search(r"\n    %s: \[(.*?)\n    \]" % re.escape(area_id), wardrobe, re.S)
+    text = found.group(1) if found else ""
+    own = re.search(r"""registerWardrobe\(\s*['"]%s['"]\s*,\s*\[""" % re.escape(area_id), scripts)
+    if own:
+        depth, at = 1, own.end()
+        while depth and at < len(scripts):
+            depth += {"[": 1, "]": -1}.get(scripts[at], 0)
+            at += 1
+        text = scripts[own.end():at]
+    return len(re.findall(r"\{\s*shirt:", text)) + text.count("CLASSIC")
+
+
 # ================================================================ catalogue
 def test_catalogue(areas: List[str]) -> None:
     from app.models import worlds
     from app.game.maps import lastlight
+    from app.game.maps.lastlight.kit import stand_needs
     from app.game.bots import survival
     world = worlds.get("last_light")
     lastlight.all_areas()
     listed = [a["id"] for a in world.get("areas") or []]
     check("catalogue: the world page lists every place, in order",
           listed == list(lastlight.AREA_IDS), "%s vs %s" % (listed, lastlight.AREA_IDS))
+    built = [a["id"] for a in map_data()["markers"]["areas"]]
+    check("catalogue: and every one of them could be built", built == listed,
+          sorted(set(listed) - set(built)))
     names = {entry[0]: entry[2] for entry in lastlight.AREAS}
     check("catalogue: the names agree",
           all(names.get(a["id"]) == a["name"] for a in world["areas"]))
@@ -111,31 +143,23 @@ def test_catalogue(areas: List[str]) -> None:
         name = record["name"]
         check("catalogue %s: an arrival scene" % area_id, area_id in scenes)
         check("catalogue %s: a thumbnail on the world page" % area_id, "ll_" + area_id in cards)
-        outfits = re.search(r"\n    %s: \[(.*?)\n    \]" % re.escape(area_id), wardrobe, re.S)
-        count = len(re.findall(r"\{ shirt:", outfits.group(1))) + \
-            outfits.group(1).count("CLASSIC") if outfits else 0
+        count = looks_in(area_id, wardrobe, game)
         check("catalogue %s: the infected wear the place's own clothes (eight looks)" % area_id,
               count >= 8, count)
-        spots = survival.AREA_SPOTS.get(area_id) or {}
+        spots = survival.AREA_SPOTS.get(area_id) or {
+            m["name"]: m["flags"] for m in record["landmarks"] if m.get("flags")}
         marks = [m["name"] for m in record["landmarks"]]
         check("catalogue %s: the bots know what every landmark is for" % area_id,
-              bool(spots) and set(marks) == set(spots),
+              bool(spots) and set(marks) == set(spots) and
+              all(set(flags) <= set("shecrp") for flags in spots.values()),
               sorted(set(marks) ^ set(spots)))
-        check("catalogue %s: a dozen named places or more" % area_id, len(marks) >= 12, len(marks))
         used = sorted({r["kind"] for r in (record.get("extra") or {}).get("rigs") or []})
         missing = [k for k in used if k not in kinds]
         check("catalogue %s: every rig it uses is one the client draws" % area_id, not missing,
               missing)
         check("catalogue %s: something in it moves" % area_id, len(used) >= 4, used)
-        pts = record["points"]
-        check("catalogue %s: sixteen pads in the safe room" % area_id, len(record["safe"]) == 16,
-              len(record["safe"]))
-        check("catalogue %s: ammunition, first aid and fuel barrels" % area_id,
-              len(pts.get("ammo", [])) >= 6 and len(pts.get("med", [])) >= 4
-              and len(pts.get("barrel", [])) >= 8,
-              {k: len(v) for k, v in pts.items()})
-        check("catalogue %s: plenty of places for the infected to come from" % area_id,
-              len(record["zspawn"]) >= 26, len(record["zspawn"]))
+        for what, ok, seen in stand_needs(record):
+            check("catalogue %s: %s" % (area_id, what), ok, seen)
         lure = record.get("lure") or {}
         check("catalogue %s: a lure, and a sound the client can make for it" % area_id,
               bool(lure.get("name")) and (lure.get("sound") in SOUNDS_BUILT_IN
@@ -270,7 +294,8 @@ def test_walk(areas: List[str]) -> None:
 
 
 # ==================================================================== play
-def play_area(area: str, seconds: float, bots: int = 10, seed: int = 7) -> Dict[str, Any]:
+def play_area(area: str, seconds: float, bots: int = 10, seed: int = 7,
+              after: Any = None) -> Dict[str, Any]:
     import tools.bottests as bottests
     import app.game.instance as engine
     from app.game.bots.runner import BotRunner
@@ -338,7 +363,9 @@ def play_area(area: str, seconds: float, bots: int = 10, seed: int = 7) -> Dict[
             if p.alive and brain.waypoints and math.dist(brain.last_progress[0], p.pos) < 0.5 \
                     and clock.t - brain.last_progress[1] > 8:
                 stuck += 1
-        return {"inst": inst, "area": inst.area_id, "spawned": spawned, "inside": inside,
+        return {"inst": inst, "after": after(inst) if after is not None else None,
+                "pieces": inst.piece_runs,
+                "area": inst.area_id, "spawned": spawned, "inside": inside,
                 "places": places, "moved": moved, "worst_ms": worst * 1000.0, "stuck": stuck,
                 "hurt": hurt["n"], "errors": dict(getattr(inst, "_stage_errors", {}) or {}),
                 "rescues": sum(b.rescues for b in inst.bots.brains.values()),
@@ -370,18 +397,61 @@ def test_play(areas: List[str], seconds: float) -> None:
         check("%s: the bots get about its places" % tag,
               bool(visited) and visited[len(visited) // 2] >= 2, visited)
         check("%s: tick cost stays low" % tag, r["worst_ms"] < 300, "%.1f ms" % r["worst_ms"])
-        print("      (%s: wave %d, %d killed, nearest spawn %.0f, places per bot %s)" % (
-            area, r["wave"], r["kills"], near[0] if near else -1, visited))
+        print("      (%s: wave %d, %d killed, nearest spawn %.0f, places per bot %s%s)" % (
+            area, r["wave"], r["kills"], near[0] if near else -1, visited,
+            "; its set piece went off %d times" % r["pieces"] if r["inst"].piece else ""))
+
+
+# =================================================================== pieces
+def test_piece(areas: List[str]) -> None:
+    from app.game.worlds import set_pieces
+    from app.game.worlds.areas import last_light as place_rules
+    own = [a for a in areas if place_rules.load(a) is not None]
+    for area in own:
+        r = play_area(area, 30.0, after=set_pieces.prove)
+        check("piece %s: the round it is tried in runs clean" % area, not r["errors"], r["errors"])
+        for what, ok, seen in r["after"]:
+            check("piece %s: %s" % (area, what), ok, seen)
+    print("      (%d of these places have a set piece of their own)" % len(own))
+
+    # one that throws from everywhere, in a place that has none: the round
+    # goes on as if it were not there
+    class Broken(set_pieces.SetPiece):
+        AIM = (-20.0, 20.0, -20.0, 20.0)
+
+        def tick(self, dt: float) -> None:
+            raise RuntimeError("on purpose")
+
+        def on_wave(self, wave: int) -> None:
+            raise RuntimeError("on purpose")
+    load = place_rules.load
+    place_rules.load = lambda _area: Broken
+    quiet, sys.stdout, errors, sys.stderr = sys.stdout, open(os.devnull, "w"), sys.stderr, \
+        open(os.devnull, "w")
+    try:
+        r = play_area("camp", 60.0)
+    finally:
+        place_rules.load, sys.stdout, sys.stderr = load, quiet, errors
+    check("piece: one that keeps throwing is switched off, and the round goes on",
+          r["inst"].piece is None and not r["errors"] and r["kills"] > 0,
+          (r["errors"], r["kills"]))
 
 
 def main(argv: List[str]) -> int:
-    from app.game.maps import lastlight
-    AREA_IDS = [entry[0] for entry in lastlight.all_areas()]
     parser = argparse.ArgumentParser()
     parser.add_argument("areas", nargs="*")
-    parser.add_argument("--only", default="catalogue,map,walk,play")
+    parser.add_argument("--only", default="catalogue,map,walk,play,piece")
     parser.add_argument("--seconds", type=float, default=200.0)
     args = parser.parse_args(argv[1:])
+    # (before anything reads the rotation: the registry counts it on import)
+    from app.models import world_areas
+    from app.game.maps.lastlight.places import ORDER as listed
+    known = list(BUILT_IN) + [entry[0] for entry in listed] + world_areas.order("last_light")
+    for area in args.areas:
+        if area not in known:
+            world_areas.modules("last_light").append(world_areas.card("last_light", area))
+    from app.game.maps import lastlight
+    AREA_IDS = [entry[0] for entry in lastlight.all_areas()]
     new = [a for a in AREA_IDS if a not in BUILT_IN]
     areas = args.areas or new
     groups = set(args.only.split(","))
@@ -397,6 +467,9 @@ def main(argv: List[str]) -> int:
     if "play" in groups:
         print("== play (%.0f simulated seconds each) ==" % args.seconds)
         test_play(areas, args.seconds)
+    if "piece" in groups:
+        print("== set pieces ==")
+        test_piece(areas)
     print("\n%d passed, %d failed" % (len(PASSED), len(FAILED)))
     return 1 if FAILED else 0
 

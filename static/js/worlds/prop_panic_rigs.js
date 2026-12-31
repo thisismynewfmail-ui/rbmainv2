@@ -11,11 +11,19 @@
      pp_smoke     a plume of smoke or steam from a chimney, a pot, a vent
      pp_flag      a flag (or a pennant) flying from the top of a pole
      pp_glow      a light that breathes: a window, a lantern, a sign
+     pp_ripples   light drifting on water (or lava, or chocolate)
+     pp_mover     anything at all that spins, swings, bobs or goes along a
+                  path, its parts given by the map module
+     pp_folk      somebody to stand, sit, talk or stroll in a scene
+     pp_herd      animals about a field (static/js/game/fauna.js)
+     pp_flock     birds, on their perches, on the water or on the wing
 
    PPRigs (window.PPRigs) holds the helpers: a person to stand in a scene
    (one of the map's mannequins, static/js/game/mannequin.js, with Prop
    Panic's own hats, props and kit), a bird, a flame, a puff of smoke, a
-   twinkle. */
+   twinkle, who is near (never a hider), a sound where it is heard.  HATS,
+   PROPS, WEAR, WEATHER and FLOCKS are tables a place's own script may add
+   to, under names of its own. */
 (function (global) {
   'use strict';
   var Rigs = global.Rigs;
@@ -643,9 +651,32 @@
     pen.part(f, 'box', [0, 0, 0], [s * 0.3, s * 2.6, s * 0.3], colour || '#fff6c8', { m: 'neon', a: k });
   }
 
+  /* Who is by ``p``, within ``far`` and on its level: {p, d, who} or null --
+     for a rig that looks at whoever comes, purrs for them, opens for them.
+     Another player's hider is never among them: a portrait whose eyes follow
+     a teapot has told everybody about the teapot (``all`` asks for them
+     too). */
+  function nearest(ctx, p, far, dy, all) {
+    var list = ctx && ctx.players ? ctx.players() || [] : [], best = null, bd = far || 1e9;
+    for (var i = 0; i < list.length; i++) {
+      var q = list[i];
+      if (!q || !q.pos || (q.hider && !q.me && !all)) continue;
+      var d = Math.hypot(q.pos[0] - p[0], q.pos[2] - p[2]);
+      if (d < bd && Math.abs(q.pos[1] - p[1]) < (dy || 8)) { bd = d; best = q; }
+    }
+    return best ? { p: best.pos, d: bd, who: best } : null;
+  }
+  /* A sound at ``p``, if the viewer is within ``far`` of it to hear it. */
+  function sound(ctx, name, p, volume, far) {
+    var v = ctx && ctx.viewer ? ctx.viewer() : null, e = v && v.eye;
+    if (!e || !ctx.sound || Math.hypot(e[0] - p[0], e[1] - p[1], e[2] - p[2]) > (far || 80)) return false;
+    ctx.sound(name, p, volume || 1);
+    return true;
+  }
+
   global.PPRigs = { person: person, stride: stride, seated: seated, tour: tour, swayed: swayed, turnTo: turnTo,
                     wrap: wrapA, smooth: smoothK, reach: reach, trunkFrame: trunkFrame, handAt: handAt,
-                    HATS: HATS, PROPS: PROPS, WEAR: WEAR,
+                    HATS: HATS, PROPS: PROPS, WEAR: WEAR, nearest: nearest, sound: sound,
                     blocky: blocky, bird: bird, flame: flame, puff: puff, twinkle: twinkle, TAU: TAU };
 
   // ============================================================ weather
@@ -664,6 +695,8 @@
     stardust: { n: 90, fall: 0.4, size: [0.16, 0.16, 0.16], colour: '#c8a8ff', a: 0.9, glow: 1, drift: 1.2,
                 colours: ['#c8a8ff', '#8ad8ff', '#ffe08a'] }
   };
+
+  global.PPRigs.WEATHER = WEATHER;
 
   Rigs.register('pp_weather', function (spec, ctx) {
     var kinds = String(spec.weather || 'rain').split('+').map(function (k) { return WEATHER[k]; })
@@ -806,11 +839,14 @@
     owl:  { c: '#8a6a4a', head: '#a8865a', beak: '#e8c83a', flap: 6, s: 1.3 },
     pigeon: { c: '#8a909a', head: '#5a7a8a', beak: '#3a3a3a', flap: 10, s: 0.9 }
   };
+  global.PPRigs.FLOCKS = FLOCKS;
+
   Rigs.register('pp_birds', function (spec, ctx) {
     var look = FLOCKS[spec.bird || 'crow'] || FLOCKS.crow;
     var n = spec.n || 6, r = spec.r || 30, scare = 0;
     return {
       radius: r + 40,
+      blocks: !!spec.blocks,
       event: function (kind) {
         if (kind === 'pp_shot' || kind === 'pp_found' || kind === 'pp_taunt' || kind === 'pp_tw') scare = 3;
       },
@@ -883,5 +919,194 @@
                  { m: 'neon', a: Math.max(0.05, Math.min(1, k)) });
       }
     };
+  });
+
+  // ================================================== water, and its like
+  /* Light on a flat surface: glints that drift with the ``flow`` and fade.
+     area_rect; n; size; colour or colours; a; glow (it lights itself: lava,
+     neon, molten sugar); flow [vx, vz]. */
+  Rigs.register('pp_ripples', function (spec) {
+    var A = spec.area_rect || [spec.p[0] - 10, spec.p[0] + 10, spec.p[2] - 10, spec.p[2] + 10];
+    var n = spec.n || 24, size = spec.size || 2.6, flow = spec.flow || [0.8, 0.3];
+    var colours = spec.colours || [spec.colour || '#eaf6ff'], a = spec.a === undefined ? 0.45 : spec.a;
+    var yaw = Math.atan2(flow[0], flow[1]) + Math.PI / 2;
+    return {
+      at: [(A[0] + A[1]) / 2, spec.p[1], (A[2] + A[3]) / 2],
+      radius: Math.max(A[1] - A[0], A[3] - A[2]) / 2 + 20,
+      draw: function (pen, t) {
+        if (!pen.near) return;
+        for (var i = 0; i < n; i++) {
+          var life = 2.4 + hash(i * 3.7) * 2.6, tt = t / life + hash(i * 1.3), k = tt - Math.floor(tt), born = Math.floor(tt);
+          var x = A[0] + (A[1] - A[0]) * hash(i * 7.1 + born * 0.37) + flow[0] * k * life;
+          var z = A[2] + (A[3] - A[2]) * hash(i * 5.9 + born * 0.61) + flow[1] * k * life;
+          if (x < A[0] || x > A[1] || z < A[2] || z > A[3]) continue;
+          var up = Math.sin(k * Math.PI), w = size * (0.5 + hash(i * 2.3)) * (0.4 + 0.6 * up);
+          pen.r.pushRaw('box', x, spec.p[1] + 0.03, z, 0, yaw, 0, w, 0.03, 0.14 + w * 0.05,
+                        Rigs.rgb(colours[i % colours.length]), a * up, 0, spec.glow ? 2 : 0, 0, null);
+        }
+      }
+    };
+  });
+
+  // ================================================= anything that moves
+  /* Something the map module drew (``parts``: the catalogue's B, C, S, K...,
+     in a frame of their own, standing on y 0) and says how it moves:
+
+       spin     [rx, ry, rz], turns a second
+       swing    [angle, seconds, axis]: to and fro, 'z' unless it says
+       bob      [height, seconds]
+       path_path, speed   along these points, facing the way it goes (unless
+                ``face`` is false), stopping ``wait`` seconds at the end;
+                ``loop`` goes round, otherwise it comes back
+       phase    seconds out of step with the next one like it
+       size     scale; far: how far off it is still drawn (240) */
+  function along(pts, t, v, loop, wait) {
+    var legs = [], len = 0, n = pts.length;
+    for (var i = 0; i + 1 < n + (loop ? 1 : 0); i++) {
+      var a = pts[i], b = pts[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      if (L > 1e-6) { legs.push([a, b, L]); len += L; }
+    }
+    if (!legs.length) return { p: pts[0], yaw: 0, moving: false };
+    var one = len / v + (wait || 0), cyc = loop ? one : one * 2, k = ((t % cyc) + cyc) % cyc;
+    var back = !loop && k >= one, s = Math.min(len, (back ? k - one : k) * v), moving = s < len;
+    if (back) s = len - s;
+    for (i = 0; i < legs.length; i++) {
+      if (s <= legs[i][2] || i === legs.length - 1) {
+        var g = legs[i], u = Math.min(1, s / g[2]), sg = back ? -1 : 1;
+        return { p: [g[0][0] + (g[1][0] - g[0][0]) * u, g[0][1] + (g[1][1] - g[0][1]) * u, g[0][2] + (g[1][2] - g[0][2]) * u],
+                 yaw: Math.atan2((g[1][0] - g[0][0]) * sg, (g[1][2] - g[0][2]) * sg), moving: moving };
+      }
+      s -= legs[i][2];
+    }
+    return { p: pts[0], yaw: 0, moving: false };
+  }
+  global.PPRigs.along = along;
+  /* The catalogue's parts (a thing drawn in its own frame) drawn at ``f``. */
+  function things(pen, f, parts) {
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      pen.part(f, p.t, p.p, p.s, p.c, { ry: (p.turn || 0) * Math.PI / 2, m: p.m, dec: p.dec, dw: p.dw, a: p.a });
+    }
+  }
+  global.PPRigs.things = things;
+
+  Rigs.register('pp_mover', function (spec) {
+    var parts = spec.parts || [], spin = spec.spin, swing = spec.swing, bob = spec.bob, pts = spec.path_path;
+    var far = spec.far || 240, here = spec.p.slice();
+    return {
+      at: here,
+      radius: spec.radius || 30,
+      draw: function (pen, t) {
+        t += spec.phase || 0;
+        var p = spec.p, yaw = spec.yaw || 0;
+        if (pts && pts.length > 1) {
+          var on = along(pts, t, spec.speed || 6, spec.loop, spec.wait);
+          p = on.p;
+          if (spec.face !== false) yaw = on.yaw;
+        }
+        here[0] = p[0]; here[1] = p[1]; here[2] = p[2];
+        if (pen.away && pen.away(p) > far) return;
+        var f = frame([p[0], p[1] + (bob ? Math.sin(t / bob[1] * TAU) * bob[0] : 0), p[2]], yaw, spec.size || 1);
+        if (swing) {
+          var a = Math.sin(t / swing[1] * TAU) * swing[0], ax = swing[2] || 'z';
+          f = child(f, [0, 0, 0], ax === 'x' ? a : 0, ax === 'y' ? a : 0, ax === 'z' ? a : 0);
+        }
+        if (spin) f = child(f, [0, 0, 0], spin[0] * t * TAU, spin[1] * t * TAU, spin[2] * t * TAU);
+        things(pen, f, parts);
+      }
+    };
+  });
+
+  // ================================================== somebody in a scene
+  /* One of the map's mannequins, said in the map module alone:
+
+       does     'idle', 'talk', 'sip', 'cheer', 'clap', 'wave', 'look'
+       seat     sat on something this high (else on their feet)
+       hat hatColour band kit wear hold holdL holdColour scale   what they
+                are, as Mannequin.draw and the tables above name things
+       path_path, speed, dwell, loop   strolling a round of points, standing
+                ``dwell`` seconds at each
+       seed     so that no two of them move as one
+
+     (Somebody at work with their hands -- a cook, a pianist -- is a rig of
+     the place's own: PPRigs.person, with ``aimL`` and ``aimR``.) */
+  Rigs.register('pp_folk', function (spec) {
+    var seed = spec.seed || Math.round(hash(spec.p[0] * 0.7 + spec.p[2] * 1.3) * 97), pts = spec.path_path;
+    var stops = pts && pts.length > 1 ? pts.map(function (p) { return { p: p, face: null, dwell: spec.dwell === undefined ? 3 : spec.dwell }; }) : null;
+    var here = spec.p.slice();
+    var looks = { hat: spec.hat, hatColour: spec.hatColour, band: spec.band, kit: spec.kit, wear: spec.wear, hold: spec.hold,
+                  holdL: spec.holdL, holdColour: spec.holdColour, holdColourL: spec.holdColourL, scale: spec.scale, seed: seed };
+    Object.keys(looks).forEach(function (k) { if (looks[k] === undefined) delete looks[k]; });
+    return {
+      at: here,
+      radius: 20,
+      draw: function (pen, t) {
+        var Mq = M();
+        if (!Mq || !pen.near || (pen.away && pen.away(here) > 190)) return;
+        var o = Mq.idle(t, seed), at = null, does = spec.does || 'idle';
+        if (stops) {
+          at = tour(stops, t + seed * 7.3, spec.speed || 3, spec.loop);
+          here[0] = at.p[0]; here[1] = at.p[1]; here[2] = at.p[2];
+          if (at.moving) o = stride(at.s, 0.42);
+          else if (at.turning) o = Mq.merge(o, Mq.walk(at.wait * 8, 0.14));
+        } else if (spec.seat !== undefined) {
+          o = Mq.merge(o, seated(spec.seat, { ll: 0, rl: 0 }));
+        }
+        if (!at || !at.moving) {
+          if (does === 'talk') o = Mq.merge(o, Mq.talk(t, seed));
+          else if (does === 'sip') o = Mq.merge(o, Mq.sip(t, seed));
+          else if (does === 'cheer') o = Mq.merge(o, spec.seat !== undefined ? { la: -2.7 + Math.sin(t * 6 + seed) * 0.3, ra: -2.7 - Math.sin(t * 6 + seed) * 0.3 } : Mq.cheer(t, seed));
+          else if (does === 'clap') o = Mq.merge(o, Mq.clap(t, seed));
+          else if (does === 'wave') o = Mq.merge(o, Mq.wave(t + seed, -1));
+          else if (does === 'look') o = Mq.merge(o, { turn: Math.sin(t * 0.45 + seed) * 0.8, nod: 0.12 + Math.sin(t * 0.31 + seed) * 0.12 });
+        }
+        person(pen, frame(here, at ? at.yaw : (spec.yaw || 0), 1), Mq.merge(o, looks, { t: t }));
+      }
+    };
+  });
+
+  // ============================================================= animals
+  /* The herds and the flocks of static/js/game/fauna.js, told what things
+     are called here -- and told of nobody but the seekers: sheep that look
+     round at a hay bale have found the hider in it, on every screen.
+     (``knows`` lets them see everybody, for a place whose twist that is.) */
+  function creatures(rig, spec) {
+    var update = rig.update, event = rig.event;
+    rig.blocks = true;
+    rig.update = function (dt, t, ctx) {
+      update.call(rig, dt, t, {
+        players: function () {
+          return (ctx.players ? ctx.players() : []).filter(function (q) { return spec.knows || !q.hider; });
+        },
+        viewer: function () { return ctx.viewer ? ctx.viewer() : null; },
+        sound: function (name, at, volume) { if (ctx.sound) ctx.sound(name, at, volume); }
+      });
+    };
+    rig.event = function (kind, msg, ctx) {
+      if (kind === 'pp_shot') event.call(rig, 'shot', { from: msg.b || msg.a }, ctx);
+      else if (kind === 'pp_glitter') event.call(rig, 'blast', { from: msg.p }, ctx);
+      else event.call(rig, kind, msg, ctx);
+    };
+    return rig;
+  }
+  /* animal (or animals, a list): Fauna.QUAD -- sheep goat cow longhorn bull
+     horse deer giraffe elephant lion panda pig; n; area_rect, where they
+     roam; avoid_rects; pace; seed. */
+  Rigs.register('pp_herd', function (spec, ctx) {
+    var F = global.Fauna;
+    if (!F || !F.Herd) return null;
+    return creatures(F.Herd(spec, ctx, { kinds: spec.animals || [spec.animal || 'sheep'], n: spec.n, area: spec.area_rect,
+                                         avoid: spec.avoid_rects, pace: spec.pace, margin: spec.margin }), spec);
+  });
+  /* bird: Fauna.BIRD -- crow gull pigeon budgie parrot chicken duck stork
+     heron flamingo swan pelican penguin vulture; mode: 'perch' (on
+     perches_path, or about the ground of area_rect), 'soar' (circling, r
+     round p) or 'swim' (on the water of area_rect); n; alt, how high they go
+     up when they are startled; shy, how near they let somebody come. */
+  Rigs.register('pp_flock', function (spec, ctx) {
+    var F = global.Fauna;
+    if (!F || !F.Flock) return null;
+    return creatures(F.Flock(spec, ctx, { kind: spec.bird || 'pigeon', n: spec.n, mode: spec.mode || 'perch', perches: spec.perches_path,
+                                          area: spec.area_rect, r: spec.r, alt: spec.alt, shy: spec.shy }), spec);
   });
 })(window);

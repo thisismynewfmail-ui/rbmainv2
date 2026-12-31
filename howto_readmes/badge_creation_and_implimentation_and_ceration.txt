@@ -16,7 +16,7 @@ further it climbs:
     Level 6  Mythic    an obsidian plate, a crown, a ring of glowing beads,
                        and sparkles in its pop-up
 
-A badge can have fewer than six levels (Sudden Death has 3, Grand Tour has 4).
+A badge can have fewer than six levels (Sudden Death has 3).
 It cannot have more: there are six tiers.
 
 Where players see badges:

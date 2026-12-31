@@ -34,6 +34,12 @@ The kill feed names the detective's shots but never the murderer's.
 puts the lights out, the express goes through tunnels (dark, and anybody
 on the roof is swept off), the hotel holds a masquerade (every guest in the
 same mask, no names), and the liner sails into fog banks.
+
+**A newer place has house rules**: its twist, and whatever else is its own (a
+lift, a lantern to be carried, a door that locks), in a module that belongs
+to it alone, app/game/worlds/areas/whodunit/<place>.py.  The world makes a
+fresh one for every case (``self.house``) and asks it at every turn below;
+a place that brings none plays by the rules here, as the first twelve do.
 """
 from __future__ import annotations
 
@@ -46,6 +52,7 @@ from .. import instance as engine
 from ...models import catalog
 from ..instance import EYE_HEIGHT, JUMP_SPEED, MAX_HEALTH, STOW_SLOT, Player, normalise, ray_aabb
 from ..maps.events import whodunit as wd_map
+from .areas import whodunit as house_rules
 from .arena import NEVER, ArenaWorld
 
 KNIFE_REACH = 6.5
@@ -165,6 +172,7 @@ class WhodunitWorld(ArenaWorld):
         self.twist: Dict[str, Any] = {"kind": "", "on": False, "until": 0.0, "next": NEVER,
                                       "warn": 0.0}
         self.tws: Dict[str, Any] = {}
+        self.house: Optional[house_rules.HouseRules] = None
         self.next_clue = NEVER
         self.live_at = NEVER
         self.next_id = 1
@@ -204,6 +212,7 @@ class WhodunitWorld(ArenaWorld):
         kind = str(extra.get("twist") or "")
         self.twist = {"kind": kind, "on": False, "until": 0.0, "next": NEVER, "warn": 0.0}
         self.tws = {}                       # the twist's own state
+        self._open_house()
         self._twist_hook("reset")
         self.next_clue = NEVER
         for player in self.players.values():
@@ -213,6 +222,52 @@ class WhodunitWorld(ArenaWorld):
     def reset_player(self, player: Player) -> None:
         for key in ("wd_mind", "wd_stab_at", "wd_throw_at", "wd_clues", "wd_knife_out"):
             player.extra.pop(key, None)
+
+    # ======================================================== the house rules
+    # What a newer place brings of its own (app/game/worlds/areas/whodunit/):
+    # one object, made afresh for every case and asked by name.  Whatever it
+    # does not answer, the world's own twists and rules answer for it.
+    def _open_house(self) -> None:
+        """The place's own rules for the case about to start, and the place
+        itself as it was built: every door and floor that comes and goes
+        back the way the map has it."""
+        self.house = None
+
+        def find() -> None:
+            self.house = house_rules.load(self)
+        self._stage("house rules", find)
+        if self.house is not None:
+            for key, solid in (self.area.get("dynamic") or {}).items():
+                self.set_dynamic(key, bool(solid.get("on", True)))
+
+    def _house(self, asked: str, *args: Any) -> Any:
+        """Ask the place's own rules, if it brings any.  One that throws is
+        noted the way a tick stage that throws is -- the tests look there --
+        and the case goes on without its answer."""
+        if self.house is None:
+            return None
+        told: List[Any] = []
+
+        def ask() -> None:
+            told.append(getattr(self.house, asked)(*args))
+        self._stage("house rules: %s" % asked, ask)
+        return told[0] if told else None
+
+    def newer_place(self) -> bool:
+        """One of the places built since the first twelve."""
+        return all(entry[0] != self.area_id for entry in self.MAP.AREAS)
+
+    def _weapon(self, key: str, item: Dict[str, Any]) -> Dict[str, Any]:
+        """The knife (or the revolver) as this place has it.  A place can say
+        what its murders are done with -- ``extra["knife"]`` = {"name": "Ice
+        pick", "parts": [...]} -- which is the same blade in every way but
+        its looks."""
+        look = (self.area.get("extra") or {}).get(key)
+        if not look:
+            return item
+        dressed = dict(item, name=str(look.get("name") or item["name"]))
+        dressed["data"] = dict(item["data"], parts=[dict(p) for p in look["parts"]])
+        return dressed
 
     # ============================================================== roles
     def role(self, player: Player) -> str:
@@ -248,12 +303,12 @@ class WhodunitWorld(ArenaWorld):
         if role == "murderer":
             # the knife is a secret until it is drawn: everybody else is
             # told the murderer's hands are empty
-            self.set_loadout(player, [KNIFE], public=[], quiet=True)
+            self.set_loadout(player, [self._weapon("knife", KNIFE)], public=[], quiet=True)
             self.handle_slot(player, {"i": STOW_SLOT})
         elif role in ("detective", "hero"):
             # the revolver is on show to the guests -- but not to a murderer,
             # who has to work out who carries it (from a shot, say)
-            self.set_loadout(player, [REVOLVER], public=[], quiet=True)
+            self.set_loadout(player, [self._weapon("revolver", REVOLVER)], public=[], quiet=True)
             for other in self.players.values():
                 if other is not player and not self.is_murderer(other):
                     self._show_revolver(player, other)
@@ -284,7 +339,7 @@ class WhodunitWorld(ArenaWorld):
             return
         player.extra["wd_knife_out"] = out
         # what everybody else sees in the murderer's hand
-        shown: List[Any] = [KNIFE] if out else []
+        shown: List[Any] = [self._weapon("knife", KNIFE)] if out else []
         player.extra["public_loadout"] = shown + [None] * (catalog.HOTBAR_SIZE - len(shown))
         self.broadcast({"t": "aload", "id": player.pid, "hotbar": player.extra["public_loadout"]},
                        exclude=player.pid)
@@ -317,6 +372,7 @@ class WhodunitWorld(ArenaWorld):
 
     def on_player_ready(self, player: Player) -> None:
         super().on_player_ready(player)
+        self._house("ready", player)
         if self.is_murderer(player):
             return
         for other in self.players.values():
@@ -363,7 +419,7 @@ class WhodunitWorld(ArenaWorld):
         player.send({"t": "knock", "v": [round(vx, 2), round(vy, 2), round(vz, 2)]})
 
     def move_scale(self, player: Player) -> float:
-        if self.twist["on"]:
+        if self.twist["on"] or self.house is not None:
             own = self._twist_hook("move", player)
             if own is not None:
                 return float(own)
@@ -372,7 +428,23 @@ class WhodunitWorld(ArenaWorld):
     def held_still(self, player: Player) -> bool:
         if super().held_still(player):
             return True
+        if self.house is not None and self.phase == "active" and self.in_play(player) and \
+                self._house("held", player):
+            return True
         return bool(player.extra.get("wd_held", 0.0) > engine.now() and self.in_play(player))
+
+    def can_jump(self, player: Player) -> bool:
+        return super().can_jump(player) and self._house("jump", player) is not False
+
+    def bot_gravity(self, player: Player) -> float:
+        """How hard the place pulls on a bot's body (its map's ``gravity``,
+        which a person's browser already obeys, and what its rules say)."""
+        own = self._house("gravity", player)
+        return float(self.area.get("gravity") or 1.0) * (1.0 if own is None else float(own))
+
+    def bot_carried(self, brain) -> bool:
+        """A bot on a floor that is going somewhere: its body is the lift's."""
+        return self.house is not None and bool(self._house("carries", brain))
 
     def teleport(self, player: Player, pos: Sequence[float], yaw: Optional[float] = None) -> None:
         """Put ``player`` somewhere else at once (a fox fire's doing, the
@@ -411,6 +483,14 @@ class WhodunitWorld(ArenaWorld):
                     self.throw(player, normalise([float(v) for v in direction]))
                 except (TypeError, ValueError):
                     return
+        elif self.phase == "active" and self.in_play(player):
+            self._house("act", player, kind, message)
+
+    def use(self, player: Player, message: Dict[str, Any]) -> None:
+        """E: nothing here answers to it but a place's own rules (a lever, a
+        bell rope, a lift's button)."""
+        if self.phase == "active" and self.in_play(player):
+            self._house("use", player)
 
     def stab(self, player: Player, direction: Sequence[float]) -> bool:
         moment = engine.now()
@@ -519,7 +599,15 @@ class WhodunitWorld(ArenaWorld):
         return True
 
     # ============================================================== deaths
+    def guarded(self, murderer: Player, victim: Player) -> bool:
+        """Out of the knife's reach just now, by the place's own rules (in
+        the lantern's light, on the chapel step)."""
+        return bool(self._house("guard", murderer, victim))
+
     def _murder(self, murderer: Player, victim: Player, weapon: str) -> None:
+        if self.guarded(murderer, victim):
+            self._house("spared", murderer, victim)
+            return
         moment = engine.now()
         witnesses = self._witnesses(murderer, victim)
         self.apply_damage(victim, None, MAX_HEALTH * 3, weapon)
@@ -566,6 +654,8 @@ class WhodunitWorld(ArenaWorld):
             self.badge(shooter, "wd_close")
         if self.twist["on"]:
             self._twist_hook("caught", shooter, murderer)
+            if self.newer_place():
+                self.badge(shooter, "wd_twists")
         self.broadcast({"t": "wdx", "k": "caught", "by": shooter.username, "who": murderer.username,
                         "hero": self.role(shooter) == "hero"})
         self._event("wd_caught", shooter, "", who=murderer.username)
@@ -613,6 +703,8 @@ class WhodunitWorld(ArenaWorld):
                 other.send({"t": "wdx", "k": "gun"} if self.is_murderer(other) else
                            {"t": "wdx", "k": "gun", "p": self.gun["p"]})
             self._event("wd_gun", None, "", where=self._place(pos), dropped=True)
+        if self.phase == "active":
+            self._house("down", victim, weapon_name)
         self._check_end()
 
     def after_kill(self, killer: Optional[Player], victim: Player, weapon: str) -> None:
@@ -636,6 +728,7 @@ class WhodunitWorld(ArenaWorld):
             lo, hi = (self.area.get("extra") or {}).get("twist_every") or [35.0, 50.0]
             self.twist["next"] = moment + self.rng.uniform(lo, hi) * 0.7
         self.counts["rounds"] += 1
+        self._house("live", moment)
         self._broadcast_state()
 
     def round_tick(self, dt: float, moment: float) -> None:
@@ -645,6 +738,8 @@ class WhodunitWorld(ArenaWorld):
         self._step_knives(dt, moment)
         self._pickups(playing, moment)
         self._twist_tick(playing, moment, dt)
+        self._house("drive", playing, moment)
+        self._house("every", playing, moment, dt)
         if moment >= self.next_clue:
             self.next_clue = moment + self.rng.uniform(*CLUE_EVERY) * (1.3 if len(playing) < 5 else 1.0)
             self._spawn_clue()
@@ -688,6 +783,7 @@ class WhodunitWorld(ArenaWorld):
             # the case is over: the lights up, the doors open, the cells
             # unlocked before the results
             self._twist_stop(engine.now())
+        self._house("over", winner)
         for player in self.players.values():
             murders = int(self.round_stats.get(player.pid, {}).get("kills", 0))
             if murders and self.is_murderer(player):
@@ -780,13 +876,17 @@ class WhodunitWorld(ArenaWorld):
         if len(self.clues) >= live:
             return
         taken = [c["p"] for c in self.clues.values()]
-        options = [m for m in spots if all(math.dist(m["p"], t) > 10.0 for t in taken)]
+        options = [m for m in spots if all(math.dist(m["p"], t) > 10.0 for t in taken) and
+                   not self._house("closed", m["p"])]
         if not options:
             return
         mark = self.rng.choice(options)
         cid = self.next_id
         self.next_id += 1
-        self.clues[cid] = {"id": cid, "p": list(mark["p"]), "kind": self.rng.randrange(5)}
+        # (which of the place's clues it is: five of the world's own, or as
+        # many as a place with its own to find says it has)
+        kinds = int((self.area.get("extra") or {}).get("clue_kinds") or 5)
+        self.clues[cid] = {"id": cid, "p": list(mark["p"]), "kind": self.rng.randrange(kinds)}
 
     def _pickups(self, playing: List[Player], moment: float) -> None:
         for cid, clue in list(self.clues.items()):
@@ -819,6 +919,7 @@ class WhodunitWorld(ArenaWorld):
             self._stat(player, "burned")
             player.send({"t": "wdx", "k": "burned"})
             self.broadcast({"t": "wdx", "k": "clue", "id": clue["id"], "burn": 1}, exclude=player.pid)
+            self._house("clue", player, True)
             return
         self.case += 1
         self.counts["clues"] += 1
@@ -827,6 +928,7 @@ class WhodunitWorld(ArenaWorld):
         self.badge(player, "wd_clues")
         self.broadcast({"t": "wdx", "k": "clue", "id": clue["id"], "by": player.pid,
                         "case": self.case})
+        self._house("clue", player, False)
         if len(self.hints) < len(HINTS) and self.case >= self._hint_goal(len(self.hints)):
             self._hint(HINTS[len(self.hints)])
         self._broadcast_state()
@@ -885,7 +987,14 @@ class WhodunitWorld(ArenaWorld):
     #
     # so a new place's twist is a handful of methods (and the client's half
     # in static/js/worlds/whodunit_twists.js), nothing in the loop below.
+    # A place with rules of its own is asked first, stage by stage, by the
+    # same names; where it has nothing to say it falls back on these.
     def _twist_hook(self, stage: str, *args: Any) -> Any:
+        if self.house is not None:
+            return self._house(stage, *args)
+        return self._kind_hook(stage, *args)
+
+    def _kind_hook(self, stage: str, *args: Any) -> Any:
         kind = self.twist.get("kind") or ""
         if not kind:
             return None
@@ -908,8 +1017,16 @@ class WhodunitWorld(ArenaWorld):
                 length = float(extra.get("twist_for") or 6.0)
                 tw.update({"on": True, "until": moment + length, "warn": 0.0, "since": moment})
                 self.counts["twists"] += 1
-                self._twist_hook("start", moment)
-                self.broadcast({"t": "wdx", "k": "twist", "twist": kind, "on": True, "for": length})
+                said = {"t": "wdx", "k": "twist", "twist": kind, "on": True, "for": length}
+                if self.house is None:
+                    self._twist_hook("start", moment)
+                    self.broadcast(said)
+                else:
+                    # a place with rules of its own may have something to say
+                    # as it begins: that it has begun comes first
+                    self.house.count("twists")
+                    self.broadcast(said)
+                    self._twist_hook("start", moment)
                 self._broadcast_state()
         else:
             self._twist_hook("tick", playing, moment, dt)
@@ -1475,7 +1592,7 @@ class WhodunitWorld(ArenaWorld):
 
     def sight(self) -> float:
         """How far anybody can see right now (the lights, the fog)."""
-        if self.twist["on"] and self.twist["kind"] in DARK_TWISTS:
+        if self.twist["on"] and (self.twist["kind"] in DARK_TWISTS or getattr(self.house, "DARK", False)):
             return SIGHT_DIM
         return SIGHT
 
@@ -1483,14 +1600,15 @@ class WhodunitWorld(ArenaWorld):
         """How far somebody at ``a`` can make out somebody at ``b`` right now:
         the place's own sight, or what its twist says (a spotlight, a
         sandstorm outside but not in)."""
-        if self.twist["on"]:
+        if self.twist["on"] or self.house is not None:
             own = self._twist_hook("sight", a, b)
             if own is not None:
                 return float(own)
         return self.sight()
 
     def masked(self) -> bool:
-        return self.twist["on"] and self.twist["kind"] == "masks"
+        """Nobody can tell who anybody is: every face the same."""
+        return (self.twist["on"] and self.twist["kind"] == "masks") or bool(self._house("masked"))
 
     # ================================================================ chat
     def handle_chat(self, player: Player, message: Dict[str, Any]) -> None:
@@ -1568,11 +1686,18 @@ class WhodunitWorld(ArenaWorld):
         goal = self._hint_goal(len(self.hints)) if len(self.hints) < len(HINTS) else self.case
         prev = self._hint_goal(len(self.hints) - 1) if self.hints else 0
         tw = self.twist
-        return {"wd": {"case": self.case, "goal": goal, "prev": prev, "hints": list(self.hints),
-                       "alive": alive, "guests": len(self.roles),
-                       "twist": tw["kind"], "on": bool(tw["on"]),
-                       "left": round(max(0.0, tw["until"] - engine.now()), 1) if tw["on"] else 0,
-                       "gun": bool(self.gun)}}
+        out = {"case": self.case, "goal": goal, "prev": prev, "hints": list(self.hints),
+               "alive": alive, "guests": len(self.roles),
+               "twist": tw["kind"], "on": bool(tw["on"]),
+               "left": round(max(0.0, tw["until"] - engine.now()), 1) if tw["on"] else 0,
+               "gun": bool(self.gun)}
+        own = self._house("state")
+        if own is not None:
+            out["pl"] = own             # the place's own: a tide's height, a door that is down
+        rides = self._house("riding")
+        if rides:
+            out["rd"] = rides           # its floors that move, and where they have got to
+        return {"wd": out}
 
     def snapshot_extra(self) -> Any:
         if self.phase not in ("active", "setup"):
@@ -1603,6 +1728,7 @@ class WhodunitWorld(ArenaWorld):
                                if p is not player and self.is_murderer(p)]
         elif role in ("detective", "hero"):
             out["reload"] = round(max(0.0, player.reload_until - moment), 1)
+        self._house("me", player, out)
         return out
 
     def score_row(self, player: Player, row: Dict[str, Any]) -> None:
@@ -1784,11 +1910,13 @@ class WhodunitWorld(ArenaWorld):
         p = brain.p
         if not self.in_play(p):
             return
+        if self._house("aboard", p):
+            return                          # on the lift: nothing to decide till it is there
         if self._unperch(brain):
             return
         role = self.role(p)
-        if self._twist_hook("bot", brain, role):
-            return                          # the twist has this bot's turn
+        if self._twist_hook("bot", brain, role) or self._house("fancies", brain, role):
+            return                          # the twist (or the lift) has this bot's turn
         if role == "murderer":
             self._bot_murderer(brain)
         elif role in ("detective", "hero"):
@@ -1828,6 +1956,8 @@ class WhodunitWorld(ArenaWorld):
         end?  A corner or two of a house has none on their map (the strip of
         the crypt between its wall and the tombs, the bottom of the crypt
         stair): a bot sent there walks to the spot over it and stands."""
+        if self._house("closed", q):
+            return False                    # the place says it is shut just now
         nav = getattr(self.host, "nav", None)
         if nav is None or not nav.ready:
             return True
@@ -2657,6 +2787,8 @@ class WhodunitWorld(ArenaWorld):
         for rank, (d, _pid, other) in enumerate(near):
             if d > 140.0:
                 break
+            if self.guarded(p, other):
+                continue
             # only the nearest few are worth looking round for witnesses
             alone = 1.0 if rank < 6 and self._alone(other, p) else 0.0
             s = -d + alone * 60.0 * (0.5 + self.pct("stealth"))
@@ -2709,6 +2841,8 @@ class WhodunitWorld(ArenaWorld):
         lines = ["You are playing Whodunit, a murder mystery: one guest is secretly the murderer, "
                  "one the detective; innocents pick up clues and try to survive."]
         lines.append("Case file: %d clues, hints so far: %s." % (self.case, ", ".join(self.hints) or "none"))
+        if self.house is not None:
+            lines += list(self._house("context") or ())
         return lines
 
     def bot_me(self, brain) -> Dict[str, Any]:
@@ -2730,7 +2864,7 @@ class WhodunitWorld(ArenaWorld):
             ("murderers get caught", c["caught"] >= 1, c["caught"]),
             ("clues fill the case file", c["clues"] >= 6, c["clues"]),
             ("the case file gives hints", c["hints"] >= 1, c["hints"]),
-        ]
+        ] + house_rules.selftests(self, result)
 
 
 WORLD_CLASS = WhodunitWorld

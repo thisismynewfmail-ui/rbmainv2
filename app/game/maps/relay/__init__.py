@@ -12,6 +12,10 @@ map's list).  Ironvale stays where it always was, at the origin; the others
 sit on the z axis either side of it, so the line every map is mirrored
 about is the world's own x = 0 -- which is what lets ``tools/mapcheck.py``
 hold the whole rotation to the mirror at once.
+
+A map is a module of this package, imported by its name when the rotation is
+built and not before, so one that is half written is nobody's trouble but its
+own; which maps there are is :func:`areas.rotation`.
 """
 from __future__ import annotations
 
@@ -43,9 +47,9 @@ IRONVALE_INTRO = [
 def _load() -> None:
     """Import the area modules (late, so a broken one names itself)."""
     import importlib
-    from .areas import ORDER
+    from .areas import rotation
     del AREAS[1:]
-    for area_id, name in ORDER:
+    for area_id, name in rotation():
         module = importlib.import_module("%s.%s" % (__name__, area_id))
         AREAS.append((area_id, module, name))
 
@@ -85,7 +89,9 @@ def _ironvale(root: MapBuilder) -> Dict[str, Any]:
 
 
 def build() -> Dict[str, Any]:
+    from .areas import cards
     _load()
+    newer = cards()
     root = MapBuilder("Blackout Relay")
     records = [_ironvale(root)]
     first = records[0]
@@ -98,6 +104,12 @@ def build() -> Dict[str, Any]:
         area = kit.RelayArea(root, area_id, name, 0.0, offset(index), hx, hz, module.SKY,
                              module.AMBIENT, module.GROUND, fog=getattr(module, "FOG", 800.0))
         module.build(area)
+        card = newer.get(area_id)
+        if card is not None:
+            # a newer map's round is as long as its card says, so that the
+            # sleeping rounds and the live ones cannot disagree about it
+            area.captures_to_win = int(card.get("captures", area.captures_to_win))
+            area.round_seconds = 60.0 * float(card.get("minutes", area.round_seconds / 60.0))
         record = area.finish()
         kill_y = min(kill_y, record["kill_y"])
         records.append(record)

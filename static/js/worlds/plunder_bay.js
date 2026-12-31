@@ -62,10 +62,13 @@
   };
   /* The newer islands' twists (app/game/worlds/plunder_twists.py) bring
      their own drawing, messages and words: static/js/worlds/plunder_bay_twists.js
-     registers each one here -- PBTwists.register(kind, {text, npcKinds,
-     map, reset, message, blast, draw, drawNpc, downText, afterStep,
-     moveScale, prompt, startShake}) -- and the plugin hands it the island's
-     state through ``api`` (below). */
+     (or, for an island built since, its own script beside it in
+     plunder_bay/) registers each one here -- PBTwists.register(kind, {text,
+     npcKinds, map, reset, leave, message, blast, draw, drawNpc, drawLoot,
+     downText, afterStep, moveScale, canJump, jumpScale, gravityScale,
+     canFire, canUse, prompt, hud, nameTag, avatarParts, hidden, camera,
+     thirdPerson, startShake}) -- and the plugin hands it the island's state
+     through ``api`` (below). */
   var EXT = global.PBTwists = global.PBTwists || { kinds: {}, register: function (kind, def) { this.kinds[kind] = def; } };
   var NPC_KINDS = ['tentacle', 'redcoat', 'skeleton'];
 
@@ -168,13 +171,14 @@
     var rigCtx = {
       players: function () {
         var out = [];
+        var cr = ax.cr || {};
         if (client.myId && client.local && client.local.alive !== false) {
-          out.push({ id: client.myId, pos: client.local.pos, team: client.myTeam, me: true });
+          out.push({ id: client.myId, pos: client.local.pos, team: client.myTeam, me: true, carry: KINDS[cr[client.myId]] || '' });
         }
         Object.keys(client.players || {}).forEach(function (id) {
           var pl = client.players[id];
           if (pl && pl.pos && pl.alive !== false && String(id) !== String(client.myId)) {
-            out.push({ id: id, pos: pl.pos, team: pl.team });
+            out.push({ id: id, pos: pl.pos, team: pl.team, carry: KINDS[cr[id]] || '' });
           }
         });
         return out;
@@ -195,10 +199,29 @@
       },
       physics: function () { return client.physics || null; },
       twist: function () { return twist; },
+      // what the island's twist says of itself on the snapshots, and its
+      // creatures: scenery that goes along with it reads these
+      tw: function () { return ax.tw || null; },
+      npcs: function () { return npcs; },
+      // the game's own sparks and smoke
+      particles: function () { return client.particles || null; },
       // the sea's height right now (the tide moves it): rigs that float on
       // it (spec.tide) ride up and down with it
       water: function () { return waterLevel(); }
     };
+    /* What happens in the haul reaches the scenery too, as a rig's
+       ``event``: round_start, twist_warn / twist_on / twist_off, idol,
+       dig (a chest is up), loot (something banked, at the hold), cannon
+       (fired) and boom (it, or any ring, came down), ride (somebody is off
+       on one), and the rest under their own names -- the island's own
+       ``tw_...`` messages among them. */
+    var TOLD = { go: 'round_start', warn: 'twist_warn', blast: 'boom', dug: 'dig', bank: 'loot' };
+    function tell(msg) {
+      if (!rigs.length || !global.Rigs || !msg.k) return;
+      if (msg.k === 'bank' && holds[msg.team]) msg.p = holds[msg.team].p;
+      if (msg.k === 'cannon') msg.p = msg.a;
+      global.Rigs.notify(rigs, msg.k === 'twist' ? (msg.on ? 'twist_on' : 'twist_off') : (TOLD[msg.k] || msg.k), msg, rigCtx);
+    }
     function eye() {
       var cam = client.cameraPosition ? client.cameraPosition() : null;
       return cam && cam.eye ? cam.eye : client.local.pos;
@@ -209,6 +232,12 @@
       return def || null;
     }
     function known(kind) { return !!(TWISTS[kind] || EXT.kinds[kind]); }
+    /* One of the things a newer twist may have a say in (undefined: it has
+       not, and everything is as it always is). */
+    function asked(name) {
+      var X = ext();
+      return X && X[name] ? X[name](api) : undefined;
+    }
     /* A twist's words, as this island tells it (extra.twist_text). */
     function twistInfo(kind) {
       var base = TWISTS[kind] || (EXT.kinds[kind] && EXT.kinds[kind].text) || {};
@@ -281,6 +310,9 @@
       nameOf: nameOf, teamOf: teamOf, playAt: playAt, waterLevel: waterLevel, eye: eye, info: twistInfo,
       twist: function () { return twist; }, ex: function () { return ex; }, pb: function () { return pb; },
       ax: function () { return ax; }, items: function () { return items; }, npcs: function () { return npcs; },
+      tw: function () { return ax.tw || {}; }, points: function () { return pts; },
+      riding: function () { return rides ? rides.riding() : null; },
+      holds: function () { return holds; }, cannons: function () { return cannons; },
       centre: function () { return centre; }, style: function () { return style; },
       physics: function () { return client.physics || null; },
       /* a ring about to come down: {at, r, until, kind, colour} */
@@ -297,8 +329,13 @@
       particles: function () { return client.particles || null; }
     };
 
+    // the island's rides (plunder_bay_rides.js): your own body on one of them
+    var rides = global.PBRides ? global.PBRides.rider(client, function (kind) { arena.send(kind); }, now) : null;
+
     // ---------------------------------------------------------- the map
     function loadMap(map) {
+      var was = ext();
+      if (was && was.leave) was.leave(api);
       var mk = (map && map.markers) || {};
       ex = mk.extra || {};
       pts = mk.points || {};
@@ -312,7 +349,11 @@
       vortex = ex.vortex ? [ex.vortex[0] + centre[0], ex.vortex[1], ex.vortex[2] + centre[2]] : null;
       vortexR = ex.vortex_r || 26;
       style = ex.style || {};
+      if (rides) rides.map(ex.rides);
       reset();
+      // (as tools/areacheck.js hands them to a rig on the bench)
+      rigCtx.centre = centre;
+      rigCtx.map = map;
       rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
       var X = ext();
       if (X && X.map) X.map(api);
@@ -325,6 +366,7 @@
       twist = { kind: ex.twist || '', on: false, until: 0 };
       cannonReady = {}; shakeUntil = 0;
       act = { k: '', start: 0 };
+      if (rides) rides.reset();
       lastRole = ''; lastSide = '';
       arena.side('');
       arena.setHold(null);
@@ -365,6 +407,7 @@
     }
 
     function afterStep(local, result, dt) {
+      if (rides && rides.step(local, result)) return;     // carried: nothing here has hold of you
       var X = ext();
       if (X && X.afterStep && local.alive !== false) X.afterStep(local, result, dt, api);
       if (vortex && twist.on && twist.kind === 'maelstrom' && local.alive !== false && local.pos[1] < waterLevel() + 0.5) {
@@ -384,6 +427,14 @@
     }
 
     // ---------------------------------------------------------- drawing
+    /* One piece of treasure, as it looks on this island: a newer twist may
+       dress it for the place (its ``drawLoot``: true once it has). */
+    function loot(r, kind, x, y, z, yaw, s, id, time) {
+      var X = ext();
+      if (X && X.drawLoot && X.drawLoot(r, kind, x, y, z, yaw, s, id, time, api)) return;
+      drawLoot(r, kind, x, y, z, yaw, s, id, time);
+    }
+
     function drawItems(r, time) {
       var w = waterLevel();
       Object.keys(items).forEach(function (key) {
@@ -391,7 +442,7 @@
         var bob = it.kind === 'idol' ? 0.6 + Math.sin(time * 1.6) * 0.3 : 0.25 + Math.sin(time * 2.2 + id) * 0.18;
         var spin = it.kind === 'chest' ? hash(id) * 6.28 : time * 0.9 + id;
         var scale = it.kind === 'idol' ? 1.25 : (it.kind === 'chest' ? 1.0 : 1.05);
-        drawLoot(r, it.kind, p[0], p[1] + (it.kind === 'chest' ? 0 : bob), p[2], spin, scale, id, time);
+        loot(r, it.kind, p[0], p[1] + (it.kind === 'chest' ? 0 : bob), p[2], spin, scale, id, time);
         // a glint to find it by, and a pillar of light over the idol
         var glint = 0.5 + 0.5 * Math.sin(time * 3 + id * 1.7);
         put(r, 'cyl', p[0], p[1] + 0.05, p[2], 0, 0, 0, 3.0, 0.04, 3.0, LOOT[it.kind].colour, 0.22 + 0.15 * glint, 2, 0.8);
@@ -438,7 +489,7 @@
         }
         if (TWO_HANDS[kind]) return;            // in their hands, as their kit
         if (mine && !client.thirdPerson) return;
-        drawLoot(r, kind, pos[0], pos[1] + 6.4 + Math.sin(time * 3 + id) * 0.15, pos[2], time * 1.5, 0.6, id, time);
+        loot(r, kind, pos[0], pos[1] + 6.4 + Math.sin(time * 3 + id) * 0.15, pos[2], time * 1.5, 0.6, id, time);
       });
     }
 
@@ -449,7 +500,7 @@
         var age = t - f.t0;
         if (age > f.T + 0.6) { delete flights[key]; return; }
         var p = age >= f.T && f.to ? f.to : arcAt(f, age);
-        drawLoot(r, f.kind, p[0], p[1], p[2], time * 6 + id, f.kind === 'chest' ? 0.9 : 0.85, id, time);
+        loot(r, f.kind, p[0], p[1], p[2], time * 6 + id, f.kind === 'chest' ? 0.9 : 0.85, id, time);
         if (client.particles && Math.random() < 0.5) {
           client.particles.spawn({ p: [p[0], p[1] + 0.6, p[2]], v: [0, 0, 0], life: 0.4, size: 0.4, grow: -0.6,
             gravity: 0, spin: 3, blend: 'add', shape: 'spark', colors: ['#fff3b0', '#ffd040'] });
@@ -458,7 +509,7 @@
       // anything in the air we never saw leave (joined since)
       (ax.fl || []).forEach(function (e) {
         if (flights[e[0]]) return;
-        drawLoot(r, KINDS[e[1]] || 'pouch', e[2], e[3], e[4], time * 6, 0.85, e[0], time);
+        loot(r, KINDS[e[1]] || 'pouch', e[2], e[3], e[4], time * 6, 0.85, e[0], time);
       });
     }
 
@@ -517,7 +568,9 @@
         var n = npcs[id];
         if (!n) {
           var X0 = ext(), own = X0 && X0.npcKinds && X0.npcKinds[e[1]];
-          n = npcs[id] = { kind: own || NPC_KINDS[e[1]] || 'redcoat', p: [e[2], e[3], e[4]], yaw: e[5], born: t };
+          // (a creature of an island's own comes under its own name)
+          n = npcs[id] = { kind: own || (typeof e[1] === 'string' ? e[1] : NPC_KINDS[e[1]]) || 'redcoat', p: [e[2], e[3], e[4]],
+                           yaw: e[5], born: t };
         }
         n.tp = [e[2], e[3], e[4]];
         n.tyaw = e[5];
@@ -918,9 +971,9 @@
 
     function stepHold() {
       if (!act.k || !inPlay()) { if (act.shown) { arena.setHold(null); act.shown = false; } return; }
-      var span = act.k === 'dig' ? DIG_SECONDS : RAID_SECONDS;
+      var span = act.need || (act.k === 'dig' ? DIG_SECONDS : RAID_SECONDS);
       var frac = Math.min(1, (now() - act.start) / span);
-      arena.setHold(frac, act.k === 'dig' ? 'DIGGING' : 'ROBBING THEIR HOLD');
+      arena.setHold(frac, act.label || (act.k === 'dig' ? 'DIGGING' : 'ROBBING THEIR HOLD'));
       act.shown = true;
     }
 
@@ -999,16 +1052,23 @@
         out.bars.push({ label: twistInfo(twist.kind).chip, value: Math.min(1, left / 30), colour: twistInfo(twist.kind).colour,
                         text: Math.ceil(left) + 's' });
       }
+      var XH = ext();
+      if (XH && XH.hud) XH.hud(out, api);
       return out;
     }
 
     function prompt() {
       if (!inPlay()) return undefined;
       var me = myPos(), kind = carrying(), team = myTeam();
+      var on = rides && rides.riding();
+      if (on) return on.drop ? 'Jump: let go' : '';
       var XP = ext(), said = XP && XP.prompt ? XP.prompt(api) : '';
       if (said) return said;
+      var pad = rides && rides.pad(me);
+      if (pad && !pad.auto) return 'E: ' + (pad.verb || 'Take ' + (pad.name || 'the ride'));
       if (act.k === 'dig') return 'Digging -- keep holding E';
       if (act.k === 'raid') return 'Robbing their hold -- keep holding E';
+      if (act.k === 'own') return 'Keep holding E';
       var c = myCannon();
       if (c >= 0 && !kind) {
         var left = (cannonReady[c] || 0) - now();
@@ -1075,6 +1135,11 @@
       pbi: function (msg) { takeItems(msg); },
       pbx: function (msg) {
         var k = msg.k, me = client.myId, t = now(), info, pos;
+        tell(msg);
+        if (k === 'ride' || k === 'unride') {
+          if (rides) rides.message(msg);
+          return;
+        }
         if (k && k.indexOf('tw_') === 0) {
           var XM = ext();
           if (XM && XM.message) XM.message(msg, api);
@@ -1290,16 +1355,17 @@
       onSnapshot: function (msg) { ax = msg.ax || {}; },
       onMe: function (me) {
         var k2 = me.act || '';
-        if (k2 !== act.k) {
+        if (k2 !== act.k || (me.label || '') !== (act.label || '')) {
           act.k = k2;
-          var span = k2 === 'dig' ? DIG_SECONDS : RAID_SECONDS;
+          act.need = me.need || 0; act.label = me.label || '';
+          var span = act.need || (k2 === 'dig' ? DIG_SECONDS : RAID_SECONDS);
           act.start = now() - (me.frac || 0) * span;
         }
         roleChip();
       },
       onPhase: function (msg) {
         if (msg.phase === 'setup') { twist.on = false; act.k = ''; roleChip(); }
-        if (msg.phase !== 'active') { arena.side(''); lastSide = ''; arena.setHold(null); }
+        if (msg.phase !== 'active') { arena.side(''); lastSide = ''; arena.setHold(null); if (rides) rides.reset(); }
       },
       onEnd: function (msg) {
         twist.on = false;
@@ -1312,13 +1378,18 @@
         else if (msg.winner) client.hud.toast('The ' + esc(arena.teamName(msg.winner)) + ' take the haul');
       },
       goLine: function () { return 'Haul the treasure home -- and cut down anybody who tries to take it!'; },
-      canFire: function (stats) { return arena.phase === 'active' && !(stats && stats.kind === 'pb_carry'); },
+      canFire: function (stats) {
+        return arena.phase === 'active' && !(stats && stats.kind === 'pb_carry') && asked('canFire') !== false;
+      },
       // everybody fights with their own hotbar: only a chest or the idol in
       // both hands is the world's own (and it does not fire)
       isCustom: function (stats) { return !!(stats && stats.kind === 'pb_carry'); },
       localFire: function () { return true; },
       useDown: function () {
         if (!inPlay()) return false;
+        if (rides && rides.riding()) return true;
+        // something of the island's own, or a ride: the server's to say
+        if (asked('canUse') || (rides && rides.pad(myPos()))) return false;
         var kind = carrying();
         var c = myCannon();
         if (c >= 0 && !kind) {
@@ -1348,6 +1419,18 @@
       },
       moveScale: moveScale,
       afterStep: afterStep,
+      // what a newer island's twist may do to a body -- your own, or how
+      // anybody's is drawn
+      canJump: function () { return rides && rides.riding() ? false : asked('canJump'); },
+      jumpScale: function () { return asked('jumpScale'); },
+      gravityScale: function () { return asked('gravityScale'); },
+      camera: function () { return asked('camera'); },
+      thirdPerson: function () { return asked('thirdPerson'); },
+      hidden: function (player) { var X = ext(); return X && X.hidden ? X.hidden(player, api) : undefined; },
+      avatarParts: function (player, parts, self) {
+        var X = ext();
+        return X && X.avatarParts ? X.avatarParts(player, parts, self, api) : undefined;
+      },
       jolt: function () {
         var left = shakeUntil - now();
         if (left <= 0) return null;
@@ -1378,6 +1461,8 @@
       },
       nameTag: function (player) {
         if (arena.phase !== 'active') return null;
+        var XT = ext(), said = XT && XT.nameTag ? XT.nameTag(player, api) : null;
+        if (said) return said;
         var code = (ax.cr || {})[String(player.id)];
         if (code === undefined) return null;
         var kind = KINDS[code] || 'pouch';

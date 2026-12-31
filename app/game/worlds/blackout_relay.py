@@ -28,6 +28,12 @@ length (Ironvale's long valley keeps its five captures and half an hour; the
 rest are first to three in fifteen minutes).  A client is only ever sent the
 map being played.
 
+**What a map may add.**  Two things, both in the map's own files and neither of
+them a change to the game: *rides* (relay_rides.py), short cuts that carry you
+along a line -- a geyser, a zipline -- and that the bots take as well; and
+whatever is its own (areas/blackout_relay/): *moments*, when something happens
+on the map to everybody at once, and, for a map that needs them, rules.
+
 Everything else -- the flags themselves, pickups, returns, the shuffle vote
 -- is inherited from :class:`CaptureTheFlag` unchanged.
 """
@@ -36,11 +42,16 @@ from __future__ import annotations
 import math
 import os
 import random
+import re
 import time
+import traceback
 from typing import Any, Dict, List, Optional
 
+from ... import config
 from ..instance import Player, now
 from ..maps import relay as relay_maps
+from . import relay_rides
+from .areas import blackout_relay as own_rules
 from .capture_the_flag import CaptureTheFlag, Flag
 
 WAVE_SECONDS = 5.0          # deploy every five seconds...
@@ -51,6 +62,9 @@ ESCORT_EVERY = 40           # ticks between escort payouts (two seconds)
 ESCORT_POINTS = 2
 DEFENCE_RADIUS = 60.0       # a kill this close to your own flag is a defence
 DEFENCE_POINTS = 5
+# what a map's own rules hear about (areas/blackout_relay/: RelayRules.event)
+OWN_EVENTS = ("flag_take", "flag_drop", "flag_return", "flag_capture", "lockdown",
+              "overtime", "sudden_death")
 
 
 class BlackoutRelay(CaptureTheFlag):
@@ -84,6 +98,8 @@ class BlackoutRelay(CaptureTheFlag):
         self.captures = {"red": 0, "blue": 0}
         self.flags: Dict[str, Flag] = {}
         self.outposts: Dict[str, List[Dict[str, Any]]] = {}
+        self.rides = relay_rides.Rides(self)
+        self.own_error = ""
         self._arm_area()
         self.round_ends = now() + self.round_seconds
         self.phase = "active"
@@ -126,6 +142,14 @@ class BlackoutRelay(CaptureTheFlag):
                                    type(self).captures_to_win)
         self.round_seconds = float(markers.get("round_seconds") or
                                    type(self).round_seconds)
+        self.rides.arm(self.area)
+        self.own = own_rules.load(self, self.area)
+        self.own_started = False
+
+    def elapsed(self) -> float:
+        """How long this round has been going, by its own clock (so a round
+        that was asleep is as far in as it had got; overtime counts on)."""
+        return self.round_seconds - (self.round_ends - now())
 
     def map_payload(self, player: Optional[Player] = None) -> Dict[str, Any]:
         cached = self._payloads.get(self.area_id)
@@ -243,15 +267,100 @@ class BlackoutRelay(CaptureTheFlag):
             "area_name": self.area["name"],
             "next_area": self.next_area_id,
         })
+        # what is this map's own, for the maps that have any
+        moments, own = self.own.moments(), self.ask_own("state")
+        if moments:
+            state["moments"] = moments
+        if own:
+            state["own"] = own
         return state
 
     def on_tick(self, dt: float) -> None:
         super().on_tick(dt)
+        self.rides.tick(now())
         if self.phase != "active":
             return
         self.update_lockdown()
         if self.tick_count % ESCORT_EVERY == 0:
             self.pay_escorts()
+        if not self.own_started:
+            self.own_started = True
+            self.ask_own("start")
+        self.ask_own("step", dt, now())
+
+    # ------------------------------------------------- the rides, the map's own
+    def ask_own(self, hook: str, *args: Any) -> Any:
+        """One of the hooks of the map's own rules (areas/blackout_relay/):
+        none is called before ``start`` has been, and one that throws puts the
+        rules aside there and then, so that no map's odd idea can stop a flag
+        being taken -- the round goes on by the usual rules, and says why."""
+        if not self.own_started:
+            return None
+        try:
+            return getattr(self.own, hook)(*args)
+        except Exception as exc:
+            self.own_error = "%s: %r" % (hook, exc)
+            traceback.print_exc()
+            own_rules.set_aside(self)
+            return None
+
+    def handle_input(self, player: Player, message: Dict[str, Any]) -> None:
+        if self.rides.holds(player):
+            # carried: where they are is the ride's to say
+            with self.lock:
+                self.rides.look(player, message, now())
+            return
+        super().handle_input(player, message)
+
+    def on_action(self, player: Player, message: Dict[str, Any]) -> None:
+        if message.get("k") == "down":
+            self.rides.down(player, now())
+        else:
+            self.ask_own("action", player, message)
+
+    def on_ride(self, player: Player, ride: Dict[str, Any]) -> None:
+        self.ask_own("rode", player, ride)
+
+    def push_event(self, kind: str, **data: Any) -> None:
+        super().push_event(kind, **data)
+        if kind in OWN_EVENTS:
+            self.ask_own("event", kind, data)
+
+    def bot_carried(self, brain) -> bool:
+        return self.rides.carries(brain)
+
+    def bot_errand(self, brain) -> bool:
+        return bool(self.ask_own("errand", brain))
+
+    def selftest(self, result: Dict[str, Any]) -> List[Any]:
+        """What tools/areacheck.py asks of this world after bots have played a
+        map: (what, ok, detail)."""
+        area = self.areas[result["areas"][0]] if result.get("areas") else self.area
+        markers = area.get("markers") or {}
+        said = list(self.ask_own("selftest", result) or [])
+        out: List[Any] = [("the map's own rules loaded and held", not self.own_error, self.own_error)]
+        need = {"flag": 1, "muster": 4, "outpost": 4}
+        short = ["%s %s: %d" % (team, what, have) for team in self.team_names() for what, least in need.items()
+                 for have in [len(markers.get("%s_%s" % (what, team)) or []) if what != "flag" else
+                              int("flag_" + team in markers)] if have < least]
+        out.append(("both teams have a flag, four musters or more and four outposts", not short, short or ""))
+        weather = (area.get("extra") or {}).get("weather") or []
+        weather = [weather] if isinstance(weather, str) else list(weather)
+        scripts = ""
+        for name in ("blackout_relay.js", "blackout_relay/%s.js" % area["id"]):
+            try:
+                scripts += (config.STATIC_DIR / "js" / "worlds" / name).read_text(encoding="utf-8")
+            except OSError:
+                pass
+        unknown = [w for w in weather if not re.search(
+            r"(?m)^\s+%s:\s+\{ n:|BlackoutRelay\.weather\(\s*['\"]%s['\"]" % (w, w), scripts)]
+        out.append(("the client knows the weather it asks for", not unknown, unknown or ", ".join(weather)))
+        if markers.get("rides"):
+            wrong = relay_rides.problems(self, area)
+            out.append(("the rides are clear, fair and lead somewhere", not wrong, wrong[:4] or ""))
+            out.append(("the bots take the rides", sum(self.rides.taken.values()) > 0,
+                        ", ".join("%s %d" % kv for kv in sorted(self.rides.taken.items()))))
+        return out + said
 
     def update_lockdown(self) -> None:
         for team, flag in self.flags.items():
@@ -292,6 +401,7 @@ class BlackoutRelay(CaptureTheFlag):
         # who was carrying is only knowable before the base class drops it
         carrying = any(flag.carrier == victim.pid for flag in self.flags.values())
         super().on_kill(killer, victim, weapon_name)
+        self.ask_own("killed", killer, victim)
         if killer is None or killer is victim:
             return
         self.badge(killer, "br_kills")

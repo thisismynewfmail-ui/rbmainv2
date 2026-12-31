@@ -1,13 +1,21 @@
-"""Rail Rivals -- four frontier lines, two rival companies, one gold race.
+"""Rail Rivals -- two rival companies, one gold race, a railroad for every
+round of it.
 
 Each area is a complete railroad of its own: two tracks from the west end
 to the east end that cross in the middle (see rails.py), with the starting
 yards, the depots, the brake levers, the coal and the terminus on each.
+
+The first seventeen are listed here.  Every line built since is a module of
+its own beside them that nothing here names: its card
+(app/models/world_areas/rail_rivals/<line>.py) says what it is called, and
+the ORDER beside the card puts it in the rotation, on the web and here alike.
 """
 from __future__ import annotations
 
-from typing import Any, Dict
+import importlib
+from typing import Any, Dict, List, Tuple
 
+from .....models import world_areas
 from ..kit import build_world
 from . import (bayou, dustbowl, firemountain, goldspike, gusher, highland, lantern, longhorn, nightmarket,
                pelican, redcentre, redrock, sidewinder, silverpine, thunder, union, zigzag)
@@ -36,5 +44,13 @@ AREAS = [
 ]
 
 
+def newer() -> List[Tuple[str, Any, str]]:
+    """The lines built since, as AREAS lists the others.  Each module is
+    found by its name, and only now that the map is being built, so one that
+    is half written is nobody's trouble but its own."""
+    return [(area_id, importlib.import_module("%s.%s" % (__name__, area_id)), name)
+            for area_id, name in world_areas.names("rail_rivals")]
+
+
 def build() -> Dict[str, Any]:
-    return build_world("Rail Rivals", "payload_race", AREAS)
+    return build_world("Rail Rivals", "payload_race", AREAS + newer())

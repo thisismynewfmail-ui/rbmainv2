@@ -5939,7 +5939,13 @@
     emblem(name, fn);
     if (Textures.emblems.indexOf(name) < 0) Textures.emblems.push(name);
   };
-  Textures.registerPainter = function (name, fn) { painter(name, fn); };
+  Textures.registerPainter = function (name, fn) {
+    painter(name, fn);
+    // one a map's own script brings (static/js/worlds/<world>/<map>.js) is
+    // that map's scenery: its cell is given back when the round moves on
+    var from = global.document && document.currentScript && document.currentScript.src;
+    if (from && /\/worlds\/[a-z0-9_]+\/[a-z0-9_]+\.js/.test(from)) Textures.scenery[name] = true;
+  };
   Textures.ink = { inked: inked, stroked: stroked, poly: poly, circlePath: circlePath,
                    CREAM: CREAM, INK: INK };
   /* Draw an emblem onto any 2D context, ``size`` pixels square. */
@@ -6030,15 +6036,18 @@
     return slot;
   }
 
-  /* Give back every sign's cell.  A world that swaps its whole map (Last
-     Light moves to a new area every round) calls this before building the
-     new one, so four areas' worth of signage never has to fit in the atlas
-     at once.  Whatever is still on screen asks for its sign again and gets
-     it repainted. */
+  /* Give back every sign's cell, and those of the patterns a map's own
+     script paints (tiles, murals, coats of its own).  A world that swaps its
+     whole map calls this before building the new one, so a long rotation's
+     worth of signage never has to fit in the atlas at once.  Whatever is
+     still on screen asks for its sign again and gets it repainted. */
   Textures.freeCells = [];
+  Textures.scenery = {};
   Textures.dropSigns = function () {
     Object.keys(Textures.slots).forEach(function (key) {
-      if (key.indexOf('decal:t~') !== 0) return;
+      if (key.indexOf('decal:') !== 0) return;
+      var name = key.slice(6);
+      if (name.indexOf('t~') !== 0 && !Textures.scenery[name]) return;
       Textures.freeCells.push(Textures.slots[key].index);
       delete Textures.slots[key];
     });

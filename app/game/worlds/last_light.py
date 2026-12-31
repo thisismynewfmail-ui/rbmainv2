@@ -24,6 +24,13 @@ once.
 come back every wave, and in every area one noise-maker -- a bell, a siren,
 a horn -- that drags the whole horde to it for a quarter of a minute.
 
+**The set piece**: a place can have one thing that only happens there -- a
+flood down its main street, an avalanche, a train -- which the survivors set
+off and have to be clear of.  Those live with the places
+(app/game/worlds/areas/last_light/), built on
+:mod:`app.game.worlds.set_pieces`; everything here that asks one anything goes
+through ``ask_piece``.
+
 The infected themselves -- their kinds, their pathing and their tricks --
 live in :mod:`app.game.worlds.infected`.
 """
@@ -33,6 +40,7 @@ import math
 import os
 import random
 import time
+import traceback
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..instance import (EYE_HEIGHT, MAX_HEALTH, GameInstance, Player, now,
@@ -40,8 +48,11 @@ from ..instance import (EYE_HEIGHT, MAX_HEALTH, GameInstance, Player, now,
 from ..maps import lastlight
 from ...models import catalog
 from ..gear import Minion
+from . import set_pieces
+from .areas import last_light as place_rules
 from .infected import (KIND_INDEX, KINDS, SPECIALS, UNLOCK, WEIGHT, Horde,
                        NpcShot, Zombie)
+from .set_pieces import SetPiece, Solids
 
 TEAM = "survivors"
 NEVER = 1e18                     # "respawn at": not until a wave says so
@@ -73,6 +84,7 @@ BARREL_HP = 30.0
 BARREL_RADIUS = 15.0
 SPAWN_MIN = 70.0                 # infected appear at least this far away
 SPAWN_MAX = 260.0
+PIECE_SLIPS = 3                  # a set piece that throws this often is switched off
 
 MODIFIERS = {
     "rush": {"name": "Rush Hour", "blurb": "Half of them are running."},
@@ -130,10 +142,18 @@ class LastLight(GameInstance):
     friendly_fire = False
     shuffle_enabled = False
     respawn_seconds = 0.0
+    # the place's own set piece and the solids it switches, where it has any
+    piece: Optional[SetPiece] = None
+    solids: Optional[Solids] = None
+    piece_runs = 0                          # how often one has gone off here
 
     @staticmethod
     def build_map() -> Dict[str, Any]:
         return lastlight.build()
+
+    def moment(self) -> float:
+        """The game's clock, for whatever is not this module."""
+        return now()
 
     # ============================================================== setup
     def setup(self) -> None:
@@ -219,6 +239,150 @@ class LastLight(GameInstance):
         self.med_charges = [MED_CHARGES] * len(area["points"].get("med", []))
         self.lure_until = 0.0
         self.lure_ready = 0.0
+        self._arm_piece()
+
+    # ------------------------------------------------------- the set piece
+    def _arm_piece(self) -> None:
+        """The place's own set piece, made afresh for every round there.  One
+        that will not import, or will not set itself up, is left out."""
+        self.piece = None
+        self.piece_slips = 0
+        table = self.area.get("dynamic")
+        self.solids = Solids(table) if table else None
+        try:
+            rules = place_rules.load(self.area_id)
+            self.piece = rules(self) if rules is not None else None
+        except Exception:
+            print("[game] last_light: %s's own rules would not load" % self.area_id)
+            traceback.print_exc()
+            return
+        self.ask_piece("setup")
+        if self.piece_slips:
+            self._drop_piece()
+
+    def ask_piece(self, hook: str, *args: Any) -> Any:
+        """Ask the set piece something, on a guard of its own: one that
+        throws says nothing this time, and one that keeps throwing is
+        switched off for the rest of the round.  The round goes on."""
+        piece = self.piece
+        if piece is None:
+            return None
+        try:
+            return getattr(piece, hook)(*args)
+        except Exception:
+            self.piece_slips += 1
+            print("[game] last_light: %s's set piece threw in %s (%d of %d)"
+                  % (self.area_id, hook, self.piece_slips, PIECE_SLIPS))
+            traceback.print_exc()
+            if self.piece_slips >= PIECE_SLIPS:
+                self._drop_piece()
+            return None
+
+    def _drop_piece(self) -> None:
+        """Switched off: its zones go with it, and its solids go back to how
+        a round finds them."""
+        self.piece = None
+        if self.solids is not None:
+            for key, d in self.solids.table.items():
+                self.set_solid(key, bool(d.get("on", True)))
+        self.broadcast({"t": "zpiece", "k": "off"})
+
+    def set_solid(self, key: str, on: bool) -> None:
+        """Switch one of the place's solids, here and on every client."""
+        if self.solids is None or not self.solids.switch(key, on):
+            return
+        self.broadcast({"t": "zpiece", "k": "solids", "on": {key: bool(on)}})
+        for z in self.horde.zombies.values():
+            z.boxes_at = [1e9, 1e9, 1e9]         # what stands near it has changed
+        if on:
+            for body in self.survivors() + list(self.horde.zombies.values()):
+                self._make_room(body, self.solids.boxes(key))
+
+    def _make_room(self, body, boxes) -> None:
+        """A solid has just come down where somebody is: they stand on it if
+        it is no more than a step, and beside it if there is room, rather
+        than inside it."""
+        x, y, z = body.pos
+        under = [hi[1] for lo, hi in boxes if lo[0] < x + self.BODY_HALF_W
+                 and hi[0] > x - self.BODY_HALF_W and lo[2] < z + self.BODY_HALF_D
+                 and hi[2] > z - self.BODY_HALF_D and lo[1] < y + self.BODY_HEIGHT and hi[1] > y]
+        if not under:
+            return
+        spots = [[x, max(under), z]] if max(under) - y <= 2.1 else []
+        spots += [[x + math.cos(k * math.pi / 8.0) * r, y, z + math.sin(k * math.pi / 8.0) * r]
+                  for r in (2.5, 4.0, 6.0, 9.0, 13.0, 18.0) for k in range(16)]
+        spots.append([x, max(under), z])
+        spot = next((s for s in spots if self.body_fits(*s) and self._floored(*s)), spots[-1])
+        body.pos = [round(v, 3) for v in spot]
+        if isinstance(body, Zombie):
+            body.waypoints = []
+            body.airborne = True
+        elif body.brain is not None:
+            body.brain.waypoints = []
+            body.brain.airborne = True
+        else:
+            self.correct(body)
+
+    def _colliders_near(self, lo, hi):
+        found = super()._colliders_near(lo, hi)
+        if self.solids is None:
+            return found
+        return found + self.solids.near(lo, hi)
+
+    def _station_for(self, player: Player) -> Optional[Dict[str, Any]]:
+        """The station in reach, if it is what E is for just here: not with a
+        crate or a cabinet nearer, nor over somebody who needs picking up."""
+        if self.piece is None:
+            return None
+        points = self.area["points"]
+        best, best_d = None, USE_RANGE
+        for point in points.get("station", []):
+            d = math.dist(player.pos, point["p"])
+            if d < best_d:
+                best, best_d = point, d
+        if best is None or any(math.dist(player.pos, p["p"]) < best_d
+                               for kind in ("ammo", "med") for p in points.get(kind, [])):
+            return None
+        for other in self.survivors():
+            if other is not player and other.extra.get("downed") and \
+                    math.hypot(other.pos[0] - player.pos[0], other.pos[2] - player.pos[2]) \
+                    < REVIVE_RANGE and abs(other.pos[1] - player.pos[1]) < 4.0:
+                return None
+        return best
+
+    def _begin_work(self, player: Player, station: Dict[str, Any]) -> None:
+        """E at a station: worked there and then, or by holding it."""
+        if self._cannot_work(player, station):
+            return
+        if station.get("hold", 0) <= 0:
+            self.ask_piece("on_use", station["id"], player)
+            return
+        player.extra["using"] = True
+        if (player.extra.get("work") or [None])[0] is not station:
+            player.extra["work"] = [station, 0.0]
+            self._send_me(player, force=True)
+
+    def _cannot_work(self, player: Player, station: Dict[str, Any]) -> bool:
+        why = self.ask_piece("refuses", station["id"], player)
+        if why:
+            player.send({"t": "notice", "m": str(why), "bad": True})
+        return bool(why)
+
+    def _work(self, player: Player, dt: float) -> None:
+        station, done = player.extra["work"]
+        extra = player.extra
+        if not extra.get("using") or extra.get("downed") or extra.get("pinned_by") or \
+                extra.get("revive") or math.dist(player.pos, station["p"]) > USE_RANGE + 1.5:
+            extra.pop("work", None)
+            self._send_me(player, force=True)
+            return
+        extra["work"][1] = done + dt
+        if done + dt >= station["hold"]:
+            extra.pop("work", None)
+            extra.pop("using", None)
+            self._send_me(player, force=True)
+            if not self._cannot_work(player, station):       # (somebody may have got there first)
+                self.ask_piece("on_use", station["id"], player)
 
     # ------------------------------------------------------------ players
     def where(self, player: Player) -> str:
@@ -256,7 +420,7 @@ class LastLight(GameInstance):
             self._deploying = "lobby"
         player.respawn_at = NEVER
         for key in ("downed", "pinned_by", "biled_until", "poison_until",
-                    "revive", "struggle", "using"):
+                    "revive", "struggle", "using", "work"):
             player.extra.pop(key, None)
         player.extra["downs"] = 0
         self._send_me(player, force=True)
@@ -305,6 +469,9 @@ class LastLight(GameInstance):
     def max_speed(self, player: Player) -> float:
         if player.extra.get("downed"):
             return 6.0
+        if self.piece is not None:
+            # carried by a current, or a belt, as well as walking
+            return super().max_speed(player) + (self.ask_piece("push_on", player.pos) or 0.0)
         return super().max_speed(player)
 
     def handle_input(self, player: Player, message: Dict[str, Any]) -> None:
@@ -332,6 +499,8 @@ class LastLight(GameInstance):
             self.use(player)
         elif kind == "unuse":
             player.extra.pop("using", None)
+            if player.extra.pop("work", None):
+                self._send_me(player, force=True)
         elif kind == "watch":
             # who a dead or waiting player's camera follows: the bots near
             # them are what that player sees, so they run at full detail
@@ -360,8 +529,14 @@ class LastLight(GameInstance):
         if player.extra.get("downed"):
             return
         lure = self.area.get("lure")
-        if lure and math.dist(player.pos, lure["p"]) < USE_RANGE + 2.0:
+        station = self._station_for(player)
+        if lure and math.dist(player.pos, lure["p"]) < USE_RANGE + 2.0 and (
+                station is None or math.dist(player.pos, lure["p"]) <
+                math.dist(player.pos, station["p"])):
             self.ring_lure(player)
+            return
+        if station is not None:
+            self._begin_work(player, station)
             return
         for point in self.area["points"].get("ammo", []):
             if math.dist(player.pos, point["p"]) < USE_RANGE:
@@ -430,6 +605,7 @@ class LastLight(GameInstance):
                             % (player.username, lure["name"]))
         self.push_event("lure", by=player.username, what=lure["name"])
         player.score += 2
+        self.ask_piece("on_lure", player)
 
     def lure_focus(self) -> Optional[List[float]]:
         if now() < self.lure_until and self.area.get("lure"):
@@ -680,6 +856,7 @@ class LastLight(GameInstance):
             # a pack taken out in one go: something the bots talk about
             self.bots.on_game_event("barrel", {"by": getattr(by, "username", "") or "",
                                                "n": killed})
+        self.ask_piece("on_blast", centre, by)
 
     def knock(self, player: Player, velocity: Sequence[float]) -> None:
         if player.extra.get("downed") or player.extra.get("pinned_by"):
@@ -828,10 +1005,12 @@ class LastLight(GameInstance):
                 self.broadcast({"t": "kill", "k": killer.username, "kid": killer.pid,
                                 "kteam": TEAM, "v": KINDS[z.kind]["name"],
                                 "vid": z.pid, "vteam": "infected",
-                                "w": (killer.weapon() or {}).get("name", ""),
+                                "w": self.piece.NAME if cause == "piece" and self.piece
+                                else (killer.weapon() or {}).get("name", ""),
                                 "hs": headshot, "streak": 0})
                 if killer.brain is not None:
                     killer.brain.on_kill(z)
+        self.ask_piece("on_kill", z, killer)
 
     def infected_hits(self, z: Zombie, target: Player, damage: float,
                       name: str, knock: Optional[Sequence[float]] = None,
@@ -887,6 +1066,7 @@ class LastLight(GameInstance):
         player.extra["pinned_by"] = z.pid
         player.extra["struggle"] = 0
         player.extra.pop("using", None)
+        player.extra.pop("work", None)
         self.broadcast({"t": "zfx", "k": "pin", "id": z.pid, "p": player.pos,
                         "v": player.pid})
         self.push_event("pinned", by=player.username, what=KINDS[z.kind]["name"])
@@ -975,6 +1155,7 @@ class LastLight(GameInstance):
         player.extra["downed"] = True
         player.extra["downs"] = player.extra.get("downs", 0) + 1
         player.extra.pop("using", None)
+        player.extra.pop("work", None)
         stats = player.extra.get("ll") or {}
         stats["downs"] = stats.get("downs", 0) + 1
         player.extra["wave_downs"] = player.extra.get("wave_downs", 0) + 1
@@ -1030,7 +1211,7 @@ class LastLight(GameInstance):
         if pinner is not None:
             self.horde._release(pinner, now(), stun=0.5)
         for key in ("downed", "pinned_by", "using", "revive", "biled_until",
-                    "poison_until"):
+                    "poison_until", "work"):
             victim.extra.pop(key, None)
         name = getattr(killer, "username", "") or weapon_name
         self.broadcast({"t": "kill", "k": name, "kid": getattr(killer, "pid", 0) or 0,
@@ -1060,6 +1241,9 @@ class LastLight(GameInstance):
             "revive": [revive[0], round(revive[1] / REVIVE_SECONDS, 2), revive[2]]
             if revive else None,
         }
+        work = player.extra.get("work")
+        if work:
+            me["work"] = [work[0]["verb"], round(work[1] / work[0]["hold"], 2)]
         if not force and me == player.extra.get("_me"):
             return
         player.extra["_me"] = me
@@ -1109,13 +1293,15 @@ class LastLight(GameInstance):
         if self.modifier == "horde":
             window *= 0.75
         unlocked = [k for k in SPECIALS if UNLOCK.get(k, 99) <= w]
+        mix = self.piece.MIX if self.piece is not None else {}
         picks: List[str] = []
         counts: Dict[str, int] = {}
         for _ in range(specials):
             options = [k for k in unlocked if counts.get(k, 0) < 3] or unlocked
             if not options:
                 break
-            kind = self.rng.choices(options, [WEIGHT.get(k, 1.0) for k in options])[0]
+            kind = self.rng.choices(options, [WEIGHT.get(k, 1.0) * mix.get(k, 1.0)
+                                              for k in options])[0]
             counts[kind] = counts.get(kind, 0) + 1
             picks.append(kind)
         schedule = sorted((self.rng.uniform(12.0, window), kind) for kind in picks)
@@ -1166,6 +1352,7 @@ class LastLight(GameInstance):
         self.system_message(text)
         self.push_event("wave_start", n=self.wave, tank=tank,
                         what=MODIFIERS.get(self.modifier, {}).get("name", ""))
+        self.ask_piece("wave_began", self.wave)
 
     def clear_wave(self) -> None:
         moment = now()
@@ -1195,6 +1382,7 @@ class LastLight(GameInstance):
         self.system_message("Wave %d cleared! %d seconds until wave %d."
                             % (self.wave, int(BREATHER), self.wave + 1))
         self.push_event("wave_clear", n=self.wave)
+        self.ask_piece("on_clear", self.wave)
 
     def wipe(self) -> None:
         moment = now()
@@ -1571,6 +1759,7 @@ class LastLight(GameInstance):
         survivors = self.survivors()
         if self.phase in ("active", "setup"):
             self.horde.step(dt, survivors)
+            self.ask_piece("step", dt)
         if self.lure_until and moment >= self.lure_until:
             self.lure_until = 0.0
             for z in self.horde.zombies.values():
@@ -1628,9 +1817,11 @@ class LastLight(GameInstance):
                 self._try_revive(player, dt)
             elif extra.get("revive") and not extra.get("downed"):
                 self._cancel_revive(player)
+            if extra.get("work"):
+                self._work(player, dt)
             if extra.get("biled_until") and moment > extra["biled_until"]:
                 extra.pop("biled_until", None)
-            if self._me_tick % 5 == 0 or extra.get("revive"):
+            if self._me_tick % 5 == 0 or extra.get("revive") or extra.get("work"):
                 self._send_me(player)
         if self._me_tick % 20 == 0:
             for player in self.players.values():
@@ -1708,7 +1899,7 @@ class LastLight(GameInstance):
                 specials[z.kind] = specials.get(z.kind, 0) + 1
         lure = self.area.get("lure") or {}
         players = list(self.players.values())
-        return {
+        state = {
             "area": self.area_id, "area_name": self.area["name"],
             "attempt": min(self.area_losses + 1, LOSSES_PER_AREA),
             "tries": LOSSES_PER_AREA,
@@ -1738,6 +1929,14 @@ class LastLight(GameInstance):
             "where": {p.pid: self.where(p) for p in players},
             "kills": self.round_kills,
         }
+        # only a place that has them says anything of a set piece or of
+        # solids that come and go (and whoever joins half way through one is
+        # told where it has got to)
+        if self.piece is not None:
+            state["piece"] = self.ask_piece("wire")
+        if self.solids is not None:
+            state["dyn"] = dict(self.solids.on)
+        return state
 
     def scoreboard(self) -> List[Dict[str, Any]]:
         rows = super().scoreboard()
@@ -1759,6 +1958,25 @@ class LastLight(GameInstance):
         info["summary"] = "Wave %d · %s" % (max(1, self.wave), self.area["name"])
         info["wave"] = int(self.wave)
         return info
+
+    def selftest(self, result: Dict[str, Any]) -> List[Tuple[str, bool, Any]]:
+        """What tools/areacheck.py asks after a round of bots.  Of one of the
+        newer places: has it what it takes to hold out there, and do the bots
+        know what its landmarks are for?  (The rest are on AREA_SPOTS, and
+        have been held out in for long enough.)  Of any: does its own set
+        piece, if it has one, do what one should?"""
+        from ..bots.survival import AREA_SPOTS
+        from ..maps.lastlight.kit import stand_needs
+        area = self.area
+        if self.area_id in AREA_SPOTS:
+            return set_pieces.prove(self)
+        notes = [m["name"] for m in area["landmarks"] if not m.get("flags")]
+        lure = area.get("lure") or {}
+        return stand_needs(area) + [
+            ("the bots know what every landmark is for", not notes, notes[:6]),
+            ("it has a lure", bool(lure.get("name") and lure.get("verb") and lure.get("sound")),
+             lure.get("name", "")),
+        ] + set_pieces.prove(self)
 
     # ======================================================== sleep / wake
     def sleep_state(self) -> Dict[str, Any]:

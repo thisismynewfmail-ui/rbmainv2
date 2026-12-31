@@ -96,11 +96,14 @@ def dist_along(path: Sequence[Point], point: Point, after: float = 0.0) -> float
 # ==================================================================== yards
 def start_yard(b: ArenaArea, lane: str, path: Sequence[Point], side: float, name: str, roof: str,
                keep: List[Rect], base: float = 0.0, length: float = 54.0, post: str = WOOD_DARK,
-               sign_bg: str = rails.CREAM, sign_fg: str = "#3a2414") -> None:
+               sign_bg: str = rails.CREAM, sign_fg: str = "#3a2414",
+               dress: Optional[rails.Dress] = None) -> None:
     """Where a company starts: a platform beside the first ``length`` of its
     line (``side`` +1 is the line's right), a roofed shelter, the yard's
     name, twelve spawns, a buffer stop behind the cart.  The line must run
-    straight along x for the platform's length."""
+    straight along x for the platform's length.  ``dress`` builds what stands
+    on the platform instead (rails.depot): the spawns are in two rows, 1.4
+    either side of its middle, all along it."""
     (x0, z0), (x1, z1) = path[0], path[1]
     east = 1.0 if x1 > x0 else -1.0
     # (rails.beside's right of a line heading +x is -z, of one heading -x +z)
@@ -109,12 +112,15 @@ def start_yard(b: ArenaArea, lane: str, path: Sequence[Point], side: float, name
     rails.platform(b, rect(xa, xb, pz - 6.0, pz + 6.0), base=base)
     far = xb if east > 0 else xa
     stair(b, "x", far + east * 3.0, far, pz - 3.0, pz + 3.0, base, base + 1.2, WOOD)
-    sh = rect(xa + 6.0, xb - 6.0, pz - 3.4, pz + 3.4)
-    rails.shelter(b, sh, base + 1.2, 9.0, roof, post=post)
-    mid = (sh[0] + sh[1]) / 2.0
-    w = sh[1] - sh[0] - 6.0
-    b.box([mid, base + 1.2 + 9.6 + 1.2, pz], [w, 2.4, 0.5], sign_bg,
-          decal=sign_decal(name, sign_bg, sign_fg, w / 2.4))
+    if dress is not None:
+        dress(b, rect(xa, xb, pz - 6.0, pz + 6.0), base + 1.2, 0.0 if z0 > pz else math.pi, name)
+    else:
+        sh = rect(xa + 6.0, xb - 6.0, pz - 3.4, pz + 3.4)
+        rails.shelter(b, sh, base + 1.2, 9.0, roof, post=post)
+        mid = (sh[0] + sh[1]) / 2.0
+        w = sh[1] - sh[0] - 6.0
+        b.box([mid, base + 1.2 + 9.6 + 1.2, pz], [w, 2.4, 0.5], sign_bg,
+              decal=sign_decal(name, sign_bg, sign_fg, w / 2.4))
     yaw = math.pi / 2.0 if east > 0 else -math.pi / 2.0
     for k in range(6):
         sx = xa + 3.0 + k * (xb - xa - 6.0) / 5.0
@@ -130,11 +136,13 @@ def terminus(b: ArenaArea, lane: str, path: Sequence[Point], side: float, name: 
              keep: List[Rect], base: float = 0.0, length: float = 64.0,
              sign_bg: str = rails.GOLD, sign_fg: str = "#3a2414",
              house: Optional[Callable[[ArenaArea, Rect, float, str], None]] = None,
-             house_colour: str = "#c8a070", trim: str = "#4a3a2e") -> Rect:
+             house_colour: str = "#c8a070", trim: str = "#4a3a2e",
+             dress: Optional[rails.Dress] = None) -> Rect:
     """Where a line ends: a platform beside its last ``length`` (the line
     runs straight along x there), a shelter, the name board, a buffer stop,
     the finish mark and the station house behind -- ``house(b, area,
-    side_z, roof)`` builds it another way.  Returns the house's area."""
+    side_z, roof)`` builds it another way, and ``dress`` (rails.depot) what
+    stands on the platform.  Returns the house's area."""
     (x1, z1), (x0, z0) = path[-1], path[-2]
     east = 1.0 if x1 > x0 else -1.0
     sz = -east * side                        # the platform's side, in z
@@ -143,11 +151,14 @@ def terminus(b: ArenaArea, lane: str, path: Sequence[Point], side: float, name: 
     rails.platform(b, rect(xa, xb, pz - 6.0, pz + 6.0), base=base)
     near = xa if east > 0 else xb
     stair(b, "x", near - east * 3.0, near, pz - 3.0, pz + 3.0, base, base + 1.2, WOOD)
-    sh = rect(xa + 6.0, xb - 6.0, pz - 3.4, pz + 3.4)
-    rails.shelter(b, sh, base + 1.2, 9.0, roof)
-    w = sh[1] - sh[0] - 8.0
-    b.box([(sh[0] + sh[1]) / 2.0, base + 1.2 + 9.6 + 1.2, pz], [w, 2.4, 0.5], sign_bg,
-          decal=sign_decal(name, sign_bg, sign_fg, w / 2.4))
+    if dress is not None:
+        dress(b, rect(xa, xb, pz - 6.0, pz + 6.0), base + 1.2, 0.0 if z1 > pz else math.pi, name)
+    else:
+        sh = rect(xa + 6.0, xb - 6.0, pz - 3.4, pz + 3.4)
+        rails.shelter(b, sh, base + 1.2, 9.0, roof)
+        w = sh[1] - sh[0] - 8.0
+        b.box([(sh[0] + sh[1]) / 2.0, base + 1.2 + 9.6 + 1.2, pz], [w, 2.4, 0.5], sign_bg,
+              decal=sign_decal(name, sign_bg, sign_fg, w / 2.4))
     buffer_stop(b, x1 + east * 1.5, z1, math.pi / 2.0, roof, base=base)
     area = rect(xa + 4.0, xb - 4.0, pz + sz * 8.0, pz + sz * 26.0)
     if house is not None:
@@ -302,7 +313,10 @@ def scatter(rng: random.Random, area: Rect, count: int, tries: int,
 
 
 def blocked_by(keep: Sequence[Rect], x: float, z: float, pad: float = 2.0) -> bool:
-    return any(k[0] - pad < x < k[1] + pad and k[2] - pad < z < k[3] + pad for k in keep)
+    for x0, x1, z0, z1 in keep:
+        if x0 - pad < x < x1 + pad and z0 - pad < z < z1 + pad:
+            return True
+    return False
 
 
 def off_lines(paths: Sequence[Sequence[Point]], x: float, z: float, r: float, margin: float = 12.0) -> bool:

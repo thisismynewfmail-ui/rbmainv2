@@ -12,9 +12,13 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
-# every place and its twist in a phrase: the world's description and the
-# language model's picture of it are built from these, so a new place is
-# one line here (and its entry in WORLD["areas"])
+from .. import world_areas
+
+# the first twelve places and their twists, each in a phrase: the world's
+# description and the language model's picture of it are built from these.
+# Every place built since brings a card of its own instead
+# (app/models/world_areas/whodunit/<place>.py: NEWER, below), and nothing in
+# this module has to change for it
 PLACES: List[Tuple[str, str]] = [
     ("the storm puts the manor's lights out",
      "Blackwood Manor (a storm puts the lights out)"),
@@ -58,6 +62,25 @@ def _said(items: List[str]) -> str:
     return ", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 else "".join(items)
 
 
+# the places built since, in the order the world page lists them
+NEWER: List[Dict[str, Any]] = world_areas.entries("whodunit")
+HOW_MANY = len(PLACES) + len(NEWER)
+_COUNTS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+           "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+           "eighteen", "nineteen", "twenty")
+
+
+def _twists() -> str:
+    """Every place's twist, for the description: the first twelve told, the
+    newer ones counted (each tells its own in its blurb, a little further
+    down the same page)."""
+    said = [twist for twist, _ in PLACES]
+    if not NEWER:
+        return _said(said)
+    n = len(NEWER)
+    return ", ".join(said) + " -- and %s more besides" % (_COUNTS[n] if n < len(_COUNTS) else str(n))
+
+
 WORLD: Dict[str, Any] = {
     "id": "whodunit",
     # the day it opened (the home page's "Newest added")
@@ -78,7 +101,7 @@ WORLD: Dict[str, Any] = {
         "turn up round the place: every clue goes in the shared case file, and the file "
         "gives up a hint -- where the murderer was seen, their footprints, three suspects, "
         "a glimpse -- each sharper than the last. The dead talk only to the dead. And each "
-        "place has its twist: " + _said([twist for twist, _ in PLACES]) + "."),
+        "place has its twist: " + _twists() + "."),
     "max_players": 16,
     "team_count": 0,
     "mode": "murder_mystery",
@@ -91,7 +114,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/whodunit.js", "/static/js/worlds/whodunit_rigs.js",
                      "/static/js/worlds/whodunit_twists.js"],
     "features": ["16 players", "Murder mystery", "Secret roles", "Hidden knife",
-                 "Clues and hints", "%d twists" % len(PLACES), "%d rotating places" % len(PLACES)],
+                 "Clues and hints", "%d twists" % HOW_MANY, "%d rotating places" % HOW_MANY],
     "areas": [
         {"id": "manor", "name": "Blackwood Manor",
          "blurb": "A country house on a stormy night: a library with a secret door, a "
@@ -176,7 +199,7 @@ WORLD: Dict[str, Any] = {
                   "camp: tents, the sorting tent, the generator, the spoil heaps. When the pharaoh's curse "
                   "stirs, the lamps gutter out and nobody can see who is who.",
          "script": "/static/js/worlds/whodunit/tomb.js"},
-    ],
+    ] + NEWER,
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [
         {"title": "Find out what you are",
@@ -207,7 +230,11 @@ WORLD: Dict[str, Any] = {
 def _every_place(n: int) -> List[int]:
     """The Every Scene ladder for ``n`` places: the four rungs it always had
     (one, two, three and four places -- nobody who earned one loses it),
-    then half of them and all of them (1, 2, 3, 4, 6, 12 for twelve)."""
+    then half of them and all of them (1, 2, 3, 4, 6, 12 for twelve).  Six
+    rungs is as many as a badge has, so however many places have opened
+    since, the top one stays at twelve: nobody who holds Every Scene loses
+    that either."""
+    n = min(n, len(PLACES))
     steps = [1, 2, 3, 4]
     half = int(round(n / 2.0))
     if n > 8 and half > 4:
@@ -292,9 +319,16 @@ BADGES: List[Tuple[Any, ...]] = [
     ("wd_sandblind", "Sandblind", "wd_sandstorm", [1, 3, 10, 25],
      ["Sand in the Eyes", "Dune Walker", "Sandblind", "Lord of the Chergui"],
      "Caught the murderer in the middle of a sandstorm.", "em_wd_sandstorm", "sandstorm catches"),
+    # and one for all the places since: whatever a newer place does to its
+    # guests counts towards this (``feat`` in app/game/worlds/areas/whodunit/)
+    ("wd_plot_twist", "Plot Twist", "wd_twists", [1, 3, 10, 25, 60],
+     ["Red Herring", "Cliffhanger", "Plot Twist", "Page Turner", "Nobody Saw It Coming"],
+     "Caught the murderer while one of Whodunit's newer places was up to its tricks.", "em_wd_plot",
+     "twist catches"),
     ("wd_every_scene", "Every Scene", "wd_areas", _every_place(len(WORLD["areas"])),
      _every_place_ranks(len(_every_place(len(WORLD["areas"])))),
-     "Won a case in every one of Whodunit's places.", "em_wd_map", "places"),
+     "Won a case in every one of Whodunit's places." if not NEWER else
+     "Won a case in twelve different places of Whodunit's.", "em_wd_map", "places"),
 ]
 
 DERIVED = {"wd_areas": "wd_area_"}
@@ -314,6 +348,8 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("wd_escape", "Got away with it", 55,
      "The murderer won: nobody was left to stop them."),
 ]
+# and whatever the newer places' twists raise (their cards' own SPEECH)
+SPEECH += world_areas.speech("whodunit")
 
 
 def describe(kind: str, event: Dict[str, Any], name: str, team: str
@@ -365,7 +401,8 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         if who == name or name in who.split(" and "):
             return ("You got away with it.", "actor")
         return ("%s got away with it." % who, "victim")
-    return None
+    # a newer place's own: its card tells it
+    return world_areas.describe("whodunit", kind, event, name, "")
 
 
 CANNED: Dict[Tuple[str, str], List[str]] = {
@@ -386,6 +423,7 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("wd_escape", "victim"): ["gg", "how did nobody catch them", "it was them all along",
                               "next time"],
 }
+CANNED.update(world_areas.canned("whodunit"))
 
 # ----------------------------------------------------------------- the bots
 BOT_SECTION = ("whodunit", "Whodunit",
@@ -451,7 +489,8 @@ PROMPT = ("Whodunit is a murder mystery on BLOCKHAVEN: every player is a guest, 
           "killing everybody; the detective wins by shooting the murderer but is disgraced "
           "for shooting an innocent (an innocent can pick the revolver up and be the hero); "
           "the innocents win by surviving the clock. Clues build a shared case file that "
-          "gives hints. The places are " + _said([place for _, place in PLACES]) + ". The dead "
+          "gives hints. The places are " + _said([place for _, place in PLACES] +
+                                                 [area["name"] for area in NEWER]) + ". The dead "
           "talk only to the dead. Players talk in short bursts: 'sus', 'its them', 'who has "
           "the gun', 'stick together', 'not me', 'i saw nothing', 'case closed'.")
 HISTORY = {"kills": 0.4, "deaths": 0.7, "round_minutes": 3.2, "win": 0.55}

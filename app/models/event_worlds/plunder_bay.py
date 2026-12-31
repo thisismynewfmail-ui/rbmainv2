@@ -1,4 +1,5 @@
-"""Plunder Bay: a treasure haul between two pirate crews, on twenty islands.
+"""Plunder Bay: a treasure haul between two pirate crews, on one island
+after another.
 
 Two crews -- the Scarlet Corsairs and the Azure Buccaneers -- moor their
 ships at either end of an island and race to haul its treasure aboard:
@@ -13,10 +14,34 @@ maelstrom, a lightning storm, geysers, ghost crews, a frost kraken, the
 Company's marines and a fireworks barge going up.  The rules are in
 app/game/worlds/plunder_bay.py and the islands in
 app/game/maps/events/plunder_bay/.
+
+The first twenty islands are listed here.  Every island built since brings
+a card of its own (app/models/world_areas/plunder_bay/<island>.py), and
+nothing in here has to change for it: whatever counts the islands counts
+those too.
 """
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
+
+from .. import world_areas
+
+# the islands built since, in the order the world page lists them
+NEWER: List[Dict[str, Any]] = world_areas.entries("plunder_bay")
+FIRST = 20                             # the islands below ...
+TWISTS = 16                            # ... and the twists they share between them
+ISLANDS = FIRST + len(NEWER)
+
+
+def _count(n: int) -> str:
+    """A number of islands, in words ("twenty", "twenty-eight")."""
+    ones = ("", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+            "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen")
+    tens = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+    if n < 20:
+        return ones[n]
+    return tens[n // 10] + ("-" + ones[n % 10] if n % 10 else "") if n < 100 else str(n)
+
 
 WORLD: Dict[str, Any] = {
     "id": "plunder_bay",
@@ -42,8 +67,10 @@ WORLD: Dict[str, Any] = {
         "Cay, the Monkey King's troop robs the carriers, the sirens of Siren's Reef sing "
         "pirates into the sea, a typhoon blows everybody off the boardwalks of Typhoon "
         "Stilts, shooting stars rain on Starfall Key, waterspouts wander Waterspout Shoals, the "
-        "new hull thunders down Shipwright's Slip -- twenty islands, and the crews sail on to a "
-        "new one after every haul."),
+        "new hull thunders down Shipwright's Slip" +
+        (", and there are %s more besides, each with a twist of its own" % _count(len(NEWER))
+         if len(NEWER) > 1 else "") +
+        " -- %s islands, and the crews sail on to a new one after every haul." % _count(ISLANDS)),
     "max_players": 16,
     "team_count": 2,
     "mode": "treasure_haul",
@@ -53,9 +80,11 @@ WORLD: Dict[str, Any] = {
     # the islands' moving scenery: Plunder Bay's own rigs, and the gulls,
     # flags, smoke, surf, sails, lamps and weather it shares with Rail Rivals
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
-                     "/static/js/worlds/plunder_bay.js", "/static/js/worlds/plunder_bay_twists.js"],
+                     "/static/js/worlds/plunder_bay_rides.js", "/static/js/worlds/plunder_bay.js",
+                     "/static/js/worlds/plunder_bay_twists.js"],
     "features": ["16 players", "Treasure haul", "Pirate crews", "Dig for chests", "Your own weapons",
-                 "Ship cannons", "Raids", "16 twists", "20 rotating islands"],
+                 "Ship cannons", "Raids", "%d twists" % (TWISTS + len(NEWER)),
+                 "%d rotating islands" % ISLANDS],
     # an enemy is just a name on the tag: you read your own crew's health at a
     # glance, never theirs
     "ally_health_only": True,
@@ -159,7 +188,7 @@ WORLD: Dict[str, Any] = {
                   "her cradle with the idol on the altar above her. When they knock her free she "
                   "thunders down the slip into the basin: get off the ways, and mind the wave.",
          "script": "/static/js/worlds/plunder_bay/slip.js"},
-    ],
+    ] + NEWER,
     "areas_note": "One haul on each island, then the crews sail on to another one.",
     "howto": [
         {"title": "Haul the treasure",
@@ -229,11 +258,18 @@ BADGES: List[Tuple[Any, ...]] = [
      "the loot knocked out of a thieving monkey, the sirens struck silent, the chests the "
      "typhoon tore loose, the star-gold picked up while it was still hot, the treasure a "
      "waterspout threw about (or the waterspout itself, broken with a cannonball) and the gold "
-     "the launch swept down the slip.",
+     "the launch swept down the slip" +
+     (" -- and the best of whatever the newer islands spring on the crews." if NEWER else "."),
      "em_pb_anchor", "feats"),
-    ("pb_every_port", "Every Port", "pb_areas", [1, 3, 6, 12, 20],
-     ["Visitor", "Traveller", "Navigator", "Seafarer", "Every Port"],
-     "Won a haul on each of Plunder Bay's twenty islands.", "em_pb_map", "places"),
+    # (the five rungs it always had stay where they are, so nobody's rank
+    # moves; every island there is, once there are more than twenty of them,
+    # is a sixth on top)
+    ("pb_every_port", "Every Port", "pb_areas", [1, 3, 6, 12, FIRST] + ([ISLANDS] if NEWER else []),
+     ["Visitor", "Traveller", "Navigator", "Seafarer", "Every Port"] +
+     (["The Whole Chart"] if NEWER else []),
+     "Won a haul on each of Plunder Bay's %s islands." % _count(ISLANDS) if not NEWER else
+     "Won hauls on Plunder Bay's islands: twenty of them make Every Port, and all %s the whole "
+     "chart." % _count(ISLANDS), "em_pb_map", "places"),
 ]
 
 DERIVED = {"pb_areas": "pb_area_"}
@@ -249,10 +285,13 @@ SPEECH: List[Tuple[str, str, int, str]] = [
     ("pb_twist", "The twist", 40,
      "The place's twist started: low tide, the kraken, the redcoats, the eruption, the maelstrom, "
      "the storm, the geysers, the ghost crews, the T-Rex, the crab tide, the monkeys, the "
-     "sirens' song, the typhoon, the meteor shower, the waterspouts, the launch."),
+     "sirens' song, the typhoon, the meteor shower, the waterspouts, the launch" +
+     (", or a newer island's own." if NEWER else ".")),
     ("pb_lead", "The lead changes", 30,
      "One crew's hold overtook the other's."),
 ]
+# and whatever the newer islands' twists raise (their cards' own SPEECH)
+SPEECH += world_areas.speech("plunder_bay")
 
 _TWISTS = {"tide": "The tide is going out -- there's treasure on the lagoon floor!",
            "kraken": "The kraken! It's coming up by the wreck!",
@@ -304,7 +343,8 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         if ours:
             return ("We're in the lead now.", "ally")
         return ("They've taken the lead.", "enemy")
-    return None
+    # a newer island's own: its card tells it
+    return world_areas.describe("plunder_bay", kind, event, name, team)
 
 
 CANNED: Dict[Tuple[str, str], List[str]] = {
@@ -322,6 +362,7 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("pb_lead", "ally"): ["we're ahead", "keep going", "yarr", "nice"],
     ("pb_lead", "enemy"): ["we're behind", "come on", "need gold", "push"],
 }
+CANNED.update(world_areas.canned("plunder_bay"))
 
 # ----------------------------------------------------------------- the bots
 BOT_SECTION = ("plunder_bay", "Plunder Bay",
@@ -382,7 +423,9 @@ PROMPT = ("Plunder Bay is a pirate treasure haul on BLOCKHAVEN for two crews, th
           "pirates into the sea), Typhoon Stilts (typhoon gusts shove everybody in the "
           "open), Starfall Key (a meteor shower leaves star-gold that cools to rock), "
           "Waterspout Shoals (waterspouts fling pirates and throw the treasure about) and "
-          "Shipwright's Slip (a new hull is launched down the slip, and the wave after it). Players "
+          "Shipwright's Slip (a new hull is launched down the slip, and the wave after it)" +
+          ("; the newer islands are %s" % ", ".join(area["name"] for area in NEWER) if NEWER else "") +
+          ". Players "
           "talk in short bursts, "
           "with a bit of pirate: 'yarr', 'got a chest', 'cover me', 'raiders!', 'idol's up', 'gg'.")
 HISTORY = {"kills": 2.5, "deaths": 2.5, "round_minutes": 5.0, "win": 0.5}

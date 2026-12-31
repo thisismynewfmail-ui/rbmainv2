@@ -836,6 +836,27 @@
 
   var descriptorCache = {};
 
+  /* A place's own clothes for its infected, from its own script (a place in
+     the table above has them there):
+
+       Zombies.registerWardrobe('tvstation', [CLASSIC, { shirt: shirt(...),
+         pants: pants(...), hat: hat([...]), hair: hair([...]) }, ...],
+         { brute: { shirt: ..., hat: ... } });
+
+     ``commons`` is eight looks or more, the first the CLASSIC every place
+     has; ``specials`` (optional) dresses some of the specials for the place
+     too -- only their clothes: what makes a kind what it is (its skin and
+     face, the belly, the vest, the shield) it keeps.  The pieces are made
+     with Zombies.outfit's shirt, pants, hat and hair. */
+  var SPECIALS_DRESSED = {};
+  function registerWardrobe(area, commons, specials) {
+    WARDROBE[area] = commons;
+    SPECIALS_DRESSED[area] = specials || {};
+    Object.keys(descriptorCache).forEach(function (key) {
+      if (key.split(':')[1] === area) delete descriptorCache[key];
+    });
+  }
+
   /* The rig descriptor for one infected: kind, area and variant. */
   function descriptorFor(kind, area, variant) {
     var key = kind + ':' + area + ':' + variant;
@@ -854,6 +875,8 @@
       look = SPECIAL[kind] || CLASSIC;
       skin = look.skin || SKINS[0];
       face = look.face || FACE_COMMON;
+      var dressed = (SPECIALS_DRESSED[area] || {})[kind];
+      if (dressed) look = Object.assign({}, look, dressed);
     }
     var faceKey = 'zface_' + (face === FACE_COMMON ? 'common' : kind);
     if (kind === 'mannequin') faceKey += '_' + MANNEQUINS.indexOf(look);
@@ -1267,6 +1290,8 @@
   global.Zombies = {
     KINDS: KINDS, NAMES: NAMES, BOX: BOX, SCALE: SCALE, ANIM: A, FLAGS: F,
     descriptorFor: descriptorFor, build: build, fuseLight: fuseLight, mannequinLook: mannequinLook,
+    registerWardrobe: registerWardrobe,
+    outfit: { shirt: shirt, pants: pants, hat: hat, hair: hair, CLASSIC: CLASSIC },
     tiltParts: tiltParts, scaleParts: scaleParts, local: local
   };
 })(window);

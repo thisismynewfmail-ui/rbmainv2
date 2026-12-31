@@ -38,6 +38,12 @@ is called, **punchers** that punch out of the walls, **ice** and **tides**.
 A ride's boarding mark names it (``zip=``, ``cannon=``, ``carry=``), a
 portal's mark the portals it may take (``portal=``) and a mark on a colour
 floor the floor (``colour=``); punchers and tides are hazards (``haz=``).
+
+And a course may bring **machines** nobody else has (app/game/worlds/
+sky_machines.py): :meth:`Course.machine` puts one down, ``haz=`` waits for it
+like any other hazard, :meth:`Course.aboard` is a mark on one of its moving
+decks, ``ride=`` one where it takes you along and ``use=`` one where E is
+pressed (a lever) if the way on is not clear.
 """
 from __future__ import annotations
 
@@ -67,7 +73,9 @@ class Course:
                                             "lowg": [],
                                             # the newest (sky_obstacles.py)
                                             "zips": [], "cannons": [], "carriers": [], "portals": [],
-                                            "colours": [], "punchers": [], "ice": [], "tides": []}
+                                            "colours": [], "punchers": [], "ice": [], "tides": [],
+                                            # the course's own (sky_machines.py)
+                                            "machines": []}
         self.hazards = 0
         self.dyn = 0
         self.rides = 0
@@ -75,8 +83,9 @@ class Course:
     # ------------------------------------------------------------- the line
     def node(self, x: float, y: float, z: float, how: int = WALK, **extra: Any) -> None:
         """The next point on the line; ``how`` is how to get from here to the
-        one after (walk, jump, or walk onto the pad).  ``haz`` (a hazard's id)
-        or ``blink`` (a tile group) says what to wait out here first."""
+        one after (walk, jump, or walk onto the pad).  ``haz`` (a hazard's id,
+        or a list of them) or ``blink`` (a tile group) says what to wait out
+        here first."""
         entry: Dict[str, Any] = {"i": len(self.route), "seg": self.cps + 1, "how": how}
         entry.update(extra)
         self.b.mark("route", x, y, z, **entry)
@@ -357,15 +366,21 @@ class Course:
         return self.hazards - 1
 
     def bumper(self, x: float, y: float, z: float, r: float = 2.2, h: float = 3.2,
-               force: float = 40.0, colour: Optional[str] = None) -> int:
+               force: float = 40.0, colour: Optional[str] = None, look: str = "") -> int:
         """A pinball bumper standing on the deck at ``y``: solid, and whoever
-        touches it is thrown off it (its cap lights as it fires)."""
+        touches it is thrown off it (its cap lights as it fires).  With a
+        ``look`` of the course's own only its solid is built here: the course's
+        script draws it (SkySprint.look)."""
         b = self.b
         c = colour or self.t.get("bumper", self.t["pad"])
         b.cyl([x, y + h / 2.0, z], [r * 2.0, h, r * 2.0], c)
-        b.cyl([x, y + 0.2, z], [r * 2.0 + 0.8, 0.4, r * 2.0 + 0.8], "#f4f4f8", collide=False, material="metal")
-        b.cyl([x, y + h + 0.25, z], [r * 2.0 + 0.3, 0.5, r * 2.0 + 0.3], "#f4f4f8", collide=False)
-        self.extra["bumpers"].append({"c": b.at(x, y, z), "r": r, "h": h, "f": force, "id": self.hazards})
+        entry = {"c": b.at(x, y, z), "r": r, "h": h, "f": force, "id": self.hazards}
+        if look:
+            entry["look"] = look
+        else:
+            b.cyl([x, y + 0.2, z], [r * 2.0 + 0.8, 0.4, r * 2.0 + 0.8], "#f4f4f8", collide=False, material="metal")
+            b.cyl([x, y + h + 0.25, z], [r * 2.0 + 0.3, 0.5, r * 2.0 + 0.3], "#f4f4f8", collide=False)
+        self.extra["bumpers"].append(entry)
         self.hazards += 1
         return self.hazards - 1
 
@@ -724,6 +739,81 @@ class Course:
         self.hazards += 1
         return self.hazards - 1
 
+    # ------------------------------------------------- the course's own kinds
+    # (what they are: app/game/worlds/areas/sky_sprint/<course>.py, or one of
+    # the stock movers, "wheel" and "track", in app/game/worlds/sky_machines.py;
+    # what they look like: static/js/worlds/sky_sprint/<course>.js)
+    def machine(self, kind: str, x: float, y: float, z: float, **spec: Any) -> int:
+        """One of the course's own machines, standing at (x, y, z).  Everything
+        else it is told goes to its formulas as it is, except what is a place:
+        a point under a key ending in ``_p``, a list of points under one ending
+        in ``_ps``, and a rectangle [x0, x1, z0, z1] called ``rect``, ``zone``
+        or anything ending in ``_rect`` are given in the course's own
+        coordinates and moved to where it stands.  ``period`` is how long its
+        cycle lasts on its clock and ``ph`` how far into it (seconds) it
+        starts; ``tw`` 1 has it there only while the twist is on, ``hint`` is a
+        line shown to whoever comes near one (within ``hint_r``), and ``label``
+        what the bots call this one.  Nothing is built: the course builds
+        whatever it stands on or comes out of.  Returns its id, for ``haz=``,
+        ``ride=`` and :meth:`aboard`."""
+        b = self.b
+
+        def tidy(value: Any) -> Any:
+            if isinstance(value, float):
+                return round(value, 4)
+            if isinstance(value, (list, tuple)):
+                return [tidy(v) for v in value]
+            return value
+        entry: Dict[str, Any] = {"id": self.hazards, "kind": kind, "p": b.at(x, y, z)}
+        for key, value in spec.items():
+            if key.endswith("_ps"):
+                value = [b.at(*p) for p in value]
+            elif key.endswith("_p"):
+                value = b.at(*value)
+            elif key in ("rect", "zone") or key.endswith("_rect"):
+                lo, hi = b.at(value[0], 0.0, value[2]), b.at(value[1], 0.0, value[3])
+                value = [lo[0], hi[0], lo[2], hi[2]]
+            entry[key] = tidy(value)
+        self.extra["machines"].append(entry)
+        self.hazards += 1
+        return self.hazards - 1
+
+    def aboard(self, machine: int, how: int = WALK, car: Optional[int] = None, dx: float = 0.0,
+               dz: float = 0.0, **extra: Any) -> None:
+        """The next mark on the line is on one of a machine's moving decks --
+        ``car`` says which, or whichever comes by -- ``dx, dz`` off the middle
+        of it.  You get there from the mark before when it can be reached,
+        stand there while it carries you, and leave for the next mark
+        (``how``: walk off, or jump) when that can be."""
+        where = next(m["p"] for m in self.extra["machines"] if m["id"] == machine)
+        entry: Dict[str, Any] = {"i": len(self.route), "seg": self.cps + 1, "how": how, "on": machine}
+        if car is not None:
+            entry["car"] = car
+        if dx or dz:
+            entry["off"] = [round(dx, 2), round(dz, 2)]
+        entry.update(extra)
+        self.b.points.setdefault("route", []).append(dict(entry, p=list(where)))
+        self.route.append({"p": (where[0] - self.b.ox, where[1], where[2] - self.b.oz), "how": how, "on": machine})
+
+    def _place_aboard(self) -> None:
+        """A mark on a moving deck is nowhere in particular: for whatever only
+        wants to know about where on the course it is (the progress bar, a
+        racer who has lost the line) it is on the way between the last mark on
+        firm ground and the next."""
+        marks = self.b.points.get("route") or []
+        for k, mark in enumerate(marks):
+            if mark.get("on") is None:
+                continue
+            before = next((m for m in reversed(marks[:k]) if m.get("on") is None), None)
+            after = next((m for m in marks[k:] if m.get("on") is None), None)
+            ends = [m for m in (before, after) if m is not None]
+            if len(ends) == 2:
+                i0, i1 = marks.index(before), marks.index(after)
+                f = (k - i0) / float(i1 - i0)
+                mark["p"] = [round(before["p"][a] + (after["p"][a] - before["p"][a]) * f, 2) for a in range(3)]
+            elif ends:
+                mark["p"] = list(ends[0]["p"])
+
     def power(self, x: float, y: float, z: float) -> None:
         """Where a power-up turns up."""
         self.b.cyl([x, y + 0.1, z], [3.4, 0.2, 3.4], self.t["glow"], material="neon",
@@ -776,7 +866,17 @@ class Course:
 
     # -------------------------------------------------------------- finish
     def done(self, fall_y: float, twist: str, **extra: Any) -> None:
-        """Hand the course's numbers to the rules."""
+        """Hand the course's numbers to the rules.
+
+        ``fall_y``: below this you have fallen off.  ``twist``: its twist, one
+        of the ones there are or one of the course's own, which also needs
+        ``twist_rates`` (how much faster it runs the clocks: {"hammer": 1.4,
+        "laser": 1.3, "beat": 1.5, "wind": 1.2}, any of them) and
+        ``twist_text`` (its words: warn, warnSub, on, onSub, off, chip, and its
+        colour).  ``twist_every`` [least, most] seconds between them,
+        ``twist_for`` how long one lasts, ``warn`` how long before it is
+        announced, ``round_seconds`` and ``accent`` (the course's colour)."""
+        self._place_aboard()
         self.b.extra.update({k: v for k, v in self.extra.items() if v})
         self.b.extra.update({"fall_y": fall_y, "twist": twist, "checkpoints": self.cps,
                              "route_len": len(self.route)})
