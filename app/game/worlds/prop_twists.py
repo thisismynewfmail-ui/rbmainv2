@@ -413,10 +413,11 @@ class Twist:
         """A hider's hull, (w, h, d) as it stands."""
         return self.w.hull_of(prop)
 
-    def size_class(self, prop: Player) -> str:
-        """``small``, ``middling`` or ``big``, as it stands."""
+    def size_class(self, prop_or_key: Any) -> str:
+        """``small``, ``middling`` or ``big``: a hider as it stands, or a kind."""
         from ..maps.events.prop_panic import catalogue
-        return catalogue.size_class(self.size(prop))
+        return catalogue.size_class(self.w.kinds[prop_or_key]["size"] if isinstance(prop_or_key, str)
+                                    else self.size(prop_or_key))
 
     def still_for(self, prop: Player) -> float:
         """How long a hider has kept still."""
