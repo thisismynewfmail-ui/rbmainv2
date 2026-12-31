@@ -26,6 +26,10 @@ STEP_HEIGHT = 2.1
 MAX_STEP = 0.8          # longest move along any axis in one sub-step
 MAX_SUBSTEPS = 8
 MAX_FALL = 140.0        # the client's terminal velocity
+# a ceiling the head only just touches (a stair passing under the edge of the
+# floor above, to the last decimal) is not a wall in the way: taken for one,
+# the body was put down at the far end of it
+HEAD = HEIGHT - 0.001
 
 Box = Tuple[Sequence[float], Sequence[float]]
 
@@ -108,7 +112,7 @@ def _substep(boxes: List[Box], pos: List[float], vel: List[float], dt: float,
     if dx:
         nx = pos[0] + dx
         for box in boxes:
-            if not _overlaps(box, nx - HALF_W, nx + HALF_W, pos[1] + 0.05, pos[1] + HEIGHT,
+            if not _overlaps(box, nx - HALF_W, nx + HALF_W, pos[1] + 0.05, pos[1] + HEAD,
                              pos[2] - HALF_D, pos[2] + HALF_D):
                 continue
             top = box[1][1]
@@ -128,7 +132,7 @@ def _substep(boxes: List[Box], pos: List[float], vel: List[float], dt: float,
         nz = pos[2] + dz
         for box in boxes:
             if not _overlaps(box, pos[0] - HALF_W, pos[0] + HALF_W, pos[1] + 0.05,
-                             pos[1] + HEIGHT, nz - HALF_D, nz + HALF_D):
+                             pos[1] + HEAD, nz - HALF_D, nz + HALF_D):
                 continue
             top = box[1][1]
             if top - pos[1] <= STEP_HEIGHT and top > pos[1]:
