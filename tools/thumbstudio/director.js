@@ -408,7 +408,7 @@
   /* A pen like the game's (static/js/game/rigs.js) that writes what it draws
      into the set, for the map's moving scenery and its people:
        S.pen(function (pen, t) {
-         Mannequin.draw(pen, Rigs.frame([4, 0, 12], 1.6), { hat: 'topper', ra: -2.4 });
+         Mannequin.draw(pen, Rigs.frame([4, 0, 12], 1.6), { hat: 'tophat', ra: -2.4 });
        });                                                                  */
   Scene.prototype.pen = function (draw, t) {
     var parts = this.env.parts, MATERIAL = ['', 'metal', 'neon', 'glass', 'grass'];
@@ -836,9 +836,11 @@
      ``elev`` degrees over the action (not under a roof), turned a little
      round it for the view with the most faces and the least in the way,
      then brought in until the cast fills the frame -- never through a wall.
-       opt.elev, opt.swing (degrees), opt.fit, opt.margin, opt.pull,
-       opt.closest/farthest (of the set's distance), opt.eye/target/fov
-       (a hand-set camera: used as is) */
+       opt.az (degrees round the action, 0 = +z), opt.elev (at least),
+       opt.elevExact, opt.elevMax, opt.swing (degrees either way), opt.margin
+       (marginTop, marginBottom), opt.pull, opt.closest (studs), opt.farthest
+       (of the set's distance), opt.horizon, opt.fov, opt.eye/target/fov/
+       shiftY (a hand-set camera: used as is), opt.keep (the set's own) */
   Scene.prototype.frameShot = function (opt) {
     opt = Object.assign({}, opt || {});
     var cam = this.camera;
@@ -1086,7 +1088,8 @@
     g.fillStyle = '#fff';
     var cam = S.camera;
     g.fillText('eye ' + cam.eye.map(function (v) { return v.toFixed(1); }).join(',') + '  target ' +
-               cam.target.map(function (v) { return v.toFixed(1); }).join(',') + '  fov ' + cam.fov, 6, H - 5);
+               cam.target.map(function (v) { return v.toFixed(1); }).join(',') + '  fov ' + cam.fov +
+               (cam.shiftY ? '  shiftY ' + cam.shiftY.toFixed(2) : ''), 6, H - 5);
   }
 
   function seedOf(str) {
@@ -1147,7 +1150,13 @@
         sky: L.sky,
         dof: { focus: focusD, aperture: opts.preview ? 0 : (S.look.aperture === undefined ? 3.2 : S.look.aperture),
                maxCoc: opts.preview ? 0 : 6, nearKeep: 0.9 }
-      }, L.cfg, S.look.cfg || {});
+      }, L.cfg);
+      // the recipe's own (look.cfg), on top of what the sky asks for: a
+      // ``grade`` that only says its contrast keeps the rest of the grade
+      Object.keys(S.look.cfg || {}).forEach(function (k) {
+        var v = S.look.cfg[k];
+        cfg[k] = v && typeof v === 'object' && !Array.isArray(v) ? Object.assign({}, cfg[k], v) : v;
+      });
       // an interior lit by its own lamps reads darker than the sky says
       if (rc && rc.exposure) cfg.grade = Object.assign({}, cfg.grade, { exposure: cfg.grade.exposure * rc.exposure });
       studio.render(cfg);

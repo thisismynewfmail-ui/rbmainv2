@@ -149,7 +149,7 @@ A recipe is `SetRecipes[world][map]`. The first maps' are together in
     ground: '#dfe8f0', patches: ['#cfdce8', '#eef4fa'],
     layers: [{ kind: 'snowpine', dist: [30, 90], count: 14, k: 1.6, space: 8 }],
     dress: ['drift', 'snowman'], weather: 'snow',
-    shot: { centre: [0, 0, 6], camera: { az: 24, elev: 24, fit: true } },
+    shot: { centre: [0, 0, 6], camera: { az: 24, elev: 24 } },
     sig: function (K, B, S, at) { /* the signature pieces */ }
   };
 })(window);
@@ -205,7 +205,7 @@ A shot that needs a hand-placed camera or cast says so in its recipe's `shot`
 | `centre` | Where the action is. |
 | `skip` | Stand-ins to leave out, by their indices. |
 | `slots` | Extra stand-ins: `{at, yaw, anim, team}`. |
-| `camera` | `frameShot` options: `az`, `elev`, `elevExact`, `swing`, `fit`, `margin`, or `eye`, `target`, `fov`, `shiftY`. |
+| `camera` | `frameShot` options: `az`, `elev`, `elevExact`, `swing`, `margin`, or `eye`, `target`, `fov`, `shiftY`. |
 | `count` | How many players in all. |
 | `blast` | `false` for no explosion. |
 | `front`, `rocket` | In Last Light: how many of the infected are brought in close, and `false` for no rocket. |
