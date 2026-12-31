@@ -215,9 +215,16 @@ class Area(MapBuilder):
         self.lure = {"p": self.at(x, y, z), "name": name, "verb": verb,
                      "sound": sound, "focus": self.at(*focus)}
 
-    def landmark(self, x: float, z: float, name: str) -> None:
-        """A named place, for callouts in chat and the spectator's caption."""
-        self.landmarks.append({"p": self.at(x, 0.0, z), "name": name})
+    def landmark(self, x: float, z: float, name: str, use: str = "") -> None:
+        """A named place, for callouts in chat and the spectator's caption.
+        ``use`` says what a Last Light bot does with it, in letters
+        (app/game/bots/survival.py, AREA_SPOTS): s a strong point to hold, h
+        somewhere to hang about between waves, e worth a look, c something to
+        climb on, r trouble while a wave is on, p high ground beside it."""
+        entry: Dict[str, Any] = {"p": self.at(x, 0.0, z), "name": name}
+        if use:
+            entry["use"] = use
+        self.landmarks.append(entry)
 
     def rig(self, kind: str, x: float, y: float, z: float, yaw: float = 0.0,
             **params: Any) -> None:

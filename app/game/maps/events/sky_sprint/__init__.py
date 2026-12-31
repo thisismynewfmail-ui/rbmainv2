@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from ... import solo
 from ..kit import build_world
 from . import (airships, balloons, beanstalk, candy, clockwork, dragonroost, foundry, gamenight, honeycomb,
                icepalace, jade, moonbase, musicbox, neon, pinball, snowball, spookspire, suntemple, timberfalls,
@@ -38,7 +39,7 @@ AREAS = [
     ("gamenight", gamenight, "Game Night"),
     ("beanstalk", beanstalk, "The Giant's Beanstalk"),
     ("weatherworks", weatherworks, "The Weatherworks"),
-]
+] + solo.more("sky_sprint", __name__)     # ... and the maps that bring files of their own
 
 
 def build() -> Dict[str, Any]:

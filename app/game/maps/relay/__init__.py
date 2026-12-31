@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Tuple
 
-from .. import ironvale
+from .. import ironvale, solo
 from ..builder import MapBuilder
 from . import kit
 
@@ -41,13 +41,21 @@ IRONVALE_INTRO = [
 
 
 def _load() -> None:
-    """Import the area modules (late, so a broken one names itself)."""
-    import importlib
+    """Import the area modules (late, so a broken one names itself): the ones
+    areas.py lists, then the maps that bring files of their own
+    (app/models/areas/).  With only some maps wanted (app/game/maps/solo.py)
+    the others keep their place in the list, unimported."""
     from .areas import ORDER
     del AREAS[1:]
-    for area_id, name in ORDER:
-        module = importlib.import_module("%s.%s" % (__name__, area_id))
-        AREAS.append((area_id, module, name))
+    listed = [(area_id, "%s.%s" % (__name__, area_id), name) for area_id, name in ORDER]
+    for area_id, module, name in listed + solo.more("blackout_relay", __name__):
+        AREAS.append((area_id, None if solo.skip(area_id) else solo.load(module), name))
+
+
+def map_ids() -> List[str]:
+    """Every map in the rotation, in the order the world page lists them."""
+    _load()
+    return [entry[0] for entry in AREAS]
 
 
 def offset(index: int) -> float:
@@ -87,12 +95,11 @@ def _ironvale(root: MapBuilder) -> Dict[str, Any]:
 def build() -> Dict[str, Any]:
     _load()
     root = MapBuilder("Blackout Relay")
-    records = [_ironvale(root)]
-    first = records[0]
-    root.sky, root.ambient, root.fog, root.ground = (first["sky"], first["ambient"],
-                                                     first["fog"], first["ground"])
-    kill_y = first["kill_y"]
+    records = [] if solo.skip("ironvale") else [_ironvale(root)]
+    kill_y = records[0]["kill_y"] if records else root.kill_y
     for index, (area_id, module, name) in enumerate(AREAS[1:], 1):
+        if module is None:
+            continue
         half = module.HALF
         hx, hz = (half, half) if isinstance(half, (int, float)) else half
         area = kit.RelayArea(root, area_id, name, 0.0, offset(index), hx, hz, module.SKY,
@@ -101,6 +108,9 @@ def build() -> Dict[str, Any]:
         record = area.finish()
         kill_y = min(kill_y, record["kill_y"])
         records.append(record)
+    first = records[0]
+    root.sky, root.ambient, root.fog, root.ground = (first["sky"], first["ambient"],
+                                                     first["fog"], first["ground"])
     root.spawns = dict(first["spawns"])
     for key in ("flag_red", "flag_blue"):
         root.marker(key, first["markers"][key])

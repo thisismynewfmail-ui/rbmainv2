@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from ... import solo
 from ..kit import build_world
 from . import (crabcay, doubloon, frostfang, ghostfleet, glowtide, islarex, jollyroger, monkeytemple, monsoon,
                reef, royale, shoals, sirenreef, skullcove, slip, starfall, sulphur, thunderhead,
@@ -47,7 +48,7 @@ AREAS = [
     ("starfall", starfall, "Starfall Key"),
     ("shoals", shoals, "Waterspout Shoals"),
     ("slip", slip, "Shipwright's Slip"),
-]
+] + solo.more("plunder_bay", __name__)     # ... and the maps that bring files of their own
 
 
 def build() -> Dict[str, Any]:

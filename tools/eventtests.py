@@ -5,6 +5,8 @@ Needs no server.  For every event world (or the ones named)::
 
     python3 tools/eventtests.py                 # every event world
     python3 tools/eventtests.py rail_rivals     # just one
+    python3 tools/eventtests.py rail_rivals --solo circus   # one of its areas, built and
+                                                # tested on its own (client, map, play)
     python3 tools/eventtests.py --seconds 400   # longer rounds of play
 
 it checks, in order:
@@ -119,9 +121,12 @@ def test_catalogue(module) -> None:
     check("%s: bots weigh the world" % wid, ("w_" + wid) in personas.PACK_ORDER)
 
 
-def test_client(module) -> None:
+def test_client(module, solo_area: str = "") -> None:
     from app.models import worlds
-    world = worlds.get_any(module.WORLD["id"])
+    world = dict(worlds.get_any(module.WORLD["id"]))
+    if solo_area:
+        world["areas"] = [a for a in world.get("areas") or [] if a["id"] == solo_area]
+        check("%s: %s is in the registry" % (world["id"], solo_area), bool(world["areas"]))
     wid = world["id"]
     scripts = [world.get("thumb_script")] + list(world.get("game_scripts") or [])
     texts = {}
@@ -148,6 +153,17 @@ def test_client(module) -> None:
         check("%s: a thumbnail for %s" % (wid, area["name"]), area["thumb"] in cards)
     check("%s: a card for the world" % wid, world["thumb"] in cards)
     check("%s: a client plugin" % wid, "Arena.register('%s'" % wid in game)
+    if not solo_area:
+        return
+    # every moving thing the place names is one a script draws
+    import importlib
+    data = importlib.import_module("app.game.maps.events.%s" % wid).build()
+    kinds = set(re.findall(r"""(?:Rigs\.register|reg)\(\s*['"]([a-z0-9_]+)['"]""", game))
+    used = {rig["kind"] for record in data["markers"]["areas"]
+            for rig in (record.get("extra") or {}).get("rigs") or []}
+    missing = sorted(k for k in used if k not in kinds and "'%s'" % k not in game)
+    check("%s: every rig %s uses is registered" % (wid, solo_area), not missing, missing)
+    check("%s: something in %s moves" % (wid, solo_area), len(used) >= 4, sorted(used))
 
 
 # ===================================================================== map
@@ -215,9 +231,9 @@ def run_world(world_id: str, seconds: float, bots: int = 14, seed: int = 5,
             clock.t += engine.TICK_DT
             if person is not None:
                 person.last_message = clock.t
-            began = time.perf_counter()
+            began = time.thread_time()          # its own work, however busy the machine
             inst.tick()
-            worst = max(worst, time.perf_counter() - began)
+            worst = max(worst, time.thread_time() - began)
             phases[inst.phase] = phases.get(inst.phase, 0) + 1
             if inst.area_id != areas_seen[-1]:
                 areas_seen.append(inst.area_id)
@@ -242,15 +258,20 @@ def run_world(world_id: str, seconds: float, bots: int = 14, seed: int = 5,
             m.now = orig
 
 
-def test_play(module, seconds: float) -> None:
+def test_play(module, seconds: float, solo_area: str = "") -> None:
     wid = module.WORLD["id"]
     r = run_world(wid, seconds)
     inst = r["inst"]
     check("%s: no tick stage ever throws" % wid, not r["errors"], r["errors"])
     check("%s: rounds go live" % wid, r["phases"].get("active", 0) > 0, r["phases"])
-    check("%s: rounds end and start again" % wid, r["rounds"] >= 3, "%d rounds" % r["rounds"])
-    check("%s: the server moves on to a new area" % wid, len(set(r["areas"])) >= 2,
-          " -> ".join(r["areas"]))
+    if solo_area:
+        # (one area on its own: there is nowhere to move on to)
+        check("%s: a round of %s ends and another starts" % (wid, solo_area), r["rounds"] >= 2,
+              "%d rounds" % r["rounds"])
+    else:
+        check("%s: rounds end and start again" % wid, r["rounds"] >= 3, "%d rounds" % r["rounds"])
+        check("%s: the server moves on to a new area" % wid, len(set(r["areas"])) >= 2,
+              " -> ".join(r["areas"]))
     check("%s: no bot is ever inside the map's geometry" % wid, r["inside"] == 0,
           "%d samples" % r["inside"])
     check("%s: no bot falls out of the world" % wid, r["rescues"] <= 2, r["rescues"])
@@ -323,10 +344,16 @@ def main(argv: List[str]) -> int:
     parser.add_argument("worlds", nargs="*")
     parser.add_argument("--seconds", type=float, default=420.0)
     parser.add_argument("--fast", action="store_true", help="skip the route walk")
-    parser.add_argument("--only", default="catalogue,client,map,play,sleep")
+    parser.add_argument("--only", default="")
     parser.add_argument("--area", default="",
                         help="start the play test in this area (a railroad, an island...)")
+    parser.add_argument("--solo", default="", metavar="AREA",
+                        help="build and test only this area of the world")
     args = parser.parse_args(argv[1:])
+    if args.solo:
+        from app.game.maps import solo
+        os.environ[solo.ENV] = args.solo
+        args.area = args.solo
     if args.area:
         os.environ["BLOCKHAVEN_FIRST_AREA"] = args.area
     isolate()
@@ -334,7 +361,8 @@ def main(argv: List[str]) -> int:
     # a hidden world is left out unless it is asked for by name
     wanted = args.worlds or [w for w in event_worlds.ids()
                              if not event_worlds.by_id(w).WORLD.get("hidden")]
-    groups = set(args.only.split(","))
+    groups = set((args.only or ("client,map,play" if args.solo else
+                                "catalogue,client,map,play,sleep")).split(","))
     for wid in wanted:
         module = event_worlds.by_id(wid)
         if module is None:
@@ -345,13 +373,14 @@ def main(argv: List[str]) -> int:
         if "catalogue" in groups:
             test_catalogue(module)
         if "client" in groups:
-            test_client(module)
+            test_client(module, args.solo)
         if "map" in groups:
             test_map(module, routes=not args.fast)
         if "play" in groups:
             # a world whose rounds run long (a race down a whole railroad)
             # says how long a run it needs to see three of them
-            test_play(module, max(args.seconds, float(getattr(module, "TEST_SECONDS", 0))))
+            seconds = max(args.seconds, float(getattr(module, "TEST_SECONDS", 0)))
+            test_play(module, seconds, args.solo)
         if "sleep" in groups:
             test_sleep(module)
     print("\n%d passed, %d failed" % (len(PASSED), len(FAILED)))

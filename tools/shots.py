@@ -4,7 +4,9 @@
     python3 tools/shots.py rail_rivals dustbowl            # the area's views
     python3 tools/shots.py rail_rivals dustbowl --cam "x,y,z,tx,ty,tz[,fov]"
     python3 tools/shots.py rail_rivals --thumbs            # card + area thumbnails
+    python3 tools/shots.py rail_rivals dustbowl --thumbs   # one area's thumbnail
     python3 tools/shots.py rail_rivals --intros            # arrival stills
+    python3 tools/shots.py rail_rivals dustbowl --intros   # one area's
     python3 tools/shots.py ... --out /tmp/shots
 
 Views are given in the area's own coordinates (its centre is 0, 0); with no
@@ -60,6 +62,10 @@ def main(argv):
                              "flags: [{state, pos}], viewer: {eye, dir}, events: "
                              "[[seconds before, kind, msg]]}; positions in area coordinates")
     args = parser.parse_args(argv[1:])
+    if args.area and not (args.thumbs or args.intros):
+        # only the place in the picture is built
+        from app.game.maps import solo
+        os.environ[solo.ENV] = args.area
     from app.models import worlds
     world = worlds.get_any(args.world)
     if world is None and (args.thumbs or args.intros):
@@ -67,10 +73,12 @@ def main(argv):
         return 2
     job = {"width": 1280, "height": 720}
     if args.thumbs:
-        own = [a["script"].lstrip("/") for a in world.get("areas") or [] if a.get("script")]
+        # every map's picture, or (with an area named) that one's
+        listed = [a for a in world.get("areas") or [] if not args.area or a["id"] == args.area]
+        own = [a["script"].lstrip("/") for a in listed if a.get("script")]
         job.update(kind="thumb", scripts=[world["thumb_script"].lstrip("/")] + own,
-                   thumbs=[world["thumb"]] + [a.get("thumb") or ("ll_" + a["id"])
-                                              for a in world.get("areas") or []])
+                   thumbs=([] if args.area else [world["thumb"]]) +
+                   [a.get("thumb") or ("ll_" + a["id"]) for a in listed])
     elif args.intros:
         times = [float(t) for t in args.times.split(",")]
         areas = [a for a in world.get("areas") or [] if not args.area or a["id"] == args.area]

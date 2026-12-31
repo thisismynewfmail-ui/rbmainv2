@@ -5,6 +5,8 @@ Run it after touching any map::
 
     python3 tools/mapcheck.py                # every map
     python3 tools/mapcheck.py ironvale       # just one
+    python3 tools/mapcheck.py relay --area stepwells   # one place of a world's map
+                                             # (built and audited on its own: seconds)
 
 It answers the three questions that decide whether a map feels finished:
 
@@ -1296,6 +1298,12 @@ def audit(name: str, module) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
+    argv = list(argv)
+    if "--area" in argv:
+        from app.game.maps import solo
+        at = argv.index("--area")
+        os.environ[solo.ENV] = argv[at + 1]
+        del argv[at:at + 2]
     wanted = [a for a in argv[1:] if not a.startswith("-")] or sorted(MAPS)
     total = 0
     for name in wanted:

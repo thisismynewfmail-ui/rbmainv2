@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+from .. import solo
 from ..builder import MapBuilder
 from . import camp, docks, hospital, lobby, town
 from .kit import KILL_Y, Area
@@ -42,13 +43,19 @@ def all_areas() -> List[tuple]:
     first use rather than with this package -- every kit in the game
     imports this package's kit, and the newer places use those kits."""
     if not _LOADED:
-        import importlib
         from .places import ORDER, SLOTS
-        for index, (area_id, name, ground_colour, fog) in enumerate(ORDER):
-            module = importlib.import_module("%s.%s" % (__name__, area_id))
+        listed = [(area_id, "%s.%s" % (__name__, area_id), name, ground_colour, fog)
+                  for area_id, name, ground_colour, fog in ORDER]
+        # the places that bring files of their own (app/models/areas/) say
+        # their ground and their fog themselves
+        listed += [(area_id, module, name, None, None)
+                   for area_id, module, name in solo.more("last_light", __name__)]
+        for index, (area_id, module, name, ground_colour, fog) in enumerate(listed):
+            module = None if solo.skip(area_id) else solo.load(module)
             sx, sz = SLOTS[index]
-            AREAS.append((area_id, module, name, (sx * SPACING, sz * SPACING), ground_colour,
-                          fog))
+            AREAS.append((area_id, module, name, (sx * SPACING, sz * SPACING),
+                          ground_colour or getattr(module, "GROUND", "#4f6b3a"),
+                          fog or getattr(module, "FOG", 640.0)))
         AREA_IDS[:] = [entry[0] for entry in AREAS]
         _LOADED.append(True)
     return AREAS
@@ -68,6 +75,8 @@ def build() -> Dict[str, Any]:
 
     areas: List[Dict[str, Any]] = []
     for area_id, module, name, (ox, oz), ground, fog in all_areas():
+        if module is None or solo.skip(area_id):
+            continue
         area = Area(root, area_id, name, ox, oz, module.HALF, module.SKY,
                     module.AMBIENT, ground, fog=fog)
         module.build(area)
