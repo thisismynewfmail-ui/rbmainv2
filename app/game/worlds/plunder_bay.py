@@ -453,10 +453,12 @@ class PlunderBayWorld(ArenaWorld):
         self.twist = {"kind": kind, "on": False, "until": 0.0, "warned": False, "next": NEVER,
                       "stage": 0, "at": 0.0}
         self.tw = plunder_twists.make(self, kind)
-        if self.tw is not None:
-            self.tw.setup(area, extra, pts)
+        # (the switchable solids first, as the map has them: a twist that has
+        # its own idea of which of them stand says so in its setup)
         for key, d in (area.get("dynamic") or {}).items():
             self.set_dynamic(key, bool(d.get("on", True)))
+        if self.tw is not None:
+            self.tw.setup(area, extra, pts)
         # the treasure lies about the island, and the first X's are drawn
         for k in range(len(self.spots)):
             self._spawn_at_spot(k)
@@ -2511,6 +2513,8 @@ class PlunderBayWorld(ArenaWorld):
         for player in winners:
             self.badge(player, "pb_wins")
             self.badge(player, "pb_area_" + self.area_id, 1, "max")
+        if self.tw is not None:
+            self.tw.over()
         self.npcs = {}
         self.hazards = []
 

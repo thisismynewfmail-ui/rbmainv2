@@ -9,6 +9,7 @@ twist can matter:
 
 ``setup``        read the island (its ``extra`` and ``points``), reset
 ``on`` / ``off`` the twist starts (after the warning) and ends
+``over``         the haul is over: put back whatever outlives it
 ``run``          every tick while it is on; ``tick`` every tick of the haul
 ``npc_tick``     one of its own creatures (``npc_kinds``) takes a step
 ``npc_hurt``     one of them is hit: how much it takes (and what it does)
@@ -220,6 +221,9 @@ class Twist:
         pass
 
     def off(self, moment: float) -> None:
+        pass
+
+    def over(self) -> None:
         pass
 
     def tick(self, dt: float, moment: float) -> None:
