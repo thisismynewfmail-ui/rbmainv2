@@ -974,6 +974,12 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
             parts += d["parts"]
     solid = Solid(parts)
     problems = []
+    machinery = None
+    if extra.get("machines"):
+        # Sky Sprint's machines (app/game/worlds/sky_machines.py): the legs that
+        # name one are flown by the bots' own pilot, from all through its cycle
+        from app.game.worlds import area_rules, sky_machines, sky_sprint  # noqa: F401  (they register theirs)
+        machinery = sky_machines.Machinery(extra)
     for mark in route:
         if int(mark.get("how", 0)) == 2:
             continue
@@ -986,7 +992,9 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
         # a pad is stepped onto from the mark before it, and fires at its rim
         # -- run that approach too, not a launch from the pad's middle
         before = route[k - 1] if int(a.get("how", 0)) == 2 and k > 0 else None
-        if any(key in a for key in ("zip", "cannon", "carry", "portal")):
+        if machinery is not None and machinery.runs(a, b):
+            ok, why = machinery.prove(route, k, solid, fall_y)
+        elif any(key in a for key in ("zip", "cannon", "carry", "portal")):
             # Sky Sprint's rides and portals (app/game/worlds/sky_obstacles.py):
             # into the zone, along the ride -- which has to be clear -- and set
             # down on something, then on to the next mark the usual way
@@ -996,6 +1004,9 @@ def check_course(data: Dict[str, Any], area: Dict[str, Any]) -> List[str]:
                 lambda x, y: _run_leg(solid, x, y, pads, belts, fall_y, body_module, None, extra))
         else:
             ok, why = _run_leg(solid, a, b, pads, belts, fall_y, body_module, before, extra)
+            if ok and machinery is not None:
+                why = machinery.crosses(a, b, solid)
+                ok = not why
         if not ok:
             how = ("walk", "jump", "pad")[int(a.get("how", 0)) % 3]
             problems.append("%s: route %d -> %d (%s from %s): %s"
