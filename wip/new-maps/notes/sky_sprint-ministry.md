@@ -1,24 +1,24 @@
-# sky_sprint-ministry: its builder's words, and the last things it did, when it was paused (after 109 steps)
+# sky_sprint-ministry (build): its agent's words, and the last things it did, when it was paused (after 313 steps)
 
-I'll start by rebasing the worktree and reading the guides.
+I'll start by rebasing and reading the guides.
 
-The world guide isn't written yet, so I'll read the exemplars meanwhile and check back.
-
-The guide and the `sky_machines` plug-in point are still being written. I'll read the exemplar courses meanwhile.
+Now I'll update the course for the final machine API and run the first geometry check.
 
 ## Last steps
 
-- Bash: List mesh kinds
-- Bash: List mesh names available to parts
-- Bash: See mannequin exports, hats, props
-- Bash: See fauna helpers (cat, pigeons)
-- Bash: Measure part and decal budgets of existing maps
-- Bash: Render two of the richest maps as quality benchmarks
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/ministry/refs4.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/ministry/refs5.png
-- Bash: Check plug-in progress; look at how a map script registers its painters
-- Bash: Read stock machines part 1
-- Bash: Read stock machines part 2
-- Bash: Read stock machines part 3 and the course-kit changes
-- Bash: Read the memory and stamp machines plus kit helper diff
-- Bash: See the kit helper diff remainder
+- Bash: Nudge the feet off a shared plane and re-read the placeholders
+- Bash: See how a browser's E press reaches a machine
+- Bash: Read the use, tell, state and prompt plumbing
+- Bash: Read the start deck, the browser's tell and the E key path
+- Bash: See what stops a false start
+- Bash: Read the countdown and the start of a race
+- Bash: See whether racers are held still before GO
+- Bash: Check the queue
+- Bash: Read when E and the prompts work, and how state is sent
+- Bash: Re-read the queue, the ticker and the pen rigs
+- Bash: See how legs are tested against machines nobody named
+- Bash: Read the leg prover's machine test and find a player's yaw
+- Bash: Add the service bells and the Minister's stamp to press E at
+- Bash: Reset the bells with each course; check the queue and branch
+- Bash: Make the board's news fit its width
+- Bash: Wait for a slot

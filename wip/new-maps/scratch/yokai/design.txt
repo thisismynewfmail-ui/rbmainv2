@@ -1,0 +1,21 @@
+THE HUNDRED-YEAR INN -- design (x east, z south, HALF 132 x 146), built from the predecessor's plan, enlarged and changed
+hook: things that reach their hundredth birthday wake up; so does the inn: its round windows are eyes, its door curtain a tongue.
+levels  gorge -24 (bed -26, water -24.6) | cellars, spring cave -14 | court 0, GF 1.2 | garden T1 13, 2F 14 | T2 26, 3F 27 | drum 39 | shrine 58
+bands   S road z108..146 y0 | gorge z72..108 | court z42..72 y0 | houses z0..46 | T1 z-62..0 | T2 z-102..-62 | hill z<-102
+C main house x-46..46 z0..42 : GF lobby(-22..22) hearth(W) lost luggage(E) | 2F landing, music room, go parlour | 3F six rooms, moon room, balcony
+W west wing x-104..-46 z0..38: GF bath house | 2F banquet hall | low roof (31)
+E east wing x46..92 z0..46   : GF kitchen | 2F umbrella room (to 35) + loft 27 | roof 39
+under   boiler room x-36..30 z2..40; passage; spring cave x-100..-48 z4..46 + deep pool x-84..-38 z-34..4 (well shaft x-46..-40 z-20..-14);
+        west tunnel x-124..-100 z6..18 then x-124..-112 z18..72 to the ledge behind the falls; south tunnel x-8..6 z40..72 to the gorge under the bridge
+stairs  grand z28>8 x-6..6 | 2F>3F x+-(14.3..21.4) z34>16 | boiler x33..43 z36>16 | cave x-99.5..-91.5 z34>14 | W steps x-131..-121 z18>0 | E steps x120..130 z18>0
+        T1>T2: x-44..-34 z-44>-62 (gates start here), x108..118 z-42>-62 | T2>drum x106..116 z-82>-102 | N gorge stair x52..92 z64..72 | S gorge stair x-20>-60 z100..108
+        falls ledge z82..100 x-132..-122 y-14, stair x-122>-102 z100..108
+bridges red bridge x-5.5..5.5 z70..110 (arch 4.4) | covered bridge x9.5..18.5 z-62..0 y27 | link x18.5..54 z-44..-36 y27 to storehouse 2F
+T1 (y13) tea house x-128..-106 z-46..-24; pond x-98..-52 z-46..-14; well; raked garden x-28..6 z-56..-8; great maple (36,-18); storehouse x54..94 z-56..-24; flume x99.5..103.5 y22; tool mound (118,-24)
+T2 (y26) gate avenue x-44..-34; bamboo W; lantern workshop x4..56 z-98..-74; drying field E
+hill    forecourt x-44..4 z-112..-102 y26; leg1 x-44>-84 z-112..-102 26>38; land A x-94..-84 z-122..-102; leg2 x-84>-56 z-122..-112 38>48; land B x-56..-44 z-134..-112;
+        leg3 x-56>-80 z-134..-122 48>58; plateau x-132..-80 z-146..-122 + x-132..-94 z-122..-102 y58 (pagoda W, shrine E, lookout S)
+        ridge path x-44>66 z-134..-124 48>39 (stone children, pinwheels); terraces 37 and 31 below; drum terrace x66..132 z-146..-102 y39
+court   carp poles, rickshaw, well; W: open-air bath x-128..-50 z38..80 (deck over the gorge), steam garden x-132..-104 z0..42; E: kitchen yard, stream x97..105, water wheel (101, z14), foot bridge
+river   from the falls (W) to the culvert (E); floating lanterns drift down it all night
+moon    SSE, over the mist and the great mountain; the rabbit pounds rice cakes on it; the moon room looks at it

@@ -1,91 +1,40 @@
-diff --git a/app/models/areas/prop_panic/gameshow.py b/app/models/areas/prop_panic/gameshow.py
-new file mode 100644
-index 0000000..aef80ee
---- /dev/null
-+++ b/app/models/areas/prop_panic/gameshow.py
-@@ -0,0 +1,85 @@
-+"""Prize Studio 5 (Prop Panic): what the website and the bots' chat know of
-+it.  The place is app/game/maps/events/prop_panic/gameshow.py, the wheel's
-+rules app/game/worlds/area_rules/prop_panic/gameshow.py, its client half
-+static/js/worlds/prop_panic/gameshow.js.
-+"""
-+from __future__ import annotations
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..d8572e2 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1508,6 +1508,35 @@
+   // ---- end olympus
+ 
+   // ---- prop_panic: gameshow
++  emblem('em_pp_wheel', function (ctx) {
++    // the Wheel, eight slices of it, bulbs round the rim, the pointer on gold
++    var cols = ['#f4bc30', '#de3a94', '#46d4ca', '#7a3ac4', '#f27a1a', '#a8cc30', '#e2362a', '#8fd8ff'];
++    inked(ctx, circlePath(64, 72, 48), '#6c3a1c', 5);
++    cols.forEach(function (c, i) {
++      var a = -Math.PI / 2 + (i - 0.5) * Math.PI / 4;
++      inked(ctx, function (g) { g.moveTo(64, 72); g.arc(64, 72, 39, a, a + Math.PI / 4); g.closePath(); }, c, 3);
++    });
++    for (var k = 0; k < 12; k++) {
++      var b = k * Math.PI / 6;
++      inked(ctx, circlePath(64 + Math.cos(b) * 43.5, 72 + Math.sin(b) * 43.5, 3), k % 2 ? '#fff2b8' : '#ff9c30', 1.5);
++    }
++    inked(ctx, circlePath(64, 72, 10), CREAM, 4);
++    inked(ctx, poly([[50, 8], [78, 8], [64, 38]]), '#e2362a', 5);
++  });
 +
-+from typing import Any, Dict, List, Optional, Tuple
-+
-+AREA: Dict[str, Any] = {
-+    "name": "Prize Studio 5",
-+    "blurb": ("Saturday night, 1974, and you are one of the prizes. Hide among forty toasters, a "
-+              "mountain of gift boxes and three sets from other people's shows -- then somebody "
-+              "spins the Wheel, and whatever it lands on happens to everybody."),
-+}
-+
-+TWIST: Dict[str, Any] = {
-+    "kind": "wheel",
-+    "line": "The big wheel is spinning, and whatever it lands on happens to every hider in the studio.",
-+    "mind": "mind the wheel",
-+    "says": ("a giant wheel is spun and decides what happens to everybody: hiders grow, shrink, "
-+             "trade places, are turned into a random prize or have to freeze"),
-+    "place": ("a television game-show studio in 1974, all shag carpet, orange and brown stripes and "
-+              "gold bulbs"),
-+}
-+
-+BADGES: List[Tuple[Any, ...]] = [
-+    ("pp_wheel", "Come On Down", "pp_wheel", [1, 5, 15, 40, 100],
-+     ["Studio Audience", "Contestant", "Finalist", "Jackpot Winner", "Undefeated Champion"],
-+     "Find hiders while a slice of the Wheel at Prize Studio 5 is giving them away.",
-+     "em_pp_wheel", "finds"),
-+    ("pp_lucky", "Still a Prize", "pp_lucky", [1, 8, 25, 70, 200],
-+     ["Consolation Prize", "Third Prize", "Second Prize", "Star Prize", "Not For Sale"],
-+     "Sit out a spin of the Wheel at Prize Studio 5 as a hider without being shown up.",
-+     "em_pp_lucky", "spins"),
-+]
-+
-+# speech events: (id, name, chance of a remark, what it is)
-+SPEECH: List[Tuple[str, str, int, str]] = [
-+    ("pp_wheel", "The Wheel is spun", 40,
-+     "Prize Studio 5: the giant wheel is spinning and will decide what happens to every hider."),
-+]
-+
-+# what each slice reads like to a bot, by the slice's id in the rules
-+_SLICES: Dict[str, Tuple[str, str]] = {
-+    # slice: (to a hider, to a seeker)
-+    "grow": ("the Wheel says GROW: you are about to be half as big again",
-+             "the Wheel says GROW: every hider is about to be far too big for where it is"),
-+    "shrink": ("the Wheel says SHRINK: you are about to be tiny, so slip off somewhere better",
-+               "the Wheel says SHRINK: the hiders are about to be tiny and hard to hit"),
-+    "swap": ("the Wheel says SWAP: you are about to trade places with another hider",
-+             "the Wheel says SWAP: the hiders are about to trade places, listen for the pops"),
-+    "double": ("the Wheel says DOUBLE OR NOTHING: taunts pay double, and are twice as loud",
-+               "the Wheel says DOUBLE OR NOTHING: finds pay double and a wrong guess costs double"),
-+    "freeze": ("the Wheel says FREEZE FRAME: when the camera clicks, do not move",
-+               "the Wheel says FREEZE FRAME: when the camera clicks, stand still and watch for "
-+               "anything that does not"),
-+    "chairs": ("the Wheel says MUSICAL CHAIRS: be in one of the lit rooms when the music stops",
-+               "the Wheel says MUSICAL CHAIRS: every hider is running for one of the lit rooms"),
-+    "dip": ("the Wheel says LUCKY DIP: you are about to be turned into a random prize",
-+            "the Wheel says LUCKY DIP: every hider is about to be something else, probably in the "
-+            "wrong place"),
-+    "lights": ("the Wheel says LIGHTS: do not move while a spotlight is on you",
-+               "the Wheel says LIGHTS: watch what moves in the spotlights"),
-+    "car": ("the Wheel has landed on A NEW CAR (toy)", "the Wheel has landed on A NEW CAR (toy)"),
-+}
-+
-+
-+def describe(kind: str, event: Dict[str, Any], name: str, team: str) -> Optional[Tuple[str, str]]:
-+    """How the Wheel reads from one bot's side."""
-+    if kind != "pp_wheel":
-+        return None
-+    hider, seeker = _SLICES.get(str(event.get("slice") or ""), (
-+        "the Wheel is spinning: brace for whatever it lands on",
-+        "the Wheel is spinning: whatever it lands on happens to every hider"))
-+    seeking = bool(team) and str(event.get("team") or "") == team
-+    text = seeker if seeking else hider
-+    return text[0].upper() + text[1:] + ".", ("ally" if seeking else "victim")
-+
-+
-+CANNED: Dict[Tuple[str, str], List[str]] = {
-+    ("pp_wheel", "ally"): ["spin the wheel!", "come on down", "big money", "what did it land on",
-+                           "watch the screens"],
-+    ("pp_wheel", "victim"): ["not the wheel", "please be shrink", "oh no", "brace", "no whammies lol"],
-+}
++  emblem('em_pp_lucky', function (ctx) {
++    // a prize nobody has claimed: a toaster in a bow, a star over it
++    inked(ctx, function (g) { g.moveTo(22, 104); g.lineTo(22, 66); g.quadraticCurveTo(22, 50, 38, 50); g.lineTo(90, 50); g.quadraticCurveTo(106, 50, 106, 66); g.lineTo(106, 104); g.closePath(); }, '#dfe4ea', 5);
++    inked(ctx, function (g) { g.rect(36, 32, 22, 20); }, '#d89c50', 4);
++    inked(ctx, function (g) { g.rect(68, 36, 22, 16); }, '#c88a3e', 4);
++    inked(ctx, function (g) { g.rect(56, 52, 16, 52); }, '#de3a94', 3);
++    inked(ctx, poly([[64, 74], [40, 62], [38, 88]]), '#f88cbc', 4);
++    inked(ctx, poly([[64, 74], [88, 62], [90, 88]]), '#f88cbc', 4);
++    inked(ctx, circlePath(64, 75, 7), '#de3a94', 3);
++    var pts = [];
++    for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 7 : 16; pts.push([64 + Math.cos(a) * r, 20 + Math.sin(a) * r]); }
++    inked(ctx, poly(pts), '#ffd84a', 3);
++  });
+ 
+   // ---- end gameshow
+ 

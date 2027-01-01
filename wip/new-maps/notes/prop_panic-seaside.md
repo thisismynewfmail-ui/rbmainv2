@@ -1,26 +1,26 @@
-# prop_panic-seaside: its builder's words, and the last things it did, when it was paused (after 136 steps)
+# prop_panic-seaside (build): its agent's words, and the last things it did, when it was paused (after 327 steps)
 
 I'll start by rebasing and reading the guides.
 
-The world guide is still being written. I'll read the registry and the existing maps of this world in the meantime.
+The world guide has arrived. Let me read it in full.
 
-The render takes only about 15 seconds. I'll look at the best existing map now.
-
-Now I have a full picture of the engine. While the world guide is pending, I'll start designing and building. First, my scratch notes with the plan and the exact levels.
+Now the client half of the twist, the arrival and picture placeholders, and the badge emblems.
 
 ## Last steps
 
-- Bash: List the engine's meshes
-- Bash: Read the sculpted mesh catalogue
-- Bash: Check for guide, and read renderer shading rules
-- Bash: Undo the accidental file rewrite and rebase
-- Bash: Read the new README notes on maps with files of their own
-- Bash: List mesh names with native sizes, and wedge orientation
-- Bash: Check the event worlds how-to
-- Bash: Look at a coastal exemplar's palette
-- Bash: Render the coastal exemplar map
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/seaside/ref/corniche_spec0.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/seaside/ref/corniche_over1.png
-- Bash: Write the plan notes and re-check the guide
-- Bash: Write part 1 of the map module (story, palette, plan)
-- Bash: Write the things to hide as and validate them
+- Bash: See how the weather finds roofs, and how a held thing is drawn
+- Bash: Write the twist's client half and the plain placeholders
+- Bash: See the emblem helpers
+- Bash: See whether the check has run
+- Bash: Draw the two badge emblems and write what the bots say
+- Bash: Re-read the hotel's outside
+- Bash: Dress the blank walls, glow-paint the ghost train, soften the castle's sand
+- Bash: Write a dry run for every rig, and wait for the check
+- Bash: Build the place once and dry-run every rig
+- Bash: See the check's findings
+- Bash: Find room for the hiding places that had none
+- Bash: Move the homeless hiding places; read how round pictures are taken
+- Bash: Look at my own queued jobs
+- Bash: Queue the full checks and two sheets of pictures
+- Bash: Check the order things are ready in at the start of a round
+- Bash: Wait for the queue

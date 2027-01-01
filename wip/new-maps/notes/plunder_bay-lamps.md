@@ -1,28 +1,28 @@
-# plunder_bay-lamps: its builder's words, and the last things it did, when it was paused (after 120 steps)
+# plunder_bay-lamps (build): its agent's words, and the last things it did, when it was paused (after 330 steps)
 
-I'll start by syncing the worktree and reading the guides.
+I'll start by getting up to date and reading the guides.
 
-Now the rules: the world's docstring and the twists module.
+Fast renders. Let me look at them.
 
-The guide changed; let me re-read the current version, and check what sets the camera's far plane.
+Now the map's own numbers: dry rooms, landmarks, cameras, the banner's words.
 
-Hooks are in place already. I have what I need; now a design sketch before coding.
-
-Now the data module (so the registry knows the map), then the place itself.
+Now a light connectivity test that tries the walking grid at several offsets, the way the full world will land on it.
 
 ## Last steps
 
-- Bash: Read the world's registry entry and badges
-- Bash: Count parts of the existing islands
-- Bash: Check fog, sun colour, dynamics and bounds handling
-- Bash: Re-read the updated guide and view distance settings
-- Bash: Read the screenshot renderer script
-- Bash: Rebase and look at the new hold-E hooks
-- Bash: See the hook commit and bounds handling
-- Bash: Check collision structures on server and client
-- Bash: Write the working plan and list available meshes
-- Bash: Look at the sculpted meshes available
-- Bash: List shape names and cone orientation
-- Bash: Write the lamps data module and check the registry
-- Bash: Write the lamps map module, part 1: palette and the night
-- Bash: Map module, part 2: the hand, lamps, land and cliffs
+- Bash: Check the world helpers my rules call
+- Bash: How the world sends its bots home and to work
+- Bash: Re-read the bots' objective code around the twist hook
+- Bash: Claims per crew, cleaner hand-offs and an end for the twist
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/lamps/r4/lamps_cam1.png
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/lamps/r4/lamps_cam3.png
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/lamps/r3/lamps_cam3.png
+- Bash: Look at the Milky Way painter and the sky rig
+- Bash: Soften the Milky Way's edges; look at the moon painter
+- Bash: Give the moon its seas back
+- Bash: Run the twist's client half against a stand-in
+- Bash: Her distance on the HUD and tidier wording; check the queue
+- Bash: How thrown treasure lands, for a jewel left aboard the wreck
+- Bash: A jewel left aboard the wreck, a deck to climb, her crates drawn
+- Bash: Let the last wreck go down while the next sail is sighted
+- Bash: Wait for one of my queued jobs to start

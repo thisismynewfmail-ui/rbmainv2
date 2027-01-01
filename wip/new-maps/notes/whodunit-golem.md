@@ -1,30 +1,36 @@
-# whodunit-golem: its builder's words, and the last things it did, when it was paused (after 90 steps)
+# whodunit-golem (build): its agent's words, and the last things it did, when it was paused (after 221 steps)
 
-I'll start by syncing the worktree and reading the guides.
+I'll start by rebasing and reading the guide files in order.
 
-The Whodunit guide is still being written. I'll read the registry and find the existing Whodunit maps in the meantime.
+The framework agent is still at work, but the place itself does not depend on it. I'll save my design first, then write the map in stages.
 
-The Whodunit plug-in points are being written right now by the groundwork agent. I'll peek at that work in progress to anticipate the interface, and read rigs.js and the client plugin.
+Now the first stage of the place: palette, plan, small building kit, the hill itself.
 
-The groundwork's hooks already anticipate my golem (`carry`, `let_go`, `job`, `flee`). While that lands I'll study the geometry auditor so I can design to pass it.
+The Whodunit framework has landed. Rebasing and looking at what the guide's skeleton holds.
 
-The plan is clear enough to start building the place while the Whodunit hooks land. I'll save my design notes, then check a few remaining engine details (decal wrap mode, transparent pass).
+The framework works with my data module, so I can carry on. Next stage: the three houses on the south side of the square, inside and out.
 
-Now I have what I need. Writing the first stage of the place: palette, small building kit, the hill, the lanes and stairs, and the closed houses.
+The first render is still queued for a slot, so I'll keep writing. I'm re-reading my own rig placements to match the remaining kinds exactly.
+
+The render is still waiting for one of the five shared slots, so I'll carry on writing. I need the rooms the remaining rigs stand in.
+
+The first renders are ready. This is the first time I see the place.
 
 ## Last steps
 
-- Bash: Read in-progress groundwork patches for Whodunit
-- Bash: Read the third groundwork patch
-- Bash: Compare map sizes, moods and sibling briefs
-- Bash: Read the fourth groundwork patch and list worktrees
-- Bash: Read the map auditor part 1
-- Bash: Read the map auditor part 2
-- Bash: Read the map auditor part 3
-- Bash: Check guide and read the bots' nav graph builder
-- Bash: Look for a walk or sprint control in the client
-- Bash: Read A* and the brain's go routine
-- Bash: Check guide status and the decal atlas mechanism
-- Bash: Read the rest of rigs.js
-- Bash: Check decal wrap mode, transparent pass and decal lookup
-- Bash: Find existing uses of sticker decals
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/golem/v1/golem_spec3.png
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/golem/v1/golem_spec4.png
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/golem/v1/golem_spec5.png
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/golem/v1/golem_spec6.png
+- Bash: Read the roof and hill builders, torus geometry
+- Bash: Read the rest of the rig engine
+- Bash: See how other places draw animals and the pose library
+- Bash: Write the laboratories, theatre, mill and castle rigs
+- Bash: Write the ice, animals and wind rigs and check the script
+- Bash: Read the apothecary, marks, build and background functions
+- Bash: Fix rig parameters, blocked ways, the race walls and the background count
+- Bash: Build the map and check the golem fits along its whole walk
+- Bash: Read the skeleton rules module
+- Bash: Read the twist base class
+- Bash: Read the twist helpers, Walker and Trail
+- Bash: Read the skeleton client, my data module, and the trail check output

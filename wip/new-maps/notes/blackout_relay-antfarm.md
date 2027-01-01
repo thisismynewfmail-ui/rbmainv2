@@ -1,24 +1,38 @@
-# blackout_relay-antfarm: its builder's words, and the last things it did, when it was paused (after 116 steps)
+# blackout_relay-antfarm (build): its agent's words, and the last things it did, when it was paused (after 199 steps)
 
-I'll start by rebasing and reading the guides.
+I'll start by getting the worktree up to date and reading the guides.
 
-Now the ironvale primitives the kit re-exports, the relay registry, and the map checks.
+The previous builder left a gel-digging system and a layout, but no `build()` yet. I'll check their renders and the exemplars next.
 
-Now I'll write the full map module, with the complete plan worked out.
+The gel language already looks good. I'll read the engine pieces and exemplars carefully before designing the rest.
+
+Now let me see what the best existing maps look like at eye height, so I know the bar.
+
+Now I have the full picture. Let me check a few remaining API details (shared rigs I can reuse, sculpted shape proportions, sign colours) before writing the place in full.
+
+This base is already strong. Let me list every decal I need to paint and run the geometry audit, then paint the decals.
+
+While renders queue, I'll write the living part: a fast baked ant renderer first, then the creatures and machines.
+
+The look is already well past the existing maps. Now the rest of the moving things: machines, the farm, the bedroom watchers and the pieces that react to the match.
+
+The first render with everything moving is back.
 
 ## Last steps
 
-- Write: /home/user/rbmainv2/.claude/worktrees/wf_d9a437f8-324-6/app/game/maps/relay/antfarm.py
-- Bash: Write first-pass client script and time the build
-- Bash: Render first pass from several views
-- Bash: Create a render wrapper and render the first pass
-- Bash: Make contact sheets of the renders
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/antfarm/p1/a.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/antfarm/p1/b.png
-- Bash: Count gel blocks by size
-- Bash: Coarser curves and better block merging
-- Bash: Render the coarser gel
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/antfarm/p2/a.png
-- Bash: See sign text drawing and the decal check
-- Bash: Print native proportions of the sculpted shapes
-- Write: /home/user/rbmainv2/.claude/worktrees/wf_d9a437f8-324-6/app/game/maps/relay/antfarm.py
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/antfarm/r2/b.png
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/antfarm/r2/c.png
+- Bash: Check the audit and bot test
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/antfarm/r2/antfarm_cam5.png
+- Bash: Recolour the Queen, add feeding time, an audience and a crossing
+- Bash: Run the rig harness in the background and poll everything
+- Bash: Find my own queued processes
+- Bash: Replace my queued jobs with one combined job
+- Bash: Add lanes, hills, corn, terraces and toy details to the top level
+- Bash: Poll the combined job
+- Bash: Count the decals and check every one is painted
+- Bash: Spend fewer decal cells on lettering
+- Bash: Fix the wall lettering order and poll
+- Bash: See the queue and my place in it
+- Bash: Queue the second batch of eye-level views
+- Bash: Skip the outer wall for ants and poll again

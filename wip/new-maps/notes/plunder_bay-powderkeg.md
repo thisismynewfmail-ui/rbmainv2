@@ -1,40 +1,32 @@
-# plunder_bay-powderkeg: its builder's words, and the last things it did, when it was paused (after 159 steps)
+# plunder_bay-powderkeg (build): its agent's words, and the last things it did, when it was paused (after 380 steps)
 
-I'll start with the rebase, then read the guides.
+I'll start by syncing the worktree and reading the guides.
 
-Now the world rules, starting with the base class and the model twists.
+Groundwork is clear. I have the paused design, the world's rules, and the engine's limits. Now I'll write the full map module, keeping the strata engine and building every place on top of it.
 
-The task list belongs to the coordinator, so I'll leave it alone. Next is the twists module: the base class, then the model twists.
+Now the rigs. I'll write the works' machinery first.
 
-Now an exemplar map, end to end: slip.py is one of the newest and the most ambitious.
+Now the two emblems in their marked slot.
 
-The change is 19 lines and does nothing for the existing islands, since the base class returns False. I'm landing it by itself so the sister builders can use it.
+Only 21 problems left. Let me see them all.
 
-Now I'll render the best existing islands, to have an honest benchmark, while I read the rest of the exemplars.
-
-The benchmark pictures are ready.
-
-The guide changed while I was reading, so I'll look at the current version.
-
-The guide now carries the hook. Next I'll look at how the existing switchable solids keep the bots' graph honest, and how a knock is applied on the client.
-
-I have what I need on the engine. One last check decides how the vault door works with the bots' graph: the order in which the host builds the graph and the instance.
-
-Now the first pass: the rock engine, the terraces, the hollow for the cathedral, the sea and the ships.
+Now the queue at the bank, and the doors on the bottom of the sea.
 
 ## Last steps
 
-- Bash: Read the emblem slots and badge format
-- Bash: Check nav build order and dynamic state messages
-- Bash: See how the client draws switchable solids
-- Bash: Read the play test and count a benchmark's parts
-- Bash: Save my design sheet to the scratch folder
-- Write: /home/user/rbmainv2/.claude/worktrees/wf_27917a92-7b0-5/app/game/maps/events/plunder_bay/powderkeg.py
-- Write: /home/user/rbmainv2/.claude/worktrees/wf_27917a92-7b0-5/app/models/areas/plunder_bay/powderkeg.py
-- Bash: Audit the first terrain pass
-- Bash: Fix the shade index, audit and render the terrain
-- Bash: Count the terrain slabs by band
-- Bash: Render the first terrain pass
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/powderkeg/p1/powderkeg_cam0.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/powderkeg/p1/powderkeg_cam1.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/powderkeg/p1/powderkeg_cam2.png
+- Bash: Make a contact sheet of the best existing islands
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/powderkeg/refs.jpg
+- Bash: Check jobs and the queue's order
+- Bash: See whether there is a tool that plays the real client
+- Bash: Read how to run a server of my own and play in it
+- Bash: See how to run a private server for a live test
+- Bash: See how the server starts its worlds
+- Bash: See how worlds are hosted
+- Bash: Wait for a slot
+- Bash: Wait for a slot
+- Bash: Two whirlwinds: dust with a hat, petals with a slipper
+- Bash: Look at what holds the slots and for how long
+- Bash: One big batch: geometry, the twist's views, sixteen views, a long play
+- Bash: Re-read how the world runs a twist
+- Bash: Read the twist's timing in the world's rules
+- Bash: Prepare views of the places not looked at yet, then wait

@@ -1,28 +1,34 @@
-# blackout_relay-glassorchard: its builder's words, and the last things it did, when it was paused (after 104 steps)
+# blackout_relay-glassorchard (build): its agent's words, and the last things it did, when it was paused (after 207 steps)
 
-I'll start by syncing the worktree and reading the guides in order.
+I'll start by syncing the worktree and reading the guides in the given order.
 
-Now the kit and the builder, which everything rests on.
+Now the existing pictures: the lab trees, the best existing relay maps, and the reference images.
 
-Now I have a clear picture of the engine and house style. Let me check a few remaining details (surface helpers, how lavande/canopy do their trees, thumbs kit) before designing.
+Let me add temporary flags/outposts and render the paused builder's core so I can judge it by eye.
 
-Design decided. I'll write the plan down for myself, then prototype the glass trees in a small lab scene first, since they carry the whole map.
+Now the placeholders at the end, the Python side of the rigs, and a first full render with life in it.
 
-The look is right: the trees glow and the light pools read. Now I'll write the whole place. First the core: layout, terrain, the Great Furnace, casting halls, and the cellars.
+All 24 checks pass, with bots taking and capturing flags. Before the first landing I'll check how the arrival still and the diorama placeholder draw, and tidy leftovers.
+
+Placeholders work. Landing the first complete, clean version now to protect it.
+
+I'll fold my two queued jobs into one batch so I hold only a single slot at a time and do more with it.
 
 ## Last steps
 
-- Bash: Read the world-page diorama kit
-- Bash: Read how arrival scenes are run and titled
-- Bash: Read the sound synth API
-- Bash: Write the plan and the data module
-- Bash: Write the light-pool painters and a lab renderer
-- Bash: Write the first helpers and tree kinds, render them in the lab
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/glassorchard/lab/trees0.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/glassorchard/lab/trees1.png
-- Bash: Rework the trees to glow from inside and render again
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/glassorchard/lab/trees0.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/glassorchard/lab/trees1.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/glassorchard/lab/trees2.png
-- Bash: Write the map module's header, layout and helpers
-- Bash: Write terrain, the furnace, the casting halls and the cellars
+- Bash: Assemble the script and render the placeholders
+- Bash: See what an arrival scene must provide
+- Bash: Add a plain title to the placeholder scene and render again
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/glassorchard/out/ph.jpg
+- Bash: Land the first complete version
+- Bash: Apply the second pass, audit it and render fourteen views
+- Bash: Break down the part count again
+- Bash: Read the audit and the small helpers to slim down
+- Bash: Slim the map's parts by growing railings, lamps and glazing client-side
+- Bash: Queue a rig performance measurement against the canopy map
+- Bash: Read how the navigation graph is built
+- Bash: Write a reachability checker and wait for the queued jobs
+- Bash: Find my own queued jobs
+- Bash: Combine audits, navigation, views and perf into a single queued batch
+- Bash: Write the furnace's rose windows, portholes and bills
+- Bash: Wait for the batch to get a slot

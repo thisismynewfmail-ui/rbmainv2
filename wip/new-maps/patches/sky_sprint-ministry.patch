@@ -1,0 +1,43 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..bbdc9b5 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1687,6 +1687,38 @@
+ 
+   // ---- sky_sprint: ministry
+ 
++  emblem('em_ss_ministry_five', function (ctx) {
++    // a brass clock at five to five, its minute hand red, signed underneath
++    inked(ctx, circlePath(64, 58, 44), '#ecb63e');
++    inked(ctx, circlePath(64, 58, 34), CREAM, 5);
++    for (var k = 0; k < 12; k++) {
++      var a = k / 12 * Math.PI * 2;
++      stroked(ctx, function (g) { g.moveTo(64 + Math.sin(a) * 29, 58 - Math.cos(a) * 29); g.lineTo(64 + Math.sin(a) * 25, 58 - Math.cos(a) * 25); },
++              INK, k % 3 ? 3 : 5);
++    }
++    stroked(ctx, function (g) { g.moveTo(64, 58); g.lineTo(75, 75); }, '#24305e', 7);
++    stroked(ctx, function (g) { g.moveTo(64, 58); g.lineTo(52, 37); }, '#dc3228', 6);
++    inked(ctx, circlePath(64, 58, 5), '#24305e', 3);
++    stroked(ctx, function (g) {
++      g.moveTo(24, 112); g.bezierCurveTo(36, 92, 42, 122, 52, 108); g.bezierCurveTo(60, 98, 66, 122, 76, 108); g.lineTo(104, 108);
++    }, '#24305e', 5);
++  });
++
++  emblem('em_ss_ministry_bell', function (ctx) {
++    // a typewriter's key going down, and the bell at the end of the line
++    inked(ctx, circlePath(50, 78, 32), '#c08a26');
++    inked(ctx, circlePath(50, 74, 29), CREAM, 5);
++    ctx.fillStyle = '#24305e';
++    ctx.font = 'bold 34px Verdana, sans-serif';
++    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
++    ctx.fillText('M', 50, 76);
++    inked(ctx, function (g) { g.arc(90, 46, 20, Math.PI, 0); g.lineTo(114, 52); g.lineTo(66, 52); g.closePath(); }, '#ffd23f', 5);
++    inked(ctx, circlePath(90, 23, 5), '#dc3228', 4);
++    inked(ctx, circlePath(90, 57, 5), '#dc3228', 4);
++    stroked(ctx, function (g) { g.moveTo(68, 20); g.lineTo(60, 12); }, '#dc3228', 5);
++    stroked(ctx, function (g) { g.moveTo(112, 20); g.lineTo(120, 12); }, '#dc3228', 5);
++  });
++
+   // ---- end ministry
+ 
+   // ---- sky_sprint: jellydrift

@@ -1,24 +1,26 @@
-# prop_panic-airport: its builder's words, and the last things it did, when it was paused (after 124 steps)
+# prop_panic-airport (build): its agent's words, and the last things it did, when it was paused (after 329 steps)
 
-I'll start by rebasing and reading the guides.
+I'll start by syncing the worktree and reading the guides.
 
-The world guide isn't written yet, so I'll read the exemplars and the registry in the meantime.
+Framework overlay is in place, so I can build against its API. Now I'll write the first structural pass of the place (terrain, shells, hall, terminal block, undergrounds).
 
-Groundwork's API is clear enough to start. I'll write the data module first, then build the place in passes.
+The massing works: shells, jumbo and tower all read well. Before writing the disguises, I'll check the wedge mesh's orientation and try two sun directions.
 
 ## Last steps
 
-- Bash: Check guide and read bot navigation
-- Bash: Find basic helpers
-- Bash: Read the base geometry helpers
-- Bash: Check whether the Prop Panic guide has appeared
-- Bash: Read arrival scene engine API
-- Bash: Read thumbnail diorama API
-- Bash: Check how area edges are enforced
-- Bash: Read a newer map for style of docstring and structure
-- Bash: Read the Walls helper in the Whodunit kit
-- Bash: Peek at the client half's plug-in wiring being written
-- Bash: Peek at the rest of the client plug-in wiring
-- Bash: Peek at the model and world wiring
-- Bash: Rebase and look at the state of the shared branch
-- Bash: Write the first data module
+- Bash: Make one turn in the queue do several jobs
+- Bash: Let the queued job run the whole batch
+- Bash: List the twist API
+- Bash: Re-read the twist API in full
+- Bash: Check the batch and setup order
+- Bash: A tool to fold long lines, tried on copies
+- Bash: Better folding, tried on copies
+- Bash: Compare line lengths of the scripts
+- Bash: A tool to fold the script's long lines, tried on a copy
+- Bash: Lead the bags to the heap in reclaim
+- Bash: Re-read the data module
+- Bash: How to photograph a round
+- Bash: Queue the map's own test suite
+- Bash: A light look for shared faces while I wait
+- Bash: Is there something metal near every hiding place
+- Bash: Something metal near every hiding place; wait a little

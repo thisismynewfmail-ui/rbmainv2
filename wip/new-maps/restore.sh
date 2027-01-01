@@ -6,7 +6,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; to="${1:?give the scratchpad folder}"
 mkdir -p "$to/slots" "$to/work"
 cp -rn "$here/guide" "$here/brief" "$to/"
 cp -n "$here"/scripts/* "$to/"
-cp -rn "$here/scratch/." "$to/work/"
+[ -d "$here/scratch" ] && cp -rn "$here/scratch/." "$to/work/"
 old=/tmp/claude-0/s/292981544626/scratchpad
 if [ "$to" != "$old" ]; then
   grep -rlF "$old" "$to/guide" "$to/brief" "$to/work" "$to"/*.sh "$to"/*.js "$to"/*.py 2>/dev/null | xargs -r sed -i "s#$old#$to#g"

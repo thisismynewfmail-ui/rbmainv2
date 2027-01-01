@@ -1,0 +1,22 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..67daee6 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1541,6 +1541,17 @@
+     inked(ctx, function (g) { g.rect(57, 96, 14, 24); }, WD_GOLD, 4);
+   });
+ 
++  emblem('em_wd_palais_shatter', function (ctx) {
++    // somebody who was never there, in pieces: a head and shoulders cut in glass
++    var ice = ['#dff2ff', '#bcd8ec', '#9ac8e8', '#c8d8ff', '#f4fbff'];
++    [[[40, 14], [66, 8], [62, 40]], [[68, 8], [92, 22], [66, 38]], [[38, 18], [58, 42], [36, 50]], [[94, 26], [94, 52], [68, 42]],
++     [[20, 66], [58, 50], [46, 84]], [[62, 48], [82, 60], [52, 84]], [[86, 56], [112, 72], [80, 86]], [[14, 74], [42, 88], [18, 116]],
++     [[46, 92], [76, 90], [58, 118]], [[82, 92], [116, 80], [108, 114]]].forEach(function (p, i) {
++      inked(ctx, function (g) { g.moveTo(p[0][0], p[0][1]); g.lineTo(p[1][0], p[1][1]); g.lineTo(p[2][0], p[2][1]); g.closePath(); }, ice[i % 5], 3);
++    });
++    stroked(ctx, function (g) { g.moveTo(8, 8); g.lineTo(22, 20); g.moveTo(120, 10); g.lineTo(108, 22); g.moveTo(6, 56); g.lineTo(18, 54); g.moveTo(122, 58); g.lineTo(110, 60); }, WD_GOLD, 4);
++  });
++
+   // ---- end palais
+ 
+   // ---- whodunit: cabinet

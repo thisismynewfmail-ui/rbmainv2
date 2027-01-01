@@ -1,24 +1,40 @@
-# last_light-popcorn: its builder's words, and the last things it did, when it was paused (after 113 steps)
+# last_light-popcorn (build): its agent's words, and the last things it did, when it was paused (after 208 steps)
 
-I'll start by rebasing and reading the guides.
+I'll start by getting the worktree up to date and reading the guides.
 
-Now the exemplars. First renfaire.py end to end.
+The previous builder left a strong design and about 1,100 lines. Before writing on, I'll read the kits and exemplars properly.
 
-Now Fauna, area_intro kit, and thumbs.
+The patterns came out very well. Now the fire station and galleries that were already built, seen with their real surfaces.
+
+The base is solid. The light is too grey in the shade, so I'll warm and lift the ambient. Now I'll write the town: the Bijou, dentist, museum, hotel, diner and the two-level street.
+
+The two-storey street works beautifully. But the popcorn reads as blue snow: upward faces take the sky's colour. Let me try several skies on the same views before going on.
+
+Everything builds. First look at the whole place from the air.
+
+The patterns are great fun ("Employee of the month: Keith"). Now fix the ground materials, the world's edge, and trim the part count.
+
+Only ~900 mostly systematic issues. I'll fix them at the source: a proper multi-storey wall helper, corner overlaps, solid boards, and the Colonel's stair which starts behind its own door.
+
+While the audit waits its turn, I'll write the moving scenery. First the sounds and the big machines.
+
+Now the map side: naming and placing every rig, plus the height grid that keeps the popcorn from falling indoors.
 
 ## Last steps
 
-- Bash: Check tag usage and painter counts per script
-- Bash: See how recent maps write decal painters
-- Bash: Read mesh UV layout
-- Bash: Read the renderer page script of the shots tool
-- Bash: How bots resolve landmark positions
-- Bash: Read how the bots learn an area
-- Bash: Check fog distance in game, shared rigs' parameters
-- Bash: Read the shared rigs I may reuse and the bird flocks
-- Bash: Check view distance and fog use
-- Bash: Check view distance and fog use
-- Write: /home/user/rbmainv2/.claude/worktrees/wf_c0ea01a9-366-4/app/models/areas/last_light/popcorn.py
-- Bash: Write the first part of the map module
-- Bash: Write build(), ground and the underground galleries
-- Bash: Write building helpers and the fire station
+- Bash: Put the rigs in their own block so the web page can load the script without them
+- Bash: Place the rigs and compute the roof grid
+- Bash: Wait for the graph, see who is queueing
+- Bash: Write a one-slot batch tool and fix what the graph found
+- Bash: Queue the audit, the graph and eighteen eye-level views
+- Bash: Write trees, picnic ground, signposts, poles and roof dressing
+- Bash: Check the client's collision broad phase and compression
+- Bash: Wait for the batch
+- Bash: Read the audit of the previous state
+- Bash: See what floors the audit finds inside the lighthouse
+- Bash: Widen the lighthouse and fix the last audit items
+- Bash: Cull the indoor machines when nobody can see them
+- Bash: Wait for the batch to come through
+- Bash: List supplies and landmarks
+- Bash: Compare supply counts with the other places
+- Bash: Trim the supplies to the other maps' measure, wait for the pictures

@@ -1,0 +1,25 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..9261c24 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1616,6 +1616,20 @@
+     });
+   });
+ 
++  emblem('em_wd_dug', function (ctx) {
++    // a lit doorway, half full of snow, and the shovel standing in it
++    inked(ctx, poly([[30, 106], [30, 34], [64, 16], [98, 34], [98, 106]]), '#8a4a2a');
++    inked(ctx, poly([[42, 104], [42, 42], [86, 42], [86, 104]]), '#ffc060', 4);
++    inked(ctx, function (g) {
++      g.moveTo(14, 108); g.quadraticCurveTo(22, 80, 40, 84); g.quadraticCurveTo(50, 62, 66, 74);
++      g.quadraticCurveTo(84, 60, 92, 82); g.quadraticCurveTo(110, 82, 114, 108); g.closePath();
++    }, '#f6f9ff');
++    stroked(ctx, function (g) { g.moveTo(34, 96); g.quadraticCurveTo(44, 90, 54, 96); g.moveTo(78, 94); g.quadraticCurveTo(90, 90, 98, 98); }, '#b8c8e8', 3);
++    stroked(ctx, function (g) { g.moveTo(88, 28); g.lineTo(62, 76); }, '#c8803a', 7);
++    stroked(ctx, function (g) { g.moveTo(80, 22); g.lineTo(98, 32); }, '#c8803a', 7);
++    inked(ctx, poly([[50, 66], [74, 79], [64, 98], [52, 99], [41, 86]]), '#b8242e', 4);
++  });
++
+   // ---- end edelweiss
+ 
+   // ---- whodunit: rangmahal

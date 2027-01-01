@@ -1,0 +1,45 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..d742bcc 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1501,6 +1501,40 @@
+ 
+   // ---- prop_panic: penguins
+ 
++  emblem('em_pp_huddle', function (ctx) {
++    // three penguins round a crate that is trying to look like a crate
++    var bird = function (x, y, k, look) {
++      inked(ctx, function (g) { g.rect(x - 13 * k, y - 46 * k, 26 * k, 44 * k); }, '#2a3048', 4);
++      inked(ctx, function (g) { g.rect(x - 8 * k, y - 26 * k, 16 * k, 24 * k); }, CREAM, 2);
++      [-5, 5].forEach(function (d) {
++        inked(ctx, function (g) { g.rect(x + (d - 4) * k, y - 41 * k, 8 * k, 9 * k); }, '#ffffff', 2);
++        ctx.fillStyle = INK; ctx.fillRect(x + (d - 1.5 + look * 2) * k, y - 38 * k, 3.4 * k, 4.4 * k);
++      });
++      inked(ctx, function (g) { g.rect(x - 4 * k, y - 32 * k, 8 * k, 6 * k); }, '#ff9a1e', 2);
++    };
++    bird(36, 78, 1.05, 1); bird(92, 78, 1.05, -1); bird(64, 62, 0.95, 0);
++    inked(ctx, function (g) { g.rect(42, 70, 44, 38); }, '#c8884a');
++    stroked(ctx, function (g) { g.moveTo(44, 82); g.lineTo(84, 82); g.moveTo(44, 96); g.lineTo(84, 96); }, '#8a5a2a', 3);
++    [54, 74].forEach(function (x) { inked(ctx, circlePath(x, 89, 5.5), '#ffffff', 3); ctx.fillStyle = INK; ctx.fillRect(x - 1.5, 87, 4, 5); });
++  });
++
++  emblem('em_pp_shoo', function (ctx) {
++    // one penguin, leaving, in a hurry, under protest
++    inked(ctx, circlePath(64, 64, 47), '#8ad4fb');
++    [[20, 46, 38], [14, 62, 34], [22, 80, 40]].forEach(function (l) { stroked(ctx, function (g) { g.moveTo(l[0], l[1]); g.lineTo(l[2], l[1]); }, CREAM, 5); });
++    ctx.save(); ctx.translate(74, 66); ctx.rotate(0.24);
++    inked(ctx, function (g) { g.rect(-30, -12, 20, 9); }, '#2a3048', 4);
++    inked(ctx, function (g) { g.rect(-18, -34, 36, 62); }, '#2a3048');
++    inked(ctx, function (g) { g.rect(2, -8, 16, 34); }, CREAM, 3);
++    inked(ctx, function (g) { g.rect(3, -28, 13, 14); }, '#ffffff', 3);
++    ctx.fillStyle = INK; ctx.fillRect(10, -24, 5, 7);
++    inked(ctx, poly([[18, -18], [36, -20], [18, -9]]), '#ff9a1e', 4);
++    inked(ctx, poly([[18, -8], [34, -6], [18, -3]]), '#ff9a1e', 3);
++    inked(ctx, function (g) { g.rect(-20, 27, 18, 7); }, '#ff9a1e', 4);
++    inked(ctx, function (g) { g.rect(4, 31, 18, 7); }, '#ff9a1e', 4);
++    ctx.restore();
++  });
++
+   // ---- end penguins
+ 
+   // ---- prop_panic: olympus

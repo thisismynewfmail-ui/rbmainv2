@@ -1,26 +1,24 @@
-# blackout_relay-popup: its builder's words, and the last things it did, when it was paused (after 105 steps)
+# blackout_relay-popup (build): its agent's words, and the last things it did, when it was paused (after 225 steps)
 
-I'll start by rebasing and reading the guides.
+I'll start by syncing the worktree and reading the guides.
 
-Exemplars and engine are clear. Before designing, let me check bots' brain constraints and a couple of helper details I'll rely on (invisible walls, `gable`, light parts).
-
-I have everything I need. Now the design is settled in my head; let me write the core: terrain engine, castle, maze, lair and burrow first, then look at it.
-
-The contour-paper terrain already reads beautifully. Now let me write the full set of places in one go, then look at each from eye height.
+Now the checks that the map has to pass.
 
 ## Last steps
 
-- Bash: Check view distance default and audio API
-- Write: /home/user/rbmainv2/.claude/worktrees/wf_d9a437f8-324-1/app/game/maps/relay/popup.py
-- Bash: Create data module and preview contour grid
-- Bash: Fix plinth limiter and preview again
-- Bash: Write JS stub and render first blockout
-- Bash: Create view wrapper and render first blockout
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/popup/a_0.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/popup/a_1.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/popup/a_2.png
-- Bash: Test four sky palettes
-- Bash: Montage sky tests
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/popup/skies.png
-- Bash: Trim file to the terrain section and update layout constants
-- Bash: Append paper-craft helpers, castle, gate, letters, flats, lair
+- Bash: See who holds the heavy slots and for how long
+- Bash: Level the ground under the cottages and the eraser
+- Bash: Dress the cottages and the castle's sides, fly pennants
+- Bash: Wait for a render or the tests to finish
+- Bash: Add the turning page, the two weathers, deer, butterflies, silverfish and fish
+- Bash: Wait for a render or the tests to finish
+- Bash: Split the batch into three readable sheets
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/popup/i1a.jpg
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/popup/i1b.jpg
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/popup/i1c.jpg
+- Bash: Fix the mill's boards, the lap quilt, blue page tones and lair walls
+- Bash: Queue the next views, the state views and the audit
+- Bash: Check the size of what a client is sent
+- Bash: Look for unused names and overlong lines
+- Bash: Tidy unused names and the typo's placing, check the queue
+- Bash: Make the pull tabs answer, brighten the page edges, then wait for results

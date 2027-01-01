@@ -1,153 +1,50 @@
-diff --git a/app/game/maps/events/sky_sprint/jellydrift.py b/app/game/maps/events/sky_sprint/jellydrift.py
-new file mode 100644
-index 0000000..aceaf11
---- /dev/null
-+++ b/app/game/maps/events/sky_sprint/jellydrift.py
-@@ -0,0 +1,40 @@
-+"""Look test."""
-+from __future__ import annotations
-+import math, random
-+from ..kit import ArenaArea
-+from .common import JUMP, PAD, WALK, Course
-+
-+HALF = (200.0, 170.0)
-+SKY = {"top": "#1a0f4a", "horizon": "#1f9aa8", "sun": [-0.45, 0.34, 0.62], "clouds": 0.10, "tint": "#b8a8ff"}
-+AMBIENT = "#7a7ad0"
-+GROUND = "#0e3a5a"
-+FOG = 900.0
-+THEME = {
-+    "deck": "#e8d0ee", "trim": "#4af0e0", "trim_m": "neon", "under": "#4a2f8a", "post": "#5a3aa0",
-+    "stone_a": "#ff8ab8", "stone_b": "#7ae8e0", "rail": "#ffd0e8", "arch": "#ff4a9a",
-+    "finish": "#ffe8a0", "glow": "#8af8ff", "pad": "#ff5ab0", "boost": "#5affc8",
-+    "belt": "#3a2a6a", "roller": "#8a7ac8", "hub": "#ff8a5a", "start": "#ffd8e8",
-+    "gate": "#8af8ff", "look": "jelly", "ring": "#ff8ab8", "grate": "#8a7ac8",
-+}
-+
-+def build(b: ArenaArea) -> None:
-+    rng = random.Random(77)
-+    b.void = True
-+    b.kill_y = -60.0
-+    c = Course(b, THEME)
-+    c.start(-150.0, 24.0, 100.0, math.pi/2, width=28.0, depth=18.0)
-+    c.deck(-141.0, -100.0, 90.0, 110.0, 24.0, skip=("x0",))
-+    c.node(-140.0, 24.0, 100.0)
-+    c.checkpoint(-110.0, 24.0, 100.0, "x", yaw=math.pi/2, r=6.0, finish=True)
-+    c.node(-110.0, 24.0, 100.0)
-+    # rocks
-+    for k in range(5):
-+        b.box([-120.0, 24-2.4-3-k*6, 100.0], [38-k*7, 6, 24-k*4], "#4a3590" if k%2 else "#5a3fa8")
-+    for k, col in enumerate(("#ff5a8a", "#ff9a4a", "#ffd84a", "#7aea5a", "#3ad8c8", "#5a9aff", "#b06aff", "#f4eaff")):
-+        b.box([-138+k*4.5, 26, 107], [3.6, 4, 3.6], col, studs=True)
-+        b.box([-138+k*4.5, 26, 93], [3.6, 4, 3.6], col, material="neon")
-+    b.box([0, -36, 0], [2000, 1, 2000], "#0c5a78", collide=False, material="glass", alpha=0.6)
-+    b.box([0, -110, 0], [2000, 1, 2000], "#0a1c4a", collide=False)
-+    b.rig("jd_look", 0.0, 60.0, 0.0)
-+    b.landmark(-150, 100, "a")
-+    c.done(fall_y=-20.0, twist="bloom", twist_every=[36.0, 50.0], twist_for=20.0, round_seconds=220.0, accent="#8af8ff")
-diff --git a/app/models/areas/sky_sprint/jellydrift.py b/app/models/areas/sky_sprint/jellydrift.py
-new file mode 100644
-index 0000000..6d2c8fb
---- /dev/null
-+++ b/app/models/areas/sky_sprint/jellydrift.py
-@@ -0,0 +1,9 @@
-+"""Jellyfish Drift: what the web side knows about it."""
-+from __future__ import annotations
-+
-+AREA = {
-+    "name": "Jellyfish Drift",
-+    "blurb": "A sea hung upside down in the night sky.",
-+}
-+TWIST = {"kind": "bloom", "line": "The bloom!", "mind": "ride the jellies",
-+         "says": "every jellyfish in the sky blooms at once"}
-diff --git a/static/js/worlds/sky_sprint/jellydrift.js b/static/js/worlds/sky_sprint/jellydrift.js
-new file mode 100644
-index 0000000..b00c861
---- /dev/null
-+++ b/static/js/worlds/sky_sprint/jellydrift.js
-@@ -0,0 +1,86 @@
-+(function (global) {
-+  'use strict';
-+  var TAU = Math.PI * 2;
-+  var Rigs = global.Rigs;
-+  if (!Rigs) return;
-+  var frame = Rigs.frame, child = Rigs.child, hash = Rigs.hash, point = Rigs.point;
-+  function sm(k) { k = k < 0 ? 0 : (k > 1 ? 1 : k); return k * k * (3 - 2 * k); }
-+  function squeeze(ph) { ph -= Math.floor(ph); return ph < 0.26 ? sm(ph / 0.26) : 1 - sm((ph - 0.26) / 0.74); }
-+  var T4 = Math.tan(Math.PI / 8);
-+  // tiers: [radius, y0, y1]
-+  var DOME = [[1.0, 0.0, 0.16], [0.97, 0.16, 0.34], [0.88, 0.34, 0.54], [0.74, 0.54, 0.72], [0.54, 0.72, 0.87], [0.28, 0.87, 1.0]];
-+  var DOME3 = [[1.0, 0.0, 0.34], [0.84, 0.34, 0.7], [0.5, 0.7, 1.0]];
-+  function jelly(pen, f, o) {
-+    var t = o.t, sq = o.sq || 0, R = o.r * (1 - 0.2 * sq), H = (o.h || o.r * 0.85) * (1 + 0.18 * sq);
-+    var a = o.a === undefined ? 0.26 : o.a, q = o.q === undefined ? 2 : o.q, seed = o.seed || 0;
-+    var tiers = q >= 2 ? DOME : DOME3;
-+    for (var i = 0; i < tiers.length; i++) {
-+      var tr = tiers[i], w = 2 * R * tr[0], h = H * (tr[2] - tr[1]), y = H * (tr[1] + tr[2]) / 2;
-+      var col = i === 0 ? o.rim : (i % 2 ? o.c : o.c2 || o.c);
-+      if (q >= 2) {
-+        for (var k = 0; k < 4; k++) pen.part(f, 'box', [0, y, 0], [w, h, w * T4], col, { ry: k * Math.PI / 4, a: a, m: 'glass' });
-+      } else {
-+        pen.part(f, 'box', [0, y, 0], [w * 0.8, h, w * 0.8], col, { a: a * 1.5, m: 'glass' });
-+        pen.part(f, 'box', [0, y, 0], [w * 0.8, h, w * 0.8], col, { ry: Math.PI / 4, a: a * 1.5, m: 'glass' });
-+      }
-+    }
-+    // organs: four glowing horseshoes, a heart
-+    for (var g = 0; g < 4; g++) {
-+      var ga = g * Math.PI / 2 + Math.PI / 4;
-+      pen.part(f, 'box', [Math.cos(ga) * R * 0.36, H * 0.5, Math.sin(ga) * R * 0.36], [R * 0.34, H * 0.12, R * 0.34], o.core, { ry: -ga, m: 'neon', a: 0.95 });
-+      pen.part(f, 'box', [Math.cos(ga) * R * 0.36, H * 0.5, Math.sin(ga) * R * 0.36], [R * 0.16, H * 0.14, R * 0.16], o.c, { ry: -ga, m: 'neon', a: 0.95 });
-+    }
-+    // the frill: lappets round the rim, beating a moment behind the bell
-+    if (q >= 1) {
-+      var nl = q >= 2 ? 16 : 8, wide = TAU * R / nl;
-+      for (var l = 0; l < nl; l++) {
-+        var la = l / nl * TAU, flap = 0.25 + 0.5 * (o.lag === undefined ? sq : o.lag) + 0.12 * Math.sin(t * 3 + l * 1.7 + seed);
-+        var L = child(f, [Math.cos(la) * R * 0.98, 0, Math.sin(la) * R * 0.98], 0, Math.PI / 2 - la, 0);
-+        var L2 = child(L, [0, 0, 0], -flap, 0, 0);
-+        pen.part(L2, 'box', [0, -R * 0.09, 0], [wide * 0.72, R * 0.2, R * 0.05], l % 2 ? o.rim : o.core, { m: 'neon', a: 0.85 });
-+      }
-+    }
-+    // oral arms: ribbons down the middle
-+    var arms = o.arms === undefined ? 4 : o.arms, len = o.len || R * 2.4, segs = q >= 2 ? 7 : 4;
-+    for (var r = 0; r < arms; r++) {
-+      var ra = r / arms * TAU + 0.4, prev = null;
-+      for (var s = 0; s <= segs; s++) {
-+        var u = s / segs, amp = R * 0.26 * u;
-+        var p = point(f, [Math.cos(ra) * R * 0.16 + Math.sin(t * 1.3 - u * 4 + r * 1.9 + seed) * amp, -u * len * (1 - 0.08 * sq),
-+                          Math.sin(ra) * R * 0.16 + Math.cos(t * 1.1 - u * 3.6 + r * 2.3 + seed) * amp]);
-+        if (prev) pen.rod(prev, p, (R * 0.2 * (1 - u * 0.7)) * f.s, s % 2 ? o.core : o.c2 || o.c, { a: 0.72, m: 'glass' }, 'box');
-+        prev = p;
-+      }
-+    }
-+    var nt = o.tent === undefined ? 8 : o.tent, tl = o.tl || len * 1.35, ts = q >= 2 ? 5 : 3;
-+    for (var n = 0; n < nt; n++) {
-+      var ta = n / nt * TAU + 0.2, pv = null;
-+      for (var z = 0; z <= ts; z++) {
-+        var v = z / ts, am = R * 0.3 * v;
-+        var pp = point(f, [Math.cos(ta) * R * (0.92 - 0.3 * v) + Math.sin(t * 1.2 - v * 5 + n * 1.3 + seed) * am, -v * tl * (0.8 + 0.2 * hash(n + seed)),
-+                           Math.sin(ta) * R * (0.92 - 0.3 * v) + Math.cos(t * 1.0 - v * 4.4 + n * 2.1 + seed) * am]);
-+        if (pv) pen.rod(pv, pp, Math.max(0.08, R * 0.035) * f.s, o.rim, { a: 0.6, m: 'neon' }, 'box');
-+        pv = pp;
-+      }
-+    }
-+  }
-+  var PAL = [
-+    { c: '#b06aff', c2: '#7a5aff', core: '#ff6ac8', rim: '#6af0ff' },
-+    { c: '#ff6ab8', c2: '#c85aff', core: '#ffe08a', rim: '#ffb8e8' },
-+    { c: '#4ac8ff', c2: '#5a7aff', core: '#f4f0ff', rim: '#8affe8' },
-+    { c: '#f0e8ff', c2: '#c8d8ff', core: '#ff8ab8', rim: '#ffffff' }
-+  ];
-+  Rigs.register('jd_look', function (spec) {
-+    return { radius: 900, draw: function (pen, t) {
-+      // the big one
-+      var o = {};
-+      [[0, 118, 0, 44, 2, 0], [-120, 34, 70, 5, 2, 1], [-108, 30, 78, 4, 2, 2], [-95, 36, 88, 3, 1, 3], [-104, 40, 60, 7, 2, 3],
-+       [-125, 32, 60, 2.2, 1, 0], [-90, 30, 70, 2.2, 1, 1], [-133, 34, 80, 1.6, 1, 2]].forEach(function (j, i) {
-+        var p = PAL[j[5]], ph = t * 0.35 + i * 0.37, sq = squeeze(ph);
-+        var f = frame([spec.p[0] + j[0], j[1] + sq * j[3] * 0.25, spec.p[2] + j[2]], i * 0.7, 1);
-+        jelly(pen, f, { r: j[3], t: t, sq: sq, lag: squeeze(ph - 0.08), q: j[4], seed: i, c: p.c, c2: p.c2, core: p.core, rim: p.rim,
-+                        len: i === 0 ? 70 : undefined, tent: i === 0 ? 16 : 8, tl: i === 0 ? 100 : undefined });
-+      });
-+    } };
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 70749bb..0dbd954 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1577,6 +1577,45 @@
+ 
+   // ---- sky_sprint: jellydrift
+ 
++  emblem('em_ss_jd_diver', function (ctx) {
++    // a brass helmet going down through a ring, another below, a pearl at the bottom
++    var RING = '#6af0ff', RED = '#ff4f94', BRASS = '#ffc83a';
++    var ring = function (y, r, from, to) {
++      stroked(ctx, function (g) { g.ellipse(64, y, r, r * 0.26, 0, from, to); }, RING, 7);
++    };
++    ring(66, 46, Math.PI, Math.PI * 2);
++    inked(ctx, poly([[55, 24], [73, 24], [69, 12], [59, 12]]), RED, 5);
++    inked(ctx, circlePath(39, 44, 7), BRASS, 5);
++    inked(ctx, circlePath(89, 44, 7), BRASS, 5);
++    inked(ctx, circlePath(64, 44, 25), BRASS);
++    inked(ctx, circlePath(64, 45, 14), '#2a3a7a', 6);
++    stroked(ctx, function (g) { g.moveTo(57, 40); g.lineTo(64, 35); }, CREAM, 4);
++    inked(ctx, function (g) { g.rect(44, 65, 40, 10); }, BRASS, 5);
++    ring(66, 46, 0, Math.PI);
++    ring(92, 26, 0, Math.PI * 2);
++    inked(ctx, circlePath(64, 109, 10), CREAM, 5);
 +  });
-+})(window);
++
++  emblem('em_ss_jd_bloom', function (ctx) {
++    // a jellyfish open like a flower: petals behind it, the bell, its ribbons
++    var PETAL = ['#ff6ac8', '#b06aff'], BELL = '#6af0ff', HEART = '#ffd24a';
++    for (var k = 0; k < 9; k++) {
++      var a = Math.PI + (k + 0.5) * Math.PI / 9;
++      ctx.save();
++      ctx.translate(64, 62);
++      ctx.rotate(a + Math.PI / 2);
++      inked(ctx, function (g) { g.ellipse(0, -34, 11, 19, 0, 0, Math.PI * 2); }, PETAL[k % 2], 5);
++      ctx.restore();
++    }
++    [-22, -8, 8, 22].forEach(function (x, i) {
++      stroked(ctx, function (g) { g.moveTo(64 + x, 66); g.quadraticCurveTo(64 + x + (i % 2 ? 12 : -12), 86, 64 + x * 0.9, 110); }, PETAL[i % 2], 6);
++    });
++    inked(ctx, function (g) { g.arc(64, 64, 30, Math.PI, 0); g.lineTo(94, 70); g.lineTo(34, 70); g.closePath(); }, BELL);
++    inked(ctx, circlePath(54, 54, 7), HEART, 4);
++    inked(ctx, circlePath(74, 54, 7), HEART, 4);
++    for (var n = 0; n < 5; n++) inked(ctx, circlePath(40 + n * 12, 73, 6), n % 2 ? CREAM : PETAL[0], 4);
++  });
++
+   // ---- end jellydrift
+ 
+   // ---- sky_sprint: fridge

@@ -1,22 +1,24 @@
-# prop_panic-penguins: its builder's words, and the last things it did, when it was paused (after 119 steps)
+# prop_panic-penguins (build): its agent's words, and the last things it did, when it was paused (after 344 steps)
 
-I'll start by syncing the worktree and reading the guides.
+I'll start by rebasing and reading the guide files.
 
-Guide for this world is still being written; I'll build the place itself meanwhile. First a quick decal contact sheet so I know which existing patterns to use.
+Now the two emblems, in my marked slot, while the queue moves.
 
 ## Last steps
 
-- Bash: See how maps make invisible walls and frostfang's snow
-- Bash: Render the existing ice map for snow look reference
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/penguins/ref_frost/frostfang_over1.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/penguins/ref_frost/frostfang_spec2.png
-- Bash: Check guide again; read carve/plate/slab definitions
-- Bash: Rebase and look for the prop twists plug-in
-- Bash: Read README section on maps bringing their own files
-- Bash: List engine meshes and segment counts
-- Bash: Find geometry primitives used for batches
-- Bash: Check sphere orientation, torus and the mesh list
-- Bash: List existing prop kinds with sizes
-- Bash: See how the shot tool drives the browser
-- Bash: See the voice of area blurbs and badge specs
-- Bash: Read remaining prop panic data: speech and canned lines
+- Bash: Write the twist's client half and the full metadata
+- Bash: Look at the emblem slot and its style
+- Bash: Paint the two emblems and queue the checks as one batch
+- Bash: Wait a little and look at the queue
+- Bash: Run only the light part of the fault list at low priority
+- Bash: List the z-fighting pairs with their source lines
+- Bash: View the heritage hall and dome shells to fix their frames
+- Bash: Fix the coplanar faces, move the castle, rebuild the igloo and re-check
+- Bash: Fix the last faults and check the queue
+- Bash: Save work and make contact sheets
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/penguins/r9a.jpg
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/penguins/r9b.jpg
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/penguins/r9c.jpg
+- Bash: Make the cave roof glow and lighten the hut's ceiling
+- Bash: Read the round picture tool and write the next list of views
+- Bash: Queue renders and round pictures; keep reading the round tool

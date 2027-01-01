@@ -1,0 +1,42 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..773ed6b 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1683,6 +1683,37 @@
+ 
+   // ---- sky_sprint: owls
+ 
++  emblem('em_ss_owls_unseen', function (ctx) {
++    // a mouse on tiptoe past an owl with both eyes shut
++    inked(ctx, function (g) {
++      g.moveTo(28, 34); g.lineTo(36, 12); g.lineTo(50, 26); g.lineTo(78, 26); g.lineTo(92, 12); g.lineTo(100, 34);
++      g.quadraticCurveTo(108, 66, 92, 78); g.lineTo(36, 78); g.quadraticCurveTo(20, 66, 28, 34); g.closePath();
++    }, '#a06a3c');
++    inked(ctx, circlePath(47, 48, 17), '#f0d8ac', 5);
++    inked(ctx, circlePath(81, 48, 17), '#f0d8ac', 5);
++    stroked(ctx, function (g) { g.arc(47, 45, 10, 0.3, Math.PI - 0.3); g.moveTo(90.6, 48); g.arc(81, 45, 10, 0.3, Math.PI - 0.3); }, INK, 5);
++    inked(ctx, poly([[58, 56], [70, 56], [64, 70]]), '#ffb52a', 4);
++    stroked(ctx, function (g) { g.moveTo(14, 112); g.lineTo(114, 112); }, '#7affe0', 5);
++    inked(ctx, function (g) { g.ellipse(58, 98, 17, 10, -0.1, 0, Math.PI * 2); }, '#c8c2d4', 4);
++    inked(ctx, circlePath(77, 88, 9), '#c8c2d4', 4);
++    inked(ctx, circlePath(71, 79, 6), '#f0a8b0', 3);
++    stroked(ctx, function (g) { g.moveTo(41, 98); g.quadraticCurveTo(28, 104, 20, 92); }, '#c8c2d4', 4);
++    inked(ctx, circlePath(80, 87, 1.6), INK, 1);
++  });
++
++  emblem('em_ss_owls_moon', function (ctx) {
++    // the full moon with its eyes open, and a racer stock still under it
++    inked(ctx, circlePath(64, 54, 42), '#eef6fb');
++    inked(ctx, circlePath(46, 46, 14), '#ffb52a', 5);
++    inked(ctx, circlePath(82, 46, 14), '#ffb52a', 5);
++    inked(ctx, circlePath(46, 46, 5), INK, 2);
++    inked(ctx, circlePath(82, 46, 5), INK, 2);
++    inked(ctx, poly([[58, 54], [70, 54], [64, 68]]), '#c3d2de', 4);
++    stroked(ctx, function (g) { g.moveTo(28, 26); g.lineTo(54, 32); g.moveTo(100, 26); g.lineTo(74, 32); }, '#8fa6b6', 5);
++    inked(ctx, function (g) { g.rect(55, 76, 18, 15); }, '#f5cd30', 4);
++    inked(ctx, function (g) { g.rect(50, 91, 28, 22); }, '#3a8ae8', 4);
++  });
++
+   // ---- end owls
+ 
+   // ---- sky_sprint: ministry

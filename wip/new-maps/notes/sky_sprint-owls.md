@@ -1,24 +1,32 @@
-# sky_sprint-owls: its builder's words, and the last things it did, when it was paused (after 96 steps)
+# sky_sprint-owls (build): its agent's words, and the last things it did, when it was paused (after 264 steps)
 
-I'll start by rebasing the worktree and reading the guide files.
+I'll start by rebasing and reading the guides.
 
-The world guide isn't written yet, so I'll read the registry and the existing Sky Sprint maps in the meantime.
+Now the stock machines (the gaze above all).
 
-The plug-in module has appeared in the groundwork agent's worktree, so I'll read it there (read-only) to learn the API that's coming.
+The world's guide has just appeared. Reading it now.
+
+Painting the two badge emblems in the map's slot while the bots race.
+
+The queue is long, so I'll drop my separate queued jobs and do everything in one turn per slot.
+
+I'll wait for the queued turn and use the time to re-read my own files.
 
 ## Last steps
 
-- Bash: See available extra shapes and the shot tool's drawing of rigs
-- Bash: Revert accidental change and check for the plug-in module
-- Bash: Read how hammers, rollers, carriers and tides are drawn by look
-- Bash: Read the in-progress sky machines module part 1
-- Bash: Read the in-progress sky machines module part 2
-- Bash: Read the in-progress sky machines module part 3
-- Bash: Check for stock machines; read stair, carve and wall helpers
-- Bash: Read the stock machines module head and class list
-- Bash: Read the stock gaze machine
-- Bash: Find the flight helper and see the kit additions in progress
-- Bash: Read the stair helper and check kit additions
-- Bash: See how the rules use the machines (in-progress diff)
-- Bash: Read the new Course machine helpers part 1
-- Bash: Read the new Course machine helpers part 2
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/owls/snaps/snap5.png
+- Bash: Check on the race timing and the branch
+- Bash: Commit, rebase on the landed browser half, read the guide's new section
+- Bash: Read the rest of the guide's browser section and what changed
+- Bash: Lighter leaves for the full moon; then mapcheck and the whole test suite for the map
+- Bash: Look at the earlier race timing
+- Bash: Add exhibits and pinwheels
+- ToolSearch: 
+- Bash: See what is queued for the machine's slots
+- TaskStop: 
+- TaskStop: 
+- Bash: Write a one-slot driver for checks, races, tests and pictures
+- Bash: Queue one turn: mapcheck, race timing, tests and pictures
+- ToolSearch: 
+- Bash: Wait for my turn at a slot
+- Bash: Wait for the queued turn to finish

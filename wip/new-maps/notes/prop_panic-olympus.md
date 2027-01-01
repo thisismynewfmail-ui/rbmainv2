@@ -1,26 +1,52 @@
-# prop_panic-olympus: its builder's words, and the last things it did, when it was paused (after 125 steps)
+# prop_panic-olympus (build): its agent's words, and the last things it did, when it was paused (after 428 steps)
 
-I'll start by syncing the worktree and reading the guides.
+I'll start by rebasing and reading the guide files.
 
-The world guide isn't written yet, so I'll read the registry and exemplars meanwhile.
+The guide has landed. I'll read the rest of it in pieces and check the shared branch.
 
-Rendering is quick. Let me look at the reference pictures.
+The framework is on the shared branch now, so my temporary commit can go. My own files are untracked, so rebasing past that one commit loses nothing of mine. I'll check that first.
 
-The guide for this world is still pending, but the plug-in names are confirmed. I'll write the data module and start the map: palette, building kit, the new prop kinds, and the central masses.
+The branch is clean on the landed framework now. Next I'll build everything written so far and see how far it is from complete.
+
+It builds: 16,830 parts, which is more than twice the guide's budget. Before tuning the look I'll measure where they come from.
+
+The queue is long, about 35 jobs waiting, so I'll batch views. Meanwhile I'll cut the part count where nobody would see it. First the kit functions that make the most parts.
+
+Now the economies: longer rail pieces, bigger floor and ceiling tiles, fewer posts, wider prints on low trims.
+
+The fix for the overflow is raised letters as shapes of their own: a small stroke alphabet that needs no atlas cells and stays crisp at any distance. I'll list every print in use, then build it.
+
+While that renders I'll write the marks: spawns, rooms, hiding and search places, cameras. First the helpers' exact signatures and the floor heights I need.
+
+Now the marks chunk: four gorgon crates, the shield stands, spawns, rooms, hiding and search places, cameras and the gaze's data.
+
+The queue has about 25 jobs in it, so I'll write while it drains. Next is the rules module: Medusa, her cycle of looks, the shields, and how the bots play it.
+
+Now the two emblems, in my slot only, drawn in the same inked style as the rest.
+
+Both jobs are still queued, so on to the script. I need the rig, mannequin and animal signatures exact, so I'll read the headers.
+
+Now the moving scenery. First what's out beyond the cloud and over the roof: Atlas, Sisyphus, Icarus, the sun chariot, the storm, drifting cloud.
+
+The big batch of pictures is done, so I'll look at those now.
+
+While that waits I can dry-run every rig in Node with a stub renderer: errors, NaNs and part counts, no GPU and hardly any CPU.
 
 ## Last steps
 
-- Bash: sed -n 636,700p static/js/engine/geometry.js; sed -n 240,330p static/js/engine/geometry.js; grep -n "add('\|reg('\|register('" static/js/engine/shapes.js | head
-- Bash: sed -n 1,140p static/js/game/fauna.js; grep -n "  Fauna\.\|global.Fauna" static/js/game/fauna.js | head; tail -60 static/js/game/fauna.js
-- Bash: grep -n "QUAD = {" -A6 static/js/game/fauna.js | head -20; grep -n "^    [a-z_]*: {" static/js/game/fauna.js | head -60; grep -n "Fauna.Herd(\|Fauna.Flock(\|Fau
-- Bash: sed -n 1,200p static/js/game/area_intro.js; grep -n "Intro\.\w* = \|register\b" static/js/game/area_intro.js | head -40
-- Bash: git rebase -q claude/peaceful-davinci-qg5a5h && git show --stat HEAD | head -20 && ls app/game/worlds | grep twist; git show HEAD -- howto_readmes | head -200
-- Bash: sed -n 2030,2120p static/js/game/area_intro.js; grep -n "Intro.register('pp_" -r static/js/worlds/prop_panic/ static/js/worlds/blackout_relay/tomorrow.js static
-- Bash: ls app/game/bots && sed -n 1,260p app/game/bots/nav.py
-- Bash: sed -n 260,520p app/game/bots/nav.py
-- Bash: grep -n "prop_panic" tools/eventtests.py | head -60; ls tools; ls /tmp/claude-0/s/292981544626/scratchpad/guide/
-- Bash: sed -n 1,120p tools/eventtests.py; grep -n "def .*prop\|pp_\b\|catalogue" tools/eventtests.py | head -40
-- Bash: grep -n "areas\.\|_badge\|BADGES\|SPEECH\|CANNED" app/models/event_worlds/prop_panic.py | head -60; sed -n '/^AREAS/,/^\]/p' app/models/event_worlds/prop_panic.
-- Bash: sed -n '/^BADGES/,/^SPEECH/p' app/models/event_worlds/prop_panic.py; sed -n '/^SPEECH/,/^def describe/p' app/models/event_worlds/prop_panic.py | head -60; sed -
-- Bash: mkdir -p /tmp/claude-0/s/292981544626/scratchpad/work/olympus && cd /home/user/rbmainv2/.claude/worktrees/wf_a49db734-9ad-3 && cat > app/models/areas/prop_panic
-- Write: /home/user/rbmainv2/.claude/worktrees/wf_a49db734-9ad-3/app/game/maps/events/prop_panic/olympus.py
+- Bash: See the coffer painter and where it is used
+- Bash: Painted rooms, varied ceilings, brighter cellar palette, skulls with eyes
+- Bash: Hermes' outside and roof, cellar, hill, vines, and all rig placements
+- Bash: Queue one batch: map check and 25 views
+- Bash: See what the solo test demands of the script
+- Bash: Dry-run all rigs against a stub renderer
+- Bash: Fix the geyser's zero height and wait for the batch
+- Bash: Dry-run Medusa's client half against a stub
+- Bash: Check the batch
+- Bash: Recount parts by maker
+- Bash: Update the script's header and the theatre box chairs
+- Bash: Throttle Medusa's path finding
+- Bash: Keep Medusa out of the walls when there is no path
+- Bash: Add signposts and two posters, rebuild
+- Bash: Check how the headless test reads my counts
+- Bash: Queue the place's own test run

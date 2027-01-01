@@ -1,2 +1,0 @@
-t=1264.05 bot502 red phase=active pos=(-70.00,10.00,-60.84) was=[32.13, 10.0, -60.85] air=False vy=0.0 doing=following a sniff near the scene dock in=[([-70.0, 0.0, -72.0], [-68.8, 28.0, -56.3])]
-done 1 times 9 rounds {'found': 64, 'disguised': 81, 'taunts': 21, 'decoys': 11, 'cat': 0, 'dark': 0, 'sale': 0, 'alarm': 0, 'wrong': 143, 'sniffs': 170, 'glitter': 124, 'transfig': 0, 'inspector': 0, 'engine': 0, 'gravity': 0, 'cosmic': 0, 'cuckoo': 0, 'scene': 10, 'twister': 0}

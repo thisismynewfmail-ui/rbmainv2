@@ -1,0 +1,43 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..dbcca40 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1695,6 +1695,38 @@
+ 
+   // ---- sky_sprint: fridge
+ 
++  emblem('em_ss_fridge_toast', function (ctx) {
++    // a slice of toast with wings on, straight up out of the slot
++    inked(ctx, function (g) { g.rect(24, 92, 80, 24); }, '#e8352b', 5);
++    inked(ctx, function (g) { g.rect(36, 90, 56, 8); }, '#3a1a10', 2);
++    inked(ctx, poly([[34, 52], [6, 34], [10, 52], [4, 62], [18, 66], [34, 70]]), CREAM, 4);
++    inked(ctx, poly([[94, 52], [122, 34], [118, 52], [124, 62], [110, 66], [94, 70]]), CREAM, 4);
++    inked(ctx, function (g) {
++      g.moveTo(40, 82); g.lineTo(40, 42); g.bezierCurveTo(22, 20, 48, 12, 64, 18); g.bezierCurveTo(80, 12, 106, 20, 88, 42);
++      g.lineTo(88, 82); g.closePath();
++    }, '#b9732f');
++    inked(ctx, function (g) {
++      g.moveTo(47, 76); g.lineTo(47, 42); g.bezierCurveTo(36, 26, 52, 22, 64, 26); g.bezierCurveTo(76, 22, 92, 26, 81, 42);
++      g.lineTo(81, 76); g.closePath();
++    }, '#f6dca4', 2);
++    stroked(ctx, function (g) { g.moveTo(46, 88); g.lineTo(46, 96); g.moveTo(64, 86); g.lineTo(64, 96); g.moveTo(82, 88); g.lineTo(82, 96); },
++            '#ffb02a', 4);
++  });
++
++  emblem('em_ss_fridge_raid', function (ctx) {
++    // a fridge with its door open, the light falling out, the cheese gone
++    inked(ctx, poly([[44, 20], [116, 8], [116, 120], [44, 108]]), '#fff3b0', 1);
++    inked(ctx, function (g) { g.rect(20, 14, 52, 100); }, '#9fe3cb');
++    inked(ctx, function (g) { g.rect(27, 22, 38, 84); }, '#dff4ff', 3);
++    stroked(ctx, function (g) { g.moveTo(28, 50); g.lineTo(64, 50); g.moveTo(28, 78); g.lineTo(64, 78); }, '#5fa8ea', 4);
++    inked(ctx, poly([[32, 48], [52, 48], [52, 34]]), '#ffcb38', 3);
++    inked(ctx, function (g) { g.ellipse(40, 69, 6, 8, 0, 0, Math.PI * 2); }, CREAM, 3);
++    inked(ctx, function (g) { g.ellipse(54, 69, 6, 8, 0, 0, Math.PI * 2); }, '#e8bf90', 3);
++    inked(ctx, poly([[74, 14], [100, 4], [100, 124], [74, 114]]), '#6fc3a8');
++    stroked(ctx, function (g) { g.moveTo(92, 46); g.lineTo(92, 78); }, '#ffffff', 6);
++    inked(ctx, circlePath(36, 98, 5), '#e8352b', 2);
++  });
++
+   // ---- end fridge
+ 
+   // ---- sky_sprint: davinci

@@ -1,0 +1,34 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..e04a26d 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1516,7 +1516,28 @@
+   // ---- end yokai
+ 
+   // ---- prop_panic: dollhouse
+-
++  emblem('em_pp_hand', function (ctx) {
++    // a very large hand, putting a very small chair back
++    inked(ctx, circlePath(64, 64, 50), '#7ad0ea');
++    inked(ctx, poly([[18, 92], [110, 92], [98, 108], [30, 108]]), '#8fd06a');
++    inked(ctx, poly([[46, 8], [82, 8], [82, 24], [46, 24]]), '#ffd75a');
++    inked(ctx, function (c) {
++      c.moveTo(42, 24); c.lineTo(86, 24); c.quadraticCurveTo(100, 32, 98, 50); c.lineTo(95, 64); c.quadraticCurveTo(90, 70, 86, 63); c.lineTo(85, 52);
++      c.lineTo(80, 70); c.quadraticCurveTo(74, 76, 71, 69); c.lineTo(70, 54); c.lineTo(63, 72); c.quadraticCurveTo(56, 77, 54, 69); c.lineTo(56, 52);
++      c.lineTo(46, 62); c.quadraticCurveTo(36, 66, 36, 56); c.lineTo(38, 36); c.closePath();
++    }, '#ffd9be');
++    inked(ctx, poly([[56, 74], [63, 74], [63, 86], [78, 86], [78, 102], [73, 102], [73, 93], [61, 93], [61, 102], [56, 102]]), '#e8402a');
++  });
++  emblem('em_pp_taxi', function (ctx) {
++    // hand luggage: a teapot, in the air
++    inked(ctx, circlePath(64, 64, 50), '#ffb4d0');
++    [[24, 44, 26], [20, 58, 22], [26, 72, 20]].forEach(function (l) { stroked(ctx, function (c) { c.moveTo(l[0], l[1]); c.lineTo(l[0] + l[2], l[1]); }, CREAM, 5); });
++    inked(ctx, function (c) { c.moveTo(60, 34); c.quadraticCurveTo(66, 24, 72, 34); c.closePath(); }, '#f2c230');
++    inked(ctx, function (c) { c.moveTo(92, 46); c.quadraticCurveTo(112, 44, 108, 58); c.quadraticCurveTo(104, 68, 90, 66); c.lineTo(91, 59); c.quadraticCurveTo(101, 60, 101, 55); c.quadraticCurveTo(101, 51, 91, 52); c.closePath(); }, '#3a8ad8');
++    inked(ctx, function (c) { c.moveTo(46, 60); c.lineTo(30, 42); c.lineTo(38, 38); c.lineTo(52, 50); c.closePath(); }, '#3a8ad8');
++    inked(ctx, function (c) { c.moveTo(66, 34); c.quadraticCurveTo(94, 34, 94, 56); c.quadraticCurveTo(92, 76, 66, 76); c.quadraticCurveTo(42, 76, 40, 56); c.quadraticCurveTo(42, 34, 66, 34); c.closePath(); }, '#3a8ad8');
++    inked(ctx, function (c) { c.moveTo(28, 78); c.quadraticCurveTo(64, 92, 104, 74); c.quadraticCurveTo(108, 84, 96, 92); c.quadraticCurveTo(64, 110, 34, 94); c.quadraticCurveTo(24, 88, 28, 78); c.closePath(); }, '#ffd9be');
++  });
+   // ---- end dollhouse
+ 
+   // ---- prop_panic: airport

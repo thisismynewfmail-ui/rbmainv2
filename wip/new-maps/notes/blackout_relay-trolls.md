@@ -1,34 +1,38 @@
-# blackout_relay-trolls: its builder's words, and the last things it did, when it was paused (after 134 steps)
+# blackout_relay-trolls (build): its agent's words, and the last things it did, when it was paused (after 281 steps)
 
-I'll start by rebasing and reading the guides.
+I'll start by syncing the worktree and reading the guides in order.
 
-Let me look at reference pictures of existing maps and the style examples.
+Now the moving life. First the sounds and the trolls, water and weather rigs.
 
-Now the Fauna library and the arrival scene engine.
+Now correct placeholders, then test every rig in rendered pictures.
 
-Now I have a good picture of the engine. Let me check primitive shape names, then prototype the land and the trolls.
+Pictures arrived. Looking at the eye-level views.
 
-Let me set up the work folder and write the first pass: the land as a heightfield, the trolls' bodies, arms and rope.
+The views look strong overall. Next I'll check the newest additions (moth stair, baths, worm bones, people), since their rigs may not all exist in the script yet.
 
-The voxel sculpture reads as a stone troll with real character, for few parts. Now the land and bodies for real; I'll write the map module's first pass.
+Forty-odd findings from the new rooms, all with clear causes. Let me read the code involved and the script's person helper, then fix the geometry and write the four missing rigs.
 
-The concept holds up beautifully even as a rough mass. Now I'll redo the land with broad terraces (far fewer parts), better-shaped torsos, and all the zones laid out.
+Walking passes now, but 22 bots "fell out of the world". I need to see what counts as a rescue and where it happens.
 
-The silhouette from the side is spectacular. Now the trolls themselves: two distinct faces, necks and collars, beard and braids, knitted yokes, fists and boots.
+A "rescue" is a bot falling more than 40 units, so somewhere on the high ways the edges are open. I'll record exactly where it happens while I write the missing rigs.
+
+Now the four missing rigs: the people, the moths, the bathers and the goat lift.
 
 ## Last steps
 
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam3.png
-- Bash: Rewrite the land with broad terraces and count parts
-- Bash: Merge same-stuff blocks and render the new land
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam0.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam1.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam2.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam4.png
-- Bash: Sculpt the two trolls and render them
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam0.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam1.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam2.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam3.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam4.png
-- Read: /tmp/claude-0/s/292981544626/scratchpad/work/trolls/p1/trolls_cam5.png
+- Bash: Read how the shared people are posed
+- Bash: Read the mannequin helper's documentation
+- Bash: List the hats, props and kits people can have
+- Bash: Look at land heights round the hoist and the people's spots
+- Bash: List what stands near the people's spots
+- Bash: List what stands near each person's spot
+- Bash: Read the bell and angler rigs
+- Bash: Check the new spots for the people
+- Bash: Read the failed walk and play results
+- Bash: Find what counts as falling out of the world
+- Bash: Write a script that logs where bots fall
+- Bash: Run a bot round and log every fall
+- Bash: Write the folk, moths, bathers and lift rigs
+- Bash: Check the drawing options and the fall log
+- Bash: Fix the new rooms and place the people
+- Bash: Rebuild and re-check the geometry
