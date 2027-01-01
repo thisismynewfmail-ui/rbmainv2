@@ -1255,9 +1255,6 @@ class SkySprintWorld(ArenaWorld):
         """E: light the rocket, if there is one."""
         if self.phase != "active" or not self.in_play(player):
             return
-        for machine in self.mach.items:
-            if machine.use(player, message, engine.now()):
-                return
         if int(player.extra.get("ss_rocket", 0)) <= 0:
             return
         player.extra["ss_rocket"] = int(player.extra["ss_rocket"]) - 1

@@ -1080,27 +1080,33 @@ class Memory(Machine):
                 mem["knows"] = self.path
             if any(i in self.gone for i in true):
                 return Order(say="waiting for the tiles")
-            memo["path"] = [i if body.chance() > (1.0 - body.skill) * 0.10 else self._beside(i, body) for i in true]
-            memo["j"] = 0
+            path = [i if body.chance() > (1.0 - body.skill) * 0.10 else self._beside(i, body) for i in true]
+            memo["way"], memo["j"] = self._way(path, leg, body, T), 0
             leg.set("walk")
         if not body.airborne and leg.down > 0.3 and abs(body.pos[1] - s["y"]) > 5.0:
             return Order(lost=True)
-        path, j = memo["path"], memo["j"]
-        if j < len(path):
-            _, x, z, _, _ = tiles[path[j]]
-            to = [x, s["y"], z]
-            if not body.airborne and flat(to, body.pos) < 0.9:
-                memo["j"] = j = j + 1
-        to = [tiles[path[j]][1], s["y"], tiles[path[j]][2]] if j < len(path) else leg.goal(T)
+        way, j = memo["way"], memo["j"]
+        if j < len(way) and not body.airborne and flat(way[j], body.pos) < 0.9:
+            memo["j"] = j = j + 1
+        to = way[j] if j < len(way) else leg.goal(T)
         # a hop where the next tile is not a step away
-        here = self.under(body.pos)
-        jump = False
-        if not body.airborne and flat(to, body.pos) > 0.9:
-            wide = self._gap(here, path[j] if j < len(path) else None, body.pos, to)
-            jump = wide > 1.3
+        jump = not body.airborne and flat(to, body.pos) > 0.9 and self._gap(self.under(body.pos), self.under(to)) > 1.3
         return Order(to=to, jump=jump, say="walking the path by heart")
 
-    def _gap(self, a: Optional[int], b: Optional[int], pos: Sequence[float], to: Sequence[float]) -> float:
+    def _way(self, path: Sequence[int], leg: Leg, body, T: Clocks) -> List[List[float]]:
+        """The tiles of ``path``, and the two steps that keep a racer off the
+        corners of the wrong ones: along the deck till the first tile is straight
+        ahead, and straight off the last one (where there is deck to do it on)."""
+        tiles, a, b = self.s["tiles"], leg.start(T), leg.goal(T)
+        x0, x1, _, _, _, _ = self.extent()
+        by_x = not x0 + 2.0 < a[0] < x1 - 2.0                      # (the way it is crossed)
+        ends = []
+        for mark, i in ((a, path[0]), (b, path[-1])):
+            q = [mark[0], mark[1], tiles[i][2]] if by_x else [tiles[i][1], mark[1], mark[2]]
+            ends.append([q] if sm.body_module.supported(body.still(q), q[0], q[1], q[2], 0.35) else [])
+        return ends[0] + [[tiles[i][1], self.s["y"], tiles[i][2]] for i in path] + ends[1]
+
+    def _gap(self, a: Optional[int], b: Optional[int]) -> float:
         tiles = self.s["tiles"]
         if a is None or b is None or a == b:
             return 0.0

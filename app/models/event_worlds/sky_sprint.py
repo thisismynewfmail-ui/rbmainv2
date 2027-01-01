@@ -60,7 +60,8 @@ WORLD: Dict[str, Any] = {
     # the courses' moving scenery: Sky Sprint's own rigs and the ones it
     # borrows from Plunder Bay and Rail Rivals (rigs.js draws them all)
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/plunder_bay_rigs.js",
-                     "/static/js/worlds/sky_sprint_rigs.js", "/static/js/worlds/sky_sprint.js"],
+                     "/static/js/worlds/sky_sprint_rigs.js", "/static/js/worlds/sky_machines.js",
+                     "/static/js/worlds/sky_sprint.js"],
     "features": ["16 players", "Obstacle course", "Team race", "Bonk glove", "Power-ups",
                  "Checkpoints", "Cannons and ziplines", "%(twists)d twists", "%(n)d rotating courses"],
     "areas": [

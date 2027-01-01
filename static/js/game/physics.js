@@ -72,10 +72,18 @@
     });
   };
 
+  /* ... and solids that are on the move (Sky Sprint's platforms): ``moving``
+     is a list of such boxes, put here afresh every step by the world that has
+     them. */
   Physics.prototype.nearby = function (minX, maxX, minZ, maxZ) {
     var out = [];
     var seen = {};
-    var dyn = this.dynamic;
+    var dyn = this.dynamic, run = this.moving;
+    if (run) {
+      for (var r = 0; r < run.length; r++) {
+        if (run[r].maxX > minX && run[r].minX < maxX && run[r].maxZ > minZ && run[r].minZ < maxZ) out.push(run[r]);
+      }
+    }
     if (dyn) {
       for (var d = 0; d < dyn.length; d++) {
         var b = dyn[d];

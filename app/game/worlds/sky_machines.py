@@ -32,8 +32,8 @@ one and apply the same effects.  What it is to a bot is
 
 -- and mapcheck flies the same pilot, so what it proves is what the bots do.
 Anything a clock cannot say (a tile that has dropped, a path chosen for the
-round) the server's copy keeps: ``start``, ``tick``, ``told``, ``use``,
-``snapshot`` and ``state`` below.
+round) the server's copy keeps: ``start``, ``tick``, ``told``, ``snapshot`` and
+``state`` below.
 
 **An effect** is a dict; every key is optional:
 
@@ -68,6 +68,7 @@ HALF_W, HALF_D, HEIGHT = body_module.HALF_W, body_module.HALF_D, body_module.HEI
 STEP = body_module.STEP_HEIGHT
 MIDDLE = 2.7                # a body's middle over its feet
 TWIST_EASE = 1.2            # seconds a machine's twist numbers take to come in and go
+BRUSH = 0.55                # an overlap this small at an edge is only a brush
 LEAP = 6.0                  # a body that moves further than this in a tick was put there
 FLING_LEGS = 0.25
 CLOCKS = ("hazard", "hammer", "laser", "beat")
@@ -412,12 +413,9 @@ class Machine:
         """Effect ``e`` came to a racer (its counter has gone up already)."""
 
     def told(self, player, e: str, message: Dict[str, Any], moment: float) -> bool:
-        """A person's browser says ``e`` came to them; False to ignore it."""
+        """A person's browser says ``e`` came to them (or that they pressed E
+        at it: ``ctx.tell`` there); False to ignore it."""
         return True
-
-    def use(self, player, message: Dict[str, Any], moment: float) -> bool:
-        """E pressed near it: True if that was for this machine."""
-        return False
 
     def fell(self, player, moment: float) -> None:
         """A racer it had hold of (or was standing on it) fell."""
@@ -500,7 +498,7 @@ class Machinery:
         for m in self.items:
             m.link()
         for m in self.items:
-            m.box = m.extent()
+            m.box = m.s.get("box") or m.extent()
         self.solid_ones = [m for m in self.items if m.bodies]
         self.twisting = (False, -99.0)       # is the twist on, and since when
         self.place(Clocks())
@@ -524,14 +522,6 @@ class Machinery:
         self.solid = [(lo, hi, m, k) for m in self.solid_ones for lo, hi, k in m.solids(m.t(T), self.poses)]
 
     # ----------------------------------------------------------- the solids
-    def solids(self, T: Clocks) -> List[Tuple[Sequence[float], Sequence[float], Machine, int]]:
-        out = []
-        for m in self.solid_ones:
-            t = m.t(T)
-            for lo, hi, k in m.solids(t):
-                out.append((lo, hi, m, k))
-        return out
-
     def near(self, lo: Sequence[float], hi: Sequence[float]) -> List[Box]:
         """The moving solids about a box, as they are now."""
         return [(a, b) for a, b, _, _ in self.solid
@@ -592,17 +582,33 @@ class Machinery:
             body.drift = None
         body.on = (on[0].id, on[1]) if on is not None else None
         self.shove(body, before, dt)
+        if on is None and not body.airborne:
+            # beside something that moves: is there anything under its feet still?
+            # (a bot that is not going anywhere would not notice)
+            x, y, z = pos
+            about = [(lo, hi) for lo, hi, _, _ in was + self.solid
+                     if hi[0] > x - 3.0 and lo[0] < x + 3.0 and hi[2] > z - 3.0 and lo[2] < z + 3.0 and
+                     abs(y - hi[1]) < 3.0]
+            if about and not body_module.supported(
+                    body.still(pos) + [(lo, hi) for lo, hi, _, _ in self.solid], x, y, z, 0.35):
+                body.airborne = True
 
     def shove(self, body, before: Dict[Tuple[int, int], Any], dt: float) -> None:
-        """Out of whatever solid has moved into it: up onto it if that is no
-        more than a step, sideways off a corner it only brushes, or along in
-        front of it."""
+        """Out of whatever solid has moved into it: aside from an edge it only
+        brushes (toes over the flank of something on its way up are not a
+        ride), up onto it if that is no more than a step, or along in front of
+        it."""
         pos = body.pos
         for lo, hi, m, k in self.solid:
             if not overlaps(pos, lo, hi):
                 continue
             still = body.still(pos)
-            if hi[1] - pos[1] <= STEP and not body_module.blocked(still, pos[0], hi[1] + 0.02, pos[2]):
+            out = [hi[0] + HALF_W - pos[0], lo[0] - HALF_W - pos[0],
+                   hi[2] + HALF_D - pos[2], lo[2] - HALF_D - pos[2]]
+            way = min(range(4), key=lambda i: abs(out[i]))
+            brush = abs(out[way]) < BRUSH
+            if not brush and hi[1] - pos[1] <= STEP and \
+                    not body_module.blocked(still, pos[0], hi[1] + 0.02, pos[2]):
                 pos[1] = hi[1] + 0.02
                 if body.vy < 0.0:
                     body.vy, body.airborne = 0.0, False
@@ -610,14 +616,8 @@ class Machinery:
             a, b = before.get((m.id, k)), self.poses.get((m.id, k))
             dx, dz = (b[0] - a[0], b[2] - a[2]) if a is not None and b is not None and \
                 math.dist(a[:3], b[:3]) <= LEAP else (0.0, 0.0)
-            out = [hi[0] + HALF_W - pos[0], lo[0] - HALF_W - pos[0],
-                   hi[2] + HALF_D - pos[2], lo[2] - HALF_D - pos[2]]
-            if abs(dx) < 1e-6 and abs(dz) < 1e-6:
-                way = min(range(4), key=lambda i: abs(out[i]))
-            else:
-                along = (0 if dx > 0 else 1) if abs(dx) >= abs(dz) else (2 if dz > 0 else 3)
-                side = min((2, 3) if along < 2 else (0, 1), key=lambda i: abs(out[i]))
-                way = side if abs(out[side]) < 0.55 else along
+            if not brush and (abs(dx) > 1e-6 or abs(dz) > 1e-6):
+                way = (0 if dx > 0 else 1) if abs(dx) >= abs(dz) else (2 if dz > 0 else 3)
             vel = [0.0, 0.0, 0.0]
             vel[0 if way < 2 else 2] = (out[way] + math.copysign(0.02, out[way])) / dt
             body_module.move(still, pos, vel, dt)
@@ -830,31 +830,46 @@ class Machinery:
         return False
 
     def _steps(self, leg: "Leg", body, T: Clocks) -> bool:
-        """Walking now, is there floor under it all the way?"""
-        pos = body.pos
-        span = flat(pos, leg.goal(T))
-        n = max(2, int(math.ceil(span / 0.8)))
-        level = pos[1]
-        for j in range(1, n + 1):
-            f = j / float(n)
-            ahead = T.ahead(span * f / RUN)
+        """Walking now, is there floor under it all the way?  Gone through as it
+        will go: at a run, with whatever is underfoot taking it along besides --
+        off a mover still under way it would be over the front of it long before
+        the dock."""
+        x, y, z = body.pos
+        under = (self.by_id[body.on[0]], body.on[1]) if body.on else None
+        for j in range(1, 80):
+            here, ahead = T.ahead((j - 1) * TICK), T.ahead(j * TICK)
+            if under is not None:
+                m, k = under
+                to = m.moved(k, m.pose(k, m.t(here)), m.pose(k, m.t(ahead)), [x, y, z])
+                if to is None:
+                    return False
+                x, y, z = to
             b = leg.goal(ahead)
-            x, z = pos[0] + (b[0] - pos[0]) * f, pos[2] + (b[2] - pos[2]) * f
-            top = self._floor(body, x, level, z, ahead)
-            if top is None:
+            away = math.hypot(b[0] - x, b[2] - z)
+            step = min(RUN * TICK, away)
+            if away > 1e-6:
+                x, z = x + (b[0] - x) / away * step, z + (b[2] - z) / away * step
+            y, under = self._floor(body, x, y, z, ahead)
+            if y is None:
                 return False
-            level = top
-        return abs(level - b[1]) < 0.6 and self.fit(leg.b, ahead, leg.kb)
+            if away < 0.9:
+                return abs(y - b[1]) < 0.6 and self.fit(leg.b, ahead, leg.kb)
+        return False
 
-    def _floor(self, body, x: float, y: float, z: float, T: Clocks) -> Optional[float]:
-        """The top of whatever is a step up or down under (x, z) at ``T``."""
-        best = None
-        boxes = list(body.still([x, y, z])) + [(lo, hi) for lo, hi, _, _ in self.solids(T)]
-        for lo, hi in boxes:
+    def _floor(self, body, x: float, y: float, z: float, T: Clocks
+               ) -> Tuple[Optional[float], Optional[Tuple[Machine, int]]]:
+        """The top of whatever is a step up or down under (x, z) at ``T``, and the
+        moving body it is on, if it is its middle that is over one."""
+        best, under = None, None
+        for lo, hi, m, k in [(lo, hi, None, 0) for lo, hi in body.still([x, y, z])] + \
+                [q for one in self.solid_ones for q in ((lo, hi, one, k) for lo, hi, k in one.solids(one.t(T)))]:
             if hi[0] > x - 0.8 and lo[0] < x + 0.8 and hi[2] > z - 0.6 and lo[2] < z + 0.6 and \
-                    y - 2.2 <= hi[1] <= y + 1.9 and (best is None or hi[1] > best):
-                best = hi[1]
-        return best
+                    y - 2.2 <= hi[1] <= y + 1.9:
+                if best is None or hi[1] > best:
+                    best = hi[1]
+                if m is not None and lo[0] <= x <= hi[0] and lo[2] <= z <= hi[2]:
+                    under = (m, k)
+        return best, under
 
     # ------------------------------------------------------------ the rules
     def begin(self, moment: float) -> None:
@@ -1114,7 +1129,7 @@ class Runner(Body):
         self.leg = Leg(course, route, i, self)
         self.order = Order()
         self.belts = course.extra.get("belts") or []
-        self.trail: List[Tuple[float, List[float], Optional[List[float]], bool]] = []
+        self.trail: List[Tuple[List[float], Order]] = []     # where it has been, and what it did there
 
     def still(self, pos: Sequence[float], reach: float = 4.0) -> List[Box]:
         return self.solid.near(pos[0], pos[2])
@@ -1163,8 +1178,18 @@ class Runner(Body):
         self.letgo = order.letgo
         if order.jump and not self.airborne:
             self.airborne, self.vy = True, JUMP_SPEED
-        self.trail.append((course.T.hazard, list(self.pos), order.to, order.jump))
+        self.trail.append((list(self.pos), order))
         return None
+
+    def belted(self) -> Tuple[float, float]:
+        """How fast a conveyor under its feet is taking it."""
+        x = z = 0.0
+        if not self.airborne:
+            for belt in self.belts:
+                x0, x1, z0, z1 = belt["rect"]
+                if x0 <= self.pos[0] <= x1 and z0 <= self.pos[2] <= z1 and abs(self.pos[1] - belt["y"]) < 0.5:
+                    x, z = x + belt["v"][0], z + belt["v"][1]
+        return x, z
 
     def legs_step(self) -> None:
         """What app/game/bots/brain.py does with a waypoint."""
@@ -1183,11 +1208,8 @@ class Runner(Body):
         self.speed = math.hypot(vx, vz)
         self.wish = (vx / self.speed, vz / self.speed) if self.speed > 1e-6 else (0.0, 0.0)
         px, pz = self.carried()
-        if not self.airborne:
-            for belt in self.belts:
-                x0, x1, z0, z1 = belt["rect"]
-                if x0 <= pos[0] <= x1 and z0 <= pos[2] <= z1 and abs(pos[1] - belt["y"]) < 0.5:
-                    px, pz = px + belt["v"][0], pz + belt["v"][1]
+        bx, bz = self.belted()
+        px, pz = px + bx, pz + bz
         if px or pz:
             vx, vz, moving = vx + px, vz + pz, True
         if not (moving or self.airborne or self.vy):
@@ -1210,6 +1232,93 @@ class Runner(Body):
             self.airborne, self.vy = False, 0.0
         else:
             self.airborne, self.vy = True, vel[1]
+
+
+class Person(Runner):
+    """A person's body flown by the bots' pilot: it speeds up, slows down and
+    turns in the air as static/js/game/client.js has it, a hundred and twenty
+    steps a second.  What was pressed is kept (``keys``), for the browser to be
+    asked to do the same (tools/machinecheck.js)."""
+
+    STEPS = 6                   # to one of a bot's
+
+    def __init__(self, *args: Any, **kwargs: Any):
+        super().__init__(*args, **kwargs)
+        self.vel = [0.0, 0.0]
+        self.keys: List[Tuple[float, float, bool, float, float, bool]] = []
+
+    def tick(self) -> Optional[str]:
+        course, order, dt = self.course, self.order, TICK / self.STEPS
+        for j in range(self.STEPS):
+            want = self._want(order.to)
+            jump = order.jump and j == 0
+            if order.look is not None:
+                self.look, self.pitch = order.look, order.pitch
+            self.letgo = order.letgo and j == 0
+            self.keys.append((want[0], want[1], jump, self.look, self.pitch, self.letgo))
+            self._step(want, jump, dt)
+            course.step(course.T.ahead(dt), [self], dt)
+            if self.pos[1] < self.fall_y:
+                return "fell, at %.1f,%.1f,%.1f" % tuple(self.pos)
+            self.speed = math.hypot(self.vel[0], self.vel[1])
+            size = math.hypot(want[0], want[1])
+            self.wish = (want[0] / size, want[1] / size) if size > 1e-3 else (0.0, 0.0)
+            knock, back = course.act(self, dt)
+            if back or knock:
+                return "%s, at %.1f,%.1f,%.1f" % (("sent back" if back else "knocked flying",) + tuple(self.pos))
+            if self.legs < 1.0:
+                cap = RUN * self.legs
+                if self.speed > cap:
+                    self.vel = [v * cap / self.speed for v in self.vel]
+            px, pz = self.carried()
+            bx, bz = self.belted()
+            if px or pz:
+                body_module.move(self._about(), self.pos, [px, 0.0, pz], dt)
+            if bx or bz:
+                body_module.move(self._about(), self.pos, [bx, 0.0, bz], dt)
+        self.order = order = course.drive(self.leg, self, TICK)
+        if order.done:
+            return ""
+        if order.lost:
+            return "lost its way, at %.1f,%.1f,%.1f" % tuple(self.pos)
+        self.trail.append((list(self.pos), order))
+        return None
+
+    def _about(self) -> List[Box]:
+        x, y, z = self.pos
+        return self.solid.near(x, z) + self.course.near([x - 8.0, y - 12.0, z - 8.0], [x + 8.0, y + 14.0, z + 8.0])
+
+    def _want(self, to: Optional[Sequence[float]]) -> Tuple[float, float]:
+        """Which way to lean, and how hard: full ahead, then early enough on the
+        brakes to stop on the spot."""
+        if to is None:
+            return 0.0, 0.0
+        dx, dz = to[0] - self.pos[0], to[2] - self.pos[2]
+        dist = math.hypot(dx, dz)
+        if dist < 0.4 and math.hypot(*self.vel) < 3.0:
+            return 0.0, 0.0
+        grip = 26.0 if self.airborne else 90.0
+        pace = min(RUN, math.sqrt(grip * max(0.0, dist - 0.2))) / max(dist, 1e-6)
+        wx, wz = dx * pace, dz * pace
+        firm = 2.0 if self.airborne else 0.5
+        wx, wz = (wx + (wx - self.vel[0]) * firm) / RUN, (wz + (wz - self.vel[1]) * firm) / RUN
+        size = max(1.0, math.hypot(wx, wz))
+        return wx / size, wz / size
+
+    def _step(self, want: Tuple[float, float], jump: bool, dt: float) -> None:
+        """Client.step, as far as it matters here."""
+        speed = RUN * self.legs
+        ease = min(1.0, (26.0 if self.airborne else 90.0) * dt / speed) if speed > 1e-6 else 1.0
+        vx, vz = (self.vel[i] + (want[i] * speed - self.vel[i]) * ease for i in (0, 1))
+        if not want[0] and not want[1] and not self.airborne:
+            rub = max(0.0, 1.0 - 12.0 * dt)
+            vx, vz = vx * rub, vz * rub
+        if jump and not self.airborne:
+            self.vy, self.airborne = JUMP_SPEED, True
+        self.vy = max(-140.0, self.vy - GRAVITY * self.g * dt)
+        vel = [vx, self.vy, vz]
+        result = body_module.move(self._about(), self.pos, vel, dt)
+        self.vel, self.vy, self.airborne = [vel[0], vel[2]], vel[1], not result.grounded
 
 
 from . import sky_machines_stock  # noqa: E402,F401  (the stock machines register themselves)

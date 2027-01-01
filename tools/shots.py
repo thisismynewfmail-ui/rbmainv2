@@ -67,7 +67,8 @@ def main(argv):
     parser.add_argument("--times", default="1.2,3.0,4.6")
     parser.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "shots"))
     parser.add_argument("--rigtime", type=float, default=1000.0,
-                        help="the clock the map's rigs are drawn at (wall seconds)")
+                        help="the clock the map's rigs are drawn at (wall seconds; Sky Sprint's "
+                             "machines too: another time, another moment of theirs)")
     parser.add_argument("--rigsettle", type=float, default=4.0,
                         help="seconds of the rigs' lives run before the picture")
     parser.add_argument("--rigstate", default="",
@@ -140,7 +141,11 @@ def main(argv):
         # the map's moving scenery, drawn the way the client draws it
         # (an area with a script of its own keeps its rigs in it)
         own = {a["script"] for a in (world or {}).get("areas") or [] if a.get("script")}
-        scripts = [u for u in (world or {}).get("game_scripts") or [] if "_rigs" in u or u in own]
+        # (and Sky Sprint's machines, which a rig of theirs draws)
+        scripts = [u for u in (world or {}).get("game_scripts") or []
+                   if "_rigs" in u or "_machines" in u or u in own]
+        # (a place may be looked at before its script is written)
+        scripts = [u for u in scripts if os.path.exists(os.path.join(ROOT, u.lstrip("/")))]
         if scripts:
             job["rigs"] = ["static/js/game/rigs.js", "static/js/game/fauna.js",
                            "static/js/game/mannequin.js"] + [u.lstrip("/") for u in scripts]

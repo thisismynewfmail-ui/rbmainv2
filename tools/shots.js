@@ -89,6 +89,7 @@ var ENGINE = ['static/js/engine/gl.js', 'static/js/engine/geometry.js',
           viewer: function () { return st.viewer || null; },
           round: function () { return st.round || {}; },
           zombies: function () { return st.zombies || []; },
+          extra: function () { return (map.markers || {}).extra || {}; },
           wave: function () {
             return st.wave || { wave: 3, phase: 'active', left: 0, zleft: 20, alive: 12,
                                 lure: false, tank: false };

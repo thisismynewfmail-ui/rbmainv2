@@ -937,6 +937,26 @@ clocks for everybody, bots included, and `tools/mapcheck.py` rides every
 cannon, zipline, carrier and portal when it proves a course's route
 (`app/game/worlds/sky_obstacles.py` holds the shared math).
 
+**Machines** are kinds of obstacle that come as one piece each, for any
+course to use or to bring one of its own: **movers** that really travel and
+carry you (platforms, whales, falling feathers, jellies that bounce you),
+**slats** of a floor that rise and fall in turn, **drawers** that slide out
+of a wall as steps, **spouts** that throw you up, a **gaze** to stand stock
+still under, **walls** that come at you with a hole to be in line with,
+**orbs** in mid-air that fling you from one to the next (or magnets that
+catch you, hold on, and throw you off when they turn), **currents** through
+the air, **magnets** that push and pull on a beat, **strips** you run
+straight up, **gliders** you take hold of and fly where you look, **memory
+paths** that light once and then are dark, and **stamps**. Each is a class in
+`app/game/worlds/sky_machines_stock.py` and its twin in
+`static/js/worlds/sky_machines.js` -- where it is and what it does to a body,
+worked out from the race's clocks -- so the server moves the bots, your
+browser moves you and `tools/mapcheck.py` proves the course by the same sums.
+The bots cross every one of them with a pilot of its own, and mapcheck flies
+the same pilot from all through its cycle; `tools/eventtests.py sky_sprint`
+asks the browser's scripts the same questions as the server's
+(`tools/machinecheck.js`) and has a person's body repeat every step.
+
 **Points** go to your team: one for every checkpoint you reach, three more
 for the first racer to each one, and at the finish 12, 9, 7, 5, 4, 3, 2
 and 1 by place. Once half the field is home a **hurry-up** gives the rest

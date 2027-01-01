@@ -54,7 +54,7 @@ import math
 import random
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from ....worlds import sky_machines
+from ....worlds import area_rules, sky_machines
 from ....worlds import sky_obstacles as obs
 from ..kit import ArenaArea
 
@@ -761,6 +761,7 @@ class Course:
         by, if it is not said which.  ``at`` is where on it (its own right and
         forward from its middle)."""
         b = self.b
+        area_rules.load("sky_sprint")            # (it may be a kind of the course's own)
         m = sky_machines.make(self.extra["machines"][machine])
         if body is None:
             body = 0 if m.bodies == 1 else -1
@@ -1271,6 +1272,10 @@ class Course:
         and ``twist_text`` (the banner: warn, warnSub, on, onSub, off, colour,
         chip).  ``music`` and the like are the course's own business."""
         if self.extra["machines"]:
+            area_rules.load("sky_sprint")
+            for m in sky_machines.Machinery(self.extra).items:
+                # how far each can reach, for the browser as for the rules
+                m.s["box"] = [round(v, 2) for v in m.extent()]
             # what draws them: static/js/worlds/sky_machines.js
             self.b.rig("ss_machines", 0.0, 0.0, 0.0)
         self.b.extra.update({k: v for k, v in self.extra.items() if v})
