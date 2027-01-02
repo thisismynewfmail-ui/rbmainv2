@@ -1,3 +1,32 @@
+# rail_rivals-magnet (build): what its agent said, and the last things it did, when it was paused (after 31 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+Picking up the unfinished files now.
+
+Now I'll point the helper scripts at my worktree and start the geometry check and a first set of renders while I read the client script.
+
+## Last steps
+
+- Bash: Copy the map's unfinished files into place and apply the patch
+- Bash: Read the earlier plan and list working files
+- Bash: Read the previous helper scripts and slot and land scripts
+- Bash: Read the first part of the map module
+- Bash: Read the second part of the map module
+- Bash: Read the third part of the map module
+- Bash: Read the fourth part of the map module
+- Bash: Read the fifth part of the map module
+- Bash: Read the sixth part of the map module
+- Bash: Read the seventh part of the map module
+- Bash: Read the last part of the map module
+- Bash: Read the truncated part of the map module
+- Bash: Read the remaining truncated part
+- Bash: Read the rules and data modules
+- Bash: Repoint helper scripts and run the geometry check
+- Bash: Read the client script, first part
+
+---- before the pause before ----
+
 # rail_rivals-magnet (build): its agent's words, and the last things it did, when it was paused (after 240 steps)
 
 I'll start by syncing my worktree and reading the guides.

@@ -1,3 +1,40 @@
+# blackout_relay-trolls (build): what its agent said, and the last things it did, when it was paused (after 43 steps)
+
+I'll start by syncing the worktree and reading the guide files.
+
+Now the notes left by the previous builder, and the wip files.
+
+The previous builder works in pieces joined by `join.sh`. I'll bring in the unfinished files and check whether the pieces match the joined files.
+
+Pieces and joined files are identical, so I'll work on the joined files directly. Now the plug-in points and the kits.
+
+Now the map itself, in full; I need to know every line of it to finish it.
+
+That is a rich map already. Now its client script, in full.
+
+I now know the whole map. Let me see what state it's in: point the scratch tools to my worktree, kick off the geometry check and a render, and look at the last builder's pictures meanwhile.
+
+## Last steps
+
+- Bash: Read trolls.py part 4
+- Bash: Read trolls.py part 5
+- Bash: Read trolls.py part 6
+- Bash: Read trolls.py part 7
+- Bash: Read trolls.py part 8
+- Bash: Read trolls.js part 1
+- Bash: Read trolls.js part 2
+- Bash: Read trolls.js part 3
+- Bash: Read trolls.js part 4
+- Bash: Read trolls.js lines 860-1000
+- Bash: Read trolls.js lines 1000-1170
+- Bash: Read trolls.js lines 1170-1320
+- Bash: Read trolls.js lines 1320-1500
+- Bash: Read trolls.js lines 1500-1752
+- Bash: Point scratch tools at this worktree and check syntax
+- Bash: Run geometry check on the trolls map
+
+---- before the pause before ----
+
 # blackout_relay-trolls (build): its agent's words, and the last things it did, when it was paused (after 281 steps)
 
 I'll start by syncing the worktree and reading the guides in order.

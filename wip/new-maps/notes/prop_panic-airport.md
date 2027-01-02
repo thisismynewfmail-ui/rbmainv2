@@ -1,3 +1,28 @@
+# prop_panic-airport (build): what its agent said, and the last things it did, when it was paused (after 44 steps)
+
+I'll start by rebasing and reading the guides in the order given.
+
+## Last steps
+
+- Bash: Read the place, part 4
+- Bash: Read the place, part 5
+- Bash: Queue checks and renders, read the grounds module part 1
+- Bash: Read the grounds module part 2
+- Bash: Read the grounds module part 3
+- Bash: Read the jumbo module
+- Bash: Read the jumbo module part 1
+- Bash: Read the jumbo module part 2
+- Bash: Read the rules module and the batch log
+- Bash: Look at the queue and load
+- Bash: Read the truncated middle of the rules
+- Bash: Read the client script part 1
+- Bash: Read the client script part 2
+- Bash: Read the client script part 3
+- Bash: Read the client script part 4
+- Bash: Read the client script part 5
+
+---- before the pause before ----
+
 # prop_panic-airport (build): its agent's words, and the last things it did, when it was paused (after 329 steps)
 
 I'll start by syncing the worktree and reading the guides.

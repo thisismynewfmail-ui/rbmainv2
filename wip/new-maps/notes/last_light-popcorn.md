@@ -1,3 +1,28 @@
+# last_light-popcorn (build): what its agent said, and the last things it did, when it was paused (after 36 steps)
+
+I'll start by getting oriented in the worktree and reading the guides.
+
+## Last steps
+
+- Bash: Point helper scripts at this worktree and check load
+- Bash: Read map module part 1
+- Bash: Start a first render and audit, read module part 2
+- Bash: Read module part 3
+- Bash: Read module part 4
+- Bash: Read module part 5
+- Bash: Read module part 6
+- Bash: Check the background render and audit progress
+- Bash: Read module part 7
+- Bash: Read module part 8
+- Bash: Nav results and contact sheet of first views
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/popcorn/out/v0.png
+- Bash: Read module part 9
+- Bash: Read module part 10
+- Bash: Read module part 11
+- Bash: Read client script part 1
+
+---- before the pause before ----
+
 # last_light-popcorn (build): its agent's words, and the last things it did, when it was paused (after 208 steps)
 
 I'll start by getting the worktree up to date and reading the guides.

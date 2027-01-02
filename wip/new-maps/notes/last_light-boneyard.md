@@ -1,3 +1,28 @@
+# last_light-boneyard (build): what its agent said, and the last things it did, when it was paused (after 43 steps)
+
+I'll start by getting oriented in the worktree and reading the guides.
+
+## Last steps
+
+- Bash: Read the map module, lines 3160-3460
+- Bash: Read the map module, lines 3460-3760
+- Bash: Read the map module, lines 3760-4036
+- Bash: Start the geometry check and a render in the background
+- Bash: Read the map's client script, part 1
+- Bash: Read the map's client script, part 2
+- Bash: Read the map's client script, part 3
+- Bash: Read the map's client script, part 4
+- Bash: Read the map's client script, part 5
+- Bash: Look at the check and render results
+- Bash: Read the Last Light kit
+- Bash: Point the helper scripts at this worktree
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/boneyard/s1.png
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/boneyard/r1.png
+- Bash: Check the queue and my jobs' place in it
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/boneyard/nav.png
+
+---- before the pause before ----
+
 # last_light-boneyard (build): its agent's words, and the last things it did, when it was paused (after 240 steps)
 
 I'll start by rebasing and reading the guides.

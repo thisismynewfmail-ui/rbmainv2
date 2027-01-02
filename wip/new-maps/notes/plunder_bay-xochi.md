@@ -1,3 +1,30 @@
+# plunder_bay-xochi (build): what its agent said, and the last things it did, when it was paused (after 40 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+Now let me read the client script that is there.
+
+## Last steps
+
+- Bash: Read the map module, lines 1540-1830
+- Bash: Read the map module, lines 1830-2120
+- Bash: Read the map module, lines 2120-2400
+- Bash: Read the map module, lines 2400-end, and the data module
+- Bash: Read the rules module, part 1
+- Bash: Read the rules module, part 2
+- Bash: Read the twist framework, part 1
+- Bash: Outline the twists module
+- Bash: Read the twist base's tail and the world's docstring
+- Bash: Outline the world module
+- Bash: Outline the client script
+- Bash: Read the client script's last part
+- Bash: Read the client script, first part
+- Bash: Read the client script, rigs part
+- Bash: Check machine load and the rig runner
+- Bash: Build the map, audit it and run every rig in node
+
+---- before the pause before ----
+
 # plunder_bay-xochi (build): its agent's words, and the last things it did, when it was paused (after 305 steps)
 
 I'll start by syncing the worktree and reading the guides.

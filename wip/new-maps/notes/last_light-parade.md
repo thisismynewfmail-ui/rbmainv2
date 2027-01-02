@@ -1,3 +1,30 @@
+# last_light-parade (build): what its agent said, and the last things it did, when it was paused (after 34 steps)
+
+I'll start by rebasing and reading the guides.
+
+Scripts point at my worktree now. I'll start the two gates in the background while I read the code.
+
+## Last steps
+
+- Bash: Read resume notes and slot/land scripts
+- Bash: Put unfinished files in place and compare with the pieces
+- Bash: Read the areas registry and check machine load
+- Bash: Point the work scripts at my worktree
+- Bash: See which renders exist
+- Bash: Assemble files and run the geometry checker
+- Bash: Read the map module: docstring, build order, helpers
+- Bash: Read the float kit and ground
+- Bash: Read the rows and the den
+- Bash: Read the swan, folly and cake floats
+- Bash: Read the whale, Gaston, queen and band floats
+- Bash: Read the geometry report, the house kit and the north row
+- Bash: Read the east side and the confetti works
+- Bash: Check report and read the south side
+- Bash: Read the upper town and the float yard
+- Bash: Read the underground, street dressing, rigs and spawns
+
+---- before the pause before ----
+
 # last_light-parade (build): its agent's words, and the last things it did, when it was paused (after 308 steps)
 
 I'll start by syncing the worktree and reading the guide files.

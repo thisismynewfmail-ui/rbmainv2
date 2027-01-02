@@ -1,3 +1,36 @@
+# last_light-ufo (build): what its agent said, and the last things it did, when it was paused (after 47 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+Now the paused builder's map module, end to end.
+
+Now the client script, end to end.
+
+The map is nearly all there. Now checks in the background while I look at the previewer tools and the last pictures.
+
+The tools are excellent; I'll re-point them at my worktree and rebuild the map dump and the print atlas.
+
+## Last steps
+
+- Bash: Read the map module, part 9
+- Bash: Read the map module, part 9a
+- Bash: Read the map module, part 9b, and the data module
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+- Bash: Read the client script, part 4
+- Bash: Read the client script, part 5
+- Bash: Read the client script, part 6
+- Bash: Read the client script, part 5a
+- Bash: Read the client script, part 5b
+- Bash: Read the client script, part 6a
+- Bash: Read the client script, part 6b
+- Bash: Start the geometry check and read the previous results and previewer scripts
+- Bash: Read the C previewer
+- Bash: Read the other helper scripts
+
+---- before the pause before ----
+
 # last_light-ufo (build): its agent's words, and the last things it did, when it was paused (after 371 steps)
 
 I'll start by syncing the worktree and reading the guides.

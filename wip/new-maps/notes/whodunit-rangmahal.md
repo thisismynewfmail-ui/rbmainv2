@@ -1,3 +1,28 @@
+# whodunit-rangmahal (build): what its agent said, and the last things it did, when it was paused (after 33 steps)
+
+I'll start by getting the worktree up to date and reading the guides.
+
+## Last steps
+
+- Bash: List the previous builder's scratch files
+- Bash: Put the unfinished files in place and read the builder's helper scripts
+- Bash: Read the shared helper scripts
+- Bash: Point the helper scripts at this worktree, compare script pieces
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-6/app/game/maps/events/whodunit/rangmahal.py
+- Bash: Build the map alone and print its size
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-6/app/game/maps/events/whodunit/rangmahal.py
+- Bash: Run the geometry check and show its findings
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-6/app/game/maps/events/whodunit/rangmahal.py
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-6/app/game/maps/events/whodunit/rangmahal.py
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-6/app/game/maps/events/whodunit/rangmahal.py
+- Bash: Start two batches of renders in the background; read the data and rules modules
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-6/static/js/worlds/whodunit/rangmahal.js
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-6/static/js/worlds/whodunit/rangmahal.js
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-6/static/js/worlds/whodunit/rangmahal.js
+- Bash: Check on the renders
+
+---- before the pause before ----
+
 # whodunit-rangmahal (build): its agent's words, and the last things it did, when it was paused (after 277 steps)
 
 I'll start by syncing the worktree and reading the guides.

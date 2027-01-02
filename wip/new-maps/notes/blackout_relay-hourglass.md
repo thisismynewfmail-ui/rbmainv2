@@ -1,3 +1,36 @@
+# blackout_relay-hourglass (build): what its agent said, and the last things it did, when it was paused (after 39 steps)
+
+I'll start by rebasing and reading the guides.
+
+Now I'll restore the unfinished files and check how the pieces relate.
+
+Let me check that the restored files match the newest pieces, then set up my own working scripts.
+
+The map is far along. Let me kick off baseline checks in the background while I read the client script.
+
+Let me queue a first broad set of renders (main views + eye-level) while I read on.
+
+## Last steps
+
+- Read: /root/.claude/projects/-home-user-rbmainv2/a30927c4-469f-5c75-b2e1-dbf67129efbb/tool-results/bwl7l7ore.txt
+- Bash: Read the hourglass module part 1
+- Bash: Read the hourglass module part 2
+- Bash: Read the hourglass module part 3
+- Bash: Read the hourglass module part 3a
+- Bash: Read the hourglass module part 3b
+- Bash: Read the hourglass module part 4
+- Bash: Read the hourglass module part 5
+- Bash: Read the hourglass module part 6
+- Bash: Read the hourglass module part 7
+- Bash: Read the hourglass module part 8
+- Bash: Compare custom tools with repo tools, read helpers
+- Bash: Run the geometry check in the background
+- Bash: Set up my own copies of the helper scripts
+- Bash: Read the client script part 1
+- Bash: Read the client script part 2
+
+---- before the pause before ----
+
 # blackout_relay-hourglass (build): its agent's words, and the last things it did, when it was paused (after 256 steps)
 
 I'll start by getting oriented in the worktree and reading the guides.

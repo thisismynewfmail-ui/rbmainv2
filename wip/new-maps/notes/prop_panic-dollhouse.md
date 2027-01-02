@@ -1,3 +1,34 @@
+# prop_panic-dollhouse (build): what its agent said, and the last things it did, when it was paused (after 42 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+Now the work-in-progress files and notes from the previous builder.
+
+The pieces are all there. Let me check that the scratch pieces equal the saved files, then read the map module end to end.
+
+Now the rules, the data and the client script.
+
+## Last steps
+
+- Bash: sed -n 330,620p app/game/maps/events/prop_panic/dollhouse.py
+- Bash: sed -n 620,960p app/game/maps/events/prop_panic/dollhouse.py
+- Bash: sed -n 960,1300p app/game/maps/events/prop_panic/dollhouse.py
+- Bash: sed -n 1300,1690p app/game/maps/events/prop_panic/dollhouse.py
+- Bash: sed -n 1690,2080p app/game/maps/events/prop_panic/dollhouse.py
+- Bash: sed -n 2080,2620p app/game/maps/events/prop_panic/dollhouse.py
+- Bash: sed -n 2083,2330p app/game/maps/events/prop_panic/dollhouse.py
+- Bash: sed -n 2330,2640p app/game/maps/events/prop_panic/dollhouse.py
+- Bash: cat app/game/worlds/area_rules/prop_panic/dollhouse.py; echo; echo =======; cat app/models/areas/prop_panic/dollhouse.py
+- Bash: sed -n 1,420p static/js/worlds/prop_panic/dollhouse.js
+- Bash: sed -n 420,900p static/js/worlds/prop_panic/dollhouse.js
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-6/static/js/worlds/prop_panic/dollhouse.js
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-6/static/js/worlds/prop_panic/dollhouse.js
+- Bash: wc -l static/js/worlds/prop_panic/dollhouse.js && git log --oneline -40 | cat
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-6/static/js/worlds/prop_panic/dollhouse.js
+- Bash: SLOT=/tmp/claude-0/s/292981544626/scratchpad/slot.sh; time $SLOT python3 tools/mapcheck.py prop_panic --area dollhouse 2>&1 | tail -40; uptime
+
+---- before the pause before ----
+
 # prop_panic-dollhouse (build): its agent's words, and the last things it did, when it was paused (after 306 steps)
 
 I'll start by syncing the worktree and reading the guides.

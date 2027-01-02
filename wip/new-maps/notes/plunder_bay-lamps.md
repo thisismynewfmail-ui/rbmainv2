@@ -1,3 +1,28 @@
+# plunder_bay-lamps (build): what its agent said, and the last things it did, when it was paused (after 35 steps)
+
+I'll start by rebasing and reading the guides.
+
+## Last steps
+
+- Bash: Read the map module, first piece
+- Bash: Read the map module, lines 330-660
+- Bash: Read the map module, lines 660-990
+- Bash: Read the map module, lines 990-1330
+- Bash: Read the map module, lines 1330-1640
+- Bash: Read the map module, lines 1640-1960
+- Bash: Read the map module, lines 1960-2280
+- Bash: Read the map module, lines 2280-2600
+- Bash: Read the map module, lines 2600-2920
+- Bash: Read the map module, lines 2920-3229
+- Bash: Read the data module and the rules module
+- Bash: Read the client script, first part
+- Bash: Read the client script, 420-760
+- Bash: Read the client script, 760-1130
+- Bash: Read the client script, 1130-1500
+- Bash: Read the client script, 1500-1878
+
+---- before the pause before ----
+
 # plunder_bay-lamps (build): its agent's words, and the last things it did, when it was paused (after 330 steps)
 
 I'll start by getting up to date and reading the guides.

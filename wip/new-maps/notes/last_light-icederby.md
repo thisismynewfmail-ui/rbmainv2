@@ -1,3 +1,34 @@
+# last_light-icederby (build): what its agent said, and the last things it did, when it was paused (after 49 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+The tasks belong to the lead; I'll concentrate on this map. Next I read the kit and then the whole unfinished map module.
+
+Now the client script.
+
+The code is in good shape and nearly complete. Now I'll set up my helper scripts and take a full first look at the place.
+
+## Last steps
+
+- Bash: Read the map module, lines 1660-2080
+- Bash: Look at the geometry audit's first result
+- Bash: Read the end of the audit report
+- Bash: Read the map module, lines 2080-2480
+- Bash: Read the map module, lines 2480-2880
+- Bash: Read the map module, lines 2880-3290
+- Bash: Read the map module, lines 3290-3690
+- Bash: Read the map module, lines 3690-4080
+- Bash: Read the map module, lines 4080-4430
+- Bash: Read the map module, lines 4430-4705
+- Bash: Read the client script, lines 1-330
+- Bash: Read the client script, lines 330-760
+- Bash: Read the client script, lines 760-1170
+- Bash: Read the client script, lines 1170-1600
+- Bash: Read the client script, lines 1600-2007
+- Bash: Render a first set of overview pictures
+
+---- before the pause before ----
+
 # last_light-icederby (build): its agent's words, and the last things it did, when it was paused (after 192 steps)
 
 I'll start by getting oriented: rebase, then read the guides.

@@ -1,3 +1,28 @@
+# last_light-bigthings (build): what its agent said, and the last things it did, when it was paused (after 37 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+## Last steps
+
+- Bash: Read the map module, part 3
+- Bash: Read the map module, part 4
+- Bash: Read the map module, part 5
+- Bash: Read the map module, part 6
+- Bash: Read the map module, part 7
+- Bash: Read the map module, part 8
+- Bash: Read the map module, part 9
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+- Bash: Read the client script, part 4
+- Bash: Read the client script, part 5
+- Bash: See the previous builder's last scripts
+- Bash: Read the previous test logs and helper scripts
+- Bash: Point helper scripts at this worktree and run the map check
+- Bash: See the render tool's options
+
+---- before the pause before ----
+
 # last_light-bigthings (build): its agent's words, and the last things it did, when it was paused (after 182 steps)
 
 I'll start by getting my bearings: rebase, then read the guides in order.

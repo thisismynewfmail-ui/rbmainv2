@@ -1,3 +1,30 @@
+# rail_rivals-polarnight (build): what its agent said, and the last things it did, when it was paused (after 28 steps)
+
+I'll start by getting oriented: rebase, then read the guides.
+
+Good: the pieces, the saved files and the old worktree agree. I'll put the files in place and read the whole thing properly.
+
+## Last steps
+
+- Bash: Read the Rail Rivals guide and the map brief
+- Bash: Look at the paused builder's files and notes
+- Bash: Read the resume notes and list files
+- Bash: Look for the polarnight files in git history and tree
+- Bash: List the earlier builder's working folder
+- Bash: Inspect the saved unfinished files for the map
+- Bash: Find all copies of the map's files in the worktrees
+- Bash: Read the slot, land and contact scripts
+- Bash: Compare the saved files with the earlier worktree and the pieces
+- Bash: Check for earlier transcripts and machine load
+- Bash: Compare saved files with pieces by reading only
+- Bash: Count lines of the pieces; read the areas registry
+- Bash: Put the unfinished files in place and read the first part
+- Bash: Read the second part of the map module
+- Bash: Read the third part of the map module
+- Bash: Read the fourth part of the map module
+
+---- before the pause before ----
+
 # rail_rivals-polarnight (build): its agent's words, and the last things it did, when it was paused (after 321 steps)
 
 I'll start by getting oriented: the branch, the guides and the paused work.

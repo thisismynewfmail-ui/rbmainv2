@@ -1,3 +1,28 @@
+# blackout_relay-totora (build): what its agent said, and the last things it did, when it was paused (after 36 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+## Last steps
+
+- Bash: Read the map module, part 4
+- Bash: Read the map module, part 5
+- Bash: Read the map module, part 6
+- Bash: Read the map module, part 7
+- Bash: Read the map module, part 8
+- Bash: Read the map module, part 9
+- Bash: Read the relay kit
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+- Bash: Read the helper scripts
+- Bash: Read the client script, part 3a
+- Bash: Read the client script, part 3b
+- Bash: Run the map check on the unfinished map
+- Bash: Read the client script, part 4a
+- Bash: Read the client script, part 4b
+
+---- before the pause before ----
+
 # blackout_relay-totora (build): its agent's words, and the last things it did, when it was paused (after 226 steps)
 
 I'll start by syncing the worktree and reading the guides.

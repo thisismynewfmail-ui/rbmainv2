@@ -1,3 +1,36 @@
+# last_light-yuletown (build): what its agent said, and the last things it did, when it was paused (after 46 steps)
+
+I'll start with the rebase and the guide files.
+
+Put the unfinished files in place, and read the exemplar registry while I get oriented.
+
+Let me start the heavy checks in the background while I read the whole module.
+
+The geometry check is nearly clean already. I'll set up a picture script for my worktree and render a first tour while I keep reading.
+
+The place module is essentially whole. Now the client script; the first pictures should come in meanwhile.
+
+## Last steps
+
+- Bash: Write my picture script and read how the shots tool works
+- Bash: Render the map's own cameras and overviews
+- Bash: Read the map module, part five
+- Bash: Read the map module, part six
+- Bash: Check whether the first pictures are ready
+- Bash: Read the map module, part seven
+- Bash: Read the map module, part eight
+- Bash: Check the first pictures
+- Bash: Read the map module, part nine
+- Bash: Read the map module, part ten
+- Bash: Read the map module, part eleven
+- Bash: Check the picture job and machine load
+- Bash: Read the client script, part one
+- Bash: Read the client script, part two
+- Bash: Read the client script, the rest of the painters
+- Bash: Read the client script, first rigs
+
+---- before the pause before ----
+
 # last_light-yuletown (build): its agent's words, and the last things it did, when it was paused (after 202 steps)
 
 I'll start by syncing the worktree and reading the guides.

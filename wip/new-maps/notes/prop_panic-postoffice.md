@@ -1,3 +1,32 @@
+# prop_panic-postoffice (build): what its agent said, and the last things it did, when it was paused (after 37 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+Now put the unfinished files in place and read them properly, starting with the map module.
+
+The previous builder got most of the map written. I'll run the checks to see what state it's really in.
+
+## Last steps
+
+- Bash: Put the unfinished map files in place and show the data module
+- Bash: Read the map module, part 1
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/app/game/maps/events/prop_panic/postoffice.py
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/app/game/maps/events/prop_panic/postoffice.py
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/app/game/maps/events/prop_panic/postoffice.py
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/app/game/maps/events/prop_panic/postoffice.py
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/app/game/maps/events/prop_panic/postoffice.py
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/app/game/maps/events/prop_panic/postoffice.py
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/app/game/maps/events/prop_panic/postoffice.py
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/app/game/worlds/area_rules/prop_panic/postoffice.py
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/static/js/worlds/prop_panic/postoffice.js
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/static/js/worlds/prop_panic/postoffice.js
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/static/js/worlds/prop_panic/postoffice.js
+- Read: /home/user/rbmainv2/.claude/worktrees/wf_18d98fa0-c71-1/static/js/worlds/prop_panic/postoffice.js
+- Bash: Run the geometry check on the map as it stands
+- Bash: See the check tool's header and the render tool's options
+
+---- before the pause before ----
+
 # prop_panic-postoffice (build): its agent's words, and the last things it did, when it was paused (after 280 steps)
 
 I'll start by getting oriented in the worktree and reading the guides.

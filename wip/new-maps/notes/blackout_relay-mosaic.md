@@ -1,3 +1,34 @@
+# blackout_relay-mosaic (build): what its agent said, and the last things it did, when it was paused (after 45 steps)
+
+I'll start by getting oriented in the worktree and syncing with the base branch.
+
+Now I'll put the unfinished files in place and read them in full.
+
+Impressive base. Now the client script.
+
+The previous builder left useful tooling. I'll port it to my worktree, then build and look.
+
+## Last steps
+
+- Bash: Read the place module part 6
+- Bash: Read the place module part 7
+- Bash: Read the client script part 1
+- Bash: Read the client script part 2
+- Bash: Read the client script part 3
+- Bash: Read the client script part 4
+- Bash: Read the client script part 5
+- Bash: Read the client script part 6
+- Bash: Read previous builder's check logs and helper scripts
+- Bash: Read previous builder's analysis scripts
+- Bash: Port helper scripts to this worktree
+- Bash: Read the relay kit part 1
+- Bash: Read the relay kit part 2
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/mosaic/v8/sheet0.jpg
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/mosaic/v8/sheet1.jpg
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/mosaic/v8/sheet2.jpg
+
+---- before the pause before ----
+
 # blackout_relay-mosaic (build): its agent's words, and the last things it did, when it was paused (after 291 steps)
 
 I'll start by rebasing and reading the guides.

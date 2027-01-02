@@ -1,3 +1,36 @@
+# whodunit-chess (build): what its agent said, and the last things it did, when it was paused (after 43 steps)
+
+I'll start by rebasing and reading the guides.
+
+Now I'll bring the unfinished files into place and apply the emblem patch.
+
+Now the big one, the map module. I'll read it in full, in pieces.
+
+Now the rules module and the client script.
+
+I have the whole picture now. Let me run the audit and the quick client tests first, and start on views in the background.
+
+## Last steps
+
+- Bash: Read the map module, lines 1680-2020
+- Bash: Read the map module, lines 2020-2350
+- Bash: Read the map module, lines 2350-2690
+- Bash: Read the map module, lines 2690-3000
+- Bash: Read the map module, lines 3000-3300
+- Bash: Read the rules module
+- Bash: Read the client script, lines 1-420
+- Bash: Read the client script, lines 420-880
+- Bash: Read the client script, lines 880-1320
+- Bash: Read the client script, lines 418-560
+- Bash: Read the client script, lines 560-720
+- Bash: Read the client script, lines 720-890
+- Bash: Read the client script, lines 890-1080
+- Bash: Read the client script, lines 1080-1315
+- Bash: Run the geometry audit on the map
+- Bash: Run the client and map rows of the event tests
+
+---- before the pause before ----
+
 # whodunit-chess (build): its agent's words, and the last things it did, when it was paused (after 354 steps)
 
 I'll start by rebasing and reading the guide files.

@@ -1,3 +1,28 @@
+# rail_rivals-windwagon (build): what its agent said, and the last things it did, when it was paused (after 31 steps)
+
+I'll start by getting my bearings: rebase, then read the guides.
+
+## Last steps
+
+- Bash: Check machine load and the slot and landing scripts
+- Bash: Compare the scratch pieces with the joined files
+- Bash: Read the area registry and list the world's maps
+- Bash: Point the scratch scripts at this worktree
+- Bash: Read the map module, part 1
+- Bash: Read the map module, part 2
+- Bash: Read the map module, part 3
+- Bash: Read the map module, part 4
+- Bash: Read the map module, part 4a
+- Bash: Read the map module, part 4b
+- Bash: Read the map module, part 5
+- Bash: Read the map module, part 6
+- Bash: Read the map module, part 7
+- Bash: Read the map module, part 8
+- Bash: Read the map module, part 9
+- Bash: Read the map module, part 10
+
+---- before the pause before ----
+
 # rail_rivals-windwagon (build): its agent's words, and the last things it did, when it was paused (after 255 steps)
 
 I'll start by getting oriented in the worktree and reading the guides.

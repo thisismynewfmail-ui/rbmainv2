@@ -1,3 +1,30 @@
+# prop_panic-penguins (build): what its agent said, and the last things it did, when it was paused (after 50 steps)
+
+I'll start by rebasing and reading the guides.
+
+Now the client script.
+
+## Last steps
+
+- Bash: Read the map module, lines 2300-2560
+- Bash: Read the map module, lines 2560-2760
+- Bash: Read the map module, lines 2760-2975
+- Bash: Read the rules module, part 1
+- Bash: Read the rules module, part 2
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+- Bash: Read the client script, part 4
+- Bash: Read the client script, part 5
+- Bash: See the previous builder's scratch files
+- Bash: See the previous builder's last logs
+- Bash: Check the load and build the place once
+- Bash: See the remaining scratch helpers
+- Bash: Run mapcheck on the place
+- Bash: Run the solo event test in the background
+
+---- before the pause before ----
+
 # prop_panic-penguins (build): its agent's words, and the last things it did, when it was paused (after 344 steps)
 
 I'll start by rebasing and reading the guide files.

@@ -1,3 +1,28 @@
+# last_light-whirligig (film): what its agent said, and the last things it did, when it was paused (after 29 steps)
+
+I'll start by rebasing the worktree and reading the brief and the common guide.
+
+## Last steps
+
+- Bash: Read the start of the map's script
+- Bash: Read the end of the map's script with the placeholders
+- Bash: Read more painters and the sounds section
+- Bash: Read the arrival stage's code
+- Bash: Outline of the arrival stage's functions
+- Bash: Read the stage half of area_intro.js
+- Bash: Read the stage chrome and the tagline code
+- Bash: Read the stage's paint, run and register code
+- Bash: Read the map module's opening and its data module
+- Bash: List the map's rigs and the newest maps
+- Bash: Read the shots tool's options and existing renders
+- Bash: Render the map's own cameras to see the place
+- Bash: See another film-maker's fast preview tooling
+- Bash: Make a contact sheet of the map views
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/film_whirligig/map_sheet.jpg
+- Bash: Copy the preview tool and list every arrival scene
+
+---- before the pause before ----
+
 # last_light-whirligig (film): its agent's words, and the last things it did, when it was paused (after 23 steps)
 
 I'll start with the rebase and the guides.

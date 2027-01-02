@@ -1,3 +1,34 @@
+# rail_rivals-circus (build): what its agent said, and the last things it did, when it was paused (after 44 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+The files are in place and there is no emblem patch yet, so that is mine to do. I'll read the unfinished work next, starting with the data and rules modules.
+
+Now the client script, read end to end.
+
+The map is nearly all there. Let me see the small cut-off part, then run the geometry check and the client and map tests to learn the current state.
+
+## Last steps
+
+- Bash: Read map module lines 1160-1520
+- Bash: Read map module lines 1521-1880
+- Bash: Read map module lines 1881-2230
+- Bash: Read map module lines 2231-2600
+- Bash: Read map module lines 2600-2960
+- Bash: Read map module lines 2961-end
+- Bash: Read client script lines 1-420
+- Bash: Read client script lines 421-800
+- Bash: Read client script lines 801-1200
+- Bash: Read client script lines 1201-1560
+- Bash: Read client script lines 1561-1950
+- Bash: Read client script lines 1951-end
+- Bash: Show the understage and swan rigs
+- Bash: Read slot, land and helper scripts
+- Bash: Fix helper paths, start geometry and client checks
+- Bash: Read the shots tool
+
+---- before the pause before ----
+
 # rail_rivals-circus (build): its agent's words, and the last things it did, when it was paused (after 270 steps)
 
 I'll start by rebasing the worktree and reading the guides.
