@@ -1,3 +1,28 @@
+# blackout_relay-tulou (build): what its agent said, and the last things it did, when it was paused (after 37 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+## Last steps
+
+- Bash: Read map module part 4
+- Bash: Read map module part 5
+- Bash: Read map module part 6
+- Bash: Read map module part 7
+- Bash: Read client script part 1
+- Bash: Read client script part 2
+- Bash: Read client script part 3
+- Bash: Read client script part 4
+- Bash: Read client script lines 543-760
+- Bash: Read client script lines 760-1020
+- Bash: Read client script lines 1020-1290
+- Bash: Read client script lines 1290-1560
+- Bash: Read client script lines 1560-1830
+- Bash: Read client script lines 1830-2133
+- Bash: Run the geometry check on the map as it stands
+- Bash: Read the render tool and the helper scripts
+
+---- before the pause before ----
+
 # blackout_relay-tulou (build): its agent's words, and the last things it did, when it was paused (after 281 steps)
 
 I'll start by rebasing the worktree and reading the guides.

@@ -1,3 +1,30 @@
+# sky_sprint-owls (build): what its agent said, and the last things it did, when it was paused (after 35 steps)
+
+I'll start by getting the worktree current and reading the guides.
+
+The map is far along. I'll set up my own helper scripts for this worktree, then run the checks and look at what's there.
+
+## Last steps
+
+- Bash: Read the paused builder's notes
+- Bash: Restore the unfinished files and apply the emblem patch
+- Bash: Read the helper scripts the earlier builder made
+- Bash: Read the map's data and rules modules
+- Bash: Read the course module, part 1
+- Bash: Read the course module, part 2
+- Bash: Read the course module, part 3
+- Bash: Read the course module, part 4
+- Bash: Read the course module, part 5
+- Bash: Read the map's script, part 1
+- Bash: Read the map's script, part 2
+- Bash: Read the map's script, part 3
+- Bash: Read the map's script, part 4
+- Bash: Read the map's script, part 5
+- Bash: Point the helper scripts at this worktree and check the load
+- Bash: Run the map check on the owls course
+
+---- before the pause before ----
+
 # sky_sprint-owls (build): its agent's words, and the last things it did, when it was paused (after 264 steps)
 
 I'll start by rebasing and reading the guides.

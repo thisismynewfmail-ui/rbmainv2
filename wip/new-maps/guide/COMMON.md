@@ -129,6 +129,13 @@ views in one render. Do not stop early either: finish everything your guide list
     $SLOT python3 tools/shots.py <world> <id> --thumbs --out <dir>    # the world-page diorama
     (plus the world's own test, in its guide)
 
+The processors are the bottleneck, not you. So: EVERYTHING that computes for more than a few seconds goes through the slot script, your
+own test scripts, loops and node benches too; batch many views into one render; mapcheck and the client tests are cheap now (seconds), bot
+matches are not: play short ones (`--seconds 120`) while you iterate and one full one at the end; do not start the same long run twice;
+never wrap the slot script in a short `timeout` (waiting for a slot counts) -- run long things in the background and read on meanwhile.
+A bot match is not repeatable run to run: a row that counts a rare event (somebody pulls a brake lever...) can miss by luck; run it
+once more before you chase it.
+
 Use your own --out directory: /tmp/claude-0/s/292981544626/scratchpad/work/<id>/. View coordinates are the
 map's own (its centre is 0,0). Batch many --cam in ONE call (starting up costs more than a view).
 Renders are software GL: a picture takes a second or two; that is normal. Do not run whole-world

@@ -1,3 +1,38 @@
+# sky_sprint-fridge (build): what its agent said, and the last things it did, when it was paused (after 41 steps)
+
+I'll start by rebasing and reading the guide files in order.
+
+The earlier builder left nearly everything. I'll put the files in place, apply the patch and read the design and the code.
+
+Now the whole course module. I want to know every line before I touch it.
+
+The rules are solid. While I read the 2,500-line script, I'll start the checks and a first batch of pictures in the background.
+
+Only two route findings left in mapcheck. I'll start a render of the whole line from player's height while I continue reading the script.
+
+The whole map exists and it's ambitious. Now the pictures.
+
+## Last steps
+
+- Bash: Read the slot and land scripts, check machine load
+- Bash: Read the course module, lines 140-420
+- Bash: Read the course module, lines 420-700
+- Bash: Read the course module, lines 700-980
+- Bash: Read the course module, the rest
+- Bash: Read the end of the course module
+- Bash: Read the rules module
+- Bash: Run the first mapcheck on the picked-up map
+- Bash: Read the script, lines 1-330
+- Bash: Render a first batch of views in the background
+- Bash: Read the script, lines 330-700
+- Bash: Read the script, lines 700-1150
+- Bash: Read the script, lines 1150-1620
+- Bash: Read the script, lines 1620-2100
+- Bash: Read the script, lines 2100 to the end
+- Bash: Check on the render and look at the contact-sheet tool
+
+---- before the pause before ----
+
 # sky_sprint-fridge (build): its agent's words, and the last things it did, when it was paused (after 284 steps)
 
 I'll start by rebasing and reading the guides.

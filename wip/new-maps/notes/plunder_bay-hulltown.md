@@ -1,3 +1,28 @@
+# plunder_bay-hulltown (build): what its agent said, and the last things it did, when it was paused (after 33 steps)
+
+I'll start by orienting myself in the worktree and reading the guides.
+
+## Last steps
+
+- Bash: Read resume notes and logs
+- Bash: Compare src pieces with WIP files, check machine load
+- Bash: Point helper scripts at this worktree and read game module
+- Bash: Read hulltown.py part 1
+- Bash: Start full survey render in background, check hooks
+- Bash: Read hulltown.py part 2
+- Bash: Read hulltown.py part 3
+- Bash: Check the survey progress
+- Bash: Read hulltown.py part 4
+- Bash: Read hulltown.py part 5
+- Bash: Read hulltown.py part 6
+- Bash: Read hulltown.py part 7 and check the survey
+- Bash: Read hulltown.py part 8
+- Bash: Read hulltown.py part 9
+- Bash: Read hulltown.py part 10
+- Bash: Check survey results
+
+---- before the pause before ----
+
 # plunder_bay-hulltown (build): its agent's words, and the last things it did, when it was paused (after 334 steps)
 
 I'll start by rebasing and reading the guide files.

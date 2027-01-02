@@ -1,5 +1,5 @@
 diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
-index 70749bb..f46808f 100644
+index 7476a32..8a4bdc8 100644
 --- a/static/js/engine/world_emblems.js
 +++ b/static/js/engine/world_emblems.js
 @@ -1492,7 +1492,33 @@

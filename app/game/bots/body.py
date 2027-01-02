@@ -92,6 +92,15 @@ def move(boxes: List[Box], pos: List[float], vel: List[float], dt: float) -> Res
     longest = max(abs(vel[0]), abs(vel[1]), abs(vel[2])) * dt
     steps = min(MAX_SUBSTEPS, max(1, int(math.ceil(longest / MAX_STEP))))
     h = dt / steps
+    # only what the body could touch on the way: the buckets it came out of
+    # are coarse, and hold a hundred solids for every one within reach
+    x, y, z = pos
+    reach_x, reach_z = abs(vel[0]) * dt + HALF_W + 0.1, abs(vel[2]) * dt + HALF_D + 0.1
+    x0, x1, z0, z1 = x - reach_x, x + reach_x, z - reach_z, z + reach_z
+    y0 = y - abs(vel[1]) * dt - 0.5
+    y1 = y + abs(vel[1]) * dt + HEIGHT + 0.5 + 2.0 * steps * (STEP_HEIGHT + 0.1)
+    boxes = [b for b in boxes if b[1][0] > x0 and b[0][0] < x1 and b[1][2] > z0
+             and b[0][2] < z1 and b[1][1] > y0 and b[0][1] < y1]
     for _ in range(steps):
         _substep(boxes, pos, vel, h, result)
     # standing check: a thin probe under the feet

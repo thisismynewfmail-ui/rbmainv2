@@ -1,3 +1,28 @@
+# whodunit-palais (build): what its agent said, and the last things it did, when it was paused (after 40 steps)
+
+I'll start by rebasing and reading the guides.
+
+## Last steps
+
+- Bash: Read the palace module, part 6 (the east)
+- Bash: Read the palace module, part 7 (east, dressing, props)
+- Bash: Read the palace module, part 8 (outside)
+- Bash: Read the palace module, part 9 (life)
+- Bash: Read the palace's outside, first half
+- Bash: Read the palace's outside, second half
+- Bash: Read the rules module
+- Bash: Read the glass renderer, part 1
+- Bash: Read the glass renderer, part 2
+- Bash: Read the glass rigs
+- Bash: Read the head with painters
+- Bash: Read the rigs, part 1
+- Bash: Read the rigs, part 2
+- Bash: Read the rigs, part 3
+- Bash: Read sounds, twist and arrival
+- Bash: Run the geometry check on the palace as it stands
+
+---- before the pause before ----
+
 # whodunit-palais (build): its agent's words, and the last things it did, when it was paused (after 324 steps)
 
 I'll start by getting oriented: rebase and read the guides.

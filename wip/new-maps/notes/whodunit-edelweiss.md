@@ -1,3 +1,28 @@
+# whodunit-edelweiss (build): what its agent said, and the last things it did, when it was paused (after 46 steps)
+
+I'll start by syncing the worktree and reading the guide files in the order given.
+
+## Last steps
+
+- Bash: Read the map module part 6
+- Bash: Read the map module part 7
+- Bash: Read the map module part 8
+- Bash: Read the map module part 9
+- Bash: Read the map module part 10
+- Bash: Read the client script part 1
+- Bash: Read the client script part 2
+- Bash: Read the client script part 3
+- Bash: Read the client script part 4
+- Bash: Read the client script painters A
+- Bash: Read the client script painters B
+- Bash: Read the client script rigs C
+- Bash: Read the client script rigs D
+- Bash: Read the client script rigs E and twist
+- Bash: Read the client twist half, sounds, placeholders
+- Bash: Run mapcheck on the map as it stands
+
+---- before the pause before ----
+
 # whodunit-edelweiss (build): its agent's words, and the last things it did, when it was paused (after 352 steps)
 
 I'll start by rebasing and reading the guide files in order.

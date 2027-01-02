@@ -1,3 +1,28 @@
+# blackout_relay-antfarm (build): what its agent said, and the last things it did, when it was paused (after 43 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+## Last steps
+
+- Bash: Read the client script, second part
+- Bash: Read the client script, third part
+- Bash: Read the client script, last part
+- Bash: Read decals section
+- Bash: Read sounds and ant renderer
+- Bash: Read ants and the nest rigs
+- Bash: Read the nest rigs
+- Bash: Read the exchange and pool rigs
+- Bash: Read the works and farm rigs
+- Bash: Read bedroom rigs
+- Bash: Read the last rigs and arrival
+- Bash: Read the previous builder's helper scripts
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/antfarm/r2/a.png
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/antfarm/r2/b.png
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/antfarm/r2/c.png
+- Bash: Run the geometry audit on the map
+
+---- before the pause before ----
+
 # blackout_relay-antfarm (build): its agent's words, and the last things it did, when it was paused (after 199 steps)
 
 I'll start by getting the worktree up to date and reading the guides.

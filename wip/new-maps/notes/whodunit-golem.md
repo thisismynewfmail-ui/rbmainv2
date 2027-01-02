@@ -1,3 +1,34 @@
+# whodunit-golem (build): what its agent said, and the last things it did, when it was paused (after 49 steps)
+
+I'll start by syncing with the main branch and reading the guides.
+
+Now the previous builder's unfinished work.
+
+The map is ambitious and mostly there; the rules module doesn't exist. Now the client script.
+
+Most of the map and its rigs exist. Let me run the geometry check and a first render in the background, while I read the twist framework.
+
+## Last steps
+
+- Bash: Read the map module, castle to mill
+- Bash: Read the map module, far bank to tunnels
+- Bash: Read the map module, tunnels to marks
+- Bash: Read the map module, rigs to background
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+- Bash: List what the client script registers
+- Bash: Read the client script, part 3b
+- Bash: Read the rigs, part 1
+- Bash: Read the rigs, part 2
+- Bash: Read the rigs, part 3
+- Bash: Read the rigs, part 4
+- Bash: Read the rigs, part 5
+- Bash: Read the rigs, part 6
+- Bash: Read slot and landing scripts, machine load
+
+---- before the pause before ----
+
 # whodunit-golem (build): its agent's words, and the last things it did, when it was paused (after 221 steps)
 
 I'll start by rebasing and reading the guide files in order.

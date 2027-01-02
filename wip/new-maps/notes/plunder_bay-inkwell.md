@@ -1,3 +1,30 @@
+# plunder_bay-inkwell (build): what its agent said, and the last things it did, when it was paused (after 40 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+The previous builder got far. I'll bring the files in and apply the emblem patch.
+
+## Last steps
+
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+- Bash: Read the rules module first half
+- Bash: Read the rules module second half
+- Bash: Read the client script, lines 30-300
+- Bash: Read the client script, lines 300-540
+- Bash: Read the client script, lines 560-830
+- Bash: Read the client script, lines 830-1150
+- Bash: Read the client script, lines 1150-1450
+- Bash: Read the client script, lines 1450-1803
+- Bash: Read the quick previewer and helper scripts
+- Bash: Read the heat map tool and its last results
+- Bash: See recent history and the area registry
+- Bash: Point the helpers at my worktree and run the geometry check
+- Bash: See what the render tool offers
+
+---- before the pause before ----
+
 # plunder_bay-inkwell (build): its agent's words, and the last things it did, when it was paused (after 385 steps)
 
 I'll start with the rebase and reading the guides in the order given.

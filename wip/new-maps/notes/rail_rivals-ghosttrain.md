@@ -1,3 +1,28 @@
+# rail_rivals-ghosttrain (build): what its agent said, and the last things it did, when it was paused (after 42 steps)
+
+I'll start by syncing with the integration branch and reading the guides.
+
+## Last steps
+
+- Bash: Read the map module, part 3 (land)
+- Bash: Read the map module, parts 4 and 99
+- Bash: Read the map module, part 5 (line)
+- Bash: Read the map module, parts 6 and 8 (tombs, crags)
+- Bash: Read the map module, part 7 (village)
+- Bash: Read the map module, part 7 end and part 9 (wood)
+- Bash: Read the map module, part 10 (abbey)
+- Bash: Read the map module, part 11 (halt)
+- Bash: Read the map module, parts 12 and 14
+- Bash: Read the map module, part 13 (east)
+- Bash: Start the geometry check and a first render in the background
+- Bash: Read the data module and the twist's rules
+- Bash: Read the client script, head and decals
+- Bash: Read the client script, glows, sounds, tools
+- Bash: Read the client script, lights
+- Bash: Read the client script, people
+
+---- before the pause before ----
+
 # rail_rivals-ghosttrain (build): its agent's words, and the last things it did, when it was paused (after 352 steps)
 
 I'll start by syncing the worktree and reading the guides.

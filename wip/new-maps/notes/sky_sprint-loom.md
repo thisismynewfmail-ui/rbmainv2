@@ -1,3 +1,28 @@
+# sky_sprint-loom (build): what its agent said, and the last things it did, when it was paused (after 36 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+## Last steps
+
+- Bash: Read the map module, part 3
+- Bash: Read the map module, part 4
+- Bash: Read the map module, part 5
+- Bash: Read the map module, part 6
+- Bash: Read the data module and the rules module, part 1
+- Bash: Read the rules module, part 2
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+- Bash: Read the client script, part 4
+- Bash: Read the client script, part 5
+- Bash: Read the client script, part 6
+- Bash: Point the helper script at this worktree and run the geometry check
+- Bash: Read the areas package docstring and list this world's files
+- Bash: Run this map's full event tests
+- Bash: Read the course kit, part 1
+
+---- before the pause before ----
+
 # sky_sprint-loom (build): its agent's words, and the last things it did, when it was paused (after 205 steps)
 
 I'll start with the rebase, then read the guides in the order given.

@@ -1,3 +1,32 @@
+# whodunit-cabinet (build): what its agent said, and the last things it did, when it was paused (after 43 steps)
+
+I'll start by getting the worktree up to date and reading the guides.
+
+The paused files are in place. Now I'll read the map module as it stands, end to end.
+
+The previous builder left a quick renderer. I'll point its tools at my worktree and take a first look at everything as it stands.
+
+## Last steps
+
+- Bash: Read the map module, part 5a
+- Bash: Read the map module, part 5b
+- Bash: Read the map module, part 6a
+- Bash: Read the map module, part 6b
+- Bash: Read the map module, part 7a
+- Bash: Read the map module, part 7b
+- Bash: Read the map module, part 8
+- Bash: Read the rules and the data module
+- Bash: See the emblem diff and sister files
+- Bash: Read the client script, part 1
+- Bash: See the previous builder's tools
+- Bash: See the slot and landing scripts and the machine's load
+- Bash: Outline the client script
+- Bash: Run the geometry check on the cabinet map
+- Bash: Read the quick software renderer
+- Bash: Point the renderer at this worktree and try it
+
+---- before the pause before ----
+
 # whodunit-cabinet (build): its agent's words, and the last things it did, when it was paused (after 365 steps)
 
 I'll start by getting the latest state and reading the guides.

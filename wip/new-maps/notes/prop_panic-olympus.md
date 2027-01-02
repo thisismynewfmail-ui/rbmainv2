@@ -1,3 +1,30 @@
+# prop_panic-olympus (build): what its agent said, and the last things it did, when it was paused (after 34 steps)
+
+I'll start by rebasing and reading the guide files.
+
+Builds fine. Let me start a mapcheck and a render in the background while I read all the code.
+
+## Last steps
+
+- Bash: Compare the pieces with the assembled files
+- Bash: Check old picture sizes
+- Bash: Compare the pieces with the assembled files
+- Bash: Point helper scripts at my worktree and build the map once
+- Bash: Start mapcheck and overview render in background, read the head piece
+- Bash: Read the kinds piece
+- Bash: Read the kit piece
+- Bash: Read the ground and heap pieces
+- Bash: Read nook, finish, labours, units pieces
+- Bash: Read upstairs, temple, agora pieces
+- Bash: Read salon, gardens, wave, muses pieces
+- Bash: Read forge and aisle pieces
+- Bash: Read maze and hermes pieces
+- Bash: Read terrace, cellar, strips, rigs, marks pieces
+- Bash: Read upstairs piece
+- Bash: Read temple and agora pieces
+
+---- before the pause before ----
+
 # prop_panic-olympus (build): its agent's words, and the last things it did, when it was paused (after 428 steps)
 
 I'll start by rebasing and reading the guide files.

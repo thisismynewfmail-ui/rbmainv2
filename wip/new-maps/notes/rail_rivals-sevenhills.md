@@ -1,3 +1,28 @@
+# rail_rivals-sevenhills (build): what its agent said, and the last things it did, when it was paused (after 40 steps)
+
+I'll start by rebasing and reading the guide files.
+
+## Last steps
+
+- Bash: Read the map module, part 1
+- Bash: Read the map module, part 2
+- Bash: Read the map module, part 3
+- Bash: Read the map module, part 4
+- Bash: Read the map module, rows
+- Bash: Read the map module, next part
+- Bash: Read the map module, yards and termini
+- Bash: Read the map module, next part
+- Bash: Read the map module, castle and convent
+- Bash: Read the map module, crown and more
+- Bash: Read the map module, palace and edges
+- Bash: Read the map module, details and build
+- Bash: Read the map's rules module
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+
+---- before the pause before ----
+
 # rail_rivals-sevenhills (build): its agent's words, and the last things it did, when it was paused (after 339 steps)
 
 I'll start by syncing the worktree and reading the guides.

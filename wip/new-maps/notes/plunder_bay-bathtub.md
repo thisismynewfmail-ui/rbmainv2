@@ -1,3 +1,36 @@
+# plunder_bay-bathtub (build): what its agent said, and the last things it did, when it was paused (after 39 steps)
+
+I'll get oriented first, then read the guides in order.
+
+The earlier builder left working tools and split source pieces. I'll check whether the pieces are newer than the saved files, then repoint the tools at my worktree.
+
+The saved files are slightly ahead of the pieces, so I'll treat the saved module as the truth. I'll repoint the tools at my own worktree and read the map data registry and the world's core.
+
+Now the unfinished map itself, in full.
+
+The map is substantially built. Now the twist rules and the client script.
+
+## Last steps
+
+- Bash: Read the bathtub map module, part 1
+- Bash: Read the bathtub map module, part 2
+- Bash: Read the bathtub map module, part 3
+- Bash: Read the bathtub map module, part 3a
+- Bash: Read the bathtub map module, part 3b
+- Bash: Read the bathtub map module, part 4a
+- Bash: Read the bathtub map module, part 4b
+- Bash: Read the bathtub map module, part 5a
+- Bash: Read the bathtub map module, part 5b
+- Bash: Read the bathtub map module, part 6
+- Bash: Read the bubbles twist rules
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+- Bash: Read the client script, part 4
+- Bash: Read the client script, part 5
+
+---- before the pause before ----
+
 # plunder_bay-bathtub (build): its agent's words, and the last things it did, when it was paused (after 284 steps)
 
 I'll start by rebasing and reading the guides in order.

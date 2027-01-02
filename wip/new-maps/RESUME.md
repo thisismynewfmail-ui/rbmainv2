@@ -1,7 +1,8 @@
 # Paused: 56 new maps (8 for each of the 7 live server worlds)
 
-Paused on request for the second time on 2027-01-01 (00:30 UTC), about 85 minutes after the first restart. Nothing in this
-folder is used by the game: it is the unfinished work and what is needed to carry on. Delete `wip/` when the maps are in.
+Paused on request for the third time on 2027-01-02 (04:15 UTC), a few minutes after the second restart (the second pause was on
+2027-01-01, 00:30 UTC). The builders had read their way in and changed next to nothing, so the maps stand where the second pause left them,
+with the speed-ups landed since. Nothing in this folder is used by the game: it is the unfinished work and what is needed to carry on. Delete `wip/` when the maps are in.
 
 ## The task, in short
 
@@ -19,11 +20,13 @@ Push only to `claude/peaceful-davinci-qg5a5h`.
 - **Landed and in the rotation**: blackout_relay glassorchard, last_light whirligig. Each still has the plain placeholder arrival scene and
   diorama its builder left, no studio picture, no playtest and no art pass.
 - **The other 54**: all begun and most of the way through the build step (place, moving scenery, rules, badge emblem): 4,000 to 10,000
-  lines each, in `files/<world>-<id>/` exactly as they lie in the repository. All of it parses; none of it has passed its checks as a whole.
+  lines each, in `files/<world>-<id>/` exactly as they lie in the repository. All of it parses; none of it has passed its checks as a whole. (whodunit golem has no rules module yet; the
+  badge emblems of 37 maps are in `patches/`, the rest still to be painted or already in the shared file.)
 - **Groundwork**: all landed, including the three plug-in frameworks (`whodunit_twists.py`, `prop_twists.py`, `sky_machines.py`) with their client
   halves, and every world's guide. The Whodunit and Prop Panic framework agents reported done (their reports list what they did not verify); the Sky Sprint
   one had landed everything and was confirming commands in its guide.
-- **`patches/lead-faster-checks.patch`** (not landed): makes the machine three to six times cheaper to work on, see below. Do this first.
+- **The speed-ups are landed** (02f7a1d: `tools/mapcheck.py`, `ray_world`, the bots' `move`; same answers, proven on a dozen maps; f69caf4: `eventtests.py --solo <map> --seconds 120`
+  plays just that long). Tried and dropped: a leaner path search (13% at most).
 
 ## In this folder
 
@@ -34,20 +37,12 @@ Push only to `claude/peaceful-davinci-qg5a5h`.
 | `notes/*.md` | what every agent said, and the last things it did (`-film`: the two film-makers) |
 | `scratch/<id>/` | the builders' design notes |
 | `brief/`, `guide/` | the 56 concepts; the guides, now for every world |
-| `scripts/` | `slot.sh` (heavy commands take turns, first come first served), `land.sh`, the workflows `build-world-maps.js` and `film.js`, `progress.py`, `contact.py` (a sheet of a map's views), `savewip.py`, and the lead's equivalence tests |
+| `scripts/` | `slot.sh` (heavy commands take turns, first come first served), `land.sh`, the workflows `build-world-maps.js` and `film.js`, `progress.py`, `contact.py` (a sheet of a map's views), `pause.py <run ids>` (after stopping the agents: ends their left-over jobs and saves everybody's work here), and the lead's equivalence tests |
 
 ## To carry on
 
 1. `bash wip/new-maps/restore.sh <scratchpad>` if the scratchpad is gone (it rewrites the paths).
-2. **Land the speed-ups first** (`git apply --3way wip/new-maps/patches/lead-faster-checks.patch` in the lead worktree). The machine's 4 CPUs were the
-   bottleneck: load 30+, up to 46 jobs queued, ten-minute waits. The patch has three parts:
-   - `tools/mapcheck.py`: 14.7 s -> 3.2 s of CPU on a big map. Same report on prop_panic academy, plunder_bay shoals, sky_sprint honeycomb, lastlight tvstation,
-     rail_rivals nightmarket; lastlight popcorn gave the same findings (the map was being edited in between). Still to compare, with `scripts/mapcheck-compare.sh`: maps with
-     faults to report (attic, hulltown, dollhouse, yuletown as they are in `files/`, and whodunit express).
-   - `app/game/instance.py` `ray_world`: 4-8 times faster, identical on 12,500 rays over five maps (`raytest.py`). Arena and Sky Sprint hand over their switchable and moving
-     solids through `_switched_near`.
-   - `app/game/bots/body.py` `move`: 6-7 times faster, identical on 40,660 moves over five maps (`bodytest.py`).
-   Then run the play tests of a few worlds, land, and point `slot.sh` at `mc_shim.py` for worktrees that have not rebased. Profile a bot match again: what is next?
+2. Nothing else comes first: go straight to the workflows. `slot.sh` already runs the faster mapcheck for worktrees that have not rebased onto it.
 3. One workflow per world with `scripts/build-world-maps.js`, args `{world, name, rules, badges, maps: [{id, name}...], begun: [...], landed: [...]}`. Relay and Last Light: rules/badges
    false; the event worlds: true. Every map but the two landed ones goes in `begun`. build -> playtest -> art for each.
 4. As maps land, `scripts/film.js` with `{maps: [{world, id, name}...]}` (glassorchard and whirligig straight away).
@@ -55,8 +50,8 @@ Push only to `claude/peaceful-davinci-qg5a5h`.
 6. Integrate: `python3 tools/thumbstudio/pack.py --reels`; README lines and counts per world; every full suite (relaytests, lltests, eventtests for each
    world, mapcheck whole, bottests, sitetests, shuffletests, gametests on a fresh server with `--no-bots`); delete `wip/`, remove the worktrees, commit, push.
 
-Time: the estimate given to the owner was 3 to 4 hours, possibly 5. With the CPUs as full as they were, it would have been a good deal more; give them a new
-figure once the speed-ups are in and the load is known.
+Time: the owner was told 4 to 6 hours from a restart on this machine, 2.5 to 3.5 on more machines (they chose this machine twice). Each restart costs every builder about ten
+minutes of reading in again. Give them a firmer figure once a good batch has landed.
 
 ## Worth knowing
 

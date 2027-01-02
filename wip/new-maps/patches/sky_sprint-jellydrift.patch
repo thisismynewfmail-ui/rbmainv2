@@ -1,8 +1,8 @@
 diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
-index 70749bb..0dbd954 100644
+index 7476a32..3a2ce22 100644
 --- a/static/js/engine/world_emblems.js
 +++ b/static/js/engine/world_emblems.js
-@@ -1577,6 +1577,45 @@
+@@ -1691,6 +1691,45 @@
  
    // ---- sky_sprint: jellydrift
  

@@ -7,7 +7,10 @@ Needs no server.  For every event world (or the ones named)::
     python3 tools/eventtests.py rail_rivals     # just one
     python3 tools/eventtests.py rail_rivals --solo circus   # one of its areas, built and
                                                 # tested on its own (client, map, play)
-    python3 tools/eventtests.py --seconds 400   # longer rounds of play
+    python3 tools/eventtests.py rail_rivals --solo circus --only play --seconds 120
+                                                # ... a short match, to try a thing out (rows that
+                                                # need a whole round, or luck, will miss)
+    python3 tools/eventtests.py --seconds 2000  # longer rounds of play
 
 it checks, in order:
 
@@ -612,7 +615,7 @@ def test_sleep(module) -> None:
 def main(argv: List[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("worlds", nargs="*")
-    parser.add_argument("--seconds", type=float, default=420.0)
+    parser.add_argument("--seconds", type=float, default=0.0)
     parser.add_argument("--fast", action="store_true", help="skip the route walk")
     parser.add_argument("--only", default="")
     parser.add_argument("--area", default="",
@@ -651,7 +654,10 @@ def main(argv: List[str]) -> int:
         if "play" in groups:
             # a world whose rounds run long (a race down a whole railroad)
             # says how long a run it needs to see three of them
-            seconds = max(args.seconds, float(getattr(module, "TEST_SECONDS", 0)))
+            # long enough to see the server move on -- unless one area is
+            # being tried out on its own, for just as long as was asked
+            seconds = args.seconds if args.solo and args.seconds else \
+                max(args.seconds or 420.0, float(getattr(module, "TEST_SECONDS", 0)))
             test_play(module, seconds, args.solo)
         if "sleep" in groups:
             test_sleep(module)

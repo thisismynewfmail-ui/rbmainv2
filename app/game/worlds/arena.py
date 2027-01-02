@@ -242,8 +242,16 @@ class ArenaWorld(GameInstance):
 
     def _colliders_near(self, lo, hi):
         out = super()._colliders_near(lo, hi)
+        extra = self._dyn_near(lo, hi)
+        return out + extra if extra else out
+
+    def _switched_near(self, lo, hi):
+        return self._dyn_near(lo, hi)
+
+    def _dyn_near(self, lo, hi) -> List[Tuple[List[float], List[float]]]:
+        """The switchable solids that are on, near the box ``lo``..``hi``."""
         if not self._dyn_boxes:
-            return out
+            return []
         seen = set()
         extra = []
         for cx in range(int(math.floor(lo[0] / COLLIDER_CELL)),
@@ -254,7 +262,7 @@ class ArenaWorld(GameInstance):
                     if index not in seen:
                         seen.add(index)
                         extra.append(self._dyn_boxes[index])
-        return out + extra if extra else out
+        return extra
 
     # =========================================================== players
     def pick_team(self, player: Player) -> str:

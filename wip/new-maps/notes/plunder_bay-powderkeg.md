@@ -1,3 +1,34 @@
+# plunder_bay-powderkeg (build): what its agent said, and the last things it did, when it was paused (after 42 steps)
+
+I'll start by rebasing and reading the guide files in order.
+
+Files are in place. I'll start the first checks and renders in the background while I read the code.
+
+The geometry check has only one problem left. Now I'll read the map module end to end.
+
+The map is far along and very detailed. While I read the rules and client script, I'll start a large batch of renders in the background.
+
+## Last steps
+
+- Bash: Read the map module, part 4
+- Bash: Read the map module, part 5
+- Bash: Read the map module, part 6
+- Bash: Read the map module, part 7
+- Bash: Read the map module, part 8 and the data module
+- Bash: Render all views prepared by the previous builder in the background
+- Bash: Read the rules module, part 1
+- Bash: Read the rules module, part 2
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+- Bash: Check render progress
+- Bash: Read the client script, part 4
+- Bash: Read the client script, part 5
+- Bash: Read the client script, part 6
+- Bash: Read the client script, part 7
+
+---- before the pause before ----
+
 # plunder_bay-powderkeg (build): its agent's words, and the last things it did, when it was paused (after 380 steps)
 
 I'll start by syncing the worktree and reading the guides.

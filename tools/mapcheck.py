@@ -75,7 +75,7 @@ import math
 import os
 import sys
 from collections import defaultdict
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -300,6 +300,7 @@ class Solid:
     checks below need: is this body clear, and what is underneath it."""
 
     CELL = 48.0
+    FINE = 8.0             # the cells a body's own few units are looked up in
 
     def __init__(self, parts: Sequence[Dict[str, Any]]):
         self.boxes: List[Tuple[List[float], List[float]]] = []
@@ -312,35 +313,50 @@ class Solid:
             for cx in range(int(lo[0] // self.CELL), int(hi[0] // self.CELL) + 1):
                 for cz in range(int(lo[2] // self.CELL), int(hi[2] // self.CELL) + 1):
                     self.grid[(cx, cz)].append(index)
+        self._near: Dict[Tuple[int, int], List[Tuple[List[float], List[float]]]] = {}
+        self._fine: Dict[Tuple[int, int], List[Tuple[List[float], List[float]]]] = {}
 
     def near(self, x: float, z: float) -> List[Tuple[List[float], List[float]]]:
-        cx, cz = int(x // self.CELL), int(z // self.CELL)
-        out = []
-        for dx in (-1, 0, 1):
-            for dz in (-1, 0, 1):
-                for index in self.grid.get((cx + dx, cz + dz), ()):
-                    out.append(self.boxes[index])
+        """Every box round about (the same list for the same cell: read it,
+        do not change it)."""
+        key = (int(x // self.CELL), int(z // self.CELL))
+        out = self._near.get(key)
+        if out is None:
+            out = self._near[key] = [self.boxes[index] for dx in (-1, 0, 1) for dz in (-1, 0, 1)
+                                     for index in self.grid.get((key[0] + dx, key[1] + dz), ())]
         return out
+
+    def over(self, x0: float, x1: float, z0: float, z1: float
+             ) -> Iterator[Tuple[List[float], List[float]]]:
+        """The boxes with any of themselves over or under a body's few units
+        of ground (one may come more than once)."""
+        fine = self.FINE
+        for cx in range(int(x0 // fine), int(x1 // fine) + 1):
+            for cz in range(int(z0 // fine), int(z1 // fine) + 1):
+                boxes = self._fine.get((cx, cz))
+                if boxes is None:
+                    ax, az = cx * fine, cz * fine
+                    boxes = self._fine[(cx, cz)] = [
+                        b for b in self.near(ax + fine / 2.0, az + fine / 2.0)
+                        if b[1][0] >= ax and b[0][0] <= ax + fine and
+                        b[1][2] >= az and b[0][2] <= az + fine]
+                for box in boxes:
+                    if box[1][0] > x0 and box[0][0] < x1 and box[1][2] > z0 and box[0][2] < z1:
+                        yield box
 
     def blocked(self, x: float, y: float, z: float, margin: float = 0.0) -> bool:
         hw = PLAYER_SIZE[0] / 2.0 + margin
         hd = PLAYER_SIZE[2] / 2.0 + margin
         height = PLAYER_SIZE[1]
-        for lo, hi in self.near(x, z):
-            if hi[0] > x - hw and lo[0] < x + hw and \
-               hi[1] > y + 0.05 and lo[1] < y + height and \
-               hi[2] > z - hd and lo[2] < z + hd:
+        for lo, hi in self.over(x - hw, x + hw, z - hd, z + hd):
+            if hi[1] > y + 0.05 and lo[1] < y + height:
                 return True
         return False
 
     def ground_under(self, x: float, y: float, z: float) -> Optional[float]:
         hw, hd = PLAYER_SIZE[0] / 2.0, PLAYER_SIZE[2] / 2.0
         best = None
-        for lo, hi in self.near(x, z):
-            if hi[0] <= x - hw or lo[0] >= x + hw:
-                continue
-            if hi[2] <= z - hd or lo[2] >= z + hd:
-                continue
+        for _lo, hi in self.over(x - hw, x + hw, z - hd, z + hd):
             if hi[1] > y + 0.05:
                 continue
             if best is None or hi[1] > best:
@@ -883,28 +899,10 @@ def walkable_graph(solid: Solid, area: Tuple[float, float, float, float],
         iz = 0
         z = z0
         while z <= z1:
-            tops = set()
-            boxes = solid.near(x, z)
-            for lo, hi in boxes:
-                if hi[0] <= x - hw or lo[0] >= x + hw:
-                    continue
-                if hi[2] <= z - hd or lo[2] >= z + hd:
-                    continue
-                if kill_y < hi[1] < 200.0:
-                    tops.add(round(hi[1], 3))
-            standing = []
-            for top in sorted(tops):
-                blocked = False
-                for lo, hi in boxes:
-                    if hi[0] <= x - hw or lo[0] >= x + hw:
-                        continue
-                    if hi[2] <= z - hd or lo[2] >= z + hd:
-                        continue
-                    if hi[1] > top + 0.1 and lo[1] < top + height:
-                        blocked = True
-                        break
-                if not blocked:
-                    standing.append(top)
+            boxes = list(solid.over(x - hw, x + hw, z - hd, z + hd))
+            tops = {round(hi[1], 3) for _lo, hi in boxes if kill_y < hi[1] < 200.0}
+            standing = [top for top in sorted(tops)
+                        if not any(hi[1] > top + 0.1 and lo[1] < top + height for lo, hi in boxes)]
             if standing:
                 nodes[(ix, iz)] = standing
             iz += 1
@@ -914,9 +912,12 @@ def walkable_graph(solid: Solid, area: Tuple[float, float, float, float],
     return nodes
 
 
-def reachable_from(nodes, start: Tuple[int, int, int]) -> set:
+def reachable_from(nodes, start: Tuple[int, int, int], back: bool = False) -> set:
+    """Everywhere that can be got to from ``start`` -- or, ``back``,
+    everywhere ``start`` can be got to from."""
     seen = {start}
     stack = [start]
+    up, down = (FALL_MAX, JUMP_UP) if back else (JUMP_UP, FALL_MAX)
     while stack:
         ix, iz, level = stack.pop()
         here = nodes[(ix, iz)][level]
@@ -926,7 +927,7 @@ def reachable_from(nodes, start: Tuple[int, int, int]) -> set:
                 continue
             for other, top in enumerate(column):
                 rise = top - here
-                if rise > JUMP_UP or -rise > FALL_MAX:
+                if rise > up or -rise > down:
                     continue
                 key = (ix + dx, iz + dz, other)
                 if key not in seen:
@@ -1173,11 +1174,12 @@ def check_reachability(solid: Solid, data: Dict[str, Any],
             problems.append("%s cannot be walked to from %s"
                             % (other_label, label))
         # and the way back, which falling alone does not give you
+        returns = reachable_from(nodes, start, back=True)
         for other_label, other in targets:
             node = nearest_node(nodes, area, spacing, other)
             if node is None:
                 continue
-            if start not in reachable_from(nodes, node):
+            if node not in returns:
                 problems.append("%s is a one-way trip -- no route back to %s"
                                 % (other_label, label))
     return problems

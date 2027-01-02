@@ -1,3 +1,27 @@
+# blackout_relay-popup (build): what its agent said, and the last things it did, when it was paused (after 20 steps)
+
+I'll start by orienting myself in the worktree and reading the guides.
+
+The saved files match the working pieces exactly (they were just filed under a `-film` name). I'll put them in place and read all of it.
+
+## Last steps
+
+- Bash: Check worktree state and rebase onto the shared branch
+- Bash: List guide, brief and work folders
+- Bash: Read the common guide
+- Bash: Read the world guide and the map brief
+- Bash: Read the previous builder's notes and list their files
+- Bash: Look for the saved popup files
+- Bash: Read the areas registry and list relay maps
+- Bash: Read the previous builder's assembly scripts
+- Bash: Look at the popup-film folder and the worktrees
+- Bash: Read the slot, landing and contact sheet scripts
+- Bash: Compare the saved files with the work pieces
+- Bash: Compare the saved files with the work pieces
+- Bash: Put the saved map files in place and read the first part
+
+---- before the pause before ----
+
 # blackout_relay-popup (build): its agent's words, and the last things it did, when it was paused (after 225 steps)
 
 I'll start by syncing the worktree and reading the guides.

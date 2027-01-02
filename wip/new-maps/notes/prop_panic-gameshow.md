@@ -1,3 +1,34 @@
+# prop_panic-gameshow (build): what its agent said, and the last things it did, when it was paused (after 45 steps)
+
+I'll start by rebasing and reading the guides in the given order.
+
+Now let me pick up the unfinished map and the previous builder's notes.
+
+The previous builder got most of it written, but never rendered it as a whole. I'll put the files in place and read the design.
+
+I'll point the previous builder's tooling at my worktree, then get a dump, stats, mapcheck and overview renders going while I read the code.
+
+## Last steps
+
+- Bash: Read the rooms module, second half
+- Bash: See how the batch is doing
+- Bash: Rooms module, part 1
+- Bash: Rooms module, part 2
+- Bash: Rooms module, part 3
+- Bash: Rooms module, part 4
+- Bash: See the first map check
+- Bash: Read the scenery dock and warehouse module, first half
+- Bash: Read the scenery dock and warehouse module, second half
+- Bash: Read the upstairs module, first half
+- Bash: Read the upstairs module, second half
+- Bash: Read the grounds module, first half
+- Bash: Read the grounds module, second half, and the marks
+- Bash: See the rest of the map check and whether the views are rendered
+- Bash: Read the twist's rules module
+- Bash: Read the data module and the props module
+
+---- before the pause before ----
+
 # prop_panic-gameshow (build): its agent's words, and the last things it did, when it was paused (after 294 steps)
 
 I'll start by syncing the worktree and reading the guides.

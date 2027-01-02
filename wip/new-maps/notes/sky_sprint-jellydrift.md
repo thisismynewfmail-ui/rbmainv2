@@ -1,3 +1,34 @@
+# sky_sprint-jellydrift (build): what its agent said, and the last things it did, when it was paused (after 34 steps)
+
+I'll start by syncing the worktree and reading the guides in the order given.
+
+Now put the unfinished files in place, and look at what's there.
+
+The pieces in the scratch folder match the restored files. I'll repoint the helper scripts at my worktree, then read everything the earlier builder wrote so I can own it.
+
+The Python side is rich and nearly complete. While I read the script, let me get the real mapcheck and a first set of pictures going in the background.
+
+## Last steps
+
+- Bash: Restore the unfinished files and read the earlier builder's scripts
+- Bash: Compare the pieces with the restored files and read the slot and land scripts
+- Bash: Repoint helper scripts and read the data and rules modules
+- Bash: Read the head of the course module
+- Bash: Read the raft section
+- Bash: Read the wreck section
+- Bash: Read the trench and grotto section
+- Bash: Read the garden and sky sections
+- Bash: Read the helper tools and see how busy the machine is
+- Bash: Run the official geometry check on the map
+- Bash: Read the script's head and the sky rigs
+- Bash: Read the decal painters
+- Bash: Read the life rigs
+- Bash: Read the folk rigs
+- Bash: Read the first half of the folk rigs
+- Bash: Read the machine looks
+
+---- before the pause before ----
+
 # sky_sprint-jellydrift (build): its agent's words, and the last things it did, when it was paused (after 331 steps)
 
 I'll start by getting my bearings: rebasing the worktree and reading the guides.

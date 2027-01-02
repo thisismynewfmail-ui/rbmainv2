@@ -1,3 +1,28 @@
+# prop_panic-yokai (build): what its agent said, and the last things it did, when it was paused (after 46 steps)
+
+I'll start by orienting myself: rebase, read the guides, and pick up the paused builder's files.
+
+## Last steps
+
+- Bash: Read the map module part 3
+- Bash: Read the map module part 4
+- Bash: Read the map module part 5
+- Bash: Look at the first mapcheck results
+- Bash: Read the map module part 6
+- Bash: Read the map module part 7
+- Bash: Read the map module part 8
+- Bash: Look at mapcheck's findings
+- Bash: Read the map module part 9
+- Bash: Read the map module part 10
+- Read: /tmp/claude-0/s/292981544626/scratchpad/work/yokai/s2.jpg
+- Bash: Read the rules and data modules
+- Bash: Read the client script part 1
+- Bash: Read the client script part 2
+- Bash: Read the client script part 3
+- Bash: Read the client script part 4
+
+---- before the pause before ----
+
 # prop_panic-yokai (build): its agent's words, and the last things it did, when it was paused (after 313 steps)
 
 I'll start by rebasing and reading the guides in the order given.

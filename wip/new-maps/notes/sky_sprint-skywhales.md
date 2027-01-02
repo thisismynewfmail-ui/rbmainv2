@@ -1,3 +1,28 @@
+# sky_sprint-skywhales (build): what its agent said, and the last things it did, when it was paused (after 37 steps)
+
+I'll start by syncing the worktree and reading the guides.
+
+## Last steps
+
+- Bash: Read the second part of the map
+- Bash: Read the third part of the map
+- Bash: Read the fourth part of the map
+- Bash: Read the last part of the map
+- Bash: Read the Old One part of the map
+- Bash: Read the end of the map
+- Bash: Read the rules module
+- Bash: Read the first part of the client script
+- Bash: Read the second part of the client script
+- Bash: Read the third part of the client script
+- Bash: Read the fourth part of the client script
+- Bash: Read the end of the client script
+- Bash: Read storm, belly, wood, people rigs
+- Bash: Read painters, sounds, arrival and picture
+- Bash: Check view distance in the picture tool and the game
+- Bash: Run the geometry check on the map
+
+---- before the pause before ----
+
 # sky_sprint-skywhales (build): its agent's words, and the last things it did, when it was paused (after 251 steps)
 
 I'll start by syncing the worktree and reading the guides.

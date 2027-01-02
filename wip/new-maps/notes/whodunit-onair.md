@@ -1,3 +1,36 @@
+# whodunit-onair (build): what its agent said, and the last things it did, when it was paused (after 39 steps)
+
+I'll start by getting the worktree current and reading the guides.
+
+Now I'll read the existing map in full, in chunks. First the place module.
+
+Impressive work to pick up. Now the rules module and the data module.
+
+Now, time to run it. First the geometry check and the client/map tests.
+
+Routes are clean already; only city cosmetics and three spawns to fix. Let me see the whole thing with my own eyes: one batched render of every view.
+
+## Last steps
+
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 330,700p app/game/maps/events/whodunit/onair.py
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 700,1060p app/game/maps/events/whodunit/onair.py
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 1060,1420p app/game/maps/events/whodunit/onair.py
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 1420,1760p app/game/maps/events/whodunit/onair.py
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 1760,2110p app/game/maps/events/whodunit/onair.py
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 2110,2480p app/game/maps/events/whodunit/onair.py
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 2480,2836p app/game/maps/events/whodunit/onair.py
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; cat app/models/areas/whodunit/onair.py; sed -n 1,444p app/game/worlds/area_rules/whodunit/onair.py
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 1,330p static/js/worlds/whodunit/onair.js
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 330,700p static/js/worlds/whodunit/onair.js
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 700,1060p static/js/worlds/whodunit/onair.js
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 1060,1420p static/js/worlds/whodunit/onair.js
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; sed -n 1420,1768p static/js/worlds/whodunit/onair.js
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; uptime; ls /tmp/claude-0/s/292981544626/scratchpad/slots/queue | wc -l; SLOT=/tmp/claude-0/s/292981544626/scratchpad/slot.sh; time $SLOT pyt
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; SP=/tmp/claude-0/s/292981544626/scratchpad; cat $SP/work/onair/cams.txt $SP/work/onair/shoot.sh $SP/work/onair/tests.sh $SP/work/onair/sheet
+- Bash: cd /home/user/rbmainv2/.claude/worktrees/wf_2cb5ff98-471-4; SP=/tmp/claude-0/s/292981544626/scratchpad; W=$SP/work/onair; cat > $W/shoot2.py <<'EOF' """shoot2.py OUTDIR CAMSFILE [extra shots.py args] 
+
+---- before the pause before ----
+
 # whodunit-onair (build): its agent's words, and the last things it did, when it was paused (after 366 steps)
 
 I'll start by rebasing the worktree and reading the guides in order.

@@ -1,3 +1,32 @@
+# whodunit-lair (build): what its agent said, and the last things it did, when it was paused (after 37 steps)
+
+I'll start by getting the worktree up to date and reading the guides in the order given.
+
+Now I'll bring the unfinished files into place, then read all of them carefully.
+
+The place is mostly written but has barely been looked at. I'll run the geometry check and the client test now to see where it stands.
+
+## Last steps
+
+- Bash: Read the place module, part 1
+- Bash: Read the place module, part 2
+- Bash: Read the place module, part 3
+- Bash: Read the place module, part 4
+- Bash: Read the place module, part 5
+- Bash: Read the place module, part 6
+- Bash: Read the place module, part 7
+- Bash: Read the place module, part 8
+- Bash: Read the place module, part 9
+- Bash: Read the client script, part 1
+- Bash: Read the client script, part 2
+- Bash: Read the client script, part 3
+- Bash: Read the client script, part 4
+- Bash: Read the client script, part 5
+- Bash: Run the geometry check on the lair
+- Bash: Run the client and map rows of the world tests
+
+---- before the pause before ----
+
 # whodunit-lair (build): its agent's words, and the last things it did, when it was paused (after 270 steps)
 
 I'll start by rebasing and reading the guides.
