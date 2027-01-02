@@ -1,0 +1,53 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..669e02d 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1723,6 +1723,48 @@
+ 
+   // ---- plunder_bay: powderkeg
+ 
++  emblem('em_pb_dampsquib', function (ctx) {
++    // a slipper coming down on a lit fuse, the last of the sparks flying out
++    [[24, 92, 12], [106, 94, 11], [36, 108, 7], [94, 110, 7]].forEach(function (q) {
++      inked(ctx, circlePath(q[0], q[1], q[2]), '#e8eef2', 3);
++    });
++    stroked(ctx, function (g) { g.moveTo(8, 106); g.quadraticCurveTo(34, 98, 62, 104); }, PB_RED, 9);
++    [[14, 70], [30, 58], [104, 70], [114, 82]].forEach(function (q) {
++      inked(ctx, poly([[q[0], q[1] - 9], [q[0] + 4, q[1] - 2], [q[0] + 10, q[1]], [q[0] + 4, q[1] + 3],
++                       [q[0], q[1] + 10], [q[0] - 4, q[1] + 3], [q[0] - 10, q[1]], [q[0] - 4, q[1] - 2]]), '#ffc23a', 3);
++    });
++    inked(ctx, function (g) {
++      g.moveTo(44, 20); g.lineTo(78, 20); g.lineTo(80, 62); g.quadraticCurveTo(110, 66, 114, 88); g.quadraticCurveTo(112, 100, 98, 100);
++      g.lineTo(46, 100); g.quadraticCurveTo(38, 98, 40, 84); g.closePath();
++    }, PB_BLUE);
++    inked(ctx, function (g) { g.rect(38, 14, 46, 16); }, CREAM, 5);
++    inked(ctx, function (g) { g.rect(40, 98, 74, 9); }, '#5a3a22', 4);
++    inked(ctx, circlePath(98, 72, 11), CREAM, 4);
++  });
++
++  emblem('em_pb_bankjob', function (ctx) {
++    // the bank's round door hanging off, gold spilling out from behind it
++    inked(ctx, function (g) { g.rect(14, 24, 74, 84); }, '#2c2c36');
++    inked(ctx, function (g) { g.rect(24, 34, 54, 74); }, '#ffe27a', 4);
++    [[34, 98], [50, 100], [66, 98], [42, 88], [58, 88], [30, 108], [74, 108], [52, 110]].forEach(function (c) { pbCoin(ctx, c[0], c[1], 9); });
++    ctx.save();
++    ctx.translate(82, 56); ctx.rotate(0.2); ctx.scale(0.82, 1);
++    inked(ctx, circlePath(0, 0, 40), '#9aa4b0');
++    stroked(ctx, circlePath(0, 0, 29), '#5c6470', 4);
++    for (var i = 0; i < 8; i++) {
++      inked(ctx, circlePath(Math.cos(i * Math.PI / 4) * 34, Math.sin(i * Math.PI / 4) * 34, 3.4), PB_GOLD, 2);
++    }
++    stroked(ctx, function (g) {
++      for (var k = 0; k < 3; k++) {
++        var a = k * Math.PI / 3 + 0.3;
++        g.moveTo(-Math.cos(a) * 20, -Math.sin(a) * 20); g.lineTo(Math.cos(a) * 20, Math.sin(a) * 20);
++      }
++    }, PB_GOLD, 6);
++    inked(ctx, circlePath(0, 0, 8), PB_GOLD, 4);
++    ctx.restore();
++    stroked(ctx, function (g) { g.moveTo(98, 10); g.lineTo(104, 0); g.moveTo(112, 18); g.lineTo(124, 12); g.moveTo(116, 32); g.lineTo(127, 32); }, '#ff8a2a', 5);
++  });
++
+   // ---- end powderkeg
+ 
+   // ---- plunder_bay: serpent

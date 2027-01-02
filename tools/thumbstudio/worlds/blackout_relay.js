@@ -17,6 +17,7 @@
               blue: ['use_smg', 'use_rifle', 'use_shotgun', 'use_pistol', 'use_rocket'] },
       petSet: 'action',
       count: extra.count,
+      blast: extra.blast,
       camera: Object.assign({ elev: 30, fit: true }, extra.camera || {}),
       role: function (role, slot) {
         // the set's flag-holder runs the flag home, the game's way: it floats
@@ -46,6 +47,6 @@
       return { at: at, look: S2.dress(team === 'red' ? 'relay_red' : 'relay_blue'), gear: i % 2 ? 'use_rifle' : 'use_smg',
                action: r() < 0.5 ? 'run' : 'aim', yaw: Math.atan2(c[0] - at[0], c[2] - at[2]), target: [c[0], c[1] + 3, c[2]], fire: r() < 0.5 };
     };
-    relay(scene, shot, opts, shot.id === 'card' ? { count: 10 } : {});
+    relay(scene, shot, opts, scene.direct(shot.id === 'card' ? { count: 10 } : {}));
   };
 })(window);

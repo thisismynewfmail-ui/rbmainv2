@@ -1,0 +1,38 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 70749bb..f46808f 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1492,7 +1492,33 @@
+   // ---- end polarnight
+ 
+   // ---- rail_rivals: magnet
++  emblem('em_rr_magnet', function (ctx) {
++    // the great crane's magnet on its hook, a mine cart coming up to it
++    stroked(ctx, function (g) { g.moveTo(64, 4); g.lineTo(64, 26); }, '#3a3040', 6);
++    inked(ctx, poly([[64, 20], [100, 44], [28, 44]]), '#f0b81e', 4);
++    inked(ctx, function (g) { g.rect(20, 42, 88, 18); }, '#474e5c', 5);
++    inked(ctx, function (g) { g.rect(20, 58, 88, 8); }, '#b47aff', 3);
++    [40, 64, 88].forEach(function (x) {
++      stroked(ctx, function (g) { g.moveTo(x, 72); g.lineTo(x - 5, 78); g.lineTo(x + 5, 82); g.lineTo(x, 88); }, '#d8b8ff', 4);
++    });
++    inked(ctx, poly([[32, 88], [96, 88], [88, 112], [40, 112]]), RR_RED, 5);
++    inked(ctx, circlePath(50, 114, 7), RR_IRON, 3);
++    inked(ctx, circlePath(78, 114, 7), RR_IRON, 3);
++  });
+ 
++  emblem('em_rr_degauss', function (ctx) {
++    // a horseshoe magnet with a bolt through it: nothing sticks
++    inked(ctx, function (g) {
++      g.moveTo(18, 104); g.lineTo(18, 58);
++      g.arc(64, 58, 46, Math.PI, 0);
++      g.lineTo(110, 104); g.lineTo(82, 104); g.lineTo(82, 58);
++      g.arc(64, 58, 18, 0, Math.PI, true);
++      g.lineTo(46, 104); g.closePath();
++    }, '#e0402e', 6);
++    inked(ctx, function (g) { g.rect(18, 88, 28, 18); }, '#dfe5ea', 4);
++    inked(ctx, function (g) { g.rect(82, 88, 28, 18); }, '#dfe5ea', 4);
++    inked(ctx, poly([[74, 8], [40, 66], [60, 66], [50, 120], [92, 52], [70, 52]]), RR_GOLD, 5);
++  });
+   // ---- end magnet
+ 
+   // ---- prop_panic: postoffice

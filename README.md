@@ -704,6 +704,18 @@ spare), Master of Disguise, Cat Whisperer, Night Owl, Bargain Hunter, Alarm
 Bells (a find the searchlight gave away) and Every Room (a round won in every
 place).
 
+**A place built since** the first twelve brings its things to hide as and its
+twist in files of its own. Its module adds its kinds to the catalogue
+(`catalogue.extend`, checked as they go in), and a prop stood with `live=True`
+is one the twist can pick up, move or wake: the client draws it where the rules
+say it stands, and it collides there. Its twist is a class made from
+`app/game/worlds/prop_twists.py` -- a clock (quiet, a warning, the thing itself)
+or something always about, with hooks for every moment that can matter to it and
+helpers that show a hider up, put somebody somewhere, throw them, carry them off,
+turn them to stone, grow them or put a thing in their hand without the server,
+the player's browser and the bots' brains ever disagreeing about where anybody
+is. Its script registers how all that looks (`PPTwists.register`).
+
 **Bots** hide by persona and settings -- still as a statue, a taunter who
 loves an audience, or a runner who moves on when the coast is clear -- pick
 a disguise that belongs in the room and fits the spot, give it a turn to
@@ -924,6 +936,26 @@ the low, or get washed back to your checkpoint. All of it runs on the same
 clocks for everybody, bots included, and `tools/mapcheck.py` rides every
 cannon, zipline, carrier and portal when it proves a course's route
 (`app/game/worlds/sky_obstacles.py` holds the shared math).
+
+**Machines** are kinds of obstacle that come as one piece each, for any
+course to use or to bring one of its own: **movers** that really travel and
+carry you (platforms, whales, falling feathers, jellies that bounce you),
+**slats** of a floor that rise and fall in turn, **drawers** that slide out
+of a wall as steps, **spouts** that throw you up, a **gaze** to stand stock
+still under, **walls** that come at you with a hole to be in line with,
+**orbs** in mid-air that fling you from one to the next (or magnets that
+catch you, hold on, and throw you off when they turn), **currents** through
+the air, **magnets** that push and pull on a beat, **strips** you run
+straight up, **gliders** you take hold of and fly where you look, **memory
+paths** that light once and then are dark, and **stamps**. Each is a class in
+`app/game/worlds/sky_machines_stock.py` and its twin in
+`static/js/worlds/sky_machines.js` -- where it is and what it does to a body,
+worked out from the race's clocks -- so the server moves the bots, your
+browser moves you and `tools/mapcheck.py` proves the course by the same sums.
+The bots cross every one of them with a pilot of its own, and mapcheck flies
+the same pilot from all through its cycle; `tools/eventtests.py sky_sprint`
+asks the browser's scripts the same questions as the server's
+(`tools/machinecheck.js`) and has a person's body repeat every step.
 
 **Points** go to your team: one for every checkpoint you reach, three more
 for the first racer to each one, and at the finish 12, 9, 7, 5, 4, 3, 2
@@ -1423,9 +1455,11 @@ app/
     protocol.py            RFC 6455 websocket implementation
     registry.py            live host/instance stats for the website
     maps/                  builder.py + the four map generators
-    bots/                  nav.py (nav grid, flow fields, A*), brain.py (one
-                           bot's senses and choices), runner.py (all bots in
-                           a round: detail levels, objectives, chat)
+    bots/                  nav.py (nav grid, flow fields, A*), detour.py (the
+                           grid with some of its doors shut, for one round),
+                           brain.py (one bot's senses and choices), runner.py
+                           (all bots in a round: detail levels, objectives,
+                           chat)
     worlds/                capture_the_flag.py fortress_team2.py
                            burger_tycoon.py blackout_relay.py
 static/
@@ -1470,15 +1504,42 @@ its `_rigs.js` and `_thumbs.js`) hold the areas it opened with. An area built
 since brings everything the client needs for it in one script of its own,
 `static/js/worlds/<world>/<area>.js`, named by the area's `script` in the world's
 registry entry: its moving scenery (`Rigs.register`, every kind prefixed with the
-area's id so two areas never clash), its arrival scene (`AreaIntro.register`) and
-its picture for the world page (`Thumbs.registerWorld`), each section guarded so
-the script loads anywhere. The Game View loads every area's script after the
+area's id so two areas never clash), its arrival scene (`AreaIntro.register`),
+its picture for the world page (`Thumbs.registerWorld`) and, in Last Light, what
+its infected wear (`Zombies.wardrobe`), each section guarded so the script loads
+anywhere. The Game View loads every area's script after the
 world's own (`area_scripts()` in `app/models/worlds.py` adds them to
 `game_scripts`, for Blackout Relay, Last Light and every event world alike); the
 world page's locations gallery asks for an area's own script when it draws that
 area's picture, so the page fetches only the pictures it shows. The tests
 (`relaytests`, `lltests`, `eventtests`) and `tools/shots.py` read them the same
 way.
+
+**A map in files of its own.** The newest maps of every world bring *everything*
+with them, in up to five files named after the map, and no shared file has to
+change to add one but its line in `ORDER` (`app/models/areas/__init__.py`):
+
+| File | Holds |
+| --- | --- |
+| `app/models/areas/<world>/<map>.py` | what the website and the bots' chat know: its name and blurb, its twist in words, its badges, its speech events and their stock lines |
+| `app/game/maps/relay/`, `lastlight/` or `events/<world>/<map>.py` | the place itself |
+| `app/game/worlds/area_rules/<world>/<map>.py` | the rules it brings: its twist, its obstacles, its creatures, and how bots play them |
+| `static/js/worlds/<world>/<map>.js` | its moving scenery, sounds, arrival scene and world-page picture, and its twist as the Game View draws it |
+| `tools/thumbstudio/sets/<world>/<map>.js` | its set for the thumbnail studio |
+
+A map listed there whose files exist is in its world's rotation, its join shuffle,
+its world page, its "won on every map" badge, its bots' talk and its tests; one
+whose files are missing is simply not there yet. The twists plug into a registry
+per world (`rail_twists.py`, `prop_twists.py`, `whodunit_twists.py`,
+`sky_machines.py`, `plunder_twists.py`), each with a base class whose hooks do
+nothing until a map overrides them. `howto_readmes/event_worlds.txt` has the
+checklist.
+
+**One map at a time.** `BLOCKHAVEN_ONLY_AREAS=<map>` builds only the maps it names,
+standing where they stand on the whole map; `mapcheck.py --area`, `shots.py
+<world> <map>` and the `--solo` modes of `relaytests.py`, `lltests.py` and
+`eventtests.py` use it, so a map is checked in seconds rather than with its whole
+world.
 
 ### Joining a server: the map shuffle
 
@@ -3635,6 +3696,13 @@ tools/gametests.py survival             # Last Light: the area map, a wave, shoo
 tools/mapcheck.py                       # geometry QA for every map
 tools/mapcheck.py ironvale              # ...or just one
 tools/mapcheck.py lastlight             # each Last Light area on its own, routes from its safe room
+tools/mapcheck.py plunder_bay --area shoals   # ...one map of a world, built alone (seconds)
+tools/relaytests.py --solo stepwells    # Blackout Relay: one map, catalogue to bots
+tools/lltests.py --solo tvstation       # Last Light: one place
+tools/eventtests.py whodunit --solo riad   # an event world: one area
+tools/shots.py last_light tvstation     # pictures of a map (--cam, --intros, --thumbs)
+tools/roundshots.py prop_panic farm --when on+3 --as hider   # a round of bots as somebody in it sees it:
+                                        # the real Game View, HUD and all, given what a server would send
 tools/tlstests.py                       # certificate discovery and chain tests
 tools/install_cert.py                   # with no arguments: check what is installed
 tools/pettests.py                       # pets: shop rules, Edit Pet, the descriptor, Pet Zone care (no server)
@@ -3768,7 +3836,9 @@ Ironvale is held to all of them; the older maps are reported, not fixed.
 
 Everything lives in `data/blockhaven.sqlite3` (WAL mode). Delete it, or run
 with `--reset`, to start over. Bots add `data/bots/` (one folder of logs per
-bot and the director's snapshot) and `data/navcache/` (nav grids, rebuilt
-whenever a map changes). `data/secret.key` holds the HMAC secret used for
+bot and the director's snapshot), `data/navcache/` (nav grids, rebuilt
+whenever a map changes) and `data/mapcache/` (each world's built map, so that a
+restart reads it back instead of building it: `app/game/maps/cache.py`; rebuilt
+whenever the game's code changes, and safe to delete). `data/secret.key` holds the HMAC secret used for
 sessions and join tickets. `data/billing.json` holds the Stripe settings and
 keys (owner-only permissions), written by the admin dashboard's Payments tab.

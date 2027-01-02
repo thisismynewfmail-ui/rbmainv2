@@ -32,6 +32,11 @@
    their gaps (belts).  And each course's moving scenery (extra.rigs: the
    rigs of sky_sprint_rigs.js, plunder_bay_rigs.js and rail_rivals_rigs.js).
 
+   And the machines (extra.machines: static/js/worlds/sky_machines.js, and the
+   courses' own scripts): this keeps their time in step with your body, hands
+   it to them after every step of its own, and tells the server what they did
+   to you.
+
    The arrival scenes are registered at the bottom. */
 (function (global) {
   'use strict';
@@ -503,6 +508,10 @@
     // the newest kit: the ride you are on, the last portal you took, your
     // slide on the ice, the cannons just fired, the portals just used
     var ride = null, teleAt = -9, slide = null, iceSaid = false, booms = {}, flashes = [];
+    // the course's machines (sky_machines.js): what they know of your body, and
+    // clocks of their own, which move on with your steps rather than the frames
+    var SM = global.SkyMachines, mach = null, mbody = null;
+    var mloc = { ht: 0, hc: 0, lc: 0, bt: 0 }, msteppedAt = -9, jumpHeld = false;
     // the course's moving scenery (sky_sprint_rigs.js, plunder_bay_rigs.js, rail_rivals_rigs.js)
     var rigs = [];
     var rigCtx = {
@@ -536,7 +545,19 @@
       clocks: function () { return loc; },
       // the course's machinery, so scenery can keep time with it (a
       // conductor calling the note floor's colours, a metronome ticking)
-      extra: function () { return ex; }
+      extra: function () { return ex; },
+      // ... and its machines, your body as they know it, and whoever they are
+      // about (sky_machines.js)
+      machines: function () { return mach; },
+      body: function () { return mbody; },
+      myId: function () { return client.myId; },
+      playerPos: function (id) { return playerPos(id); },
+      playerYaw: function (id) {
+        var pl = id === client.myId ? client.local : client.players[id];
+        return (pl && pl.yaw) || 0;
+      },
+      toast: function (text, kind) { client.hud.toast(text, kind); },
+      tell: function (m, e, n) { tellMachine(m, e, n); }
     };
     function eye() {
       var cam = client.cameraPosition ? client.cameraPosition() : null;
@@ -582,6 +603,8 @@
       boosts = pts.boost || [];
       spots = pts.power || [];
       beltOff = (ex.belts || []).map(function () { return 0; });
+      mach = SM && (ex.machines || []).length ? new SM.Machinery(ex) : null;
+      mbody = mach ? SM.makeBody() : null;
       reset();
       rigs = global.Rigs ? global.Rigs.build(map, rigCtx) : [];
     }
@@ -593,6 +616,7 @@
       pw = {}; hurryUntil = 0; wobbles = {}; creaks = {}; fellAt = {}; flames = {};
       bumpAt = {}; landed = {}; liftAt = -9; spinOn = false; burnAt = -9;
       ride = null; teleAt = -9; slide = null; iceSaid = false; booms = {}; flashes = [];
+      if (mbody) SM.rest(mbody);
       twist = { kind: ex.twist || '', on: false };
       lastRole = ''; lastSide = '';
       arena.side('');
@@ -605,6 +629,7 @@
       twist.kind = s.twist || twist.kind;
       twist.on = !!s.on;
       if (s.hurry) hurryUntil = now() + s.hurry;
+      if (mach && s.m) mach.state(s.m, rigCtx);
       roleChip();
     }
 
@@ -621,9 +646,10 @@
       if (!clk.have) {
         clk.have = true;
         loc.ht = clk.ht; loc.hc = clk.hc; loc.lc = clk.lc; loc.bt = clk.bt;
+        mloc.ht = clk.ht; mloc.hc = clk.hc; mloc.lc = clk.lc; mloc.bt = clk.bt;
       }
     }
-    function stepClocks(dt) {
+    function stepClocks(dt, loc) {
       var r = clk.rate;
       var rates = { ht: 1, hc: r[0] || 1, lc: r[2] || 1, bt: r[1] || 1 };
       var lead = (now() - clk.at) + ((client.net && client.net.ping) || 0) / 2000;
@@ -642,22 +668,31 @@
       var s = 1, t = now(), me = myPos();
       if (boostUntil > t) s *= BOOST_SCALE;
       if (twistOn('sugar_rush')) s *= SUGAR_SPEED;
+      s *= fx('speed');
+      if (mbody) s *= mbody.legs;      // in the grip of a machine
       (ex.taffy || []).forEach(function (z) {
         if (inRect(z.rect, me) && Math.abs(me[1] - z.y) < 0.8) s *= z.scale || 0.55;
       });
       return s;
     }
     function jumpScale() {
-      return (has('spring') ? SPRING_SCALE : 1) * (twistOn('sugar_rush') ? SUGAR_JUMP : 1);
+      return (has('spring') ? SPRING_SCALE : 1) * (twistOn('sugar_rush') ? SUGAR_JUMP : 1) * fx('jump');
+    }
+    /* What the course's own twist makes of everybody (extra.twist_fx). */
+    function fx(key) {
+      var own = twist.on && ex.twist_fx;
+      return own && own[key] !== undefined ? own[key] : 1;
     }
     function gravityScale() {
       var g = has('feather') && client.local.vel[1] < 0 ? FEATHER_GRAVITY : 1;
       g *= lowgScale(ex.lowg || [], myPos());
       if (twistOn('gravity_off')) g *= GRAVITY_OFF;
+      g *= fx('gravity');
+      if (mbody) g *= mbody.g;
       return g;
     }
     function beltScale() {
-      return twistOn('reverse') ? -1 : (twistOn('flash_flood') ? FLOOD_BELTS : 1);
+      return twistOn('reverse') ? -1 : (twistOn('flash_flood') ? FLOOD_BELTS : fx('belts'));
     }
 
     function knock(local, vx, vy, vz, t, kind) {
@@ -668,14 +703,112 @@
       arena.send(kind || 'hit');
     }
 
+    // --------------------------------------------------- the machines
+    function machineClocks() {
+      var r = clk.rate || [1, 1, 1, 1];
+      return { hazard: mloc.ht, hammer: mloc.hc, laser: mloc.lc, beat: mloc.bt, rates: [r[0] || 1, r[2] || 1, r[1] || 1] };
+    }
+    /* Their time moves on by ``dt``, and everything solid of theirs with it:
+       carrying you, if you stand on it, whatever the round is up to. */
+    function machineStep(local, result, dt) {
+      var mt = ax.mt;
+      stepClocks(dt, mloc);
+      if (local) msteppedAt = now();
+      mach.twist(!!(mt && mt[0]), mloc.ht, mt ? mt[1] : -99);
+      if (!local || ride) {
+        if (mbody) { mbody.fling = null; mbody.drift = null; mbody.on = null; }
+        mach.step(machineClocks(), null, client.physics, dt, tellMachine);
+        return;
+      }
+      mbody.pos = local.pos;
+      mbody.vy = local.vel[1];
+      mbody.airborne = !result.grounded;
+      mach.step(machineClocks(), mbody, client.physics, dt, tellMachine);
+      local.vel[1] = mbody.vy;
+      result.grounded = !mbody.airborne;
+    }
+    /* What they do to you, this step.  True if you have been sent back. */
+    function machineTouch(local, result, dt, t) {
+      var keys = client.keys || {}, legs = wishVelocity(local, true), size = Math.hypot(legs[0], legs[1]);
+      mbody.pos = local.pos;
+      mbody.vy = local.vel[1];
+      mbody.airborne = !result.grounded;
+      mbody.speed = Math.hypot(local.vel[0], local.vel[2]);
+      mbody.wish = size > 1e-3 ? [legs[0] / size, legs[1] / size] : [0, 0];
+      mbody.shield = has('shield');
+      if (mbody.legs === 0 && (keys.right || keys.left)) {
+        // hands full, legs dangling: the side keys bank instead
+        local.yaw += ((keys.left ? 1 : 0) - (keys.right ? 1 : 0)) * 1.6 * dt;
+      }
+      mbody.look = local.yaw || 0;
+      mbody.pitch = local.pitch || 0;
+      if (keys.jump && !jumpHeld && mbody.legs === 0) mbody.letgo = true;
+      jumpHeld = !!keys.jump;
+      var said = false, left = mach.act(mbody, dt, function (m, e, n, effect) { said = tellMachine(m, e, n, effect) || said; });
+      mbody.letgo = false;
+      local.vel[1] = mbody.vy;
+      result.grounded = !mbody.airborne;
+      if (left && left.back) {
+        if (!said && t - burnAt > 1.2) { burnAt = t; arena.send('mx', { i: left.m.id, e: 'back', b: 1 }); }
+        SM.rest(mbody);
+        carry = null;
+        return true;
+      }
+      if (left && left.knock && t >= hitAt + HIT_COOL) {
+        var kn = left.knock, force = kn[2] === undefined ? HAMMER_KNOCK : kn[2];
+        local.vel[1] = Math.max(local.vel[1], kn[3] === undefined ? KNOCK_UP : kn[3]);
+        carry = { v: [kn[0] * force, kn[1] * force], until: t + KNOCK_FOR };
+        hitAt = t;
+        shakeUntil = t + 0.35;
+        result.grounded = false;
+        if (!said) arena.send('hit');
+        client.audio.play('ss_thwack', { volume: 0.85 });
+      }
+      if (mbody.legs < 1) {
+        // (what is left of your own running, at once)
+        var cap = ((client.constants && client.constants.walk) || 22) * mbody.legs, run = Math.hypot(local.vel[0], local.vel[2]);
+        if (run > cap) { local.vel[0] *= cap / run; local.vel[2] *= cap / run; }
+      }
+      var go = SM.carried(mbody);
+      if ((go[0] || go[1]) && client.physics) {
+        client.physics.move({ pos: local.pos, vel: [go[0], 0, go[1]], size: local.size }, dt);
+      }
+      return false;
+    }
+    /* A machine did something to you: the server counts it and tells the rest
+       (and, for one that sends you back, does it). */
+    function tellMachine(m, e, n, effect) {
+      var t = now(), msg = { i: m.id, e: e };
+      if (n !== undefined && n !== null) msg.n = n;
+      if (effect && effect.back) {
+        if (t - burnAt < 1.2) return true;
+        burnAt = t;
+        msg.b = 1;
+      }
+      if (effect && effect.knock) {
+        if (t < hitAt + HIT_COOL) return true;
+        msg.h = 1;
+      }
+      arena.send('mx', msg);
+      mach.heard(m, e, { id: client.myId, n: n, me: true, t: mach.T[m.clock] }, rigCtx);
+      return true;
+    }
+
     /* After the client's own step: the course's part in moving you. */
     function afterStep(local, result, dt) {
-      if (!inPlay()) { carry = null; ride = null; return; }
+      if (mach) machineStep(local, result, dt);
+      if (!inPlay()) {
+        carry = null; ride = null;
+        // (a glider or a stream lets go of you as the round ends)
+        if (mbody && (mbody.fling || mbody.g !== 1 || mbody.legs !== 1)) SM.rest(mbody);
+        return;
+      }
       var t = now(), pos = local.pos;
       // on a ride (a cannon, a zipline, a swing): it carries you, and
       // nothing else on the course touches you; through a portal: elsewhere
       if ((ride || boardRide(local, t)) && rideStep(local, result, dt, t)) return;
       if (portalStep(local, t)) return;
+      if (mach && machineTouch(local, result, dt, t)) return;
       pos = local.pos;
       var mx = 0, mz = 0;
       if (result.grounded) {
@@ -743,7 +876,7 @@
       var uds = ex.updrafts || [];
       for (var u = 0; u < uds.length; u++) {
         if (inUpdraft(uds[u], pos)) {
-          var lift = uds[u].lift * (twistOn('full_burn') ? FULL_BURN_LIFT : 1);
+          var lift = uds[u].lift * (twistOn('full_burn') ? FULL_BURN_LIFT : fx('lift'));
           if (local.vel[1] < lift * 0.5 && t - liftAt > 1.0) {
             liftAt = t;
             arena.send('lift');
@@ -853,12 +986,13 @@
 
     /* What your legs are asking for: the keys, the way you face, your pace
        (as client.js works it out). */
-    function wishVelocity(local) {
+    function wishVelocity(local, free) {
       var k = client.keys || {}, yaw = local.yaw || 0;
       var fwd = (k.forward ? 1 : 0) - (k.back ? 1 : 0), str = (k.right ? 1 : 0) - (k.left ? 1 : 0);
       var wx = Math.sin(yaw) * fwd - Math.cos(yaw) * str, wz = Math.cos(yaw) * fwd + Math.sin(yaw) * str;
       var l = Math.hypot(wx, wz);
       if (l < 1e-3) return [0, 0];
+      if (free) return [wx / l, wz / l];         // (only the way, whatever has hold of you)
       var speed = ((client.constants && client.constants.walk) || 22) * moveScale() * (k.sprint ? 0.45 : 1);
       return [wx / l * speed, wz / l * speed];
     }
@@ -978,6 +1112,7 @@
         local.yaw = d.yaw;
         teleAt = t;
         carry = null; slide = null;
+        if (mbody) { mbody.fling = null; mbody.drift = null; }
         teleported(pt, from, d.p, d.ok, client.myId);
         if (!d.ok) client.hud.toast('It lied! The portal sent you back', 'bad');
         return true;
@@ -2538,7 +2673,7 @@
       });
       var rockets = arena.me.rocket || 0;
       if (rockets) bits.push('<b style="color:' + POWERS.rocket.colour + '">ROCKET x' + rockets + ' (E)</b>');
-      if (twist.on && TWISTS[twist.kind]) bits.push('<b style="color:' + twistInfo(twist.kind).colour + '">' + twistInfo(twist.kind).chip + '</b>');
+      if (twist.on && twistInfo(twist.kind).chip) bits.push('<b style="color:' + twistInfo(twist.kind).colour + '">' + twistInfo(twist.kind).chip + '</b>');
       var html = '<b style="color:' + TEAM_LIGHT[team] + '">' + esc(arena.teamName(team).toUpperCase()) + '</b>' +
         (bits.length ? ' &bull; ' + bits.join(' &bull; ') : '');
       if (html !== lastRole) { arena.setRole(html, team); lastRole = html; }
@@ -2607,14 +2742,16 @@
         if (left > 0) out.bars.push({ label: POWERS[kind].name.replace('A ', ''), value: left / 14, colour: POWERS[kind].colour,
                                        text: Math.ceil(left) + 's' });
       });
-      if (twist.on && TWISTS[twist.kind] && ss.left) {
-        out.bars.push({ label: twistInfo(twist.kind).chip, value: 1, colour: twistInfo(twist.kind).colour, text: 'on' });
+      if (twist.on && twistInfo(twist.kind).chip && ss.left) {
+        out.bars.push({ label: twistInfo(twist.kind).chip, value: 1, colour: twistInfo(twist.kind).colour || '#ffffff', text: 'on' });
       }
       return out;
     }
 
     function prompt() {
       if (!inPlay()) return undefined;
+      var doing = mach ? mach.prompt(mbody) : '';
+      if (doing) return doing;
       if ((arena.me.rocket || 0) > 0) return 'Rocket ready -- press E to blast off the way you are facing';
       if (done()) return 'Home! Watch the rest come in -- or bonk a rival off the finish';
       return '';
@@ -2664,7 +2801,9 @@
           twist.on = !!msg.on;
           if (msg.on) {
             arena.banner(info.on || 'THE TWIST!', info.onSub || '', 'bad', 3200);
-            client.audio.play('ss_twist_' + msg.twist, { volume: 0.85 });
+            // (a course that has not brought a sound for its twist: the stock one)
+            var GAu = global.GameAudio, tune = 'ss_twist_' + msg.twist;
+            client.audio.play(GAu && GAu.has && !GAu.has(tune) ? 'ss_twist' : tune, { volume: 0.85 });
             arena.flashScreen((info.colour || '#ffffff') + '55', 350);
           } else {
             client.hud.toast(info.off || 'The course settles down');
@@ -2676,6 +2815,7 @@
             arena.flashScreen('rgba(20,30,60,0.45)', 300);
             client.hud.toast('Back to your last checkpoint');
             carry = null;
+            if (mbody) SM.rest(mbody);
           }
         } else if (k === 'ring_out') {
           if (msg.by === me) {
@@ -2754,6 +2894,12 @@
           creaks[msg.key] = t;
           var box = tileBox(msg.key);
           if (box) playAt('ss_creak', [(box[0][0] + box[1][0]) / 2, box[1][1], (box[0][2] + box[1][2]) / 2], 0.8);
+        } else if (k === 'mx') {
+          // a machine did something to somebody (or has something to say)
+          if (mach && mach.byId[msg.i]) {
+            var mm = mach.byId[msg.i];
+            mach.heard(mm, msg.e, { id: msg.id, n: msg.n, me: msg.id === me, t: mach.T[mm.clock], msg: msg }, rigCtx);
+          }
         } else if (k === 'ride') {
           // somebody else got on a ride
           if (msg.id !== me) {
@@ -2819,7 +2965,11 @@
       onMap: loadMap,
       onArea: function () { arena.setRole(''); reset(); },
       onState: function (state) { applyState(state.ss); },
-      onSnapshot: function (msg) { ax = msg.ax || {}; takeClocks(); },
+      onSnapshot: function (msg) {
+        ax = msg.ax || {};
+        takeClocks();
+        if (mach) mach.snap(ax.m, rigCtx);
+      },
       onMe: function (me) {
         var t = now();
         var held = me.pw || {};
@@ -2857,6 +3007,7 @@
       },
       useDown: function () {
         if (!inPlay()) return false;
+        if (mach && mach.use(mbody, rigCtx)) return true;
         if ((arena.me.rocket || 0) <= 0) {
           client.hud.toast('No rocket -- look for one on the course');
           return true;
@@ -2874,7 +3025,11 @@
         return [Math.sin(now() * 71) * 0.18 * k, Math.cos(now() * 63) * 0.12 * k, 0, Math.sin(now() * 57) * 0.01 * k];
       },
       draw: function (renderer, dt, time) {
-        stepClocks(dt);
+        stepClocks(dt, loc);
+        // (your body has not been stepped for a while -- you are watching, or
+        // in the menu: the machines go on all the same.  A single frame without
+        // a step is only a fast screen)
+        if (mach && now() - msteppedAt > 0.1) machineStep(null, null, dt);
         stepVeil(time);
         drawSweepers(renderer, time);
         drawHammers(renderer);
@@ -3223,6 +3378,12 @@
     GA.register('ss_splash', function (vol) {
       this.noise({ filter: 'bandpass', freq: 1400, freqEnd: 300, dur: 0.7, gain: 0.4 * vol });
       this.later(80, function () { this.noise({ filter: 'highpass', freq: 3000, dur: 0.4, gain: 0.12 * vol }); });
+    });
+    GA.register('ss_twist', function (vol) {
+      [392, 523, 659, 784].forEach(function (f, i) {
+        this.later(i * 90, function () { this.tone({ type: 'sawtooth', freq: f, dur: 0.22, gain: 0.05 * vol }); });
+      }, this);
+      this.later(360, function () { this.noise({ filter: 'bandpass', freq: 900, freqEnd: 2800, dur: 0.6, gain: 0.16 * vol }); });
     });
     GA.register('ss_call', function (vol) {
       [880, 1175, 880, 1175].forEach(function (f, i) {

@@ -11,6 +11,7 @@
 
   Shoot.Direct.prop_panic = function (S, shot, opts) {
     var card = shot.id === 'card';
+    var D = S.direct();
     var slots = S.slots();
     var hiders = S.env.hiders.slice();
     var team = (shot.id.length % 2) ? 'seek_blue' : 'seek_red';
@@ -20,6 +21,7 @@
       slots.forEach(function (s) { c = R.add(c, s.at); });
       centre = R.lerp3(R.scale(c, 1 / slots.length), centre, 0.5);
     }
+    if (D.centre) centre = D.centre;
     var tools = ['pp_popper', 'pp_glitter', 'pp_popper', 'pp_sniff'];
     var ti = 0, found = false, glitter = false;
     function target(at) {
@@ -55,9 +57,9 @@
     slots.forEach(function (s) { S.actor(seeker(s.at, s.yaw, true)); });
     hiders.forEach(function (h) { S.focus.push(R.add(h.at, [0, 1.5, 0])); });
     [[7, 0], [-7, 0], [0, 7], [0, -7]].forEach(function (d) { S.focus.push(R.add(centre, [d[0], 1, d[1]])); });
-    S.frameShot({ elev: 30, fit: true, swing: 10 });
+    S.frameShot(Object.assign({ elev: 30, fit: true, swing: 10 }, D.camera || {}));
     S.people.slice().forEach(function (p) { if (p.key && !S.visible(p)) S.drop(p.owner); });
-    var want = card ? 4 : 3;
+    var want = D.count || (card ? 4 : 3);
     var count = function () { return S.people.filter(function (p) { return p.key && p.r > 1.4; }).length; };
     for (var k = 0; k < 14 && count() < want; k++) {
       var at = S.spot(centre, 4, 11, { margin: 0.08, dy: 3 });

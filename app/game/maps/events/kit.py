@@ -30,6 +30,7 @@ import random
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
+from .. import solo
 from ..builder import MapBuilder
 from ..lastlight.kit import (  # noqa: F401  (re-exported for the area modules)
     ASPHALT, BRICK, BRICK_DARK, CONCRETE, CONCRETE_DARK, CONCRETE_LIGHT, FLOOR,
@@ -48,10 +49,11 @@ KILL_Y = -80.0
 OFFSETS = [(-SPACING, 0.0), (SPACING, 0.0), (0.0, -SPACING), (0.0, SPACING),
            (-SPACING, -SPACING), (SPACING, SPACING), (-SPACING, SPACING),
            (SPACING, -SPACING)]
-# a world with more than eight areas carries on round the next ring out
-# (the first eight never move, so nothing already built shifts)
-OFFSETS += [(i * SPACING, j * SPACING) for j in range(-2, 3) for i in range(-2, 3)
-            if max(abs(i), abs(j)) == 2]
+# a world with more than eight areas carries on round the next rings out
+# (the ones already placed never move, so nothing already built shifts)
+for _ring in (2, 3):
+    OFFSETS += [(i * SPACING, j * SPACING) for j in range(-_ring, _ring + 1)
+                for i in range(-_ring, _ring + 1) if max(abs(i), abs(j)) == _ring]
 
 
 # ==================================================================== areas
@@ -165,15 +167,19 @@ def build_world(title: str, mode: str,
                 entries: Sequence[Tuple[str, Any, str]]) -> Dict[str, Any]:
     """Every area of one world on one map, far apart.
 
-    ``entries`` is ``(area id, module, display name)``; each module has
-    ``HALF`` (a number, or ``(half_x, half_z)``), ``SKY``, ``AMBIENT``,
-    ``GROUND``, ``FOG`` and ``build(area)``."""
-    first = entries[0][1]
+    ``entries`` is ``(area id, module, display name)``; each module (or its
+    name, for a map that brings files of its own) has ``HALF`` (a number, or
+    ``(half_x, half_z)``), ``SKY``, ``AMBIENT``, ``GROUND``, ``FOG`` and
+    ``build(area)``."""
+    playing = [(index, area_id, solo.load(module), name)
+               for index, (area_id, module, name) in enumerate(entries)
+               if not solo.skip(area_id)]
+    first = playing[0][2]
     root = MapBuilder(title, sky=first.SKY, ambient=first.AMBIENT,
                       fog=getattr(first, "FOG", 700.0), ground=first.GROUND)
     records: List[Dict[str, Any]] = []
     kill_y = KILL_Y
-    for index, (area_id, module, name) in enumerate(entries):
+    for index, area_id, module, name in playing:
         ox, oz = OFFSETS[index]
         half = module.HALF
         hx, hz = (half, half) if isinstance(half, (int, float)) else half

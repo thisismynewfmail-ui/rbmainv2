@@ -1,0 +1,15 @@
+RANG MAHAL -- the plan (builder 2)
+hook: a river of colour runs through the palace; on Holi it runs in six colours down the marble tiers of the Court,
+the white palace is stained more every time -- and the murderer's colour is on their victim.
+half 124x124.  x: W garden -124..-64 | palace -64..64 | elephant court 64..124.  z: upper garden -124..-36 (12) | court -36..36 | S wing 36..58 | terrace 58..66 | ghats 66..80 | lake 80..124
+levels: DEEP -16 (fish gallery under the lake) COOL -11 (cool rooms + pool walk) TB 0, TA 3 (tiers) GF 6 UP 12 (garden) F1 19 ROOF 31 MOON 43. lake -1.3 bed -3.2
+court opening x+-34 z+-28; ring to +-42/+-36; tier A 5 wide at 3, tier B 7 wide at 0, well x+-22 z+-16 to -11; flights x 17..22 z -16..-1.2; pool +-11
+north: cascade x+-4 from the garden (12), chadar steps z -46..-36, down the tiers, curtain at z -16 with the hidden arch behind it -> Colour Works (the dye engine, 21 high)
+under: Blue Room W, Rosewater Vaults E, Water Hall S, Colour Works N, corner passages; fish gallery S under the lake (glass roof) to the island pavilion
+GF: kitchen, tulsi porch, robing room (W); mirrors, Durbar (double height, peacock throne), portraits (S); treasury, tripolia, map room (E); stair halls SW SE
+F1: bangle room, rose bath, zenana terrace (W); chamber, lattice gallery, study (S); banquet (silver train), toy room, falcon terrace (E); galleries round the court
+ROOF: kite terrace, pigeon terrace, dome; MOON TOWER sw to 43
+W garden: monsoon pavilion (always raining off its eaves, stone balls thunder on the roof) in a lotus pool, swing court, flower terraces, kitchen yard
+N garden (12): char bagh, music pavilion on the axis, observatory (stair of the sun) NE, rose garden / drying ground NW
+E court (0): elephant gate, 3 painted elephants, stables under the terrace, motor house with the silver swan car
+twist holi: dealt a colour at the first drum; clouds burst over open courts (server picks), whoever is in one takes its colour; bowls: hold E 3s; body keeps the print

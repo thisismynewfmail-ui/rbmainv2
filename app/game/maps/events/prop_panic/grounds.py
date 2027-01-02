@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..kit import carve, crenels, plate, rect, slab
 from ...lastlight.kit import Surfaces  # noqa: F401  (re-exported)
+from .catalogue import KINDS, live_hulls
 
 Rect = Tuple[float, float, float, float]
 
@@ -296,7 +297,21 @@ def solid_boxes(b) -> List[Tuple[List[float], List[float]]]:
         px, py, pz = part["p"]
         out.append(([px - sx / 2.0 - b.ox, py - sy / 2.0, pz - sz / 2.0 - b.oz],
                     [px + sx / 2.0 - b.ox, py + sy / 2.0, pz + sz / 2.0 - b.oz]))
+    # (the live props are not among the parts, and just as solid)
+    for lo, hi in live_hulls(b.extra, KINDS):
+        out.append(([lo[0] - b.ox, lo[1], lo[2] - b.oz], [hi[0] - b.ox, hi[1], hi[2] - b.oz]))
     return out
+
+
+def room(b, name: str, area: Rect, y0: float, y1: float, stop: Sequence[float]) -> None:
+    """A room the rules know by name (``extra["rooms"]``): the rectangle its
+    walls enclose, the heights the feet of anybody in it are between, and
+    somewhere in it to stand -- in the area's own coordinates."""
+    x0, x1, z0, z1 = area
+    b.extra.setdefault("rooms", []).append(
+        {"name": name, "r": [round(x0 + b.ox, 2), round(x1 + b.ox, 2), round(z0 + b.oz, 2),
+                             round(z1 + b.oz, 2)],
+         "y": [round(y0, 2), round(y1, 2)], "stop": b.at(*stop)})
 
 
 class Spots:

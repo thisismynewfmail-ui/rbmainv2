@@ -1,0 +1,10 @@
+HOOK: the house has 52 stairs (4 suits x 13 steps, ace to king), 8 vanishing cabinets (4 suit pairs), every column is a wand,
+the porch is a wand held up by two giant white gloves, the roof is a giant top hat whose rabbit rises over the fog of London.
+Levels: W -13 (warren), TRAP -5, stalls 1.5..4, G 4, BOARDS 8, F1 18, F2 32, RF 46 (roof), hat 66
+HALF (92,110). House x[-60,60] z[-30.6,44]; theatre x[-40,40] z[-96,-30.6]
+G : hat check (vestibule), Hall of 52 Stairs, Library (2 storeys, turning bookcase, secret strip up to seance / down to warren), Card Room, Dining Room (13), service stair, Theatre
+F1: gallery, library gallery, Seance Room, Members' Bar + balcony on the wand, Upside-Down Parlour, balcony of theatre
+F2: Wand Workshop, Wardrobe, Automaton Parlour, Lantern Room, Cabinet Gallery (over the auditorium), fly galleries
+RF: Dove Loft, roof garden (rope trick), giant hat
+W : Hat Hall, Burrows, Hall of Escapes, long burrow -> rabbits' theatre -> hat in the park; tunnel -> mausoleum in the garden of retired tricks
+cabinets: H gallery F2 <-> phone kiosk (square); S seance F1 <-> Escapes W; D stage wing <-> Dove Loft; C warren <-> Upside-Down parlour

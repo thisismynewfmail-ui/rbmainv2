@@ -32,6 +32,7 @@ if __package__ in (None, ""):  # allow "python3 app/game/host.py"
 from app import config, security
 from app.game import protocol
 from app.game.instance import GameInstance, TICK_DT
+from app.game.maps import cache as map_cache
 from app.models import worlds as world_registry
 
 WORLD_CLASSES = {}
@@ -89,7 +90,7 @@ class GameHost:
         self.port = port
         self.web_port = web_port
         self.cls = load_world_class(world_id)
-        self.map = self.cls.build_map()
+        self.map = map_cache.load(world_id, self.cls.build_map)
         self.instances: List[GameInstance] = []
         self.lock = threading.RLock()
         self.next_instance_id = 1

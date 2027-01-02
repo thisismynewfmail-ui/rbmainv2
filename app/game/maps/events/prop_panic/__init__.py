@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from ... import solo
 from ..kit import build_world
 from . import academy, chef, curio, farm, firehouse, grandma, lanes, megamart, museum, orbital, theatre, toyshop
 
@@ -27,7 +28,7 @@ AREAS = [
     ("curio", curio, "Tock & Sons Curiosities"),
     ("theatre", theatre, "The Theatre Royal"),
     ("farm", farm, "The Big Red Barn"),
-]
+] + solo.more("prop_panic", __name__)     # ... and the maps that bring files of their own
 
 
 def build() -> Dict[str, Any]:

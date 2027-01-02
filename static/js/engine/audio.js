@@ -385,6 +385,7 @@
      with the same tone and noise helpers as the rest. */
   var CUSTOM = {};
   Audio.register = function (name, fn) { CUSTOM[name] = fn; };
+  Audio.has = function (name) { return !!CUSTOM[name]; };
   Audio.prototype.later = function (ms, fn) {
     var self = this;
     setTimeout(function () { fn.call(self); }, ms);

@@ -72,10 +72,18 @@
     });
   };
 
+  /* ... and solids that are on the move (Sky Sprint's platforms): ``moving``
+     is a list of such boxes, put here afresh every step by the world that has
+     them. */
   Physics.prototype.nearby = function (minX, maxX, minZ, maxZ) {
     var out = [];
     var seen = {};
-    var dyn = this.dynamic;
+    var dyn = this.dynamic, run = this.moving;
+    if (run) {
+      for (var r = 0; r < run.length; r++) {
+        if (run[r].maxX > minX && run[r].minX < maxX && run[r].maxZ > minZ && run[r].minZ < maxZ) out.push(run[r]);
+      }
+    }
     if (dyn) {
       for (var d = 0; d < dyn.length; d++) {
         var b = dyn[d];
@@ -132,6 +140,10 @@
     // default is a person's
     var size = state.size || SIZE;
     var hw = size.w / 2, hd = size.d / 2, h = size.h;
+    // a ceiling the head only just touches (a stair passing under the edge of
+    // the floor above, to the last decimal) is not a wall in the way: taken
+    // for one, the body was put down at the far end of it
+    var head = h - 0.001;
     var pos = state.pos, vel = state.vel;
     var result = { grounded: false, hitWall: false, landed: false, headBump: false };
     var candidates = this.nearby(
@@ -144,7 +156,7 @@
       var nx = pos[0] + dx;
       for (var i = 0; i < candidates.length; i++) {
         var box = candidates[i];
-        if (!overlaps(box, nx - hw, nx + hw, pos[1] + 0.05, pos[1] + h,
+        if (!overlaps(box, nx - hw, nx + hw, pos[1] + 0.05, pos[1] + head,
                       pos[2] - hd, pos[2] + hd)) continue;
         // try stepping up onto low ledges
         if (box.maxY - pos[1] <= STEP_HEIGHT && box.maxY > pos[1]) {
@@ -168,7 +180,7 @@
       var nz = pos[2] + dz;
       for (i = 0; i < candidates.length; i++) {
         box = candidates[i];
-        if (!overlaps(box, pos[0] - hw, pos[0] + hw, pos[1] + 0.05, pos[1] + h,
+        if (!overlaps(box, pos[0] - hw, pos[0] + hw, pos[1] + 0.05, pos[1] + head,
                       nz - hd, nz + hd)) continue;
         if (box.maxY - pos[1] <= STEP_HEIGHT && box.maxY > pos[1]) {
           var lifted2 = box.maxY + 0.02;

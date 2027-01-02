@@ -1,0 +1,612 @@
+diff --git a/app/game/maps/relay/glassorchard.py b/app/game/maps/relay/glassorchard.py
+index 6acd40b..0672cfc 100644
+--- a/app/game/maps/relay/glassorchard.py
++++ b/app/game/maps/relay/glassorchard.py
+@@ -50,7 +50,7 @@ HALF = (300.0, 214.0)
+ SKY = {"top": "#5432ac", "horizon": "#ff9a68", "sun": [0.12, 0.42, -0.84],
+        "clouds": 0.42, "tint": "#ffb884"}
+ AMBIENT = "#ffc8d8"
+-GROUND = "#6a5684"
++GROUND = "#84709e"
+ FOG = 1000.0
+ BAND = 790.0     # far scenery keeps within this of the centre along z (the next map is 1600 off)
+ 
+@@ -62,7 +62,7 @@ SILICA = "#f6efe4"
+ SILICA_SHADE = "#e6dace"
+ PALE = "#e0d0c0"
+ PALE_DARK = "#c0aca2"
+-BLACK_SAND = "#4a3e5c"
++BLACK_SAND = "#54486a"
+ BASALT = "#6a5a86"
+ BASALT_LIGHT = "#8c78ac"
+ BASALT_DARK = "#483a5e"
+@@ -104,14 +104,14 @@ FAM: Dict[str, Dict[str, str]] = {
+ SIDE = {
+     "red": {"main": "ruby", "second": "amber", "third": "lime", "bank": ("#c8507a", "#b0446c"),
+             "south": ("#d0843e", "#b87034"), "street": "#e2c8b6", "street2": "#d8baa8",
+-            "snow": ("#f6ecf2", "#ecdcea", "#e2cede"), "houses": ("#ff8a6a", "#ffb84e", "#f0667e",
++            "snow": ("#ecfcff", "#dcf0fc", "#ccdcf4"), "houses": ("#ff8a6a", "#ffb84e", "#f0667e",
+                                                                  "#ffd884", "#ec7450", "#f49ab0"),
+-            "trim": "#fff2dc", "dune": ("#e8d4c2", "#f2e4d4", "#faf2e6", "#fffaf0")},
++            "trim": "#fff2dc", "dune": ("#f4e4b8", "#fcf0c8", "#fff8d8", "#ffffea")},
+     "blue": {"main": "cobalt", "second": "aqua", "third": "emerald", "bank": ("#5080d8", "#466ec0"),
+              "south": ("#34a4a8", "#2c8e96"), "street": "#c8d0e2", "street2": "#b8c2da",
+-             "snow": ("#eef2fc", "#dee6f8", "#ced8f0"), "houses": ("#5cacff", "#4ed4cc", "#7c90ff",
++             "snow": ("#e8faff", "#d6ecff", "#c6d8f8"), "houses": ("#5cacff", "#4ed4cc", "#7c90ff",
+                                                                   "#8ee6b8", "#4e92e8", "#a0b4ff"),
+-             "trim": "#eef8ff", "dune": ("#d4d8e6", "#e2e6f0", "#eef2f8", "#fafcff")},
++             "trim": "#eef8ff", "dune": ("#ece4c8", "#f6f0d6", "#fffae2", "#fffff2")},
+ }
+ 
+ # ------------------------------------------------------------------ layout
+@@ -370,21 +370,15 @@ def open_steps(b, axis, near, far, lo, hi, y_near, y_far, colour, t=0.7, rise=1.
+ 
+ 
+ def lamp(b, x, y, z, height=9.0, colour=LAMP, pole=IRON) -> None:
+-    """A lamp post with a blown globe on it."""
++    """A lamp post with a blown globe on it (the globe and its trimmings are
++    grown: "lamp")."""
+     b.box([x, y + 0.4, z], [1.6, 0.8, 1.6], pole)
+     b.cyl([x, y + height / 2.0, z], [0.6, height, 0.6], pole, material="metal")
+-    b.box([x, y + height + 0.15, z], [1.4, 0.3, 1.4], pole, collide=False)
+-    b.sphere([x, y + height + 1.2, z], [2.0, 2.0, 2.0], colour, collide=False, material="neon", alpha=0.92)
+-    b.sphere([x, y + height + 1.2, z], [2.7, 2.7, 2.7], "#ffffff", collide=False, material="glass", alpha=0.16)
++    sow_at(b, "lamp", x, y + height, z, 1.0, "ruby", 0, colour)
+ 
+ 
+ def hanging_lamp(b, x, ceiling, z, drop=2.0, colour=LAMP, r=1.5) -> None:
+-    b.box([x, ceiling - drop / 2.0, z], [0.24, drop, 0.24], IRON, collide=False)
+-    b.sphere([x, ceiling - drop - r * 0.5, z], [r, r * 1.2, r], colour, collide=False, material="neon",
+-             alpha=0.95)
+-    b.box([x, ceiling - drop + 0.1, z], [r * 0.7, 0.3, r * 0.7], IRON, collide=False)
+-
+-
++    sow_at(b, "bulb", x, ceiling, z, r, "ruby", 0, drop, colour)
+ 
+ 
+ # ============================================================ what the glass grows
+@@ -393,7 +387,8 @@ def hanging_lamp(b, x, ceiling, z, drop=2.0, colour=LAMP, r=1.5) -> None:
+ # short line for each and the client grows it, once, into the static world
+ # (GROW in the map's script; the kinds and the families in the same order there).
+ SOWN = ("bubble", "pane", "icicle", "willow", "palm", "posy", "tuft", "crystal", "basket", "fish", "shards", "drops",
+-        "splash", "lotus", "rushes", "mother", "beads", "lamps", "wares", "isle", "volcano")
++        "splash", "lotus", "rushes", "mother", "beads", "lamps", "wares", "isle", "volcano", "stump", "drips", "pebbles",
++        "rail", "lamp", "bulb", "label", "barrow", "glaze", "vault")
+ SHADE = ("main", "neon", "light", "deep")
+ 
+ 
+@@ -401,8 +396,12 @@ def sow(h: Half, kind: str, x, y, z, s=1.0, fam="ruby", which=0, *own) -> None:
+     """One line of the bed: ``kind`` at (x, y, z), ``s`` big, of the glass
+     ``fam``; ``which`` of its kind, and whatever else the kind wants to
+     know."""
+-    b = h.b
+-    b.sown.append([SOWN.index(kind), *b.at(h.x(x), y, z), round(s, 3), list(FAM).index(fam), which, *own])
++    sow_at(h.b, kind, h.x(x), y, z, s, fam, which, *own)
++
++
++def sow_at(b, kind: str, x, y, z, s=1.0, fam="ruby", which=0, *own) -> None:
++    """:func:`sow` at the map's own x."""
++    b.sown.append([SOWN.index(kind), *b.at(x, y, z), round(s, 3), list(FAM).index(fam), which, *own])
+ 
+ 
+ # a tree's trunk, as a body finds it: how tall, how wide; how far its light falls
+@@ -695,6 +694,10 @@ def _furnace(b, pv: Paving) -> None:
+                   material="neon", d=0.16)
+             panel(b, sx * 19.5, 4.6, sz * 16.6, 3.6, 4.2, "z-" if sz > 0 else "z+", MOLTEN, P + "fire",
+                   material="neon", d=0.16)
++            text = {(-1, -1): "MIND YOUR HAT", (1, 1): "MIND YOUR HAT"}.get((sx, sz), "0 DAYS SINCE A BREAKAGE")
++            panel(b, sx * 19.5, 11.6, sz * 16.6, 5.2, 2.6, "z-" if sz > 0 else "z+", "#fff2dc", kit.sign_decal(text, "#fff2dc", "#b01030", 2.0), d=0.14)
++            panel(b, sx * 16.6, 11.6, sz * 19.5, 3.0, 3.0, "x-" if sx > 0 else "x+", "#ffd23a",
++                  kit.sign_decal("1400 C", "#ffd23a", "#3a1a1a", 1.0), d=0.14)
+             box(b, *sorted((sx * 10.5, sx * 12.5)), 0.0, GALLERY_Y - 1.2, *sorted((sz * 20.4, sz * 22.4)),
+                 IRON, material="metal")
+             # a gaffer's bench: the arms the iron is rolled along, a bucket
+@@ -814,6 +817,15 @@ def _hall(b, h: Half, pv: Paving) -> None:
+     hbox(h, 46.4, 52.6, 2.6, 2.7, -2.4, 2.4, EMBER, collide=False, material="neon")
+     for r in outside_drum(h.r(20.0, HALL_X, -HALL_Z, HALL_Z)):
+         pv.lay(r, 0.0, BRICK_FLOOR if h.sx < 0 else "#6a6890", studs=True)
++    for sz in (-1, 1):
++        hpanel(h, 35.5, 7.6, sz * 3.6, 3.4, 8.6, "x+", h.colour, "banner_%s" % h.team, d=0.1)
++        for x0, x1 in ((38.4, 44.0), (58.0, 63.4)):
++            hbox(h, x0, x1, 0.0, 2.4, *sorted((sz * 19.4, sz * 21.9)), IRON, material="metal", studs=True)
++            for k in range(3):
++                u = x0 + (x1 - x0) * (k + 0.5) / 3.0
++                hbox(h, u - 0.7, u + 0.7, 2.4, 3.6, *sorted((sz * 20.0, sz * 21.4)), BASALT_LIGHT)
++                hbox(h, u - 0.45, u + 0.45, 3.6, 3.7, *sorted((sz * 20.25, sz * 21.15)), (EMBER, MOLTEN, FAM[c["main"]]["neon"])[k], collide=False,
++                     material="neon")
+     for x in (41.5, 50.5, 59.5):
+         for sz in (-1, 1):
+             b.muster(h.team, h.x(x), 0.0, sz * 14.6, h.yaw_out, size=6.0)
+@@ -864,22 +876,15 @@ def _yard(b, h: Half, pv: Paving) -> None:
+ 
+ def _cart(h: Half, x, z, y, fam) -> None:
+     """A two-wheeled barrow heaped with broken glass."""
+-    f = FAM[fam]
+     h.box(x, y + 1.9, z, 6.0, 2.0, 4.0, TIMBER, studs=True)
+-    for dz in (-2.25, 2.25):
+-        h.cyl(x, y + 1.2, z + dz, 2.4, 0.4, 2.4, TIMBER_DARK, collide=False, r=[math.pi / 2.0, 0.0, 0.0])
+     h.box(x, y + 0.45, z, 0.6, 0.9, 3.6, TIMBER_DARK)
+-    for dx in (-1.6, 0.4, 1.8):
+-        h.box(x + dx, y + 3.3, z + dx * 0.3, 1.6, 1.3, 2.2, (f["main"], f["light"], f["neon"])[int(dx) % 3],
+-              collide=False, material="neon", alpha=0.85, r=[0.3, dx * 2.0, 0.4])
++    sow(h, "barrow", x, y, z, 1.0, fam, int(x))
+ 
+ 
+ def _crate(h: Half, x, z, y, s=4.0) -> None:
+     """A straw-packed crate of finished glass."""
+     h.box(x, y + s / 2.0, z, s, s, s, TIMBER, studs=True)
+-    for facing, dx, dz in (("z+", 0.0, 1.0), ("z-", 0.0, -1.0), ("x+", 1.0, 0.0), ("x-", -1.0, 0.0)):
+-        hpanel(h, x + dx * s / 2.0, y + s / 2.0, z + dz * s / 2.0, s * 0.9, s * 0.9, facing, TIMBER,
+-               P + "fragile", d=0.1)
++    sow(h, "label", x, y, z, s)
+ 
+ 
+ # ================================================================== cellars
+@@ -998,14 +1003,52 @@ def _cellars(b, h: Half, pv: Paving) -> None:
+               collide=False)
+         for y in (0.8, 3.0):
+             h.cyl(x, y0 + y, z, 3.55, 0.3, 3.55, IRON, collide=False)
+-    # --- the old casting pit under the furnace
+-    for x in (15.0,):
++    # --- a plastered vault over everything: stepped in from both walls of the
++    # library, tinted by the bottles under it
++    plaster = "#d8c4ea"
++
++    def ceiling(x0, x1, z0, z1, col=plaster):
++        hbox(h, x0, x1, y1 - 0.14, y1, z0, z1, col, collide=False)
++    ceiling(0.0, 30.0, -24.0, 24.0)
++    ceiling(64.0, 74.0, 12.0, 31.0)
++    ceiling(TUNNEL[0], TUNNEL[1], CANYON[2] + 1.0, -12.0)
++    for x0, x1, z0, z1 in ((128.0, 138.0, -40.0, 40.0), (184.0, 196.0, -40.0, 40.0), (138.0, 184.0, 28.0, 40.0), (138.0, 184.0, -40.0, -28.0),
++                           (196.0, 211.0, -8.0, 8.0), (212.0, 246.0, -16.0, 16.0)):
++        ceiling(x0, x1, z0, z1)
++    spans = [31.0] + [v for x in piers for v in (x - 1.2, x + 1.2)] + [127.0]
++    for x0, x1 in zip(spans[::2], spans[1::2]):
++        tint = mix(plaster, hue(h.team, (x0 + x1) / 2.0), 0.35)
++        ceiling(x0, x1, -7.4, 7.4, tint)
+         for sz in (-1, 1):
+-            hbox(h, x - 1.6, x + 1.6, y0, y1, sz * 14.0 - 1.6, sz * 14.0 + 1.6, BASALT_LIGHT)
+-            hanging_lamp(b, h.x(22.0), y1, sz * 17.0, 1.6, "#d8a8ff", 1.8)
++            for za, zb, drop in ((7.4, 9.4, 0.7), (9.4, 11.86, 1.5)):
++                hbox(h, x0, x1, y1 - drop, y1, sz * za, sz * zb, mix(tint, CELLAR, 0.25 if drop < 1.0 else 0.4), collide=False)
++    # --- the old casting pit under the furnace: a heap of melt that has been
++    # growing since the first night, a drop at a time (the drops: a rig)
++    if h.sx > 0:
++        for w, ya, yb, col in ((13.0, 0.0, 0.9, "#7a3a3a"), (9.4, 0.9, 2.2, "#b84e2c"), (6.4, 2.2, 4.0, "#e87430"), (4.0, 4.0, 5.9, "#ff9a38"),
++                               (2.2, 5.9, 7.4, MOLTEN)):
++            b.cyl([0.0, y0 + (ya + yb) / 2.0, 0.0], [w, yb - ya, w], col, material="neon" if ya > 0.5 else "", studs=ya < 0.5)
++        b.add("cone", [0.0, y1 - 1.6, 0.0], [5.0, 3.2, 5.0], "#c85a2c", r=[math.pi, 0.0, 0.0], collide=False, material="neon")
++        b.add("cone", [0.0, y1 - 2.2, 0.0], [2.4, 4.4, 2.4], MOLTEN, r=[math.pi, 0.0, 0.0], collide=False, material="neon")
++        for a in range(6):
++            ca, sa = math.cos(a * math.tau / 6.0), math.sin(a * math.tau / 6.0)
++            b.add("cone", [ca * 2.8, y1 - 1.1, sa * 2.8], [1.0, 2.2, 1.0], EMBER, r=[math.pi, 0.0, 0.0], collide=False, material="neon")
++        light_pool(b, 0.0, y0, 0.0, 17.0, "ember")
+     for sz in (-1, 1):
++        hbox(h, 13.4, 16.6, y0, y1, sz * 14.0 - 1.6, sz * 14.0 + 1.6, BASALT_LIGHT)
++        hbox(h, 13.0, 17.0, y0, y0 + 1.0, sz * 14.0 - 2.0, sz * 14.0 + 2.0, BASALT)
++        hanging_lamp(b, h.x(22.0), y1, sz * 17.0, 1.6, "#d8a8ff", 1.8)
+         bottles(h, 15.4, sz * 24.0, 28.8, "z-" if sz > 0 else "z+", col=RAMP["red"][0])
+         bottles(h, 30.0, sz * 18.0, 11.4, "x-", col=mix(RAMP["red"][0], hue(h.team, 40.0), 0.6))
++        # what went wrong, kept: a bell too big to ring, a drop too big to hang
++        hbox(h, 5.0, 11.0, y0, y0 + 1.0, sz * 19.0 - 2.6, sz * 19.0 + 2.6, TIMBER, studs=True)
++        h.cyl(8.0, y0 + 4.0, sz * 19.0, 4.2, 6.0, 4.2, FAM[SIDE[h.team]["main" if sz > 0 else "second"]]["main"], material="neon", alpha=0.55)
++        h.sphere(8.0, y0 + 7.2, sz * 19.0, 4.2, 3.0, 4.2, FAM[SIDE[h.team]["main" if sz > 0 else "second"]]["neon"], material="neon",
++                 alpha=0.7)
++        hbox(h, 22.6, 27.4, y0, y0 + 2.6, sz * 7.4 - 1.5, sz * 7.4 + 1.5, IRON, material="metal", studs=True)
++        for k in range(3):
++            hbox(h, 22.9 + 1.5 * k, 24.1 + 1.5 * k, y0 + 2.6, y0 + 2.7, sz * 7.4 - 1.0, sz * 7.4 + 1.0, (EMBER, MOLTEN)[k % 2], collide=False,
++                 material="neon")
+     # --- the fish vault: columns under the pond's frame, bubbling flasks
+     for x in (139.0, 161.0, 183.0):
+         for sz in (-1, 1):
+@@ -1105,33 +1148,23 @@ def _alley(b, h: Half, pv: Paving) -> None:
+         pv.lay(h.r(*r), 0.0, PALE_DARK)
+     pv.lay(h.r(70.0, 134.0, -12.0, 12.0), 0.0, BLACK_SAND, studs=True)
+     pv.lay(h.r(66.0, 70.0, -24.0, 24.0), 0.0, BLACK_SAND, studs=True)
+-    # -- the First Tree
+-    x, f = 103.0, FAM["violet"]
+-    for k, (w, y0, y1) in enumerate(((10.0, 0.0, 1.2), (8.4, 1.2, 3.4), (7.0, 3.4, 6.4))):
+-        hbox(h, x - w / 2.0, x + w / 2.0, y0, y1, -w / 2.0, w / 2.0, ("#5a4a86", "#6e5aa0", "#8470b8")[k],
+-             studs=True)
+-    hbox(h, x - 2.6, x + 0.4, 6.4, 9.6, -2.6, 1.0, "#8470b8", studs=True)
+-    hbox(h, x + 0.8, x + 2.8, 6.4, 7.8, -0.6, 2.6, "#6e5aa0", studs=True)
+-    for sz, y0, y1, w in ((-1, 1.3, 3.3, 1.2), (1, 1.3, 3.3, 0.8)):
+-        hpanel(h, x + sz * 1.2, (y0 + y1) / 2.0, sz * 4.2, w, y1 - y0, "z+" if sz > 0 else "z-", f["neon"],
+-               material="neon", d=0.1)
+-    for facing, sgn in (("x+", 1.0), ("x-", -1.0)):
+-        for k, (y, z, w, hh) in enumerate(((2.2, 0.8, 0.7, 2.0), (4.6, -0.2, 0.9, 2.2), (5.4, 1.0, 0.5, 1.2))):
+-            hpanel(h, x + sgn * (4.2 if y < 3.4 else 3.5), y, z * sgn, w, hh, facing, f["neon"], material="neon",
+-                   d=0.1)
+-    # new shoots out of the old wood
+-    for k, (dx, dz, y, fam) in enumerate(((2.0, 1.6, 7.8, c["main"]), (-1.4, -1.0, 9.6, c["second"]),
+-                                         (-3.6, 3.0, 3.4, c["third"]))):
++    # -- the First Tree: a broken cane as thick as a house's chimney (the
++    # glass of it is grown: "stump"), and three shoots out of the old wood
++    x = 103.0
++    h.cyl(x, 0.6, 0.0, 11.0, 1.2, 11.0, "#6a5a96", studs=True)
++    h.cyl(x, 4.6, 0.0, 7.6, 6.8, 7.6, FAM["violet"]["deep"], material="neon", alpha=0.3)
++    sow(h, "stump", x, 1.2, 0.0, 1.0, "violet", 3)
++    for k, (dx, dz, y, fam) in enumerate(((4.3, 2.0, 1.2, c["main"]), (-1.4, -4.4, 1.2, c["second"]), (-3.4, 3.4, 1.2, c["third"]))):
+         g = FAM[fam]
+-        h.box(x + dx, y + 1.1, dz, 0.3, 2.2, 0.3, g["core"], collide=False, material="neon")
++        h.box(x + dx, y + 1.4, dz, 0.3, 2.8, 0.3, g["core"], collide=False, material="neon")
+         for j in range(3):
+             a = j * 2.1 + k
+-            hrod(h, (x + dx, y + 1.6, dz), (x + dx + math.cos(a) * 1.5, y + 2.6, dz + math.sin(a) * 1.5), 1.0,
++            hrod(h, (x + dx, y + 1.8, dz), (x + dx + math.cos(a) * 1.7, y + 3.0, dz + math.sin(a) * 1.7), 1.1,
+                  g["main"], kind="leaf", d=0.14, material="neon", alpha=0.9)
+-        h.sphere(x + dx, y + 2.6, dz, 1.0, 1.0, 1.0, g["neon"], collide=False, material="neon", alpha=0.85)
++        h.sphere(x + dx, y + 3.2, dz, 1.2, 1.2, 1.2, g["neon"], collide=False, material="neon", alpha=0.85)
+     light_pool(b, h.x(x), 0.0, 0.0, 11.0, "violet")
+-    hpanel(h, x - 4.2, 2.5, -2.4, 2.6, 1.2, "x-", "#e8d8a0",
+-           kit.sign_decal("THE FIRST TREE", "#e8d8a0", "#3a2a4a", 2.2))
++    hbox(h, 94.6, 95.2, 0.0, 3.0, -3.6, -2.6, TIMBER_DARK)
++    hpanel(h, 94.6, 3.4, -3.1, 4.2, 1.8, "x-", "#fff2dc", kit.sign_decal("THE FIRST TREE", "#fff2dc", "#5a28a8", 2.3), d=0.2, collide=True)
+     # bells, staggered down both sides
+     for k, (cx, cz) in enumerate(((78.0, 9.0), (86.0, -9.0), (119.0, 9.0), (127.0, -9.0))):
+         cloche(h, cx, cz, 0.0, (c["main"], c["second"], c["third"], c["main"])[k], k)
+@@ -1366,15 +1399,9 @@ def _glasshouse(b, h: Half, pv: Paving) -> None:
+                 run = [there.pop(0)]
+                 while there and there[0] == run[-1] + 1:
+                     run.append(there.pop(0))
+-                hbox(h, a, d, CLERE[run[0]] + 0.05, CLERE[run[-1] + 1] - 0.05, *sorted((sz * (zn - 0.5), sz * (zn - 0.3))), "#e8f8ff",
+-                     material="glass", alpha=0.1)
+-                for row in run:
+-                    ya, yb = CLERE[row], CLERE[row + 1]
+-                    hbox(h, a, d, yb - 0.5, yb, za, zb, WHITE_IRON, collide=False)
+-                    hbox(h, m - 0.2, m + 0.2, ya, yb - 0.5, za, zb, WHITE_IRON, collide=False)
+-                    zz = sorted((sz * (zn - 0.56), sz * (zn - 0.24)))
+-                    pane(a, m - 0.2, ya, yb - 0.5, zz[0], zz[1], solid=False)
+-                    pane(m + 0.2, d, ya, yb - 0.5, zz[0], zz[1], solid=False)
++                hbox(h, a, d, CLERE[run[0]], CLERE[run[-1] + 1], za, zb, "#e8f8ff", material="glass", alpha=0.08)
++                sow(h, "glaze", m, CLERE[run[0]], sz * (zn - 0.4), d - a, c["main"], i * 7 + sz + 2, CLERE[run[-1] + 1] - CLERE[run[0]], 0, 2, len(run),
++                    list(FAM).index(c["second"]), list(FAM).index(c["third"]))
+     # --- the vault: ribs and panes round a half ellipse; the two bays over
+     # the tree are gone, their ribs bent back
+     n = 10
+@@ -1382,25 +1409,7 @@ def _glasshouse(b, h: Half, pv: Paving) -> None:
+     def arc(k):
+         a = math.pi * k / n
+         return CLERE[3] + VAULT_RISE * math.sin(a), -math.cos(a) * (zn - 0.4)
+-    for i in range(6):
+-        open_bay = i in (2, 3)
+-        for k in range(n):
+-            (ya, za), (yb, zb) = arc(k), arc(k + 1)
+-            if open_bay and 1 <= k <= 8 and not (i == 2 and k in (1, 8)):
+-                continue
+-            ln, th = math.hypot(yb - ya, zb - za), math.atan2(-(yb - ya), zb - za)
+-            col, al = stained(tint, c)
+-            h.box((BAYS[i] + BAYS[i + 1]) / 2.0, (ya + yb) / 2.0, (za + zb) / 2.0, 13.4, 0.2, ln - 0.3, col,
+-                  r=[th, 0.0, 0.0], collide=False, material="glass", alpha=al)
+-    for i in range(7):
+-        for k in range(n):
+-            if i == 3 and 2 <= k <= 7:
+-                continue
+-            (ya, za), (yb, zb) = arc(k), arc(k + 1)
+-            hrod(h, (BAYS[i], ya, za), (BAYS[i], yb, zb), 0.8, WHITE_IRON)
+-    for k in (2, 8):                          # the broken rib, splayed by a bough
+-        ya, za = arc(k)
+-        hrod(h, (238.0, ya, za), (241.0, ya + 5.5, za + (3.4 if k > 5 else -3.4)), 0.7, WHITE_IRON)
++    sow(h, "vault", x0, CLERE[3], 0.0, 14.0, c["main"], 5, h.sx, zn - 0.4, VAULT_RISE, list(FAM).index(c["second"]), list(FAM).index(c["third"]))
+     # purlins and the ridge's lantern, either side of her
+     for a, d in ((x0 - 0.4, 224.0), (252.0, x1 + 0.4)):
+         for k in (2, 8):
+@@ -1435,10 +1444,9 @@ def _glasshouse(b, h: Half, pv: Paving) -> None:
+                 head = CLERE[3] + VAULT_RISE * math.sqrt(max(0.0, 1.0 - (zb / zn) ** 2)) - 0.4
+                 if za >= door_z:
+                     hbox(h, at, at + 1.0, y0, foot, z_lo, z_hi, SILICA)
+-                cuts = [foot] + [v for v in (12.0, 20.0, 28.0, 35.0, 42.0, 49.0) if foot + 2.5 < v < head - 2.5] + [head]
+-                for ya, yb in zip(cuts, cuts[1:]):
+-                    pane(at + 0.38, at + 0.62, ya + 0.12, yb - 0.12, z_lo, z_hi)
+-                    hbox(h, at + 0.1, at + 0.9, yb - 0.12, yb + 0.12, z_lo, z_hi, WHITE_IRON, collide=False)
++                hbox(h, at + 0.1, at + 0.9, foot, head, z_lo, z_hi, "#e8f8ff", material="glass", alpha=0.08)
++                sow(h, "glaze", at + 0.5, foot, (z_lo + z_hi) / 2.0, z_hi - z_lo, c["main"], k * 5 + sz + 3, head - foot, 1, 1, max(1, int((head - foot) // 7.0)),
++                    list(FAM).index(c["second"]), list(FAM).index(c["third"]))
+                 hbox(h, at, at + 1.0, y0 if zb > door_z else door_y, head + 0.6,
+                      *sorted((sz * (zb - 0.25), sz * (zb + 0.25))), WHITE_IRON)
+             hbox(h, at - 0.4, at + 1.4, y0, door_y, *sorted((sz * door_z, sz * (door_z + 1.2))), VERDIGRIS)
+@@ -1572,20 +1580,14 @@ def wall_z(h: Half, x, t, z0, z1, y0, y1, c, holes=(), **kw) -> None:
+ 
+ 
+ def handrail(h: Half, axis, at, lo, hi, y, colour=IRON, hgt=2.6, t=0.5) -> None:
+-    """An iron railing, solid: top bar, kick board and mesh between posts."""
+-    def bar(ya, yb, tt, **kw):
+-        if axis == "x":
+-            hbox(h, lo, hi, ya, yb, at - tt / 2.0, at + tt / 2.0, kw.pop("c", colour), **kw)
+-        else:
+-            hbox(h, at - tt / 2.0, at + tt / 2.0, ya, yb, lo, hi, kw.pop("c", colour), **kw)
+-    bar(y + hgt - 0.35, y + hgt, t, material="metal")
+-    bar(y, y + 0.4, t, material="metal")
+-    bar(y + 0.4, y + hgt - 0.35, 0.12, c="#cfe0ff", material="glass", alpha=0.2)
+-    n = max(1, int(round((hi - lo) / 6.0)))
+-    for i in range(n + 1):
+-        u = lo + 0.3 + (hi - lo - 0.6) * i / n
+-        px, pz = (u, at) if axis == "x" else (at, u)
+-        h.box(px, y + hgt / 2.0 + 0.1, pz, t + 0.12, hgt + 0.2, t + 0.12, colour, collide=False, material="metal")
++    """An iron railing: one solid pane to a body; its bars and posts are
++    grown ("rail")."""
++    if axis == "x":
++        hbox(h, lo, hi, y, y + hgt, at - t / 2.0, at + t / 2.0, "#cfe0ff", material="glass", alpha=0.1)
++        sow(h, "rail", lo if h.sx > 0 else hi, y, at, hi - lo, "ruby", 0, hgt, colour, t)
++    else:
++        hbox(h, at - t / 2.0, at + t / 2.0, y, y + hgt, lo, hi, "#cfe0ff", material="glass", alpha=0.1)
++        sow(h, "rail", at, y, lo, hi - lo, "ruby", 1, hgt, colour, t)
+ 
+ 
+ def _gantry(b, h: Half) -> None:
+@@ -1601,11 +1603,10 @@ def _gantry(b, h: Half) -> None:
+     x = 60.0
+     while x < 134.0 - 1e-6:
+         e = min(134.0, x + 7.4)
+-        hbox(h, x, e, y - 1.0, y, z0, z1, (IRON_LIGHT, IRON)[int(round((x - 60.0) / 7.4)) % 2], studs=True,
+-             material="metal")
++        hbox(h, x, e, y - 1.0, y, z0, z1, (TIMBER, TIMBER_DARK)[int(round((x - 60.0) / 7.4)) % 2], studs=True)
+         x = e
+     for a, d in ((150.0, 161.0), (161.0, 173.0), (173.0, 184.0)):
+-        hbox(h, a, d, y - 1.0, y, z0, z1, (IRON_LIGHT, IRON)[int(a) % 2], studs=True, material="metal")
++        hbox(h, a, d, y - 1.0, y, z0, z1, (TIMBER, TIMBER_DARK)[int(a) % 2], studs=True)
+     # up to the aisle roof
+     for i in range(3):
+         a = 184.0 + 4.0 * i
+@@ -1861,6 +1862,13 @@ def _village(b, h: Half, pv: Paving) -> None:
+         hbox(h, x0, x1, top, top + 1.8, 65.2, 65.9, c["trim"])
+     hbox(h, 146.5, 146.8, top, top + 1.8, 67.2, 86.0, c["trim"])
+     hbox(h, 27.2, 27.9, top, top + 1.8, 65.9, 86.0, c["trim"])
++    for x, z, w, d in ((47.0, 78.6, 7.0, 4.0), (88.0, 80.0, 6.0, 4.0), (134.0, 80.4, 7.0, 4.0)):      # skylights, lit from the room below
++        hbox(h, x - w / 2.0, x + w / 2.0, top, top + 1.2, z - d / 2.0, z + d / 2.0, c["trim"])
++        hbox(h, x - w / 2.0 + 0.4, x + w / 2.0 - 0.4, top + 1.2, top + 1.7, z - d / 2.0 + 0.4, z + d / 2.0 - 0.4, LAMP, material="neon", alpha=0.85)
++    for x, z in ((30.6, 71.0), (56.0, 82.0), (69.6, 70.4), (92.0, 68.4), (117.0, 72.0), (143.6, 70.4)):             # tubs of glass flowers
++        hbox(h, x - 1.6, x + 1.6, top, top + 1.4, z - 1.6, z + 1.6, TIMBER, studs=True)
++        for k in range(3):
++            posy(h, x + math.cos(k * 2.1), z + math.sin(k * 2.1), top + 1.4, 1.1, (c["main"], c["second"], c["third"])[k], k + int(x))
+     chimney(h, 34.0, 82.0, top, 6.0, hs[0], c["main"])
+     chimney(h, 53.0, 70.0, top, 4.6, hs[2], c["second"], 1.2)
+     chimney(h, 71.0, 82.6, top, 5.4, hs[1], c["third"], 1.3)
+@@ -1917,6 +1925,13 @@ def _village(b, h: Half, pv: Paving) -> None:
+            kit.sign_decal("LAMPADAIO", "#2a2440", "#ffd98c", 7.0), d=0.4)
+     for x0, x1 in ((25.2, 56.8), (67.2, 94.8)):
+         hbox(h, x0, x1, top, top + 1.6, 97.2, 97.9, c["trim"])
++    for x, z in ((38.0, 104.0), (76.0, 106.0)):
++        hbox(h, x - 3.6, x + 3.6, top, top + 1.2, z - 2.2, z + 2.2, c["trim"])
++        hbox(h, x - 3.2, x + 3.2, top + 1.2, top + 1.7, z - 1.8, z + 1.8, LAMP, material="neon", alpha=0.85)
++    for x, z in ((29.6, 101.0), (53.0, 114.0), (71.0, 101.0), (91.4, 103.4)):
++        hbox(h, x - 1.6, x + 1.6, top, top + 1.4, z - 1.6, z + 1.6, TIMBER, studs=True)
++        for k in range(3):
++            posy(h, x + math.cos(k * 2.1), z + math.sin(k * 2.1), top + 1.4, 1.1, (c["second"], c["main"], "violet")[k], k + int(x))
+     chimney(h, 31.0, 113.0, top, 6.0, hs[5], "emerald")
+     chimney(h, 50.0, 103.0, top, 4.4, hs[3], c["main"], 1.2)
+     chimney(h, 89.0, 112.6, top, 6.6, hs[2], "amber")
+@@ -2013,6 +2028,25 @@ def _village(b, h: Half, pv: Paving) -> None:
+             posy(h, 116.4 + 4.0 * j, z + 1.2, y + 0.8, 1.0, f, j + k)
+     for x in (124.0, 144.0):
+         hbox(h, x - 4.0, x + 4.0, y, y + 1.4, 128.6, 130.4, SILICA, studs=True)
++    # the ridge walk: a pale way along the foot of the cliff, boulders, seats
++    pv.lay(h.r(12.0, 257.0, 160.4, 164.4), RIDGE, PALE, studs=True)
++    pv.lay(h.r(11.0, 258.0, 159.4, 165.4), RIDGE, PALE_DARK, studs=True)
++    for x, z, w, hh in ((52.0, 157.8, 5.0, 3.4), (88.0, 167.6, 6.0, 5.6), (112.0, 168.2, 7.0, 4.4), (146.0, 157.6, 5.0, 3.0), (176.0, 168.0, 6.0, 5.0),
++                        (208.0, 168.4, 7.0, 4.0), (228.0, 158.0, 4.6, 3.0)):
++        hbox(h, x - w / 2.0, x + w / 2.0, RIDGE, RIDGE + hh, z - w * 0.36, z + w * 0.36, BASALT_LIGHT, studs=True)
++        hbox(h, x - w * 0.3, x + w * 0.2, RIDGE + hh, RIDGE + hh + 1.6, z - w * 0.2, z + w * 0.24, "#a894c8", studs=True)
++        sow(h, "pebbles", x, RIDGE, z, w * 0.9, ("violet", c["main"], "amber")[int(x) % 3], int(x))
++    for x in (64.0, 134.0, 214.0):
++        hbox(h, x - 4.0, x + 4.0, RIDGE, RIDGE + 1.4, 156.0, 157.8, SILICA, studs=True)
++    # the backs of the houses, which are somebody's front windows too
++    for x in (33.0, 53.4, 72.0, 80.0, 88.6, 120.0, 130.0, 140.0):
++        window(h, x, L2 + 4.6, 86.0, "z+", 3.2, 4.0)
++    for x in (33.0, 41.0, 49.4, 87.6):
++        window(h, x, L3 + 4.2, 118.0, "z+", 3.2, 4.0)
++    for x, z, y in ((57.0, 87.6, L2), (76.0, 87.4, L2), (125.0, 87.4, L2), (37.0, 119.4, L3), (45.2, 119.4, L3)):
++        hbox(h, x - 2.0, x + 2.0, y, y + 1.6, z - 1.0, z + 1.0, TIMBER_DARK, studs=True)
++        for k in range(2):
++            posy(h, x - 1.0 + 2.0 * k, z, y + 1.6, 1.1, (c["main"], c["second"], c["third"])[(k + int(x)) % 3], k)
+     # lamps down all three streets, crates and barrels at the corners
+     for x in (8.0, 26.0, 64.0, 96.0, 112.0, 148.0, 180.0):
+         lamp(b, h.x(x), L1, 57.8, 9.0)
+@@ -2289,10 +2323,14 @@ def _lehr(b, pv: Paving) -> None:
+                 panel(b, sx * w, 6.4, (za + zb) / 2.0, 4.0, 6.0, "x+" if sx > 0 else "x-", MOLTEN, P + "lancet",
+                       material="neon", d=0.16)
+             box(b, *sorted((sx * w, sx * (w + 0.6))), 0.0, y1 - 1.2, max(z0, za - 0.6), za + 0.6, BRICKS[3])
++        box(b, -w + 2.0, w - 2.0, y1 - 1.34, y1 - 1.2, za, zb, "#ffb090", collide=False)
++        for sx in (-1, 1):
++            box(b, *sorted((sx * 6.6, sx * (w - 2.0))), y1 - 3.0, y1 - 1.34, za - 0.5 if i else za + 2.0, za + 0.5 if i else za + 2.6, BRICKS[2], collide=False)
++            box(b, *sorted((sx * 4.6, sx * 6.6)), y1 - 2.1, y1 - 1.34, za - 0.5 if i else za + 2.0, za + 0.5 if i else za + 2.6, BRICKS[2], collide=False)
+         # the cooling light: orange at the furnace's end, blue by the quay
+         u = (i + 0.5) / n
+         col = mix("#5ab8ff", "#ff8a3a", u) if u > 0.5 else mix("#5ab8ff", "#ff8a3a", u)
+-        box(b, -1.2, 1.2, y1 - 1.55, y1 - 1.1, za + 0.8, zb - 0.8, col, collide=False, material="neon")
++        box(b, -1.2, 1.2, y1 - 1.65, y1 - 1.3, za + 0.8, zb - 0.8, col, collide=False, material="neon")
+         for sx in (-1, 1):
+             panel(b, sx * (w - 2.0), 1.3, (za + zb) / 2.0, zb - za - 0.4, 0.5, "x-" if sx > 0 else "x+", col, material="neon",
+                   d=0.1)
+@@ -2358,9 +2396,9 @@ def _canyon(b) -> None:
+     tun = [(-TUNNEL[1], -TUNNEL[0]), (TUNNEL[0], TUNNEL[1])]
+     pits = [(-PIT[1], -PIT[0], PIT[2], PIT[3]), PIT]
+     for r in carve((-hx, hx, z0, z1), pits):
+-        slab(b, r, y, 1.0, BASALT, studs=True)
++        slab(b, r, y, 1.0, "#8a78a8", studs=True)
+     for r in pits:
+-        slab(b, r, PIT_Y, 1.0, BASALT_DARK, studs=True)
++        slab(b, r, PIT_Y, 1.0, BASALT, studs=True)
+     t = 1.0
+     # the lining under the turf, strata of old melt in it
+     for (axis, at, lo, hi, holes, face) in (("x", z0 - t / 2.0, -hx - t, hx + t, (), "z+"),
+@@ -2413,6 +2451,16 @@ def _heaps(b, h: Half) -> None:
+         hpanel(h, x, PIT_Y + 5.6, CANYON[2], 1.6, 11.2, "z-", FAM["aqua"]["neon"], P + "bottles", material="neon", d=0.5, collide=True)
+     hpanel(h, (TUNNEL[0] + TUNNEL[1]) / 2.0, -6.5, CANYON[2], 13.2, 1.8, "z-", "#2a2440",
+            kit.sign_decal("SAND CELLARS", "#2a2440", "#9cfaf2", 7.0), d=0.5)
++    # old melt hanging off both rims like fringe, and bits of everything underfoot
++    order = ("violet", "cobalt", "aqua", "emerald", "lime", "amber", "ruby")
++    for k in range(7):
++        a = 13.0 + 19.0 * k
++        for z, n in ((CANYON[1] + 0.5, 6), (CANYON[2] - 0.5, 6)):
++            if z > -100.0 and 66.0 < a < 100.0:
++                continue
++            sow(h, "drips", (a if h.sx > 0 else a + 15.0), -0.3, z, 3.0, order[k], k, n, 0)
++        for z, r in ((-114.0, 6.0), (-68.0, 5.0), (-90.0, 9.0)):
++            sow(h, "pebbles", 20.0 + 18.5 * k, y, z, r, order[k], k)
+     # a rail along both rims, open at the steps
+     f = FAM[c["second"]]
+     for a, d in ((11.6, 21.4), (34.6, 62.0), (68.0, 112.0), (118.0, 148.0)):
+@@ -2557,10 +2605,25 @@ def _quay(b, h: Half, pv: Paving) -> None:
+                      alpha=0.85)
+     for x, z in ((30.0, -134.0), (72.0, -141.0), (124.0, -136.0)):
+         lamp(b, h.x(x), 0.0, z, 9.0)
++    # sea glass, worn round, wherever the tide has left it
++    for k, (x, z, y, r) in enumerate(((14.0, -128.0, 0.0, 6.0), (64.0, -158.0, 0.0, 7.0), (112.0, -140.0, 0.0, 6.0), (152.0, -152.0, 0.0, 8.0),
++                                      (176.0, -160.0, 0.0, 7.0), (232.0, -162.0, 0.0, 9.0), (280.0, -124.0, 0.0, 7.0), (158.0, -78.0, 0.0, 7.0),
++                                      (276.0, -76.0, 0.0, 7.0), (56.0, -206.0, MOLE_Y, 6.0), (112.0, -194.0, MOLE_Y, 6.0), (188.0, -205.0, MOLE_Y, 7.0),
++                                      (270.0, -200.0, MOLE_Y, 7.0), (224.0, -193.0, MOLE_Y, 6.0))):
++        sow(h, "pebbles", x, y, z, r, ("aqua", "emerald", "amber", "ruby", "cobalt", "violet")[k % 6], k)
++    # a dinghy pulled up on the mole, a net of floats beside it
++    hbox(h, 186.0, 196.0, MOLE_Y, MOLE_Y + 1.6, -207.4, -203.4, TIMBER)
++    hbox(h, 184.6, 186.0, MOLE_Y + 0.4, MOLE_Y + 2.0, -206.6, -204.2, FAM[c["second"]]["main"])
++    for z0_, z1_ in ((-207.6, -207.0), (-203.8, -203.2)):
++        hbox(h, 185.6, 196.2, MOLE_Y + 1.6, MOLE_Y + 2.4, z0_, z1_, FAM[c["second"]]["main"])
++    hbox(h, 189.6, 191.0, MOLE_Y + 1.6, MOLE_Y + 2.0, -207.0, -203.8, TIMBER_DARK)
+     palm(h, 28.0, -154.0, 0.0, 1.0, "lime", 1)
+     palm(h, 142.0, -156.0, 0.0, 1.15, "emerald", 2)
+     palm(h, 98.0, -136.0, 0.0, 0.95, "lime", 3)
+-    # the mole's walk, beacons on its end stones
++    # the mole's walk: by the light the stones have taken the colours of the
++    # rainbow that has gone over them every night; beacons on the end stones
++    for k, col in enumerate(("#ff7a86", "#ffb070", "#ffe680", "#90e8a0", "#88d4ff", "#92a0ff", "#cc9aff")):
++        pv.lay(h.r(16.0 + 3.0 * k, 19.0 + 3.0 * k, -210.0, -190.0), MOLE_Y, col, studs=True)
+     pv.lay(h.r(13.6, 300.0, -210.0, -192.0), MOLE_Y, mix(PALE, GROUND, 0.2), studs=True)
+     for x in (24.0, 60.0, 100.0, 140.0, 180.0, 220.0, 260.0, 294.0):
+         hbox(h, x - 1.4, x + 1.4, MOLE_Y, MOLE_Y + 2.6, -212.6, -209.8, SILICA_SHADE, studs=True)
+@@ -2915,7 +2978,7 @@ def _rigs(b) -> None:
+     b.rig(P + "orchard", 0.0, 20.0, 0.0, sown=b.sown)
+     b.rig(P + "crucible", 0.0, 9.5, 0.0)
+     b.rig(P + "giant", 0.0, CONE_TOP + 2.0, 0.0)
+-    b.rig(P + "drip", 0.0, -13.0, 0.0, h=6.6)
++    b.rig(P + "drip", 0.0, CELLAR_Y + 7.4, 0.0, h=5.0)
+     b.rig(P + "smoke", 0.0, 30.0, 60.0, pots=b.smokes)
+     b.rig(P + "sunroad", 0.0, -0.6, -HALF[1] - b.margin)
+     b.rig(P + "barge", 0.0, -0.6, -262.0, r=430.0, v=7.0, dir=1, fam="amber", seed=1)
+diff --git a/static/js/worlds/blackout_relay/glassorchard.js b/static/js/worlds/blackout_relay/glassorchard.js
+index 41f6947..c8aaca2 100644
+--- a/static/js/worlds/blackout_relay/glassorchard.js
++++ b/static/js/worlds/blackout_relay/glassorchard.js
+@@ -570,6 +570,103 @@
+         b.add(t, x + (along ? 0 : k * s), y + h / 2, z + (along ? k * s : 0), t === 'cyl' ? 0.8 : 1.1, h, t === 'cyl' ? 0.8 : 1.1, k % 2 ? g.neon : g.main, 'neon', 0.9);
+       }
+     },
++    // the First Tree: a broken cane, jagged at the break, cracks alight
++    stump: function (b, x, y, z, s, f, rnd) {
++      var k, a;
++      for (k = 0; k < 6; k++) {
++        var w = 8 - 0.34 * k;
++        b.add('box', x, y + 0.55 + k * 1.12, z, w, 1.04, w, k % 2 ? f.main : f.deep, k % 2 ? 'neon' : 'glass', k % 2 ? 0.46 : 0.8, [0, 0.3 * k, 0]);
++      }
++      b.add('cyl', x, y + 3.4, z, 3.2, 6.6, 3.2, f.core, 'neon');
++      for (k = 0; k < 15; k++) {
++        a = k * TAU / 15;
++        var h = 1.6 + 4.2 * rnd() * (0.55 + 0.45 * Math.cos(a - 0.8)), r = 3.1 + 0.4 * rnd();
++        b.rod([x + Math.cos(a) * r, y + 6.4, z + Math.sin(a) * r], [x + Math.cos(a) * (r + 0.7), y + 6.8 + h, z + Math.sin(a) * (r + 0.7)], 1.5, [f.main, f.neon, f.light][k % 3],
++              'neon', 0.7, 'tri', 0.34);
++      }
++      for (k = 0; k < 9; k++) {
++        a = k * TAU / 9 + 0.2;
++        b.rod([x + Math.cos(a) * 3.4, y + 1.9, z + Math.sin(a) * 3.4], [x + Math.cos(a) * 7.4, y - 1.0, z + Math.sin(a) * 7.4], 1.5, k % 2 ? f.deep : f.main, 'neon', 0.75);
++        var c = y + 1 + rnd() * 3.4;
++        b.rod([x + Math.cos(a) * 4.06, c, z + Math.sin(a) * 4.06], [x + Math.cos(a + 0.18) * 4.0, c + 2.2, z + Math.sin(a + 0.18) * 4.0], 0.26, f.light, 'neon');
++      }
++    },
++    // drips of old melt hanging off an edge, ``n`` of them, ``s`` apart
++    drips: function (b, x, y, z, s, f, rnd, which, n, along) {
++      for (var k = 0; k < n; k++) {
++        var h = 1.2 + rnd() * 3.6, w = 0.6 + rnd() * 0.9, u = (k + rnd() * 0.5) * s;
++        b.add('icicle', x + (along ? 0 : u), y - h / 2, z + (along ? u : 0), w, h, w, [f.main, f.neon, f.light][k % 3], 'neon', 0.85);
++      }
++    },
++    // bits of sea glass lying about, ``s`` round
++    pebbles: function (b, x, y, z, s, f, rnd) {
++      for (var k = 0; k < 11; k++) {
++        var a = rnd() * TAU, r = Math.sqrt(rnd()) * s, w = 0.5 + rnd() * 0.8, g = k % 3 ? f : FAM[Math.floor(rnd() * 8)];
++        b.add('box', x + Math.cos(a) * r, y + 0.16, z + Math.sin(a) * r, w, 0.3, w * 0.8, k % 2 ? g.main : g.light, 'neon', 0.85, [0, a * 3, 0]);
++      }
++    },
++    // a railing along x (or z): bars, posts, a bead on every other post
++    rail: function (b, x, y, z, s, f, rnd, along, h, c, t) {
++      var bar = function (u, v, w, l, d, m, col) { b.add('box', along ? x : x + u, y + v, along ? z + u : z, along ? d : l, w, along ? l : d, col || c, m); };
++      bar(s / 2, h - 0.17, 0.34, s, t + 0.06, 'metal'); bar(s / 2, 0.2, 0.4, s, t + 0.06, 'metal');
++      var n = Math.max(1, Math.round(s / 5));
++      for (var i = 0; i <= n; i++) bar(0.3 + (s - 0.6) * i / n, h / 2 + 0.1, h + 0.2, 0.56, 0.56 + t * 0.1, 'metal');
++      var q = Math.max(1, Math.round(s / 1.3));
++      for (i = 0; i < q; i++) bar((i + 0.5) * s / q, h / 2, h - 0.5, 0.12, 0.12, '');
++    },
++    // a lamp post's globe, its cap, the four drops hung under it
++    lamp: function (b, x, y, z, s, f, rnd, which, c) {
++      b.add('box', x, y + 0.15, z, 1.4, 0.3, 1.4, IRON); b.add('box', x, y + 2.3, z, 0.9, 0.3, 0.9, IRON); b.add('box', x, y + 2.65, z, 0.3, 0.5, 0.3, IRON);
++      b.add('sph', x, y + 1.2, z, 2, 2, 2, c, 'neon', 0.92); b.add('sph', x, y + 1.2, z, 2.7, 2.7, 2.7, '#ffffff', 'glass', 0.16);
++      for (var k = 0; k < 4; k++) b.add('gem', x + (k % 2 ? 0 : (k - 1) * 0.9), y - 0.5, z + (k % 2 ? (k - 2) * 0.9 : 0), 0.34, 0.8, 0.34, c, 'neon', 0.9);
++      b.add('box', x, y - 0.02, z, 2.0, 0.12, 0.16, IRON); b.add('box', x, y - 0.02, z, 0.16, 0.12, 2.0, IRON);
++    },
++    // a hanging lamp
++    bulb: function (b, x, y, z, r, f, rnd, which, drop, c) {
++      b.add('box', x, y - drop / 2, z, 0.2, drop, 0.2, IRON); b.add('cone', x, y - drop + 0.2, z, r * 1.1, 0.6, r * 1.1, IRON);
++      b.add('sph', x, y - drop - r * 0.5, z, r, r * 1.2, r, c, 'neon', 0.95);
++    },
++    // what is stencilled on the four sides of a crate, and its straw
++    label: function (b, x, y, z, s) {
++      for (var k = 0; k < 4; k++) {
++        var a = k * Math.PI / 2;
++        b.add('box', x + Math.sin(a) * (s / 2 + 0.05), y + s / 2, z + Math.cos(a) * (s / 2 + 0.05), s * 0.92, s * 0.92, 0.1, '#d89a62', '', 1, [0, a, 0], { dec: 'glassorchard_fragile' });
++      }
++      for (k = 0; k < 5; k++) b.add('box', x + (k - 2) * s * 0.17, y + s + 0.04, z + ((k * 3) % 5 - 2) * s * 0.15, s * 0.3, 0.1, 0.12, '#f2d87a', '', 1, [0, k * 1.3, 0]);
++    },
++    // a barrow's wheels and its load
++    barrow: function (b, x, y, z, s, f, rnd) {
++      for (var k = -1; k <= 1; k += 2) { b.add('cyl', x, y + 1.2, z + k * 2.25, 2.4, 0.4, 2.4, '#a06c46', '', 1, [Math.PI / 2, 0, 0]); b.add('box', x - 4.4, y + 2.2, z + k * 1.5, 3.4, 0.3, 0.3, '#a06c46'); }
++      for (k = 0; k < 9; k++) b.add('box', x - 2 + rnd() * 4, y + 3.1 + rnd() * 0.7, z - 1.2 + rnd() * 2.4, 1 + rnd(), 0.4 + rnd() * 0.5, 1 + rnd(), [f.main, f.light, f.neon][k % 3], 'neon', 0.85, [rnd() * 2 - 1, rnd() * 3, rnd() - 0.5]);
++    },
++    // a light of the glasshouse: tinted panes in white bars, ``cols`` by ``rows``
++    glaze: function (b, x, y, z, w, f, rnd, which, h, along, cols, rows, g, t3) {
++      var tint = [['#e8f8ff', 0.16], [f.light, 0.3], [f.main, 0.42], [FAM[g].main, 0.4], [FAM[t3].light, 0.34], ['#e8f8ff', 0.14], [f.light, 0.34]];
++      var put = function (u, v, du, dv, d, c, m, a) { b.add('box', along ? x : x + u, v, along ? z + u : z, along ? d : du, dv, along ? du : d, c, m, a); };
++      for (var i = 0; i < cols; i++) for (var j = 0; j < rows; j++) {
++        var c = tint[Math.floor(rnd() * 7)];
++        put(-w / 2 + (i + 0.5) * w / cols, y + (j + 0.5) * h / rows, w / cols - 0.3, h / rows - 0.3, 0.3, c[0], 'glass', c[1]);
++      }
++      for (j = 0; j <= rows; j++) put(0, y + Math.min(h - 0.2, Math.max(0.2, j * h / rows)), w, 0.4, 0.84, '#f0f4f8');
++      for (i = 1; i < cols; i++) put(-w / 2 + i * w / cols, y + h / 2, 0.36, h, 0.84, '#f0f4f8');
++    },
++    // the glasshouse's vault: six bays of panes round a half ellipse, its ribs;
++    // the two bays over the tree are gone, one rib splayed by a bough
++    vault: function (b, x, y, z, s, f, rnd, which, sx, hw, rise, g, t3) {
++      var n = 10, tint = [['#e8f8ff', 0.16], [f.light, 0.3], [f.main, 0.42], [FAM[g].main, 0.4], [FAM[t3].light, 0.34], ['#e8f8ff', 0.14], [f.light, 0.34]], i, k;
++      var arc = function (k) { var a = Math.PI * k / n; return [y + rise * Math.sin(a), z - Math.cos(a) * hw]; };
++      for (i = 0; i < 6; i++) for (k = 0; k < n; k++) {
++        if ((i === 2 || i === 3) && k >= 1 && k <= 8 && !(i === 2 && (k === 1 || k === 8))) continue;
++        var p = arc(k), q = arc(k + 1), c = tint[Math.floor(rnd() * 7)], ln = Math.hypot(q[0] - p[0], q[1] - p[1]);
++        b.add('box', x + sx * (i + 0.5) * s, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, s - 0.6, 0.2, ln - 0.3, c[0], 'glass', c[1], [Math.atan2(-(q[0] - p[0]), q[1] - p[1]), 0, 0]);
++      }
++      for (i = 0; i < 7; i++) for (k = 0; k < n; k++) {
++        if (i === 3 && k >= 2 && k <= 7) continue;
++        p = arc(k); q = arc(k + 1);
++        b.rod([x + sx * i * s, p[0], p[1]], [x + sx * i * s, q[0], q[1]], 0.8, '#f0f4f8');
++      }
++      for (i = 0; i < 2; i++) { p = arc(i ? 8 : 2); b.rod([x + sx * 3 * s, p[0], p[1]], [x + sx * (3 * s + 3), p[0] + 5.5, p[1] + (i ? 3.4 : -3.4)], 0.7, '#f0f4f8'); }
++    },
+     // one of the other islands, its own orchard lit
+     isle: function (b, x, y, z, s, f, rnd, which, kiln) {
+       var k, w, greys = ['#5a4a78', '#6a588c', '#7c68a2'];
+@@ -610,7 +707,8 @@
+     }
+   };
+   var SOWN = ['bubble', 'pane', 'icicle', 'willow', 'palm', 'posy', 'tuft', 'crystal', 'basket', 'fish', 'shards', 'drops', 'splash', 'lotus', 'rushes',
+-              'mother', 'beads', 'lamps', 'wares', 'isle', 'volcano'];
++              'mother', 'beads', 'lamps', 'wares', 'isle', 'volcano', 'stump', 'drips', 'pebbles',
++              'rail', 'lamp', 'bulb', 'label', 'barrow', 'glaze', 'vault'];
+ 
+   /* The whole bed, grown: ``sown`` is the map's list, a line for each --
+      [kind, x, y, z, size, glass, which, ...its own]. */
+@@ -618,7 +716,7 @@
+     var bed = new Bed();
+     for (var i = 0; i < sown.length; i++) {
+       var q = sown[i], fn = GROW[SOWN[q[0]]];
+-      if (fn) fn(bed, q[1], q[2], q[3], q[4], FAM[q[5]] || FAM[0], seeded(q[6] + i * 0.37 + 1), q[6], q[7], q[8], q[9], q[10]);
++      if (fn) fn(bed, q[1], q[2], q[3], q[4], FAM[q[5]] || FAM[0], seeded(q[6] + i * 0.37 + 1), q[6], q[7], q[8], q[9], q[10], q[11], q[12]);
+     }
+     return bed.parts;
+   }

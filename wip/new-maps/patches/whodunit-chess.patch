@@ -1,0 +1,23 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..f85e441 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1576,6 +1576,18 @@
+     inked(ctx, poly([[56, 120], [42, 116], [52, 105]]), WD_BLUE, 3);
+   });
+ 
++  emblem('em_wd_chess_clock', function (ctx) {
++    // a chess clock, one plunger down and a flag about to fall
++    inked(ctx, function (g) { g.rect(28, 26, 24, 16); }, WD_RED, 5);
++    inked(ctx, function (g) { g.rect(76, 34, 24, 8); }, CREAM, 5);
++    inked(ctx, poly([[14, 42], [114, 42], [114, 96], [106, 104], [22, 104], [14, 96]]), WD_GOLD);
++    inked(ctx, circlePath(40, 72, 21), CREAM, 5);
++    inked(ctx, circlePath(88, 72, 21), '#3a3a46', 5);
++    stroked(ctx, function (g) { g.moveTo(40, 72); g.lineTo(40, 57); g.moveTo(40, 72); g.lineTo(50, 78); }, INK, 5);
++    stroked(ctx, function (g) { g.moveTo(88, 72); g.lineTo(88, 56); g.moveTo(88, 72); g.lineTo(80, 64); }, CREAM, 5);
++    inked(ctx, poly([[88, 54], [104, 58], [90, 64]]), WD_RED, 3);
++  });
++
+   // ---- end chess
+ 
+   // ---- whodunit: onair

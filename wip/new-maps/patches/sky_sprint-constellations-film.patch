@@ -1,0 +1,40 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..3676460 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1703,6 +1703,35 @@
+ 
+   // ---- sky_sprint: constellations
+ 
++  emblem('em_ss_cn_heart', function (ctx) {
++    // the path by heart: a heart of night sky, the way through it drawn star to star
++    var star = function (x, y, r, c) {
++      var pts = [];
++      for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4, q = i % 2 ? r * 0.34 : r; pts.push([x + Math.sin(a) * q, y - Math.cos(a) * q]); }
++      inked(ctx, poly(pts), c, 3);
++    };
++    inked(ctx, function (g) {
++      g.moveTo(64, 110); g.bezierCurveTo(8, 74, 10, 22, 40, 20); g.quadraticCurveTo(58, 20, 64, 38);
++      g.quadraticCurveTo(70, 20, 88, 20); g.bezierCurveTo(118, 22, 120, 74, 64, 110); g.closePath();
++    }, '#3a4ec8');
++    stroked(ctx, function (g) { g.moveTo(34, 42); g.lineTo(50, 60); g.lineTo(42, 78); g.lineTo(64, 86); g.lineTo(78, 64); g.lineTo(94, 44); }, '#ffd86a', 4);
++    [[34, 42, 9], [50, 60, 7], [42, 78, 7], [64, 86, 8], [78, 64, 7], [94, 44, 11]].forEach(function (q, i) { star(q[0], q[1], q[2], i === 5 ? '#ffd86a' : CREAM); });
++  });
++
++  emblem('em_ss_cn_dust', function (ctx) {
++    // a falling star come down in a drift of its own dust, and a running shoe going through it
++    stroked(ctx, function (g) { g.moveTo(110, 12); g.lineTo(76, 44); g.moveTo(118, 28); g.lineTo(84, 56); g.moveTo(96, 8); g.lineTo(66, 34); }, '#ffd86a', 5);
++    inked(ctx, function (g) { g.ellipse(60, 98, 48, 13, 0, 0, Math.PI * 2); }, '#38f0dc');
++    var pts = [];
++    for (var i = 0; i < 10; i++) { var a = i * Math.PI / 5 - 0.3, r = i % 2 ? 13 : 32; pts.push([58 + Math.sin(a) * r, 64 - Math.cos(a) * r]); }
++    inked(ctx, poly(pts), '#ffd86a');
++    inked(ctx, circlePath(50, 60, 3.6), INK, 1); inked(ctx, circlePath(66, 60, 3.6), INK, 1);
++    stroked(ctx, function (g) { g.arc(58, 66, 7, 0.3, Math.PI - 0.3); }, INK, 3);
++    [[20, 88], [34, 104], [58, 106], [82, 102], [98, 92], [104, 74], [14, 70]].forEach(function (q, k) {
++      inked(ctx, poly([[q[0], q[1] - 6], [q[0] + 2, q[1] - 2], [q[0] + 6, q[1]], [q[0] + 2, q[1] + 2], [q[0], q[1] + 6], [q[0] - 2, q[1] + 2], [q[0] - 6, q[1]], [q[0] - 2, q[1] - 2]]), k % 2 ? CREAM : '#ffd86a', 2);
++    });
++  });
++
+   // ---- end constellations
+ 
+   // ---- plunder_bay: bathtub

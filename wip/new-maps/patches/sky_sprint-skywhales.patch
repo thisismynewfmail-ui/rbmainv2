@@ -1,0 +1,46 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..eca4576 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1679,6 +1679,41 @@
+ 
+   // ---- sky_sprint: skywhales
+ 
++  emblem('em_ss_whales', function (ctx) {
++    // a calf going by with somebody on its back, blowing for the fun of it
++    stroked(ctx, function (g) { g.moveTo(88, 46); g.quadraticCurveTo(86, 30, 74, 26); g.moveTo(92, 46); g.quadraticCurveTo(94, 28, 108, 26); }, '#8ad8ff', 6);
++    inked(ctx, poly([[20, 40], [34, 52], [44, 64], [34, 72], [22, 62], [8, 60], [10, 48], [18, 50]]), '#3f74ab', 5);
++    inked(ctx, function (g) {
++      g.moveTo(36, 62); g.lineTo(52, 50); g.lineTo(104, 50); g.lineTo(118, 64); g.lineTo(118, 78); g.lineTo(104, 92); g.lineTo(60, 92);
++      g.lineTo(44, 80); g.closePath();
++    }, '#4f88bf', 6);
++    inked(ctx, poly([[64, 90], [76, 78], [118, 78], [104, 92], [70, 96]]), '#ffe4c2', 4);
++    stroked(ctx, function (g) { g.moveTo(84, 79); g.lineTo(80, 94); g.moveTo(96, 79); g.lineTo(93, 93); }, '#f0b888', 3);
++    inked(ctx, circlePath(100, 66, 5), CREAM, 4);
++    inked(ctx, poly([[66, 84], [84, 86], [70, 108], [58, 106]]), '#3f74ab', 4);
++    inked(ctx, function (g) { g.rect(60, 34, 12, 17); }, SS_RED, 4);
++    inked(ctx, function (g) { g.rect(60, 20, 12, 12); }, SS_GOLD, 4);
++    stroked(ctx, function (g) { g.moveTo(58, 40); g.lineTo(46, 28); g.moveTo(74, 40); g.lineTo(80, 34); }, SS_GOLD, 5);
++  });
++
++  emblem('em_ss_swallowed', function (ctx) {
++    // the Old One with his mouth open, and a racer going in head first
++    inked(ctx, function (g) {
++      g.moveTo(20, 46); g.lineTo(34, 22); g.lineTo(94, 22); g.lineTo(108, 46); g.lineTo(108, 92); g.lineTo(94, 108); g.lineTo(34, 108);
++      g.lineTo(20, 92); g.closePath();
++    }, '#35538f', 7);
++    inked(ctx, poly([[30, 54], [98, 54], [98, 92], [88, 100], [40, 100], [30, 92]]), '#8a2440', 5);
++    inked(ctx, poly([[42, 99], [46, 84], [64, 78], [82, 84], [86, 99]]), '#ff9aa8', 4);
++    for (var i = 0; i < 7; i++) inked(ctx, poly([[32 + i * 9.4, 54], [40 + i * 9.4, 54], [36 + i * 9.4, 66 + (i % 2) * 5]]), '#f0d49a', 3);
++    inked(ctx, circlePath(36, 38, 7), SS_GOLD, 4);
++    inked(ctx, circlePath(92, 38, 7), SS_GOLD, 4);
++    ctx.fillStyle = INK; ctx.fillRect(34, 34, 4, 9); ctx.fillRect(90, 34, 4, 9);
++    // (feet last)
++    stroked(ctx, function (g) { g.moveTo(66, 74); g.lineTo(78, 56); g.moveTo(60, 70); g.lineTo(66, 52); }, '#3a8ae8', 8);
++    inked(ctx, poly([[52, 74], [66, 66], [74, 78], [60, 88]]), SS_RED, 4);
++    stroked(ctx, function (g) { g.moveTo(84, 48); g.lineTo(96, 12); g.moveTo(72, 44); g.lineTo(78, 8); }, CREAM, 4);
++  });
++
+   // ---- end skywhales
+ 
+   // ---- sky_sprint: owls

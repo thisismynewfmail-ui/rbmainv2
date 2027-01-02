@@ -88,11 +88,18 @@ GAMES = {
 # Every event world (app/models/event_worlds/) strikes its badges on a plate
 # of its own -- a family with a ``mesh`` from static/js/engine/shapes.js --
 # and lists them under its own name.
+from . import areas as _areas  # noqa: E402
 from . import event_worlds as _event_worlds  # noqa: E402
+from . import worlds as _worlds  # noqa: E402
 
 for _module in _event_worlds.modules():
     FAMILIES[_module.FAMILY[0]] = dict(_module.FAMILY[1])
     GAMES[_module.WORLD["id"]] = _module.WORLD["name"]
+
+
+# how many maps the two worlds that are not event worlds roll between
+_RELAY_MAPS = len(_worlds.RELAY_AREAS)
+_LL_PLACES = len(_worlds.WORLDS_BY_ID["last_light"]["areas"])
 
 
 def _badge(badge_id: str, name: str, game: str, stat: str, thresholds: List[int],
@@ -152,7 +159,7 @@ BADGES_LIST: List[Dict[str, Any]] = [
            "Scored the capture that settled a round in sudden death.",
            "em_hourglass", "cog", "deciding captures"),
     _badge("br_cartographer", "Cartographer", "blackout_relay", "br_maps",
-           [1, 4, 8, 12, 16, 24],
+           _areas.ladder([1, 4, 8, 12, 20], _RELAY_MAPS),
            ["Map Reader", "Surveyor", "Pathfinder", "Wayfarer", "Globetrotter",
             "Master of the Rotation"],
            "Won a round of Blackout Relay on each of the maps in its rotation.",
@@ -213,9 +220,10 @@ BADGES_LIST: List[Dict[str, Any]] = [
            "Cleared wave 10 or later without going down once.",
            "em_shield", "shield", "flawless waves"),
     _badge("ll_grand_tour", "Grand Tour", "last_light", "ll_areas",
-           [1, 2, 3, 4],
-           ["Day Tripper", "Wanderer", "Road Warrior", "Grand Tourist"],
-           "Cleared wave 5 in each of Last Light's four areas.",
+           _areas.ladder([1, 2, 3, 4, 12], _LL_PLACES),
+           ["Day Tripper", "Wanderer", "Road Warrior", "Grand Tourist", "County Legend",
+            "Every Light in Harrow"],
+           "Cleared wave 5 in each of Last Light's places.",
            "em_compass", "shield", "areas"),
 
     # ------------------------------------------------------ crates and events

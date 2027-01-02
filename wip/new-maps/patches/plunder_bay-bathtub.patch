@@ -1,0 +1,38 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 70749bb..dcb484a 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1593,6 +1593,33 @@
+ 
+   // ---- plunder_bay: bathtub
+ 
++  emblem('em_pb_bubble', function (ctx) {
++    // a treasure chest riding home inside a bubble, suds under it
++    inked(ctx, circlePath(64, 58, 46), '#9ae6ff', 7);
++    stroked(ctx, function (g) { g.arc(64, 58, 37, -2.7, -1.9); }, '#ffffff', 7);
++    stroked(ctx, function (g) { g.arc(64, 58, 37, 0.3, 1.0); }, '#ffb0e4', 6);
++    inked(ctx, function (g) { g.rect(38, 56, 52, 27); }, '#a8622e', 6);
++    inked(ctx, function (g) { g.moveTo(38, 56); g.quadraticCurveTo(40, 36, 64, 36); g.quadraticCurveTo(88, 36, 90, 56); g.closePath(); }, '#c87a3a', 6);
++    inked(ctx, function (g) { g.rect(57, 50, 14, 15); }, '#ffcf3a', 4);
++    inked(ctx, circlePath(28, 103, 11), CREAM, 5);
++    inked(ctx, circlePath(100, 103, 11), CREAM, 5);
++    inked(ctx, circlePath(52, 108, 12), '#ffffff', 5);
++    inked(ctx, circlePath(77, 109, 11), '#ffffff', 5);
++  });
++
++  emblem('em_pb_pop', function (ctx) {
++    // a cutlass going through a bubble, and what is left of the bubble
++    stroked(ctx, function (g) { g.arc(66, 62, 38, 0.5, 2.3); }, '#9ae6ff', 9);
++    stroked(ctx, function (g) { g.arc(66, 62, 38, 2.9, 4.3); }, '#9ae6ff', 9);
++    stroked(ctx, function (g) { g.arc(66, 62, 38, 4.9, 6.1); }, '#ffb0e4', 9);
++    [[16, 30], [112, 26], [108, 100], [64, 12], [20, 92]].forEach(function (q, k) {
++      inked(ctx, circlePath(q[0], q[1], k % 2 ? 6 : 8), k % 2 ? '#ffb0e4' : '#9ae6ff', 4);
++    });
++    inked(ctx, function (g) { g.moveTo(30, 88); g.quadraticCurveTo(64, 74, 100, 26); g.quadraticCurveTo(94, 70, 42, 100); g.closePath(); }, CREAM, 6);
++    inked(ctx, poly([[22, 84], [42, 104], [36, 110], [16, 90]]), '#ffcf3a', 5);
++    stroked(ctx, function (g) { g.moveTo(26, 100); g.lineTo(14, 112); }, '#a8622e', 10);
++  });
++
+   // ---- end bathtub
+ 
+   // ---- plunder_bay: inkwell

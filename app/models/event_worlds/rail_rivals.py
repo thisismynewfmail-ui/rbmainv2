@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from .. import areas as _areas
+
 WORLD: Dict[str, Any] = {
     "id": "rail_rivals",
     # the day it opened (the home page's "Newest added")
@@ -36,7 +38,8 @@ WORLD: Dict[str, Any] = {
         "Summit, the through freight at Thunder Junction, the zig-zag points "
         "of Cloud Tea Zigzag, the bushfires of the Red Centre, the chain ferries "
         "of Bayou Fifolet, Fire Mountain's lava diverter, the Neon Night Market's dragon dance, the Highland "
-        "coos on the line at Glenmorrow Viaduct and more."),
+        "coos on the line at Glenmorrow Viaduct and more."
+        + _areas.listed(_areas.happens("rail_rivals"), " On the newest lines, ", ".")),
     "max_players": 16,
     "team_count": 2,
     "mode": "payload_race",
@@ -47,7 +50,7 @@ WORLD: Dict[str, Any] = {
     "game_scripts": ["/static/js/worlds/rail_rivals_rigs.js", "/static/js/worlds/rail_rivals.js",
                      "/static/js/worlds/rail_rivals_lines.js"],
     "features": ["16 players", "Payload race", "Brake levers", "Coal boosts",
-                 "Depot respawns", "17 rotating railroads", "A twist on every line"],
+                 "Depot respawns", "%(n)d rotating railroads", "A twist on every line"],
     "areas": [
         {"id": "dustbowl", "name": "Dustbowl Gulch",
          "blurb": "A gold town at the mouth of a red canyon. The lines cross "
@@ -187,6 +190,11 @@ FAMILY = ("horseshoe", {
     "face_y": 0.04, "stripes": [],
 })
 
+# the railroads that bring all their own files (app/models/areas/rail_rivals/)
+WORLD["areas"] += _areas.entries("rail_rivals")
+WORLD["features"] = [f % {"n": len(WORLD["areas"])} if "%" in f else f
+                     for f in WORLD["features"]]
+
 # the Every Line ladder: the old badge's four rungs (one to four railroads),
 # then half of them and all of them
 _EVERY_LINE = [1, 2, 3, 4] + \
@@ -314,6 +322,7 @@ BADGES: List[Tuple[Any, ...]] = [
      ["Herd Laddie", "Drover", "Cattleman", "Coo Whisperer", "Laird of the Glen"],
      "Shooed a herd of Highland coos off your company's line at Glenmorrow Viaduct.",
      "em_rr_coo", "herds shooed"),
+    *_areas.badges("rail_rivals"),
     # (the id is the old "Four Lines" badge's: it counts every railroad now,
     # keeping the four rungs it had so that nobody loses a rank)
     ("rr_four_lines", "Every Line", "rr_areas", _EVERY_LINE,
@@ -392,6 +401,7 @@ SPEECH: List[Tuple[str, str, int, str]] = [
      "Fire Mountain: somebody swings the diverter's gate while the volcano is erupting."),
     ("rr_lava_hit", "Lava on the line", 40,
      "Fire Mountain: the lava runs across a company's line in front of its cart."),
+    *_areas.speech("rail_rivals"),
 ]
 
 
@@ -640,9 +650,7 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         if mine:
             return ("%s's lava is across the other line." % by, "ally")
         return ("Lava is running across a line.", "neutral")
-    if kind == "round_end" and event.get("world") == WORLD["id"]:
-        return None
-    return None
+    return _areas.describe("rail_rivals", kind, event, name, team)
 
 
 CANNED: Dict[Tuple[str, str], List[str]] = {
@@ -732,6 +740,7 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("rr_lava_hit", "actor"): ["lava on their line lol", "melted", "gg"],
     ("rr_lava_hit", "victim"): ["LAVA", "our line is lava", "swing it", "ugh"],
     ("rr_lava_hit", "ally"): ["nice", "lava lol", "push push"],
+    **_areas.canned("rail_rivals"),
 }
 
 # ----------------------------------------------------------------- the bots
@@ -794,7 +803,7 @@ PERSONA_TIES: List[Tuple[str, str]] = [
 ]
 PERSONA_TAG = {"id": "rail_fan", "label": "Rail fan",
                "prompt": "Loves Rail Rivals and anything with rails; knows every lever, "
-                         "depot and twist on the four lines.",
+                         "depot and twist on every line.",
                "weight": 0.9, "fx": {"w_rail_rivals": 2.4, "objective": 0.06}}
 PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, the "
           "Crimson Line (red team) and the Bluebird Express (blue team), each push an "
@@ -802,7 +811,7 @@ PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, 
           "there wins. Standing next to your cart pushes it; an enemy next to it stops "
           "it (contested). Brake levers beside the tracks lock a cart until its own "
           "team releases them; coal from the heaps makes a cart run fast; every depot "
-          "a cart passes moves its team's respawn up the line. There are seventeen "
+          "a cart passes moves its team's respawn up the line. There are %d "
           "railroads and each has a twist: Dustbowl Gulch's signal tower, Silverpine "
           "Pass's snowdrifts, Redrock Mesa's lift bridges over the gorge, Lantern "
           "Deep's firedamp, the freight, the stampede, the gushers, the unfinished rails, "
@@ -810,8 +819,10 @@ PROMPT = ("Rail Rivals is a payload race on BLOCKHAVEN: two railroad companies, 
           "other lot), Red Centre's bushfires, fought with firebreak tanks and drip "
           "torches, Bayou Fifolet's chain ferries, wound across from the winch houses, "
           "Fire Mountain's lava, sent across one line or the other at the diverter, and the Neon Night "
-          "Market's dragon dance, started down Dragon Avenue with a festival gong, and Glenmorrow Viaduct's Highland coos, shooed off the line. Players talk in short bursts: 'push', 'on the cart', "
-          "'contest', 'brakes!', 'release it', 'coal', 'bridge up', 'gas'.")
+          "Market's dragon dance, started down Dragon Avenue with a festival gong, and Glenmorrow "
+          "Viaduct's Highland coos, shooed off the line%s. Players talk in short bursts: 'push', "
+          "'on the cart', 'contest', 'brakes!', 'release it', 'coal', 'bridge up', 'gas'.") % (
+              len(WORLD["areas"]), _areas.listed(_areas.said("rail_rivals"), ", and "))
 HISTORY = {"kills": 0.85, "deaths": 0.85, "round_minutes": 5.5, "win": 0.48}
 
 

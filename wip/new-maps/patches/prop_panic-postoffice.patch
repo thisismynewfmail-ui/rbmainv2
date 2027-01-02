@@ -1,0 +1,34 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..7fb3eef 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1496,7 +1496,28 @@
+   // ---- end magnet
+ 
+   // ---- prop_panic: postoffice
+-
++  emblem('em_pp_firstclass', function (ctx) {
++    // a parcel on two quick legs, its label ticked
++    inked(ctx, circlePath(64, 64, 50), '#2f55c8');
++    [[20, 50], [14, 64], [20, 78]].forEach(function (p) { stroked(ctx, function (g) { g.moveTo(p[0], p[1]); g.lineTo(p[0] + 16, p[1]); }, CREAM, 5); });
++    stroked(ctx, function (g) { g.moveTo(54, 86); g.lineTo(44, 98); g.lineTo(52, 106); }, INK, 7);
++    stroked(ctx, function (g) { g.moveTo(78, 86); g.lineTo(92, 92); g.lineTo(88, 104); }, INK, 7);
++    inked(ctx, poly([[38, 38], [98, 34], [102, 84], [42, 88]]), '#d8a05c');
++    inked(ctx, poly([[62, 36.5], [72, 35.8], [76, 85.6], [66, 86.4]]), '#fff0d2', 3);
++    inked(ctx, poly([[40, 58], [100, 54], [101, 62], [41, 66]]), '#fff0d2', 3);
++    inked(ctx, circlePath(70, 60, 15), '#d8281f', 4);
++    stroked(ctx, function (g) { g.moveTo(62, 60); g.lineTo(68, 67); g.lineTo(79, 53); }, '#ffffff', 6);
++  });
++  emblem('em_pp_returned', function (ctx) {
++    // an envelope turned back: RETURNED, in red, across the lot
++    inked(ctx, circlePath(64, 64, 50), '#17808a');
++    inked(ctx, poly([[20, 42], [108, 42], [108, 94], [20, 94]]), '#fffaf0');
++    stroked(ctx, function (g) { g.moveTo(20, 42); g.lineTo(64, 74); g.lineTo(108, 42); }, INK, 5);
++    inked(ctx, poly([[14, 66], [36, 48], [36, 58], [96, 58], [96, 74], [36, 74], [36, 84]]), '#d8281f', 5);
++    inked(ctx, circlePath(98, 88, 13), '#f2c84a', 4);
++    stroked(ctx, function (g) { g.moveTo(93, 83); g.lineTo(103, 93); }, INK, 5);
++    stroked(ctx, function (g) { g.moveTo(103, 83); g.lineTo(93, 93); }, INK, 5);
++  });
+   // ---- end postoffice
+ 
+   // ---- prop_panic: penguins

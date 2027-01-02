@@ -29,6 +29,12 @@
      weather 'rain' | 'snow' | 'embers' | 'fireflies' | 'dust' | 'leaves' | 'sparkle'
      night   lit windows and lamps in the backdrop
      sig     function (K, B, S, at) for the hand-built signature pieces
+     finish  the same, run last: everybody in place, the camera framed
+     shot    this map's own direction (centre, skip, slots, camera, count,
+             blast: Scene.direct); direct: function (S, shot, opts) in place
+             of the world's altogether
+     look    {worldLight, worldSaturation, aperture, cfg} for the render
+     seed    any other number deals the cast and the dressing again
      abyss   {col, y}: open sky far below a course hung in the sky
      clouds, cloudY, cloudSpread, cloudK, cloudCol, balloons, birds, moon,
      stars   the sky's own things
@@ -446,6 +452,14 @@
     if (rc.weather) weather(S, rc.weather, r, gy);
   }
 
+  /* The recipe's finishing touches, with everybody in place and the camera
+     framed: whatever has to know where the faces are (S.blastSpot,
+     S.clearOf, S.inFrame), one more thing in the sky. */
+  function finish(S, rc) {
+    rc.finish(K, new K.Builder(S.env.parts), S,
+              { centre: (S.heroCentre || S.camera.target).slice(), y: S.groundY, base: S.base, r: K.rng((S.seed || 1) + 155) });
+  }
+
   function weather(S, kind, r, gy) {
     var cam = S.camera, eye = cam.eye;
     var fwd = R.norm(R.sub(cam.target, eye));
@@ -472,5 +486,5 @@
     }
   }
 
-  global.SetExpand = { ground: ground, world: world, groundAt: groundAt, lowestBase: lowestBase, KINDS: KINDS, TALL: TALL };
+  global.SetExpand = { ground: ground, world: world, finish: finish, groundAt: groundAt, lowestBase: lowestBase, KINDS: KINDS, TALL: TALL };
 })(window);

@@ -1,0 +1,41 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..0fd04d7 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1711,6 +1711,36 @@
+ 
+   // ---- plunder_bay: inkwell
+ 
++  emblem('em_pb_quill', function (ctx) {
++    // a quill that has just drawn an X, the ink still running off it
++    inked(ctx, poly([[14, 70], [60, 58], [112, 68], [106, 112], [60, 104], [20, 114]]), '#f6ead0');
++    stroked(ctx, function (g) { g.moveTo(34, 78); g.lineTo(62, 100); g.moveTo(62, 76); g.lineTo(34, 102); }, PB_RED, 8);
++    inked(ctx, function (g) { g.ellipse(41, 110, 4, 6, 0, 0, Math.PI * 2); }, '#2b2833', 3);
++    inked(ctx, function (g) {
++      g.moveTo(66, 84); g.quadraticCurveTo(62, 52, 84, 26); g.quadraticCurveTo(98, 10, 114, 10);
++      g.quadraticCurveTo(118, 34, 102, 54); g.quadraticCurveTo(90, 70, 74, 74); g.closePath();
++    }, '#2f9a90');
++    stroked(ctx, function (g) { g.moveTo(66, 84); g.quadraticCurveTo(80, 48, 108, 18); }, CREAM, 3);
++    [[82, 42, 98, 46], [90, 32, 106, 34], [76, 56, 90, 60]].forEach(function (l) {
++      stroked(ctx, function (g) { g.moveTo(l[0], l[1]); g.lineTo(l[2], l[3]); }, '#1f6f68', 2);
++    });
++    inked(ctx, poly([[60, 92], [64, 76], [73, 80]]), PB_GOLD, 4);
++  });
++
++  emblem('em_pb_nib', function (ctx) {
++    // a steel nib snapped across, a cutlass through the break, ink flying
++    [[24, 30, 7], [100, 92, 9], [108, 40, 5], [30, 98, 6], [64, 14, 5]].forEach(function (c) {
++      inked(ctx, circlePath(c[0], c[1], c[2]), '#2b2833', 3);
++    });
++    inked(ctx, poly([[46, 20], [82, 20], [86, 50], [72, 58], [60, 50], [42, 56]]), '#b8bec6');
++    stroked(ctx, function (g) { g.moveTo(64, 24); g.lineTo(64, 42); }, '#5a5e66', 3);
++    inked(ctx, circlePath(64, 44, 4), '#2b2833', 2);
++    inked(ctx, poly([[44, 70], [60, 64], [72, 72], [84, 66], [64, 114]]), '#9aa2ac');
++    stroked(ctx, function (g) { g.moveTo(64, 78); g.lineTo(64, 100); }, '#2b2833', 3);
++    inked(ctx, function (g) { g.moveTo(16, 78); g.quadraticCurveTo(62, 74, 110, 48); g.quadraticCurveTo(72, 66, 20, 64); g.closePath(); }, CREAM, 5);
++    inked(ctx, function (g) { g.rect(8, 64, 14, 18); }, PB_GOLD, 4);
++  });
++
+   // ---- end inkwell
+ 
+   // ---- plunder_bay: toadstool

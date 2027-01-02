@@ -5,6 +5,8 @@ Needs no server::
 
     python3 tools/relaytests.py                 # everything, every map
     python3 tools/relaytests.py substation      # one map's play test
+    python3 tools/relaytests.py --solo stepwells   # one map built and tested on its own:
+                                                # its catalogue, geometry, walk and play
     python3 tools/relaytests.py --only catalogue,map
 
 ``catalogue``  the world page's list of maps matches the maps package, and
@@ -74,15 +76,17 @@ def _patch(clock):
 
 
 # ================================================================ catalogue
-def test_catalogue() -> None:
+def test_catalogue(solo_maps: List[str]) -> None:
     from app.models import worlds
-    from app.game.maps.relay import areas as order
-    world = worlds.get("blackout_relay")
+    from app.game.maps import relay
+    world = dict(worlds.get("blackout_relay"))
     listed = [a["id"] for a in world.get("areas") or []]
-    built = ["ironvale"] + [a for a, _ in order.ORDER]
+    built = relay.map_ids()
     check("catalogue: the world page lists every map in the rotation, in order",
           listed == built, "%s vs %s" % (listed, built))
-    names = {a: n for a, n in order.ORDER}
+    names = {entry[0]: entry[2] for entry in relay.AREAS}
+    if solo_maps:
+        world["areas"] = [a for a in world["areas"] if a["id"] in solo_maps]
     check("catalogue: the names agree",
           all(names.get(a["id"], a["name"]) == a["name"] for a in world["areas"]))
     check("catalogue: every map has a blurb, a target and a length",
@@ -109,7 +113,6 @@ def test_catalogue() -> None:
         if area["id"] != "ironvale":
             check("catalogue: a thumbnail for %s" % area["name"], area["thumb"] in cards)
     # every moving thing a map names is one the client knows how to draw
-    from app.game.maps import relay
     scripts = "".join(open(os.path.join(ROOT, u.lstrip("/"))).read()
                       for u in world.get("game_scripts") or [])
     kinds = set(re.findall(r"""Rigs\.register\(\s*['"]([a-z0-9_]+)['"]""", scripts))
@@ -178,9 +181,9 @@ def run_map(area: str, seconds: float, bots: int = 14, seed: int = 5) -> Dict[st
         for n in range(int(seconds / engine.TICK_DT)):
             clock.t += engine.TICK_DT
             person.last_message = clock.t
-            began = time.perf_counter()
+            began = time.thread_time()          # its own work, however busy the machine
             inst.tick()
-            worst = max(worst, time.perf_counter() - began)
+            worst = max(worst, time.thread_time() - began)
             if n % 10 == 0:
                 for brain in inst.bots.brains.values():
                     p = brain.p
@@ -426,18 +429,25 @@ def main(argv: List[str]) -> int:
     parser.add_argument("maps", nargs="*")
     parser.add_argument("--seconds", type=float, default=150.0)
     parser.add_argument("--fast", action="store_true", help="skip the route walk")
-    parser.add_argument("--only", default="catalogue,map,walk,play,rotate,sleep")
+    parser.add_argument("--only", default="")
+    parser.add_argument("--solo", action="store_true",
+                        help="build and test only the maps named")
     args = parser.parse_args(argv[1:])
     sys.argv = [sys.argv[0]]
+    if args.solo:
+        from app.game.maps import solo
+        os.environ[solo.ENV] = ",".join(args.maps)
     import tools.bottests as bottests
     bottests.isolate()
-    from app.game.maps.relay import areas as order
-    groups = set(args.only.split(","))
-    maps = args.maps or ["ironvale"] + [a for a, _ in order.ORDER]
+    from app.game.maps import relay
+    # (a rotation of one does not rotate)
+    groups = set((args.only or ("catalogue,map,walk,play" if args.solo else
+                                "catalogue,map,walk,play,rotate,sleep")).split(","))
+    maps = args.maps or relay.map_ids()
     print("=" * 74)
     print("Blackout Relay")
     if "catalogue" in groups:
-        test_catalogue()
+        test_catalogue(args.maps if args.solo else [])
     if "map" in groups:
         test_map(routes=not args.fast)
     if "walk" in groups:

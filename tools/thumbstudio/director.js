@@ -29,16 +29,30 @@
     var m = null;
     w.maps.forEach(function (x) { if (x.id === shotId) m = x; });
     if (!m) throw new Error('unknown map ' + worldId + ':' + shotId);
-    return { world: w, id: m.id, kind: m.kind, script: m.script, map: m };
+    return { world: w, id: m.id, kind: m.kind, script: m.script, set: m.set || '', map: m };
   }
 
+  /* The world's scripts, the map's own, and the map's set when that is a
+     file of its own (sets/<world>/<map>.js) -- asked for shot by shot, so a
+     mistake in one map's file spoils no other's picture. */
   function loadScripts(shot) {
     var list = [];
-    if (shot.world.card.script) list.push(shot.world.card.script);
-    if (shot.script && list.indexOf(shot.script) < 0) list.push(shot.script);
-    return list.reduce(function (p, url) {
+    [shot.world.card.script].concat(shot.world.rigs || [], [shot.script]).forEach(function (url) {
+      if (url && list.indexOf(url) < 0) list.push(url);
+    });
+    var loaded = list.reduce(function (p, url) {
       return p.then(function () { return Thumbs.loadScript(url).catch(function () {}); });
     }, Promise.resolve());
+    return loaded.then(function () {
+      if (shot.map && shot.script !== shot.world.card.script && !Thumbs.worldScenes[shot.kind]) {
+        throw new Error('no diorama: ' + shot.script + " does not say Thumbs.registerWorld('" + shot.kind + "', ...)");
+      }
+      return shot.set ? Thumbs.loadScript(shot.set) : null;
+    }).then(function () {
+      if (shot.set && !((global.SetRecipes || {})[shot.world.id] || {})[shot.id]) {
+        throw new Error(shot.set + ' does not set SetRecipes.' + shot.world.id + '.' + shot.id);
+      }
+    });
   }
 
   // ------------------------------------------------------------ the set
@@ -390,6 +404,69 @@
     return parts;
   };
 
+  // ================================================================ the map's own rigs
+  /* A pen like the game's (static/js/game/rigs.js) that writes what it draws
+     into the set, for the map's moving scenery and its people:
+       S.pen(function (pen, t) {
+         Mannequin.draw(pen, Rigs.frame([4, 0, 12], 1.6), { hat: 'tophat', ra: -2.4 });
+       });                                                                  */
+  Scene.prototype.pen = function (draw, t) {
+    var parts = this.env.parts, MATERIAL = ['', 'metal', 'neon', 'glass', 'grass'];
+    var from = parts.length;
+    var pen = new Rigs.Pen({
+      push: function (q) { parts.push(Object.assign({ set: 1 }, q)); },
+      pushRaw: function (kind, x, y, z, rx, ry, rz, sx, sy, sz, colour, a, studs, material, glow, decal, wrapped) {
+        parts.push({ t: kind, p: [x, y, z], r: [rx || 0, ry || 0, rz || 0], s: [sx, sy, sz], set: 1,
+                     c: '#' + colour.map(function (v) {
+                       return ('0' + Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16)).slice(-2);
+                     }).join(''),
+                     a: a === undefined ? 1 : a, st: studs ? 1 : 0, m: MATERIAL[material] || '',
+                     glow: glow || 0, decSlot: decal || null, dw: wrapped ? 1 : 0 });
+      },
+      queueTag: function () {}
+    });
+    pen.near = true;
+    pen.eye = null;
+    draw(pen, t === undefined ? 1000 : t);
+    return parts.slice(from);
+  };
+  /* One of the map's rigs, as the game draws it: ``kind`` and ``spec`` as
+     the map places it (spec.p in the set's own coordinates).
+       o.t       the clock it is caught at (seconds; it starts at 0)
+       o.settle  seconds of its life run up to then (4)
+       o.events  [[seconds before, kind, msg]]: what happened to it
+       o.ctx     what it sees of the game (players(), flagSpots() ...)     */
+  Scene.prototype.rig = function (kind, spec, o) {
+    o = o || {};
+    var t = o.t === undefined ? 1000 : o.t, settle = o.settle === undefined ? 4 : o.settle;
+    var ctx = Object.assign({
+      critters: [], players: function () { return []; }, flagSpots: function () { return []; },
+      viewer: function () { return null; }, round: function () { return {}; }, zombies: function () { return []; },
+      wave: function () { return { wave: 3, phase: 'active', left: 0, zleft: 20, alive: 12, lure: false, tank: false }; },
+      sound: function () {}
+    }, o.ctx || {});
+    spec = Object.assign({ kind: kind, p: [0, 0, 0] }, spec || {});
+    if (!Rigs.has(kind)) { console.log('! no rig ' + kind); return []; }
+    var clock = Rigs.clock, rig = Rigs.build({ markers: { extra: { rigs: [spec] } } }, ctx)[0];
+    var events = (o.events || []).slice();
+    if (!rig) return [];
+    try {
+      for (var i = Math.round(settle * 60); i >= 0; i--) {
+        var now = t - i / 60;
+        Rigs.clock = function () { return now; };
+        for (var e = events.length - 1; e >= 0; e--) {
+          if (t - events[e][0] > now) continue;
+          var happened = events.splice(e, 1)[0];
+          Rigs.notify([rig], happened[1], happened[2] || {}, ctx);
+        }
+        if (rig.update) rig.update(1 / 60, now, ctx);
+      }
+      return this.pen(function (pen, at) { pen.blocks = !!rig.blocks; rig.draw(pen, at, ctx); }, t);
+    } finally {
+      Rigs.clock = clock;
+    }
+  };
+
   // ================================================================ poses
   /* The actions a round is made of, as rig specs (Rig.buildAvatar). */
   var Pose = {
@@ -462,15 +539,18 @@
     var skip = this.skipSlots || [];
     return this.env.players.filter(function (p, i) { return skip.indexOf(i) < 0; }).concat(this.moreSlots || []);
   };
-  /* A shot's own direction, by hand (worlds/<world>.js SHOTS[map]):
+  /* A shot's own direction, by hand (the ``shot`` of the map's recipe, or
+     worlds/<world>.js SHOTS[map]):
        centre  where the action is (the hero cluster's middle)
        skip    the set's stand-ins to leave out (their indices)
        slots   more stand-ins: {at, yaw, anim, team}
        camera  frameShot's options (elev, swing, eye/target/fov ...)
        count   how many players in all
-       blast   false for none                                        */
+       blast   false for none
+     and in Last Light, front (how many of the infected are brought in close)
+     and rocket: false.                                              */
   Scene.prototype.direct = function (d) {
-    d = d || {};
+    d = Object.assign({}, d || {}, (this.recipe && this.recipe.shot) || {});
     if (d.centre) this.heroCentre = d.centre;
     if (d.skip) this.skipSlots = d.skip;
     if (d.slots) this.moreSlots = d.slots.map(function (x) {
@@ -756,9 +836,11 @@
      ``elev`` degrees over the action (not under a roof), turned a little
      round it for the view with the most faces and the least in the way,
      then brought in until the cast fills the frame -- never through a wall.
-       opt.elev, opt.swing (degrees), opt.fit, opt.margin, opt.pull,
-       opt.closest/farthest (of the set's distance), opt.eye/target/fov
-       (a hand-set camera: used as is) */
+       opt.az (degrees round the action, 0 = +z), opt.elev (at least),
+       opt.elevExact, opt.elevMax, opt.swing (degrees either way), opt.margin
+       (marginTop, marginBottom), opt.pull, opt.closest (studs), opt.farthest
+       (of the set's distance), opt.horizon, opt.fov, opt.eye/target/fov/
+       shiftY (a hand-set camera: used as is), opt.keep (the set's own) */
   Scene.prototype.frameShot = function (opt) {
     opt = Object.assign({}, opt || {});
     var cam = this.camera;
@@ -1006,7 +1088,8 @@
     g.fillStyle = '#fff';
     var cam = S.camera;
     g.fillText('eye ' + cam.eye.map(function (v) { return v.toFixed(1); }).join(',') + '  target ' +
-               cam.target.map(function (v) { return v.toFixed(1); }).join(',') + '  fov ' + cam.fov, 6, H - 5);
+               cam.target.map(function (v) { return v.toFixed(1); }).join(',') + '  fov ' + cam.fov +
+               (cam.shiftY ? '  shiftY ' + cam.shiftY.toFixed(2) : ''), 6, H - 5);
   }
 
   function seedOf(str) {
@@ -1021,18 +1104,22 @@
     return loadScripts(shot).then(function () {
       hiresAtlas(opts.preview ? 2 : 3);
       var env = capture(shot.kind);
-      var S = new Scene(shot, env, seedOf(worldId + ':' + shotId));
-      S.seed = seedOf(worldId + ':' + shotId + ':set');
-      // the place: this map's set recipe (sets/<world>.js)
+      // the place: this map's set recipe (sets/<world>.js, or a file of its own)
       var recipes = (global.SetRecipes || {})[worldId] || {};
       var rc = recipes[shotId] || recipes._default || null;
+      // (another ``seed`` deals the outfits, the gear and the spots again)
+      var deal = worldId + ':' + shotId + (rc && rc.seed ? ':' + rc.seed : '');
+      var S = new Scene(shot, env, seedOf(deal));
+      S.seed = seedOf(deal + ':set');
       S.recipe = rc;
+      if (rc && rc.look) S.look = Object.assign({}, rc.look);
       if (rc && rc.sky) Object.keys(rc.sky).forEach(function (k) { S.sky[k] = rc.sky[k]; });
       if (rc && rc.centre) S.heroCentre = rc.centre;
       if (rc && global.SetExpand) S.groundY = SetExpand.ground(S, rc);
-      var direct = Direct[worldId];
+      var direct = (rc && rc.direct) || Direct[worldId];
       if (direct) direct(S, shot, opts);
       if (rc && global.SetExpand) SetExpand.world(S, rc);
+      if (rc && rc.finish && global.SetExpand) SetExpand.finish(S, rc);
       if (rc && rc.fog) S.look.cfg = Object.assign({}, S.look.cfg || {}, { fog: { color: Studio.hexLinear(rc.fog.color), start: rc.fog.start || 60, end: rc.fog.end || 700, max: rc.fog.max === undefined ? 0.35 : rc.fog.max } });
       if (opts.debug === 'plan') {
         var hc = S.hero(30).centre;
@@ -1063,7 +1150,13 @@
         sky: L.sky,
         dof: { focus: focusD, aperture: opts.preview ? 0 : (S.look.aperture === undefined ? 3.2 : S.look.aperture),
                maxCoc: opts.preview ? 0 : 6, nearKeep: 0.9 }
-      }, L.cfg, S.look.cfg || {});
+      }, L.cfg);
+      // the recipe's own (look.cfg), on top of what the sky asks for: a
+      // ``grade`` that only says its contrast keeps the rest of the grade
+      Object.keys(S.look.cfg || {}).forEach(function (k) {
+        var v = S.look.cfg[k];
+        cfg[k] = v && typeof v === 'object' && !Array.isArray(v) ? Object.assign({}, cfg[k], v) : v;
+      });
       // an interior lit by its own lamps reads darker than the sky says
       if (rc && rc.exposure) cfg.grade = Object.assign({}, cfg.grade, { exposure: cfg.grade.exposure * rc.exposure });
       studio.render(cfg);

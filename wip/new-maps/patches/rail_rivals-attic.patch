@@ -1,0 +1,39 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 70749bb..4d75a54 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1472,7 +1472,33 @@
+   // ---- end windwagon
+ 
+   // ---- rail_rivals: attic
+-
++  emblem('em_rr_treats', function (ctx) {
++    // a tin of cat treats, shaken: a paw on its label, biscuits flying out
++    [[28, 24, -0.5], [58, 13, 0.2], [94, 20, 0.6]].forEach(function (f) {
++      ctx.save(); ctx.translate(f[0], f[1]); ctx.rotate(f[2]);
++      inked(ctx, function (g) { g.moveTo(-13, 0); g.quadraticCurveTo(0, -11, 10, 0); g.lineTo(18, -7); g.lineTo(18, 7); g.lineTo(10, 0); g.quadraticCurveTo(0, 11, -13, 0); }, '#e8a04a', 4);
++      ctx.restore();
++    });
++    inked(ctx, poly([[30, 42], [98, 42], [92, 114], [36, 114]]), RR_RED);
++    inked(ctx, function (g) { g.rect(26, 36, 76, 13); }, RR_GOLD, 6);
++    inked(ctx, circlePath(64, 82, 22), CREAM, 5);
++    inked(ctx, function (g) { g.ellipse(64, 89, 10, 8, 0, 0, Math.PI * 2); }, '#e8963e', 3);
++    [[50, 78], [59, 69], [70, 69], [79, 78]].forEach(function (d) { inked(ctx, circlePath(d[0], d[1], 4.6), '#e8963e', 3); });
++    stroked(ctx, function (g) { g.moveTo(14, 58); g.lineTo(20, 72); g.moveTo(8, 78); g.lineTo(18, 86); }, CREAM, 5);
++    stroked(ctx, function (g) { g.moveTo(114, 58); g.lineTo(108, 72); g.moveTo(120, 78); g.lineTo(110, 86); }, CREAM, 5);
++  });
++  emblem('em_rr_reddot', function (ctx) {
++    // a laser pen, its dot on the rail, and somebody's paw coming down on it
++    ctx.save(); ctx.translate(96, 26); ctx.rotate(2.36);
++    inked(ctx, function (g) { g.rect(-24, -9, 42, 18); }, RR_BLUE, 6); inked(ctx, function (g) { g.rect(18, -6, 9, 12); }, RR_IRON, 5);
++    inked(ctx, function (g) { g.rect(-12, -14, 12, 6); }, RR_GOLD, 4); ctx.restore();
++    stroked(ctx, function (g) { g.moveTo(76, 47); g.lineTo(44, 84); }, '#ff5a4a', 5);
++    stroked(ctx, function (g) { g.moveTo(8, 108); g.lineTo(120, 108); }, RR_IRON, 7);
++    inked(ctx, circlePath(40, 88, 17), '#ff3a2a', 6); inked(ctx, circlePath(40, 88, 7), '#ffd8c8', 3);
++    inked(ctx, function (g) { g.moveTo(128, 62); g.lineTo(98, 62); g.quadraticCurveTo(70, 66, 66, 86); g.quadraticCurveTo(66, 104, 88, 104); g.lineTo(128, 104); g.closePath(); }, '#e8963e', 6);
++    stroked(ctx, function (g) { g.moveTo(80, 90); g.lineTo(79, 102); g.moveTo(94, 90); g.lineTo(94, 103); }, INK, 4);
++    stroked(ctx, function (g) { g.moveTo(112, 66); g.lineTo(106, 80); g.moveTo(124, 66); g.lineTo(119, 80); }, '#b85a12', 5);
++  });
+   // ---- end attic
+ 
+   // ---- rail_rivals: ghosttrain

@@ -1,0 +1,24 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..d93c802 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1596,6 +1596,19 @@
+     stroked(ctx, function (g) { g.arc(64, 60, 46, 2.54, 3.74); }, WD_GOLD, 4);
+   });
+ 
++  emblem('em_wd_deadair', function (ctx) {
++    // a table wireless with its dial gone dark, and its plug in the air, sparking
++    inked(ctx, function (g) { g.moveTo(20, 104); g.lineTo(20, 58); g.quadraticCurveTo(20, 28, 50, 28); g.quadraticCurveTo(80, 28, 80, 58); g.lineTo(80, 104); g.closePath(); }, '#c8803c');
++    inked(ctx, circlePath(50, 54, 15), '#3a2a1e', 4);
++    stroked(ctx, function (g) { g.moveTo(42, 46); g.lineTo(58, 62); g.moveTo(58, 46); g.lineTo(42, 62); }, WD_RED, 5);
++    [34, 45, 56, 67].forEach(function (x) { stroked(ctx, function (g) { g.moveTo(x - 1, 78); g.lineTo(x - 1, 96); }, '#5a3014', 5); });
++    stroked(ctx, function (g) { g.moveTo(80, 96); g.quadraticCurveTo(108, 100, 102, 74); g.quadraticCurveTo(100, 64, 102, 60); }, INK, 5);
++    inked(ctx, function (g) { g.rect(92, 42, 20, 18); }, CREAM, 4);
++    inked(ctx, function (g) { g.rect(95, 30, 4, 12); }, WD_STEEL, 2);
++    inked(ctx, function (g) { g.rect(105, 30, 4, 12); }, WD_STEEL, 2);
++    inked(ctx, poly([[90, 8], [102, 12], [98, 18], [110, 20], [96, 30], [99, 22], [88, 20]]), WD_GOLD, 3);
++  });
++
+   // ---- end onair
+ 
+   // ---- whodunit: edelweiss

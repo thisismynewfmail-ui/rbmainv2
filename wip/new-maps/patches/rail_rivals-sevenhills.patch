@@ -1,0 +1,44 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..a014b39 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1484,7 +1484,38 @@
+   // ---- end redwood
+ 
+   // ---- rail_rivals: sevenhills
+-
++  emblem('em_rr_waterlift', function (ctx) {
++    // a tram car hauled up a steep street, the counterweight full of water coming down
++    inked(ctx, poly([[10, 112], [118, 46], [118, 112]]), '#f0dcb4', 6);
++    inked(ctx, circlePath(96, 26, 15), RR_IRON, 6);
++    inked(ctx, circlePath(96, 26, 5), '#cfd4da', 4);
++    stroked(ctx, function (g) { g.moveTo(84, 34); g.lineTo(58, 54); }, '#cfd4da', 3);
++    ctx.save();
++    ctx.translate(40, 64); ctx.rotate(-0.55);
++    inked(ctx, function (g) { g.rect(-24, -17, 48, 32); }, RR_GOLD, 7);
++    inked(ctx, function (g) { g.rect(-18, -11, 15, 12); g.rect(3, -11, 15, 12); }, '#bfe6ff', 4);
++    inked(ctx, circlePath(-13, 18, 6), '#3a3a3a', 5);
++    inked(ctx, circlePath(13, 18, 6), '#3a3a3a', 5);
++    ctx.restore();
++    inked(ctx, function (g) {
++      g.moveTo(88, 56); g.bezierCurveTo(104, 76, 106, 84, 106, 88); g.arc(88, 88, 18, 0, Math.PI);
++      g.bezierCurveTo(70, 82, 74, 76, 88, 56);
++    }, '#2f9fe8', 6);
++    stroked(ctx, function (g) { g.arc(88, 88, 9, 0.5 * Math.PI, 1.0 * Math.PI); }, '#d8f4ff', 3);
++  });
++
++  emblem('em_rr_plug', function (ctx) {
++    // a plug on its chain, pulled, and the water off down the hole
++    inked(ctx, function (g) { g.ellipse(64, 94, 50, 18, 0, 0, Math.PI * 2); }, '#2f9fe8', 7);
++    stroked(ctx, function (g) { g.ellipse(64, 94, 33, 11, 0, 0.3, Math.PI * 1.7); }, '#bfe8ff', 3);
++    inked(ctx, function (g) { g.ellipse(64, 96, 14, 6, 0, 0, Math.PI * 2); }, '#17303f', 5);
++    for (var i = 0; i < 4; i++) inked(ctx, circlePath(64 + (i % 2 ? 7 : -7), 14 + i * 9, 5.5), RR_GOLD, 5);
++    inked(ctx, function (g) { g.rect(56, 46, 16, 10); }, '#cfd4da', 5);
++    inked(ctx, poly([[42, 56], [86, 56], [78, 76], [50, 76]]), RR_RED, 7);
++    inked(ctx, circlePath(28, 62, 5), '#2f9fe8', 5);
++    inked(ctx, circlePath(102, 58, 6), '#2f9fe8', 5);
++    inked(ctx, circlePath(96, 74, 4), '#2f9fe8', 4);
++  });
+   // ---- end sevenhills
+ 
+   // ---- rail_rivals: polarnight

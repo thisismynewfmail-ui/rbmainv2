@@ -9,6 +9,7 @@ twist can matter:
 
 ``setup``        read the island (its ``extra`` and ``points``), reset
 ``on`` / ``off`` the twist starts (after the warning) and ends
+``over``         the haul is over: put back whatever outlives it
 ``run``          every tick while it is on; ``tick`` every tick of the haul
 ``npc_tick``     one of its own creatures (``npc_kinds``) takes a step
 ``npc_hurt``     one of them is hit: how much it takes (and what it does)
@@ -19,6 +20,12 @@ twist can matter:
 ``bot_urgent``   a bot is busy with it and should not wander off to fight
 ``haul_weight``  how much a hauler should still want treasure at a spot
 ``move_scale``   how fast a bot can go through it
+``gravity``      how hard gravity pulls on a bot's body (a person's own browser
+                 does the same: the client half's ``gravityScale``)
+``loot_gravity`` ... and on treasure thrown by hand or let go of in the air
+``use``          somebody pressed E: True if the twist has something here for
+                 them to do (hold E: ``p.extra["using"]`` is set until they let
+                 go, which is ``unuse``)
 ``snapshot``     what the clients draw of it (rides the snapshots as "tw")
 ``hud``          what the HUD says of it (rides the state as pb["tw"])
 ``join``         what somebody joining in the middle of it is told
@@ -72,7 +79,10 @@ def r2(values: Sequence[float], places: int = 2) -> List[float]:
 
 def creature(kind: str, code: int, half: float, height: float, head: float, name: str,
              aim: Tuple[float, float]) -> None:
-    """Make a creature of a newer twist known to the rules."""
+    """Make a creature of a newer twist known to the rules.  Its ``code`` is
+    its own for good: the client tells creatures apart by it."""
+    taken = [k for k, c in NPC_CODES.items() if c == code and k != kind]
+    assert code > 2 and not taken, (kind, code, taken)
     NPC_SHAPES[kind] = {"half": half, "height": height, "head": head, "name": name, "aim": aim}
     NPC_CODES[kind] = code
 
@@ -213,6 +223,9 @@ class Twist:
     def off(self, moment: float) -> None:
         pass
 
+    def over(self) -> None:
+        pass
+
     def tick(self, dt: float, moment: float) -> None:
         if self.on_now:
             self.run(dt, moment)
@@ -246,6 +259,19 @@ class Twist:
 
     def move_scale(self, player) -> float:
         return 1.0
+
+    def gravity(self, player) -> float:
+        return 1.0
+
+    def loot_gravity(self) -> float:
+        return 1.0
+
+    # -------------------------------------------------------------- hold E
+    def use(self, player, moment: float) -> bool:
+        return False
+
+    def unuse(self, player) -> None:
+        pass
 
     # ------------------------------------------------------------ the client
     def snapshot(self) -> Any:

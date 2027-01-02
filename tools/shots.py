@@ -4,7 +4,9 @@
     python3 tools/shots.py rail_rivals dustbowl            # the area's views
     python3 tools/shots.py rail_rivals dustbowl --cam "x,y,z,tx,ty,tz[,fov]"
     python3 tools/shots.py rail_rivals --thumbs            # card + area thumbnails
+    python3 tools/shots.py rail_rivals dustbowl --thumbs   # one area's thumbnail
     python3 tools/shots.py rail_rivals --intros            # arrival stills
+    python3 tools/shots.py rail_rivals dustbowl --intros   # one area's
     python3 tools/shots.py ... --out /tmp/shots
 
 Views are given in the area's own coordinates (its centre is 0, 0); with no
@@ -42,7 +44,20 @@ def _scene_info(world, area):
             "line": "One round, then the server moves on", "kicker": "NOW ENTERING"}
 
 
+def joined(argv, names):
+    """``--cam -60,18,...`` as argparse will have it (a value that starts with
+    a minus sign looks like an option to it): ``--cam=-60,18,...``."""
+    out = []
+    for arg in argv:
+        if out and out[-1] in names:
+            out[-1] += "=" + arg
+        else:
+            out.append(arg)
+    return out
+
+
 def main(argv):
+    argv = joined(argv, ("--cam",))
     parser = argparse.ArgumentParser()
     parser.add_argument("world")
     parser.add_argument("area", nargs="?")
@@ -52,7 +67,8 @@ def main(argv):
     parser.add_argument("--times", default="1.2,3.0,4.6")
     parser.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "shots"))
     parser.add_argument("--rigtime", type=float, default=1000.0,
-                        help="the clock the map's rigs are drawn at (wall seconds)")
+                        help="the clock the map's rigs are drawn at (wall seconds; Sky Sprint's "
+                             "machines too: another time, another moment of theirs)")
     parser.add_argument("--rigsettle", type=float, default=4.0,
                         help="seconds of the rigs' lives run before the picture")
     parser.add_argument("--rigstate", default="",
@@ -60,6 +76,10 @@ def main(argv):
                              "flags: [{state, pos}], viewer: {eye, dir}, events: "
                              "[[seconds before, kind, msg]]}; positions in area coordinates")
     args = parser.parse_args(argv[1:])
+    if args.area and not (args.thumbs or args.intros):
+        # only the place in the picture is built
+        from app.game.maps import solo
+        os.environ[solo.ENV] = args.area
     from app.models import worlds
     world = worlds.get_any(args.world)
     if world is None and (args.thumbs or args.intros):
@@ -67,10 +87,12 @@ def main(argv):
         return 2
     job = {"width": 1280, "height": 720}
     if args.thumbs:
-        own = [a["script"].lstrip("/") for a in world.get("areas") or [] if a.get("script")]
+        # every map's picture, or (with an area named) that one's
+        listed = [a for a in world.get("areas") or [] if not args.area or a["id"] == args.area]
+        own = [a["script"].lstrip("/") for a in listed if a.get("script")]
         job.update(kind="thumb", scripts=[world["thumb_script"].lstrip("/")] + own,
-                   thumbs=[world["thumb"]] + [a.get("thumb") or ("ll_" + a["id"])
-                                              for a in world.get("areas") or []])
+                   thumbs=([] if args.area else [world["thumb"]]) +
+                   [a.get("thumb") or ("ll_" + a["id"]) for a in listed])
     elif args.intros:
         times = [float(t) for t in args.times.split(",")]
         areas = [a for a in world.get("areas") or [] if not args.area or a["id"] == args.area]
@@ -93,6 +115,11 @@ def main(argv):
             package = importlib.import_module("app.game.maps.events.%s" % args.world)
             data = package.build()
             payload = kit.area_payload(data, args.area)
+            if any(d.get("live") for d in payload["markers"]["extra"].get("decor") or []):
+                # Prop Panic's live props (drawn by its plugin in a round),
+                # where they start out
+                payload["parts"] = payload["parts"] + \
+                    package.catalogue.live_parts(payload["markers"]["extra"])
         ox, _, oz = payload["markers"]["centre"]
         views, names = [], []
         for i, text in enumerate(args.cam):
@@ -114,7 +141,11 @@ def main(argv):
         # the map's moving scenery, drawn the way the client draws it
         # (an area with a script of its own keeps its rigs in it)
         own = {a["script"] for a in (world or {}).get("areas") or [] if a.get("script")}
-        scripts = [u for u in (world or {}).get("game_scripts") or [] if "_rigs" in u or u in own]
+        # (and Sky Sprint's machines, which a rig of theirs draws)
+        scripts = [u for u in (world or {}).get("game_scripts") or []
+                   if "_rigs" in u or "_machines" in u or u in own]
+        # (a place may be looked at before its script is written)
+        scripts = [u for u in scripts if os.path.exists(os.path.join(ROOT, u.lstrip("/")))]
         if scripts:
             job["rigs"] = ["static/js/game/rigs.js", "static/js/game/fauna.js",
                            "static/js/game/mannequin.js"] + [u.lstrip("/") for u in scripts]

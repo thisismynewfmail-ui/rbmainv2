@@ -18,7 +18,52 @@
    but for a crack the green shows through and two green pinpricks where the
    eyes would be -- and they move like stop-motion: upright, arms locked, the
    limbs jumping from pose to pose while the body glides, and the head
-   snapping to a new angle now and then. */
+   snapping to a new angle now and then.
+
+   What the commons wear goes by the place.  The first places' outfits are
+   in the WARDROBE table below; a place that brings its own files hands its
+   outfits over from its own script (static/js/worlds/last_light/<id>.js):
+
+     var D = Zombies.dress, CLASSIC = D.CLASSIC;
+     var shirt = D.shirt, pants = D.pants, hat = D.hat, hair = D.hair;
+     Zombies.wardrobe('icederby', [
+       CLASSIC,
+       // the referee: black and white stripes, the whistle on its cord
+       { shirt: shirt('#f2f2ee', '#f2f2ee', { stripes: 5, stripe: '#1a1a1e' }), pants: pants('#1a1a1e'),
+         hat: hat([{ t: 'box', p: [0, -1.4, 0.9], s: [0.3, 0.2, 0.2], c: '#e8c83a', m: 'metal' }]) },
+       ...six more...
+     ]);
+
+   (or a function handed Zombies.dress that returns the array).  Eight looks,
+   the first of them CLASSIC: the server deals an infected one of eight
+   (VARIANTS in app/game/worlds/infected.py), so a ninth is never seen, and
+   the second, fifth and eighth are worn by women.  tools/lltests.py counts
+   them as they are written: the name in single quotes, every look but
+   CLASSIC starting "{ shirt:", the array's closing bracket on a line of its
+   own and no other line starting with one.
+
+   shirt(torso, arms, more)  the colours, and any of: sleeves (how far down
+                             the arm, 0..1), stripe (a band at the hem),
+                             stripes (that many bands of it), hood: true,
+                             decal (a print on the chest), weave (the cloth,
+                             printed over the whole garment)
+   pants(legs, more)         length (how far down the leg, 0..1), stripe
+                             (down the side), cuff (and the shoes), weave
+   hat(parts)                parts { t, p, s, c, r, m, a, decal } from the
+                             crown of the head, y up, z the way it faces:
+                             the face is round [0, -0.6, 0.7], the chest
+                             [0, -2, 0.55] -- so glasses, a beard, an apron
+                             or a lanyard are "hat" parts too
+   hair(parts)               parts in heads (1 = its width, height, depth)
+                             from the middle of the head
+
+   Decals and weaves are painters by name (engine/textures.js).  Prints for
+   a chest: tux, chevron, logo_block, flowers.  Cloths that take the shirt's
+   colour: denim, canvas, linen, knit, fur, leather, pinstripe, sp_tweed,
+   lace, sequins, rivets, hivis (its bands); cloths with colours of their
+   own: flannel, camo, patched_denim, jl_gingham.  (vinyl is a gramophone
+   record: an oilskin wants no weave at all.)  A place can paint its own
+   with Textures.registerPainter. */
 (function (global) {
   'use strict';
 
@@ -836,6 +881,15 @@
 
   var descriptorCache = {};
 
+  /* What a place's commons died in, from the place's own script: an array of
+     looks, or a function handed the tailor's helpers (Zombies.dress) that
+     returns one -- see the top of the file. */
+  var DRESS = { shirt: shirt, pants: pants, hat: hat, hair: hair, CLASSIC: CLASSIC };
+  function wardrobe(areaId, looks) {
+    WARDROBE[areaId] = typeof looks === 'function' ? looks(DRESS) : looks;
+    descriptorCache = {};
+  }
+
   /* The rig descriptor for one infected: kind, area and variant. */
   function descriptorFor(kind, area, variant) {
     var key = kind + ':' + area + ':' + variant;
@@ -1267,6 +1321,7 @@
   global.Zombies = {
     KINDS: KINDS, NAMES: NAMES, BOX: BOX, SCALE: SCALE, ANIM: A, FLAGS: F,
     descriptorFor: descriptorFor, build: build, fuseLight: fuseLight, mannequinLook: mannequinLook,
-    tiltParts: tiltParts, scaleParts: scaleParts, local: local
+    tiltParts: tiltParts, scaleParts: scaleParts, local: local,
+    wardrobe: wardrobe, dress: DRESS
   };
 })(window);

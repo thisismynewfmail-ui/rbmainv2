@@ -18,7 +18,10 @@ staircase along the grid.
 **Cost.**  Building Ironvale's graph takes well under a second on a desktop and
 a few seconds on a Raspberry Pi, so it happens on a background thread when the
 host starts and is cached on disk keyed by the map's own geometry: a restart
-reads it back in milliseconds.
+reads it back in milliseconds.  Most worlds are many places on one map, far
+apart: nobody can walk from one to another, so a flow field only holds the
+run of nodes its target can be reached from (:class:`Field`) -- a world's
+memory grows with its maps, not with their square.
 """
 from __future__ import annotations
 
@@ -30,6 +33,7 @@ import os
 import threading
 import time
 from array import array
+from bisect import bisect_right
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..instance import PLAYER_SIZE
@@ -40,7 +44,7 @@ DROP_MAX = 34.0        # the furthest a bot will choose to drop
 SPACING = 4.0
 BUCKET = 8.0
 INF = 1e30
-VERSION = 4            # 4: jumps and drops need headroom over the lower spot
+VERSION = 5            # 5: the graph knows which runs of nodes stand alone
 
 CACHE_DIR = None       # set lazily from app.config
 
@@ -51,6 +55,25 @@ def _cache_dir():
         from ... import config
         CACHE_DIR = config.DATA_DIR / "navcache"
     return CACHE_DIR
+
+
+class Field:
+    """How far every node is from a target: a number for each node in the run
+    of nodes ``lo``.. that joins up with it, and no way there (``INF``) from
+    any other.  Read it like the list it stands for: ``field[node]``."""
+
+    __slots__ = ("lo", "data")
+
+    def __init__(self, lo: int, data: Sequence[float]):
+        self.lo = lo
+        self.data = data
+
+    def __len__(self) -> int:
+        return self.lo + len(self.data)
+
+    def __getitem__(self, node: int) -> float:
+        k = node - self.lo
+        return self.data[k] if 0 <= k < len(self.data) else INF
 
 
 class NavGrid:
@@ -64,7 +87,7 @@ class NavGrid:
         self.ready = False
         self.building = False
         self.error = ""
-        self.fields: Dict[str, array] = {}
+        self.fields: Dict[str, Field] = {}
         self._field_lock = threading.Lock()
         self._pending_fields: List[Tuple[str, int]] = []
         self._field_busy = False     # one worker at a time, guarded by the lock
@@ -94,6 +117,8 @@ class NavGrid:
         self.in_off = array("I")
         self.in_to = array("I")
         self.in_cost = array("f")
+        # where each run of nodes with no way in or out of it starts
+        self.runs = array("I")
         self.build_ms = 0.0
 
     # ---------------------------------------------------------------- build
@@ -275,6 +300,30 @@ class NavGrid:
                 self.in_to.append(a)
                 self.in_cost.append(cost)
             self.in_off.append(len(self.in_to))
+        # the runs: a new one starts wherever no edge, either way, joins what
+        # came before with what comes after (each place's nodes are numbered
+        # together, so each place is a run, or a few)
+        last = list(range(n))
+        for a, edges in enumerate(out):
+            for b, _cost in edges:
+                if b > a:
+                    last[a] = max(last[a], b)
+                else:
+                    last[b] = max(last[b], a)
+        self.runs = array("I")
+        reach = -1
+        for node in range(n):
+            if node > reach:
+                self.runs.append(node)
+            reach = max(reach, last[node])
+
+    def run_of(self, node: int) -> Tuple[int, int]:
+        """The run of nodes ``node`` is in, as ``(first, one past the last)``:
+        whatever can be walked to from here, or from there to here, is in it."""
+        k = bisect_right(self.runs, node) - 1
+        if k < 0:
+            return 0, self.size
+        return self.runs[k], self.runs[k + 1] if k + 1 < len(self.runs) else self.size
 
     # ---------------------------------------------------------------- cache
     def _cache_path(self):
@@ -287,14 +336,14 @@ class NavGrid:
             header = {"cols": [[k, list(v)] for k, v in self.cols.items()],
                       "sizes": {name: len(getattr(self, name)) for name in (
                           "px", "py", "pz", "out_off", "out_to", "out_cost",
-                          "in_off", "in_to", "in_cost")}}
+                          "in_off", "in_to", "in_cost", "runs")}}
             temp = str(path) + ".tmp"
             with open(temp, "wb") as handle:
                 blob = json.dumps(header).encode()
                 handle.write(len(blob).to_bytes(4, "little"))
                 handle.write(blob)
                 for name in ("px", "py", "pz", "out_off", "out_to", "out_cost",
-                             "in_off", "in_to", "in_cost"):
+                             "in_off", "in_to", "in_cost", "runs"):
                     handle.write(getattr(self, name).tobytes())
             os.replace(temp, str(path))
         except OSError:
@@ -308,7 +357,8 @@ class NavGrid:
                 header = json.loads(handle.read(size).decode())
                 for name, code in (("px", "f"), ("py", "f"), ("pz", "f"),
                                    ("out_off", "I"), ("out_to", "I"), ("out_cost", "f"),
-                                   ("in_off", "I"), ("in_to", "I"), ("in_cost", "f")):
+                                   ("in_off", "I"), ("in_to", "I"), ("in_cost", "f"),
+                                   ("runs", "I")):
                     data = array(code)
                     count = int(header["sizes"][name])
                     data.frombytes(handle.read(count * data.itemsize))
@@ -377,7 +427,7 @@ class NavGrid:
             yield self.out_to[k], self.out_cost[k]
 
     # --------------------------------------------------------------- fields
-    def field(self, name: str, target: Sequence[float]) -> Optional[array]:
+    def field(self, name: str, target: Sequence[float]) -> Optional[Field]:
         """Distance-to-target for every node, built once (in the background)."""
         found = self.fields.get(name)
         if found is not None:
@@ -412,16 +462,27 @@ class NavGrid:
                 self._pending_fields = [p for p in self._pending_fields if p[0] != name]
             time.sleep(0.01)
 
-    def _dijkstra(self, target: int) -> array:
+    def _dijkstra(self, target: int) -> Field:
         """Backwards Dijkstra: every node's distance *to* ``target``.
 
         Run in doubles and stored as float32 afterwards; comparing heap
         entries against rounded float32 values skips nodes on a big map.
         """
-        n = self.size
-        dist = [INF] * n
-        dist[target] = 0.0
-        heap = [(0.0, target)]
+        lo, hi = self.run_of(target)
+        return Field(lo, array("f", self.spread([(target, 0.0)], lo, hi)))
+
+    def spread(self, sources: Sequence[Tuple[int, float]], lo: int, hi: int,
+               breathe: int = 4000) -> List[float]:
+        """Dijkstra backwards over the run ``lo``..``hi`` from ``(node, cost
+        it starts at)`` sources: every node's distance to the nearest, node
+        ``lo`` first.  Lets the tick thread in every ``breathe`` nodes."""
+        dist = [INF] * (hi - lo)
+        heap = []
+        for node, cost in sources:
+            if lo <= node < hi and cost < dist[node - lo]:
+                dist[node - lo] = cost
+                heap.append((cost, node - lo))
+        heapq.heapify(heap)
         in_off, in_to, in_cost = self.in_off, self.in_to, self.in_cost
         pops = 0
         while heap:
@@ -429,27 +490,30 @@ class NavGrid:
             if d > dist[v]:
                 continue
             pops += 1
-            if pops % 4000 == 0:
+            if pops % breathe == 0:
                 time.sleep(0)          # let the tick thread in
-            for k in range(in_off[v], in_off[v + 1]):
-                u = in_to[k]
+            for k in range(in_off[v + lo], in_off[v + lo + 1]):
+                u = in_to[k] - lo
                 nd = d + in_cost[k]
                 if nd < dist[u]:
                     dist[u] = nd
                     heapq.heappush(heap, (nd, u))
-        return array("f", dist)
+        return dist
 
-    def downhill(self, node: int, dist: array) -> int:
+    def downhill(self, node: int, dist: Field) -> int:
         """The next node towards a field's target, or -1 at the target."""
-        best, best_cost = -1, dist[node]
+        data, lo = dist.data, dist.lo
+        if not lo <= node < lo + len(data):
+            return -1
+        best, best_cost = -1, data[node - lo]
         for k in range(self.out_off[node], self.out_off[node + 1]):
             v = self.out_to[k]
-            cost = dist[v] + self.out_cost[k] * 0.01
+            cost = data[v - lo] + self.out_cost[k] * 0.01
             if cost < best_cost:
                 best, best_cost = v, cost
         return best
 
-    def follow(self, node: int, dist: array, steps: int = 40) -> List[int]:
+    def follow(self, node: int, dist: Field, steps: int = 40) -> List[int]:
         path = []
         current = node
         for _ in range(steps):
@@ -574,12 +638,17 @@ def walkable_colliders(map_data: Dict[str, Any], colliders) -> list:
     """The colliders a map is walked on: its static ones, plus an event
     world's switchable solids that start switched on (a lift bridge down, a
     gate across).  When one is switched off the bots' edge guard stops them
-    at the gap, the way a person waits for the bridge."""
+    at the gap, the way a person waits for the bridge.  And Prop Panic's live
+    props, the ones a twist can pick up, where they start out."""
     extra = []
     for area in ((map_data.get("markers") or {}).get("areas") or []):
         for d in (area.get("dynamic") or {}).values():
             if d.get("on"):
                 extra.extend((list(lo), list(hi)) for lo, hi in d.get("boxes") or [])
+        more = area.get("extra") or {}
+        if any(d.get("live") for d in more.get("decor") or []):
+            from ..maps.events.prop_panic.catalogue import live_hulls
+            extra.extend(live_hulls(more))
     return list(colliders) + extra if extra else colliders
 
 

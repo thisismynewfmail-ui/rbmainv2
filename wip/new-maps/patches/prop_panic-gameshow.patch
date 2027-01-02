@@ -1,0 +1,40 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..d8572e2 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1508,6 +1508,35 @@
+   // ---- end olympus
+ 
+   // ---- prop_panic: gameshow
++  emblem('em_pp_wheel', function (ctx) {
++    // the Wheel, eight slices of it, bulbs round the rim, the pointer on gold
++    var cols = ['#f4bc30', '#de3a94', '#46d4ca', '#7a3ac4', '#f27a1a', '#a8cc30', '#e2362a', '#8fd8ff'];
++    inked(ctx, circlePath(64, 72, 48), '#6c3a1c', 5);
++    cols.forEach(function (c, i) {
++      var a = -Math.PI / 2 + (i - 0.5) * Math.PI / 4;
++      inked(ctx, function (g) { g.moveTo(64, 72); g.arc(64, 72, 39, a, a + Math.PI / 4); g.closePath(); }, c, 3);
++    });
++    for (var k = 0; k < 12; k++) {
++      var b = k * Math.PI / 6;
++      inked(ctx, circlePath(64 + Math.cos(b) * 43.5, 72 + Math.sin(b) * 43.5, 3), k % 2 ? '#fff2b8' : '#ff9c30', 1.5);
++    }
++    inked(ctx, circlePath(64, 72, 10), CREAM, 4);
++    inked(ctx, poly([[50, 8], [78, 8], [64, 38]]), '#e2362a', 5);
++  });
++
++  emblem('em_pp_lucky', function (ctx) {
++    // a prize nobody has claimed: a toaster in a bow, a star over it
++    inked(ctx, function (g) { g.moveTo(22, 104); g.lineTo(22, 66); g.quadraticCurveTo(22, 50, 38, 50); g.lineTo(90, 50); g.quadraticCurveTo(106, 50, 106, 66); g.lineTo(106, 104); g.closePath(); }, '#dfe4ea', 5);
++    inked(ctx, function (g) { g.rect(36, 32, 22, 20); }, '#d89c50', 4);
++    inked(ctx, function (g) { g.rect(68, 36, 22, 16); }, '#c88a3e', 4);
++    inked(ctx, function (g) { g.rect(56, 52, 16, 52); }, '#de3a94', 3);
++    inked(ctx, poly([[64, 74], [40, 62], [38, 88]]), '#f88cbc', 4);
++    inked(ctx, poly([[64, 74], [88, 62], [90, 88]]), '#f88cbc', 4);
++    inked(ctx, circlePath(64, 75, 7), '#de3a94', 3);
++    var pts = [];
++    for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 7 : 16; pts.push([64 + Math.cos(a) * r, 20 + Math.sin(a) * r]); }
++    inked(ctx, poly(pts), '#ffd84a', 3);
++  });
+ 
+   // ---- end gameshow
+ 

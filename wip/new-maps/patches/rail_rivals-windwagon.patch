@@ -1,0 +1,46 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 70749bb..d0cd843 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1469,6 +1469,41 @@
+ 
+   // ---- rail_rivals: windwagon
+ 
++  emblem('em_rr_trims', function (ctx) {
++    // a cart under full sail, and the same cart under it in the water
++    inked(ctx, circlePath(64, 64, 52), '#8fd6f6', 6);
++    ctx.save();
++    ctx.beginPath(); ctx.arc(64, 64, 49, 0, Math.PI * 2); ctx.clip();
++    ctx.fillStyle = '#4ab0e6'; ctx.fillRect(10, 76, 108, 50);
++    ctx.fillStyle = '#ffd95e'; ctx.beginPath(); ctx.arc(94, 34, 9, 0, Math.PI * 2); ctx.fill();
++    ctx.fillStyle = 'rgba(255,217,94,0.75)'; ctx.beginPath(); ctx.ellipse(94, 112, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
++    ctx.fillStyle = 'rgba(224,64,46,0.55)'; ctx.beginPath(); ctx.moveTo(48, 88); ctx.lineTo(88, 88); ctx.quadraticCurveTo(84, 104, 54, 118); ctx.fill();
++    ctx.restore();
++    stroked(ctx, function (g) { g.moveTo(52, 20); g.lineTo(52, 66); }, '#a8703a', 5);
++    inked(ctx, function (g) { g.moveTo(50, 24); g.quadraticCurveTo(100, 34, 88, 60); g.lineTo(50, 60); g.closePath(); }, RR_RED, 5);
++    inked(ctx, poly([[68.0, 37.0], [70.4, 42.8], [76.6, 43.2], [71.8, 47.2], [73.3, 53.3], [68.0, 50.0], [62.7, 53.3], [64.2, 47.2], [59.4, 43.2], [65.6, 42.8]]), CREAM, 2);
++    inked(ctx, poly([[36, 62], [88, 62], [82, 78], [42, 78]]), RR_GOLD, 5);
++    inked(ctx, circlePath(50, 80, 6), '#3a3a3a', 4);
++    inked(ctx, circlePath(74, 80, 6), '#3a3a3a', 4);
++    stroked(ctx, function (g) { g.moveTo(14, 36); g.lineTo(38, 36); g.moveTo(10, 48); g.lineTo(32, 48); g.moveTo(16, 58); g.lineTo(30, 58); }, CREAM, 4);
++  });
++
++  emblem('em_rr_abacks', function (ctx) {
++    // a sail blown back round its own mast, and the hand that loosed the rope
++    inked(ctx, circlePath(64, 64, 52), '#2f6aa8', 6);
++    stroked(ctx, function (g) { g.moveTo(112, 40); g.quadraticCurveTo(96, 34, 84, 42); g.moveTo(114, 56); g.quadraticCurveTo(98, 50, 88, 58); g.moveTo(110, 72); g.quadraticCurveTo(98, 66, 88, 72); }, CREAM, 4);
++    stroked(ctx, function (g) { g.moveTo(66, 16); g.lineTo(66, 98); }, '#a8703a', 7);
++    stroked(ctx, function (g) { g.moveTo(38, 26); g.lineTo(90, 26); }, '#a8703a', 5);
++    inked(ctx, function (g) {
++      g.moveTo(86, 28); g.quadraticCurveTo(30, 38, 46, 62); g.quadraticCurveTo(28, 70, 40, 84); g.quadraticCurveTo(62, 74, 86, 78); g.closePath();
++    }, '#8a6ad8', 5);
++    stroked(ctx, function (g) { g.moveTo(74, 36); g.quadraticCurveTo(52, 46, 56, 62); g.moveTo(76, 68); g.quadraticCurveTo(60, 66, 50, 76); }, CREAM, 3);
++    stroked(ctx, function (g) { g.moveTo(86, 78); g.quadraticCurveTo(98, 90, 80, 98); g.quadraticCurveTo(66, 106, 50, 98); }, RR_GOLD, 5);
++    inked(ctx, poly([[22, 96], [34, 88], [52, 90], [56, 98], [50, 108], [34, 112], [22, 108]]), '#ffc890', 4);
++    stroked(ctx, function (g) { g.moveTo(38, 94); g.lineTo(54, 94); g.moveTo(38, 100); g.lineTo(55, 100); g.moveTo(38, 106); g.lineTo(50, 106); }, INK, 2);
++    inked(ctx, poly([[12, 92], [24, 92], [24, 112], [12, 112]]), RR_RED, 4);
++  });
++
+   // ---- end windwagon
+ 
+   // ---- rail_rivals: attic

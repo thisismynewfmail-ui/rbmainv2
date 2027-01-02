@@ -1,0 +1,51 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..4f9f6fe 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1674,7 +1674,45 @@
+   // ---- end lair
+ 
+   // ---- sky_sprint: loom
+-
++  emblem('em_ss_loom_shuttle', function (ctx) {
++    // the shuttle going from one hand to the other, its red thread after it
++    stroked(ctx, function (g) { g.moveTo(10, 104); g.quadraticCurveTo(40, 118, 52, 96); g.quadraticCurveTo(58, 84, 64, 78); }, '#ff3a32', 5);
++    inked(ctx, poly([[12, 62], [36, 46], [92, 46], [116, 62], [92, 78], [36, 78]]), '#eebf7c');
++    inked(ctx, poly([[12, 62], [36, 46], [32, 62], [36, 78]]), '#ccd4e0', 4);
++    inked(ctx, poly([[116, 62], [92, 46], [96, 62], [92, 78]]), '#ccd4e0', 4);
++    inked(ctx, function (g) { g.rect(44, 54, 40, 16); }, '#e0322c', 4);
++    ctx.save();
++    ctx.strokeStyle = '#ff9a8a'; ctx.lineWidth = 3;
++    for (var k = 0; k < 5; k++) { ctx.beginPath(); ctx.moveTo(50 + k * 7, 55); ctx.lineTo(47 + k * 7, 69); ctx.stroke(); }
++    ctx.restore();
++    // the hands, a cuff each
++    [[1, 0], [-1, 128]].forEach(function (h) {
++      var d = h[0], x = h[1];
++      inked(ctx, poly([[x, 14], [x + d * 16, 10], [x + d * 20, 34], [x + d * 2, 38]]), '#2f49c4', 5);
++      inked(ctx, function (g) {
++        g.moveTo(x + d * 6, 34); g.lineTo(x + d * 24, 28); g.quadraticCurveTo(x + d * 42, 32, x + d * 38, 48);
++        g.quadraticCurveTo(x + d * 30, 52, x + d * 22, 48); g.lineTo(x + d * 14, 58); g.quadraticCurveTo(x + d * 2, 56, x + d * 6, 34); g.closePath();
++      }, '#ecd9b4', 5);
++      stroked(ctx, function (g) { g.moveTo(x + d * 27, 36); g.lineTo(x + d * 30, 45); }, '#d6bd92', 2);
++    });
++  });
++  emblem('em_ss_loom_stitch', function (ctx) {
++    // a clock whose long hand is a needle, sewing the hours on
++    inked(ctx, circlePath(60, 68, 46), '#eabc42');
++    inked(ctx, circlePath(60, 68, 35), '#fff6dc', 4);
++    ctx.save();
++    ctx.strokeStyle = '#e0322c'; ctx.lineWidth = 6; ctx.lineCap = 'round';
++    for (var k = 0; k < 12; k++) {
++      var a = k / 12 * Math.PI * 2 - Math.PI / 2;
++      ctx.beginPath(); ctx.arc(60, 68, 27, a - 0.13, a + 0.13); ctx.stroke();
++    }
++    ctx.restore();
++    stroked(ctx, function (g) { g.moveTo(60, 68); g.lineTo(44, 58); }, '#2f49c4', 6);
++    stroked(ctx, function (g) { g.moveTo(106, 18); g.bezierCurveTo(128, 30, 116, 58, 120, 84); g.bezierCurveTo(122, 104, 108, 112, 100, 116); }, '#ff3a32', 4);
++    inked(ctx, poly([[52, 78], [96, 24], [104, 10], [114, 18], [104, 30], [57, 82]]), '#e8eef8', 5);
++    stroked(ctx, function (g) { g.moveTo(103, 21); g.lineTo(107, 17); }, '#3a3444', 2);
++    inked(ctx, circlePath(60, 68, 6), '#e0322c', 4);
++  });
+   // ---- end loom
+ 
+   // ---- sky_sprint: skywhales

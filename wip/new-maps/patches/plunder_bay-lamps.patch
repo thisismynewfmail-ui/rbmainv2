@@ -1,0 +1,40 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..6824d46 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1735,6 +1735,35 @@
+ 
+   // ---- plunder_bay: lamps
+ 
++  emblem('em_pb_lamplighter', function (ctx) {
++    // a ship's lantern with its flame up, held by the ring, its light all round
++    for (var i = 0; i < 12; i++) {
++      var a = i / 12 * Math.PI * 2;
++      stroked(ctx, function (g) { g.moveTo(64 + Math.cos(a) * 42, 70 + Math.sin(a) * 42); g.lineTo(64 + Math.cos(a) * (i % 2 ? 50 : 56), 70 + Math.sin(a) * (i % 2 ? 50 : 56)); }, '#ffc24a', 5);
++    }
++    stroked(ctx, function (g) { g.arc(64, 26, 11, 0, Math.PI * 2); }, '#c8862c', 6);
++    inked(ctx, poly([[38, 48], [64, 32], [90, 48]]), '#c8862c', 6);
++    inked(ctx, poly([[42, 48], [86, 48], [90, 92], [38, 92]]), '#fff0c0', 6);
++    inked(ctx, function (g) { g.moveTo(64, 54); g.bezierCurveTo(82, 70, 76, 88, 64, 88); g.bezierCurveTo(50, 88, 48, 70, 64, 54); g.closePath(); }, '#ff8a2a', 4);
++    inked(ctx, function (g) { g.moveTo(65, 68); g.bezierCurveTo(74, 78, 70, 87, 64, 87); g.bezierCurveTo(57, 87, 57, 78, 65, 68); g.closePath(); }, '#ffe27a', 2);
++    inked(ctx, function (g) { g.rect(33, 91, 62, 12); }, '#c8862c', 6);
++  });
++
++  emblem('em_pb_wrecker', function (ctx) {
++    // a merchantman on the rocks, going down by the head under a full moon
++    inked(ctx, circlePath(88, 34, 17), CREAM, 5);
++    ctx.save();
++    ctx.translate(62, 74); ctx.rotate(0.34);
++    stroked(ctx, function (g) { g.moveTo(-14, 0); g.lineTo(-14, -48); g.moveTo(14, 0); g.lineTo(14, -44); }, '#8a5a34', 6);
++    inked(ctx, poly([[-28, -40], [-3, -42], [-5, -16], [-25, -18]]), CREAM, 5);
++    inked(ctx, poly([[2, -38], [26, -36], [22, -15], [5, -16]]), CREAM, 5);
++    inked(ctx, poly([[-40, -12], [38, -8], [26, 18], [-30, 18]]), '#a8502c', 6);
++    stroked(ctx, function (g) { g.moveTo(-36, 0); g.lineTo(34, 2); }, '#ffc24a', 4);
++    ctx.restore();
++    inked(ctx, poly([[62, 108], [76, 74], [88, 88], [100, 78], [112, 108]]), '#5a6480', 6);
++    inked(ctx, function (g) { g.moveTo(12, 108); g.quadraticCurveTo(24, 88, 38, 98); g.quadraticCurveTo(52, 84, 66, 98); g.quadraticCurveTo(80, 90, 92, 100); g.quadraticCurveTo(106, 92, 116, 108); g.closePath(); }, '#3ab0d0', 5);
++  });
++
+   // ---- end lamps
+ 
+   // @@ event world emblems go above this line @@

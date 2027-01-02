@@ -1,0 +1,36 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..42a0152 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1520,7 +1520,30 @@
+   // ---- end dollhouse
+ 
+   // ---- prop_panic: airport
+-
++  emblem('em_pp_xray', function (ctx) {
++    // a suitcase on the X-ray: see-through, and somebody crouching in it
++    inked(ctx, poly([[14, 30], [114, 30], [114, 108], [14, 108]]), '#0e3a2c', 5);
++    stroked(ctx, function (g) { g.moveTo(46, 30); g.lineTo(46, 18); g.lineTo(82, 18); g.lineTo(82, 30); }, '#8affc0', 6);
++    stroked(ctx, poly([[24, 40], [104, 40], [104, 98], [24, 98]]), '#3ad890', 4);
++    inked(ctx, circlePath(64, 58, 13), '#d8ffe8', 3);
++    inked(ctx, circlePath(59, 57, 3), '#0e3a2c', 1);
++    inked(ctx, circlePath(69, 57, 3), '#0e3a2c', 1);
++    stroked(ctx, function (g) { g.moveTo(64, 71); g.lineTo(64, 86); g.moveTo(50, 76); g.lineTo(78, 76); g.moveTo(53, 82); g.lineTo(75, 82); }, '#d8ffe8', 4);
++    stroked(ctx, function (g) { g.moveTo(64, 86); g.lineTo(46, 80); g.lineTo(42, 94); g.moveTo(64, 86); g.lineTo(82, 80); g.lineTo(86, 94); }, '#d8ffe8', 4);
++    stroked(ctx, function (g) { g.moveTo(8, 12); g.lineTo(8, 118); }, '#5affa0', 6);
++  });
++  emblem('em_pp_metal', function (ctx) {
++    // a golf bag the light cannot see into
++    stroked(ctx, function (g) { for (var i = 0; i < 5; i++) { g.moveTo(6, 30 + i * 18); g.lineTo(40, 30 + i * 18); } }, '#5affa0', 5);
++    stroked(ctx, function (g) { g.moveTo(62, 44); g.lineTo(52, 12); g.moveTo(74, 44); g.lineTo(76, 10); g.moveTo(86, 44); g.lineTo(100, 16); }, '#cfd4dc', 6);
++    inked(ctx, poly([[42, 16], [54, 8], [58, 16], [46, 24]]), '#e8ecf2', 3);
++    inked(ctx, circlePath(77, 12, 8), '#e0342a', 3);
++    inked(ctx, poly([[96, 8], [112, 12], [110, 22], [96, 20]]), '#e8ecf2', 3);
++    inked(ctx, poly([[50, 42], [98, 42], [92, 114], [56, 114]]), '#8c94a2', 5);
++    inked(ctx, poly([[50, 42], [98, 42], [97, 56], [51, 56]]), '#cfd4dc', 3);
++    stroked(ctx, function (g) { g.moveTo(64, 66); g.lineTo(66, 104); }, '#ffffff', 5);
++    stroked(ctx, function (g) { g.moveTo(108, 54); g.lineTo(120, 48); g.moveTo(108, 78); g.lineTo(122, 78); g.moveTo(106, 100); g.lineTo(120, 108); }, '#ffc83a', 4);
++  });
+   // ---- end airport
+ 
+   // ---- prop_panic: seaside

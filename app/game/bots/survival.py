@@ -332,6 +332,14 @@ def _angle_gap(a: float, b: float) -> float:
     return abs((a - b + math.pi) % (2 * math.pi) - math.pi)
 
 
+def spots_of(area: Dict[str, Any]) -> Dict[str, str]:
+    """What people do with each of an area's named places: :data:`AREA_SPOTS`,
+    or -- a place that brings files of its own -- the ``use`` its landmarks
+    were given (app/game/maps/lastlight/kit.py)."""
+    return AREA_SPOTS.get(area.get("id", "")) or \
+        {m["name"]: m["use"] for m in area.get("landmarks") or [] if m.get("use")}
+
+
 # ================================================================== intel
 class AreaIntel:
     """One area as the bots know it: places, high ground, supplies, danger."""
@@ -357,7 +365,7 @@ class AreaIntel:
         self.risky_spawns = [z["p"] for z in area.get("zspawn") or [] if z.get("tag")]
         self.lure = area.get("lure")
         self.landmarks = list(area.get("landmarks") or [])
-        flags = AREA_SPOTS.get(self.id, {})
+        flags = spots_of(area)
         self.spots: List[Dict[str, Any]] = []
         for mark in self.landmarks:
             point = self._ground(mark["p"])

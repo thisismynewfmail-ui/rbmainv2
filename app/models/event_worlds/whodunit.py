@@ -12,9 +12,12 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from .. import areas as _areas
+
 # every place and its twist in a phrase: the world's description and the
 # language model's picture of it are built from these, so a new place is
-# one line here (and its entry in WORLD["areas"])
+# one line here (and its entry in WORLD["areas"]) -- or its TWIST, for one
+# that brings files of its own
 PLACES: List[Tuple[str, str]] = [
     ("the storm puts the manor's lights out",
      "Blackwood Manor (a storm puts the lights out)"),
@@ -52,6 +55,8 @@ PLACES: List[Tuple[str, str]] = [
      "the Tomb of Amenkhet (an excavation in the Valley of the Kings in 1922: when the pharaoh's curse stirs "
      "the lamps gutter out in the tomb and the camp and nobody can see who is who)"),
 ]
+# the places that bring all their own files (app/models/areas/whodunit/)
+PLACES += list(zip(_areas.happens("whodunit"), _areas.said("whodunit")))
 
 
 def _said(items: List[str]) -> str:
@@ -176,7 +181,7 @@ WORLD: Dict[str, Any] = {
                   "camp: tents, the sorting tent, the generator, the spoil heaps. When the pharaoh's curse "
                   "stirs, the lamps gutter out and nobody can see who is who.",
          "script": "/static/js/worlds/whodunit/tomb.js"},
-    ],
+    ] + _areas.entries("whodunit"),
     "areas_note": "Two cases in each place, then the party moves on somewhere else.",
     "howto": [
         {"title": "Find out what you are",
@@ -292,6 +297,7 @@ BADGES: List[Tuple[Any, ...]] = [
     ("wd_sandblind", "Sandblind", "wd_sandstorm", [1, 3, 10, 25],
      ["Sand in the Eyes", "Dune Walker", "Sandblind", "Lord of the Chergui"],
      "Caught the murderer in the middle of a sandstorm.", "em_wd_sandstorm", "sandstorm catches"),
+    *_areas.badges("whodunit"),
     ("wd_every_scene", "Every Scene", "wd_areas", _every_place(len(WORLD["areas"])),
      _every_place_ranks(len(_every_place(len(WORLD["areas"])))),
      "Won a case in every one of Whodunit's places.", "em_wd_map", "places"),
@@ -313,6 +319,7 @@ SPEECH: List[Tuple[str, str, int, str]] = [
      "The case file gave up a hint about the murderer."),
     ("wd_escape", "Got away with it", 55,
      "The murderer won: nobody was left to stop them."),
+    *_areas.speech("whodunit"),
 ]
 
 
@@ -321,7 +328,6 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
     """How a Whodunit event reads from one bot's side (nobody has a team)."""
     by = str(event.get("by") or "somebody")
     me = bool(event.get("by")) and by == name
-    del team
     if kind == "wd_body":
         victim = str(event.get("victim") or "somebody")
         where = str(event.get("where") or "")
@@ -365,7 +371,7 @@ def describe(kind: str, event: Dict[str, Any], name: str, team: str
         if who == name or name in who.split(" and "):
             return ("You got away with it.", "actor")
         return ("%s got away with it." % who, "victim")
-    return None
+    return _areas.describe("whodunit", kind, event, name, team)
 
 
 CANNED: Dict[Tuple[str, str], List[str]] = {
@@ -385,6 +391,7 @@ CANNED: Dict[Tuple[str, str], List[str]] = {
     ("wd_escape", "actor"): ["ez", "nobody saw a thing", "gg", "too easy"],
     ("wd_escape", "victim"): ["gg", "how did nobody catch them", "it was them all along",
                               "next time"],
+    **_areas.canned("whodunit"),
 }
 
 # ----------------------------------------------------------------- the bots

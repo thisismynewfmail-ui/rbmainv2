@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from ... import solo
 from ..kit import build_world
 from . import (bayou, dustbowl, firemountain, goldspike, gusher, highland, lantern, longhorn, nightmarket,
                pelican, redcentre, redrock, sidewinder, silverpine, thunder, union, zigzag)
@@ -33,7 +34,7 @@ AREAS = [
     ("firemountain", firemountain, "Fire Mountain"),
     ("nightmarket", nightmarket, "Neon Night Market"),
     ("highland", highland, "Glenmorrow Viaduct"),
-]
+] + solo.more("rail_rivals", __name__)     # ... and the maps that bring files of their own
 
 
 def build() -> Dict[str, Any]:

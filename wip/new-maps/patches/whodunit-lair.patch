@@ -1,0 +1,28 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..0ab7038 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1671,6 +1671,23 @@
+     inked(ctx, poly([[78, 92], [86, 92], [92, 118], [84, 120]]), WD_GOLD, 3);
+   });
+ 
++  emblem('em_wd_lair_dive', function (ctx) {
++    // a pair of legs going in, and what the jury thought of them
++    inked(ctx, poly([[44, 92], [36, 44], [50, 40], [60, 92]]), '#f57c1f', 4);
++    inked(ctx, poly([[62, 92], [70, 36], [85, 40], [79, 92]]), '#f57c1f', 4);
++    inked(ctx, poly([[35, 46], [20, 36], [26, 25], [51, 36]]), '#3b4350', 4);
++    inked(ctx, poly([[69, 38], [76, 15], [88, 20], [87, 42]]), '#3b4350', 4);
++    [[24, 74, 5], [14, 58, 4], [98, 72, 5], [34, 62, 3]].forEach(function (d) { inked(ctx, circlePath(d[0], d[1], d[2]), '#bff6ff', 2); });
++    inked(ctx, function (g) {
++      g.moveTo(6, 100); g.quadraticCurveTo(20, 84, 34, 92); g.quadraticCurveTo(48, 78, 62, 90);
++      g.quadraticCurveTo(78, 76, 92, 92); g.quadraticCurveTo(108, 84, 122, 100);
++      g.lineTo(122, 118); g.lineTo(6, 118); g.closePath();
++    }, '#12a39c', 4);
++    stroked(ctx, function (g) { g.moveTo(22, 106); g.lineTo(52, 106); g.moveTo(74, 110); g.lineTo(104, 110); }, '#bff6ff', 4);
++    inked(ctx, poly([[92, 6], [122, 12], [115, 50], [85, 44]]), CREAM, 4);
++    stroked(ctx, function (g) { g.moveTo(97, 19); g.lineTo(92, 41); g.moveTo(112, 21); g.ellipse(108, 32, 5, 10, 0.19, -1.2, 5.0); }, WD_RED, 4);
++  });
++
+   // ---- end lair
+ 
+   // ---- sky_sprint: loom

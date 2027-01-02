@@ -1,0 +1,41 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 70749bb..f4df48f 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1489,6 +1489,36 @@
+ 
+   // ---- rail_rivals: polarnight
+ 
++  emblem('em_rr_lightfeet', function (ctx) {
++    // a white fox on tiptoe across a sheet of ice, the lights over it
++    stroked(ctx, function (g) { g.arc(64, 74, 50, 1.14 * Math.PI, 1.62 * Math.PI); }, '#5cdca0', 7);
++    stroked(ctx, function (g) { g.arc(64, 74, 50, 1.68 * Math.PI, 1.9 * Math.PI); }, '#c08af0', 7);
++    inked(ctx, poly([[12, 92], [116, 92], [102, 110], [28, 110]]), '#7fd8f8', 6);
++    stroked(ctx, function (g) { g.moveTo(56, 94); g.lineTo(62, 101); g.lineTo(58, 108); }, '#ffffff', 2);
++    inked(ctx, poly([[42, 62], [22, 56], [14, 34], [30, 24], [46, 46]]), '#ffffff', 5);
++    [[46, 70, 38, 91], [56, 70, 60, 91], [72, 68, 68, 91], [82, 66, 90, 91]].forEach(function (l) {
++      stroked(ctx, function (g) { g.moveTo(l[0], l[1]); g.lineTo(l[2], l[3]); }, CREAM, 6);
++    });
++    inked(ctx, poly([[38, 50], [80, 46], [88, 66], [44, 74]]), CREAM, 5);
++    inked(ctx, poly([[76, 48], [80, 22], [90, 34], [98, 34], [108, 24], [109, 48], [118, 58], [94, 66]]), '#ffffff', 5);
++    inked(ctx, circlePath(98, 48, 3), INK, 1);
++    inked(ctx, circlePath(115, 58, 4), INK, 1);
++  });
++
++  emblem('em_rr_icebreaker', function (ctx) {
++    // a big red boot going through the ice, and what comes up round it
++    inked(ctx, poly([[18, 84], [44, 92], [64, 84], [86, 92], [110, 84], [98, 114], [30, 114]]), '#2a66d8', 5);
++    inked(ctx, poly([[6, 66], [40, 60], [48, 78], [14, 92]]), '#9fe6ff', 6);
++    inked(ctx, poly([[122, 66], [102, 60], [92, 80], [112, 92]]), '#9fe6ff', 6);
++    inked(ctx, poly([[42, 12], [72, 12], [74, 50], [102, 60], [104, 76], [42, 76]]), RR_RED, 6);
++    inked(ctx, poly([[40, 74], [106, 74], [106, 86], [40, 86]]), '#3a3a3a', 5);
++    inked(ctx, poly([[38, 8], [76, 8], [76, 22], [38, 22]]), CREAM, 5);
++    [[24, 42, 7], [14, 26, 5], [96, 40, 7], [112, 28, 5], [90, 20, 4]].forEach(function (d) {
++      inked(ctx, circlePath(d[0], d[1], d[2]), '#7fd8f8', 4);
++    });
++    stroked(ctx, function (g) { g.moveTo(54, 34); g.lineTo(64, 34); g.moveTo(54, 46); g.lineTo(64, 46); }, CREAM, 3);
++  });
++
+   // ---- end polarnight
+ 
+   // ---- rail_rivals: magnet

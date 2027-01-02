@@ -1,0 +1,44 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 70749bb..8f646b3 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1481,6 +1481,39 @@
+ 
+   // ---- rail_rivals: redwood
+ 
++  emblem('em_rr_timber', function (ctx) {
++    // a giant redwood going over: the stump with its bite out, the trunk
++    // tipping with the whole crown on it, and two arcs of how fast
++    var bark = '#b5552f', wood = '#ffd89a', leaf = '#3f9a52';
++    inked(ctx, poly([[30, 112], [34, 88], [62, 88], [66, 112]]), bark, 5);
++    inked(ctx, poly([[34, 90], [62, 90], [60, 80], [36, 84]]), wood, 4);
++    ctx.save();
++    ctx.translate(58, 84); ctx.rotate(0.72);
++    inked(ctx, poly([[-13, 0], [-8, -62], [6, -62], [12, -6]]), bark, 5);
++    inked(ctx, poly([[-13, 0], [12, -6], [11, 2], [-6, 8]]), wood, 4);
++    inked(ctx, poly([[-24, -36], [-2, -60], [-16, -58], [0, -84], [14, -58], [2, -60], [22, -36], [8, -40], [0, -32], [-10, -40]]), leaf, 5);
++    ctx.restore();
++    stroked(ctx, function (g) { g.moveTo(42, 20); g.quadraticCurveTo(66, 10, 88, 16); }, CREAM, 5);
++    stroked(ctx, function (g) { g.moveTo(34, 42); g.quadraticCurveTo(40, 32, 50, 28); }, CREAM, 5);
++    stroked(ctx, function (g) { g.moveTo(12, 114); g.lineTo(116, 114); }, '#6a8a3a', 6);
++  });
++
++  emblem('em_rr_bucker', function (ctx) {
++    // the end of a log across a pair of rails, its rings showing, and a
++    // crosscut saw going down through the middle of it
++    stroked(ctx, function (g) { g.moveTo(14, 110); g.lineTo(114, 110); }, RR_IRON, 6);
++    inked(ctx, circlePath(64, 72, 36), '#b5552f', 5);
++    inked(ctx, circlePath(64, 72, 28), '#ffd89a', 3);
++    stroked(ctx, function (g) { g.arc(64, 72, 19, 0, Math.PI * 2); }, '#d08a4a', 3);
++    stroked(ctx, function (g) { g.arc(64, 72, 10, 0, Math.PI * 2); }, '#d08a4a', 3);
++    inked(ctx, circlePath(64, 72, 3), '#a8532c', 2);
++    var teeth = [[10, 34], [118, 34], [112, 50]];
++    for (var i = 0; i < 9; i++) teeth.push([107 - i * 11, 60], [101 - i * 11, 50]);
++    inked(ctx, poly(teeth), '#dfe5ea', 5);
++    inked(ctx, function (g) { g.rect(6, 16, 11, 26); }, RR_RED, 4);
++    inked(ctx, function (g) { g.rect(111, 16, 11, 26); }, RR_RED, 4);
++  });
++
+   // ---- end redwood
+ 
+   // ---- rail_rivals: sevenhills

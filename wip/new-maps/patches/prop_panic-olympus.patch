@@ -1,0 +1,55 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..745fcb7 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1504,7 +1504,49 @@
+   // ---- end penguins
+ 
+   // ---- prop_panic: olympus
+-
++  emblem('em_pp_gorgon', function (ctx) {
++    // Medusa's face on a temple's wall: snakes for hair, and that look
++    var k, a, MARBLE = '#f4efe2', SNAKE = '#3fae4a';
++    for (k = 0; k < 9; k++) {
++      a = Math.PI * (0.86 + k * 0.16);
++      var x = 64 + Math.cos(a) * 30, y = 62 + Math.sin(a) * 30, tx = 64 + Math.cos(a + 0.16) * 52, ty = 62 + Math.sin(a + 0.16) * 52;
++      ctx.lineCap = 'round';
++      ctx.strokeStyle = INK; ctx.lineWidth = 15;
++      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(64 + Math.cos(a - 0.2) * 46, 62 + Math.sin(a - 0.2) * 46, tx, ty); ctx.stroke();
++      ctx.strokeStyle = k % 2 ? SNAKE : '#62c95a'; ctx.lineWidth = 9;
++      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(64 + Math.cos(a - 0.2) * 46, 62 + Math.sin(a - 0.2) * 46, tx, ty); ctx.stroke();
++      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(tx, ty, 2, 0, 7); ctx.fill();
++    }
++    inked(ctx, function (c) { c.moveTo(36, 54); c.quadraticCurveTo(36, 32, 64, 32); c.quadraticCurveTo(92, 32, 92, 54); c.quadraticCurveTo(92, 92, 64, 104); c.quadraticCurveTo(36, 92, 36, 54); c.closePath(); }, MARBLE);
++    [48, 80].forEach(function (ex) {
++      inked(ctx, circlePath(ex, 62, 10), '#5dff6a');
++      ctx.fillStyle = INK; ctx.fillRect(ex - 2, 54, 4, 16);
++    });
++    ctx.strokeStyle = INK; ctx.lineWidth = 5;
++    ctx.beginPath(); ctx.moveTo(36, 48); ctx.lineTo(56, 53); ctx.moveTo(92, 48); ctx.lineTo(72, 53); ctx.stroke();
++    inked(ctx, poly([[52, 84], [76, 84], [70, 92], [58, 92]]), '#8a2a3a');
++    ctx.fillStyle = CREAM; ctx.fillRect(55, 84, 4, 5); ctx.fillRect(69, 84, 4, 5);
++  });
++
++  emblem('em_pp_mirror', function (ctx) {
++    // Perseus's shield, polished, with a pair of green eyes looking back out of it
++    inked(ctx, circlePath(64, 64, 48), '#f2b92a');
++    for (var k = 0; k < 12; k++) {
++      var a = k * Math.PI / 6;
++      ctx.fillStyle = '#a8741a'; ctx.beginPath(); ctx.arc(64 + Math.cos(a) * 41, 64 + Math.sin(a) * 41, 3, 0, 7); ctx.fill();
++    }
++    inked(ctx, circlePath(64, 64, 33), '#bfe6f8');
++    ctx.save(); ctx.beginPath(); ctx.arc(64, 64, 31, 0, 7); ctx.clip();
++    ctx.fillStyle = 'rgba(255,255,255,0.75)';
++    ctx.beginPath(); ctx.moveTo(40, 92); ctx.lineTo(76, 32); ctx.lineTo(88, 32); ctx.lineTo(52, 92); ctx.closePath(); ctx.fill();
++    ctx.restore();
++    [52, 76].forEach(function (ex) {
++      inked(ctx, circlePath(ex, 64, 8), '#5dff6a');
++      ctx.fillStyle = INK; ctx.fillRect(ex - 1.5, 58, 3, 12);
++    });
++    ctx.strokeStyle = INK; ctx.lineWidth = 4;
++    ctx.beginPath(); ctx.moveTo(42, 50); ctx.lineTo(58, 55); ctx.moveTo(86, 50); ctx.lineTo(70, 55); ctx.stroke();
++  });
+   // ---- end olympus
+ 
+   // ---- prop_panic: gameshow

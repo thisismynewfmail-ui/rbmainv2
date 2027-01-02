@@ -5,6 +5,7 @@ Needs no server::
 
     python3 tools/lltests.py                    # everything, every new place
     python3 tools/lltests.py drivein            # one place
+    python3 tools/lltests.py --solo drivein     # one place, built and tested on its own
     python3 tools/lltests.py --only catalogue,map
 
 ``catalogue``  the world page's list of places matches the maps package; every
@@ -111,12 +112,13 @@ def test_catalogue(areas: List[str]) -> None:
         name = record["name"]
         check("catalogue %s: an arrival scene" % area_id, area_id in scenes)
         check("catalogue %s: a thumbnail on the world page" % area_id, "ll_" + area_id in cards)
-        outfits = re.search(r"\n    %s: \[(.*?)\n    \]" % re.escape(area_id), wardrobe, re.S)
+        outfits = re.search(r"\n    %s: \[(.*?)\n    \]" % re.escape(area_id), wardrobe, re.S) or \
+            re.search(r"Zombies\.wardrobe\('%s', .*?\[(.*?)\n\s*\]" % re.escape(area_id), game, re.S)
         count = len(re.findall(r"\{ shirt:", outfits.group(1))) + \
             outfits.group(1).count("CLASSIC") if outfits else 0
         check("catalogue %s: the infected wear the place's own clothes (eight looks)" % area_id,
               count >= 8, count)
-        spots = survival.AREA_SPOTS.get(area_id) or {}
+        spots = survival.spots_of(record)
         marks = [m["name"] for m in record["landmarks"]]
         check("catalogue %s: the bots know what every landmark is for" % area_id,
               bool(spots) and set(marks) == set(spots),
@@ -311,9 +313,9 @@ def play_area(area: str, seconds: float, bots: int = 10, seed: int = 7) -> Dict[
         for n in range(int(seconds / engine.TICK_DT)):
             clock.t += engine.TICK_DT
             person.last_message = clock.t
-            began = time.perf_counter()
+            began = time.thread_time()          # its own work, however busy the machine
             inst.tick()
-            worst = max(worst, time.perf_counter() - began)
+            worst = max(worst, time.thread_time() - began)
             if n % 10:
                 continue
             intel = inst.bots.survival.intel() if inst.bots.survival else None
@@ -375,13 +377,18 @@ def test_play(areas: List[str], seconds: float) -> None:
 
 
 def main(argv: List[str]) -> int:
-    from app.game.maps import lastlight
-    AREA_IDS = [entry[0] for entry in lastlight.all_areas()]
     parser = argparse.ArgumentParser()
     parser.add_argument("areas", nargs="*")
     parser.add_argument("--only", default="catalogue,map,walk,play")
     parser.add_argument("--seconds", type=float, default=200.0)
+    parser.add_argument("--solo", action="store_true",
+                        help="build and test only the places named")
     args = parser.parse_args(argv[1:])
+    if args.solo:
+        from app.game.maps import solo
+        os.environ[solo.ENV] = ",".join(args.areas)
+    from app.game.maps import lastlight
+    AREA_IDS = [entry[0] for entry in lastlight.all_areas()]
     new = [a for a in AREA_IDS if a not in BUILT_IN]
     areas = args.areas or new
     groups = set(args.only.split(","))

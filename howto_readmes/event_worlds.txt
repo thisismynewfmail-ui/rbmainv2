@@ -200,6 +200,12 @@ tools/mapcheck.py <id> must come back clean.
   python3 tools/eventtests.py <id> --fast   skip the route walk
   python3 tools/mapcheck.py <id>            just the geometry
 
+  python3 tools/roundshots.py <id> <area> --when live+20
+                                            pictures of a round of bots as one
+                                            of the players sees it: the real
+                                            Game View, given what a server
+                                            would have sent (no server needed)
+
 Then run the server (tools/devserver.sh start --port 8972 --no-https), load
 the world, and play a round with bots in it.
 
@@ -215,3 +221,46 @@ the world, and play a round with bots in it.
   [ ] emblems in static/js/engine/world_emblems.js
   [ ] python3 tools/eventtests.py <id> passes
   [ ] README.md: the world's section
+
+
+8. ADDING A MAP TO A WORLD: THE CHECKLIST
+-----------------------------------------
+
+A map brings everything of its own, in files named after it (this goes for
+Blackout Relay and Last Light too; the first four files are what a round
+needs, the fifth is its picture):
+
+  [ ] its id on the END of its world's list in app/models/areas/__init__.py
+      (maps are laid out by their place in the list, so never in the middle)
+  [ ] app/models/areas/<world>/<map>.py: AREA {name, blurb}; for an event
+      world TWIST {kind, line, mind, says[, place]}, and if it brings any,
+      BADGES, SPEECH + describe() + CANNED -- the same shapes as the world's
+      data module (section 2)
+  [ ] the place: app/game/maps/relay/<map>.py, app/game/maps/lastlight/<map>.py
+      or app/game/maps/events/<world>/<map>.py (section 5); Last Light's also
+      say GROUND and FOG, and give their landmarks a ``use``
+  [ ] its rules, if it brings a twist, an obstacle or a creature:
+      app/game/worlds/area_rules/<world>/<map>.py, registering with the
+      world's registry as it is imported --
+        Rail Rivals   rail_twists.register       (client: RailTwists[kind])
+        Prop Panic    prop_twists.register       (client: PPTwists.register)
+        Whodunit      whodunit_twists.register   (client: WdTwists.register)
+        Sky Sprint    sky_machines.register      (client: SkyMachines.register)
+        Plunder Bay   plunder_twists.register    (client: PBTwists.register)
+      The base class's hooks are the list of moments a twist can matter;
+      each does nothing until it is overridden. Teach the bots (bot_job,
+      bot_urgent...) and write selftest rows, or eventtests.py cannot tell
+      that the twist works. What the rules need to know of the place they
+      read from the built map (its extra, its points), never from the place's
+      module: a game host reads the map back from data/mapcache/ and then
+      that module has not run.
+  [ ] in Prop Panic, the things to hide as that belong to the place
+      (catalogue.extend in its module, DISGUISES in its data module)
+  [ ] static/js/worlds/<world>/<map>.js: rigs (kinds prefixed with the map's
+      id), sounds, AreaIntro.register, Thumbs.registerWorld, the twist's
+      client half; Last Light's also Zombies.wardrobe
+  [ ] tools/thumbstudio/sets/<world>/<map>.js and its picture
+      (tools/thumbstudio/README.md)
+  [ ] an emblem for every new badge in static/js/engine/world_emblems.js
+  [ ] mapcheck.py <map> --area <map id>, then the world's tests with --solo
+      <map id>, then the world's whole suite once

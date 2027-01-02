@@ -1,0 +1,34 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 70749bb..351b48d 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1605,6 +1605,29 @@
+ 
+   // ---- plunder_bay: hulltown
+ 
++  emblem('em_pb_spot', function (ctx) {
++    // the Black Spot, handed on: a scrap of parchment held out by a hand of bones
++    ctx.save();
++    ctx.translate(66, 50); ctx.rotate(-0.16);
++    inked(ctx, poly([[-33, -31], [30, -36], [35, 24], [6, 30], [-30, 27]]), '#ecd9a6');
++    stroked(ctx, function (g) { g.moveTo(-24, -22); g.lineTo(-12, -23); g.moveTo(18, 19); g.lineTo(27, 18); }, '#b08a4a', 3);
++    ctx.beginPath();
++    for (var i = 0; i <= 26; i++) {
++      var a = i / 26 * Math.PI * 2, r = 19 + Math.sin(a * 3 + 0.6) * 2.4 + Math.sin(a * 7) * 0.9;
++      ctx.lineTo(1 + Math.cos(a) * r, -5 + Math.sin(a) * r);
++    }
++    ctx.fillStyle = '#120a1a'; ctx.fill();
++    ctx.fillRect(3, 8, 4, 15); ctx.fillRect(-8, 7, 3.4, 9);
++    ctx.fillStyle = 'rgba(160,90,255,0.55)';
++    ctx.beginPath(); ctx.ellipse(-6, -13, 6, 4, -0.5, 0, Math.PI * 2); ctx.fill();
++    ctx.restore();
++    // the fingers over its edge, the thumb in front, the wrist in a red cuff
++    stroked(ctx, function (g) { g.moveTo(36, 76); g.lineTo(25, 62); g.moveTo(42, 80); g.lineTo(36, 64); g.moveTo(50, 82); g.lineTo(49, 67); }, CREAM, 8);
++    inked(ctx, function (g) { g.moveTo(28, 78); g.lineTo(60, 76); g.lineTo(64, 94); g.lineTo(38, 102); g.closePath(); }, CREAM, 4);
++    stroked(ctx, function (g) { g.moveTo(60, 82); g.lineTo(74, 72); }, CREAM, 8);
++    inked(ctx, poly([[34, 98], [66, 88], [74, 106], [42, 116]]), '#c8302a');
++  });
++
+   // ---- end hulltown
+ 
+   // ---- plunder_bay: powderkeg

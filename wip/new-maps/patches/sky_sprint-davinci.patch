@@ -1,0 +1,32 @@
+diff --git a/static/js/engine/world_emblems.js b/static/js/engine/world_emblems.js
+index 7476a32..904be97 100644
+--- a/static/js/engine/world_emblems.js
++++ b/static/js/engine/world_emblems.js
+@@ -1698,6 +1698,27 @@
+   // ---- end fridge
+ 
+   // ---- sky_sprint: davinci
++  emblem('em_ss_davinci_bells', function (ctx) {
++    // a belfry's arch, the bell swung right over in it, a canvas wing going through
++    inked(ctx, function (g) { g.moveTo(22, 116); g.lineTo(22, 58); g.arc(64, 58, 42, Math.PI, 0); g.lineTo(106, 116); g.closePath(); }, '#faf6ec', 4);
++    inked(ctx, function (g) { g.moveTo(34, 116); g.lineTo(34, 60); g.arc(64, 60, 30, Math.PI, 0); g.lineTo(94, 116); g.closePath(); }, '#5aa8e8', 4);
++    ctx.save(); ctx.translate(64, 36); ctx.rotate(0.5);
++    inked(ctx, function (g) { g.moveTo(-6, 0); g.quadraticCurveTo(-8, 24, -20, 32); g.lineTo(20, 32); g.quadraticCurveTo(8, 24, 6, 0); g.closePath(); }, '#e8b03c', 4);
++    inked(ctx, circlePath(0, 37, 5), '#8a5a2a', 3);
++    ctx.restore();
++    inked(ctx, poly([[10, 86], [52, 72], [64, 78], [76, 72], [118, 86], [96, 92], [82, 90], [64, 100], [46, 90], [32, 92]]), '#ee4426', 4);
++    stroked(ctx, function (g) { g.moveTo(52, 74); g.lineTo(46, 89); g.moveTo(76, 74); g.lineTo(82, 89); g.moveTo(64, 79); g.lineTo(64, 99); }, CREAM, 3);
++  });
++  emblem('em_ss_davinci_beats', function (ctx) {
++    // the great bird from above, somebody running up its back
++    inked(ctx, poly([[64, 50], [34, 18], [4, 44], [16, 52], [26, 66], [40, 66], [54, 78], [74, 78], [88, 66], [102, 66], [112, 52], [124, 44], [94, 18]]), '#fbf0d2', 4);
++    stroked(ctx, function (g) { g.moveTo(34, 20); g.lineTo(26, 64); g.moveTo(34, 20); g.lineTo(42, 66); g.moveTo(94, 20); g.lineTo(102, 64); g.moveTo(94, 20); g.lineTo(86, 66); }, '#8a5426', 3);
++    inked(ctx, function (g) { g.ellipse(64, 62, 11, 34, 0, 0, Math.PI * 2); }, '#d49a56', 4);
++    inked(ctx, poly([[56, 30], [64, 8], [72, 30]]), '#e8b03c', 4);
++    inked(ctx, poly([[56, 92], [44, 118], [64, 110], [84, 118], [72, 92]]), '#ee4426', 4);
++    inked(ctx, circlePath(64, 50, 5), '#f5cd30', 3);
++    stroked(ctx, function (g) { g.moveTo(64, 56); g.lineTo(64, 68); g.moveTo(56, 60); g.lineTo(72, 64); g.moveTo(64, 68); g.lineTo(57, 78); g.moveTo(64, 68); g.lineTo(71, 76); }, INK, 4);
++  });
+ 
+   // ---- end davinci
+ 
