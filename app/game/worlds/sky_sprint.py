@@ -803,6 +803,11 @@ class SkySprintWorld(ArenaWorld):
                 return list(out) + moving
         return out
 
+    def _switched_near(self, lo, hi):
+        out = super()._switched_near(lo, hi)
+        moving = self.mach.near(lo, hi) if self.mach else None
+        return list(out) + list(moving) if moving else out
+
     def _body(self, player: Player) -> BotBody:
         body = player.extra.get("ss_body")
         if body is None:

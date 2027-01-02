@@ -26,7 +26,7 @@ import random
 import threading
 import time
 import traceback
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..family import shield
 from ..models import catalog
@@ -62,6 +62,7 @@ SILENT_SECONDS = 45.0
 # of solids actually near its line.
 COLLIDER_CELL = 48.0
 COLLIDER_CELL_Y = 32.0
+RAY_CELL = 16.0             # the squares of ground a ray is followed over, three to a bucket
 
 DEFAULT_WEAPON = {
     "kind": "hitscan", "damage": 20, "headshot": 2.0, "rpm": 240, "mag": 12,
@@ -334,6 +335,8 @@ class GameInstance:
         self.map = map_data
         self.colliders = self._build_colliders(map_data)
         self.collider_grid = self._build_collider_grid(self.colliders)
+        self._ray_levels = sorted({key[1] for key in self.collider_grid})
+        self._ray_cells: Dict[Tuple[int, int], List[Tuple[List[float], List[float]]]] = {}
         self.coord_limit = self._coord_limit(map_data)
         self.max_players = int(world_def.get("max_players", 16))
         self.players: Dict[int, Player] = {}
@@ -527,19 +530,115 @@ class GameInstance:
         return out
 
     def ray_world(self, origin, direction, max_dist: float) -> float:
-        """Distance to the first solid surface along a ray (or max_dist)."""
-        best = max_dist
+        """Distance to the first solid surface along a ray (or max_dist).
+
+        The ray is followed square by square over the ground it crosses, and
+        no further than the first thing it strikes: a long look across a map
+        of ten thousand solids is a few dozen slab tests, not every solid in
+        the rectangle its two ends span."""
+        ox, oy, oz = origin[0], origin[1], origin[2]
+        dx, dy, dz = direction[0], direction[1], direction[2]
+        flat_x, flat_y, flat_z = abs(dx) < 1e-8, abs(dy) < 1e-8, abs(dz) < 1e-8
+        ix = 0.0 if flat_x else 1.0 / dx
+        iy = 0.0 if flat_y else 1.0 / dy
+        iz = 0.0 if flat_z else 1.0 / dz
+
+        def nearest(boxes, best: float) -> float:
+            # ray_aabb's slab test, unrolled
+            for lo, hi in boxes:
+                near, far = 0.0, best
+                if flat_x:
+                    if ox < lo[0] or ox > hi[0]:
+                        continue
+                else:
+                    a, b = (lo[0] - ox) * ix, (hi[0] - ox) * ix
+                    if a > b:
+                        a, b = b, a
+                    if a > near:
+                        near = a
+                    if b < far:
+                        far = b
+                    if near > far:
+                        continue
+                if flat_z:
+                    if oz < lo[2] or oz > hi[2]:
+                        continue
+                else:
+                    a, b = (lo[2] - oz) * iz, (hi[2] - oz) * iz
+                    if a > b:
+                        a, b = b, a
+                    if a > near:
+                        near = a
+                    if b < far:
+                        far = b
+                    if near > far:
+                        continue
+                if flat_y:
+                    if oy < lo[1] or oy > hi[1]:
+                        continue
+                else:
+                    a, b = (lo[1] - oy) * iy, (hi[1] - oy) * iy
+                    if a > b:
+                        a, b = b, a
+                    if a > near:
+                        near = a
+                    if b < far:
+                        far = b
+                    if near > far:
+                        continue
+                if near < best:
+                    best = near
+            return best
+
         end = [origin[i] + direction[i] * max_dist for i in range(3)]
-        lo = [min(origin[i], end[i]) for i in range(3)]
-        hi = [max(origin[i], end[i]) for i in range(3)]
-        for box_lo, box_hi in self._colliders_near(lo, hi):
-            if (origin[0] < box_lo[0] and direction[0] <= 0) or \
-               (origin[0] > box_hi[0] and direction[0] >= 0):
-                continue
-            hit = ray_aabb(origin, direction, box_lo, box_hi)
-            if hit is not None and 0.0 <= hit < best:
-                best = hit
-        return best
+        best = nearest(self._switched_near([min(origin[i], end[i]) for i in range(3)],
+                                           [max(origin[i], end[i]) for i in range(3)]), max_dist)
+        if not self.collider_grid:
+            return nearest(self.colliders, best)
+        cx, cz = int(math.floor(ox / RAY_CELL)), int(math.floor(oz / RAY_CELL))
+        sx, sz = (1 if dx > 0 else -1), (1 if dz > 0 else -1)
+        # how far along the ray the next line of squares is, each way
+        tx = float("inf") if dx == 0 else ((cx + (dx > 0)) * RAY_CELL - ox) / dx
+        tz = float("inf") if dz == 0 else ((cz + (dz > 0)) * RAY_CELL - oz) / dz
+        over_x = float("inf") if dx == 0 else RAY_CELL / abs(dx)
+        over_z = float("inf") if dz == 0 else RAY_CELL / abs(dz)
+        cells = self._ray_cells
+        while True:
+            boxes = cells.get((cx, cz))
+            best = nearest(boxes if boxes is not None else self._ray_cell(cx, cz), best)
+            t = tx if tx < tz else tz
+            if t > best or t == float("inf"):
+                return best
+            if abs(tx - tz) <= 1e-6:
+                # over a corner: both squares beside it, then the one across
+                best = nearest(self._ray_cell(cx + sx, cz), best)
+                best = nearest(self._ray_cell(cx, cz + sz), best)
+                cx, cz, tx, tz = cx + sx, cz + sz, tx + over_x, tz + over_z
+            elif tx < tz:
+                cx, tx = cx + sx, tx + over_x
+            else:
+                cz, tz = cz + sz, tz + over_z
+
+    def _ray_cell(self, cx: int, cz: int) -> List[Tuple[List[float], List[float]]]:
+        """Every solid over or under one square of ground (kept once asked for)."""
+        out = self._ray_cells.get((cx, cz))
+        if out is None:
+            x0, z0 = cx * RAY_CELL, cz * RAY_CELL
+            x1, z1 = x0 + RAY_CELL, z0 + RAY_CELL
+            gx, gz = int(math.floor(x0 / COLLIDER_CELL)), int(math.floor(z0 / COLLIDER_CELL))
+            found = {index for cy in self._ray_levels
+                     for index in self.collider_grid.get((gx, cy, gz), ())}
+            boxes = self.colliders
+            out = self._ray_cells[(cx, cz)] = [
+                boxes[index] for index in sorted(found)
+                if boxes[index][1][0] >= x0 and boxes[index][0][0] <= x1
+                and boxes[index][1][2] >= z0 and boxes[index][0][2] <= z1]
+        return out
+
+    def _switched_near(self, lo, hi) -> Sequence[Tuple[List[float], List[float]]]:
+        """The solids that are not the map's own: none here (a world with
+        switchable or moving ones hands them over)."""
+        return ()
 
     def line_of_sight(self, a, b) -> bool:
         delta = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
